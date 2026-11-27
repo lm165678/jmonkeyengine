@@ -477,6 +477,10 @@ public class ShadowUtil {
      * contain the eye camera frustum corners) and the shadow occluder objects
      * collected through the traverse of the scene hierarchy
      *
+     * <p>For an orthographic shadow camera, caster padding is converted from
+     * light-view units into projected units so its world-space depth does not
+     * grow with the shadow distance.
+     *
      * @param viewPort the ViewPort
      * @param receivers a list of receiving geometries
      * @param shadowCam the shadow camera (not null, modified)
@@ -542,7 +546,10 @@ public class ShadowUtil {
         if (casterCount != receiverCount) {
             casterBB.setXExtent(casterBB.getXExtent() + 2.0f);
             casterBB.setYExtent(casterBB.getYExtent() + 2.0f);
-            casterBB.setZExtent(casterBB.getZExtent() + 2.0f);
+            // The bounds are already projected. Orthographic depth is scaled
+            // by the shadow distance, unlike the unit X/Y projection above.
+            float depthPadding = ortho ? 2.0f * FastMath.abs(shadowCam.getProjectionMatrix().m22) : 2.0f;
+            casterBB.setZExtent(casterBB.getZExtent() + depthPadding);
         }
 
         Vector3f casterMin = casterBB.getMin(vars.vect1);

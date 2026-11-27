@@ -1,3 +1,10 @@
+## 2026-11-28 directional shadow contact loss while rotating the camera
+
+- Engine baseline `5aebfee85` with SDK `bf616f259`. TestScene7's video keeps 19 shadow casters while visible receivers change from 19 to 18. The unequal-count branch padded an already projected caster depth by 2, scaling the padding with shadow distance. At distance 200, the first cascade's world depth span jumped from 14.424 to 814.424. The configured normalized bias 0.001 then represented 0.814 world units, exceeding the 0.794-high slats and detaching their shadows.
+- Orthographic depth padding now converts the existing 2 light-view units through the projection Z scale. The same camera's depth span becomes 18.424 and its bias is 0.0184 world units. Scene shadow preferences, caster selection, perspective padding and the equal-count path retain their prior behavior. This applies to the shared directional shadow fitting utility.
+- Targeted Java 11 compilation and two ShadowUtil JUnit tests passed. The old unequal-count path fails the shadow-distance invariance test. Native OpenGL 4.3 read-only TestScene7 captures reproduce the video. Across 41 yaw poses, four visible floor contact points lose shadow in 28 poses before the fix and remain shadowed in all 41 after. The originally correct camera image is byte-identical. Ordinary and indirect caster submission agree. Existing TestManagedShadows passes Forward, Deferred and both tiled paths, PBR/Phong, shadow toggles, strength and indirect/conventional submission. Managed and legacy software/hardware shadow filtering checks also passed. Logs and captures are under ignored `build/shadow-disappear-check`.
+- TestScene7's source SHA-256 remains `D459010FE6EFD6A8CE7D2CF934375598CF23B8D6FB396C8B94FB494EAF9DB9CB`. No SDK build or deployment. Export the corrected engine for the SDK and game libraries when updating binaries.
+
 ## 2026-11-27 paired source checkpoint
 
 - Engine implementation `00aec2ab7` on `dev_sky_fog_sytem` pairs with SDK implementation `11fd1049d76e18c30604bb4a35c3de03ecf8b53e` on `master`. Later engine commits document the paired checkpoint and the Goad composition diagnosis.
