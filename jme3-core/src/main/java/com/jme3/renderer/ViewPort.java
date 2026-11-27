@@ -65,9 +65,43 @@ import com.jme3.util.SafeArrayList;
  * @see Camera
  */
 public class ViewPort {
+    private boolean giSpecularOcclusionEnabled;
     private boolean halfResolutionProbeGi;
     private boolean probeGiFullFallback = true;
     private ProbeGiObserver probeGiObserver;
+
+    /**
+     * Selects the GI_SPECULAR_OCCLUSION shader variant without mutating materials.
+     * Defaults false. Forward PBR reuses existing diffuse GI to attenuate rough
+     * environment reflections and enables corrected local-probe sampling. No
+     * textures, buffers or passes are allocated. Deferred paths currently ignore
+     * this policy. GUI and capture viewports have their own disabled default.
+     * Set on the render thread; changes reset this viewport's temporal history.
+     * Ordinary SimpleApplication scenes use the selected WorldSettings instead.
+     * First use can compile a shader variant. Off restores the original shader.
+     * <pre>{@code
+     * // 第一步：手动管理视口时，在渲染线程设置场景反射选项。
+     * viewPort.setGiSpecularOcclusionEnabled(true);
+     * // 第二步：已有材质和 GPU Scene 批次自动选择对应宏，无须遍历材质。
+     * // 第三步：传 false 恢复原着色路径。
+     * viewPort.setGiSpecularOcclusionEnabled(false);
+     * }</pre>
+     *
+     * @param enabled whether to select GI-driven specular occlusion
+     */
+    public void setGiSpecularOcclusionEnabled(boolean enabled) {
+        if (giSpecularOcclusionEnabled != enabled) {
+            giSpecularOcclusionEnabled = enabled;
+            if (temporalScene != null) {
+                temporalScene.resetHistory();
+            }
+        }
+    }
+
+    /** @return this viewport's GI specular policy, default false */
+    public boolean isGiSpecularOcclusionEnabled() {
+        return giSpecularOcclusionEnabled;
+    }
 
     /**
      * Requests spatial half-resolution diffuse probe GI, default false.

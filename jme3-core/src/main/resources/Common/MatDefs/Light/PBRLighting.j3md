@@ -32,9 +32,9 @@ MaterialDef PBR Lighting {
         Vector4 GiAtlas
         Float GiBias : 0.05
         Boolean GiEnabled : false
-        // Optional Forward reflection sampling fixes and diffuse-GI specular occlusion.
-        // Unset is disabled: legacy materials acquire no new per-draw parameters.
-        // Clear these four parameters to restore the baseline. See TestGiSpecularOcclusion.
+        // Runtime macro hook controlled by WorldSettings / ViewPort, default off.
+        // Technique selects it without changing material parameters or GPU batches.
+        // See TestGiSpecularOcclusion for scene save/load and viewport ownership.
         Boolean GiSpecularOcclusion
         // Shader default 1; 0 disables attenuation but retains the sampling fixes.
         Float GiSpecularOcclusionStrength

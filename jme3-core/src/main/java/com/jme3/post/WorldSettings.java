@@ -63,6 +63,38 @@ public final class WorldSettings extends AbstractControl {
     public static final boolean DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED = true;
     private boolean lightmapMipEnabled = DEFAULT_LIGHTMAP_MIP_ENABLED;
     private boolean directionalLightmapEnabled = DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED;
+    private boolean giSpecularOcclusionEnabled;
+
+    /**
+     * Selects optional GI-driven environment specular occlusion for this world.
+     * Defaults false, including old scenes without the saved field. Scene services
+     * apply the selected world's policy to the main viewport; attaching a saved
+     * J3O is sufficient. No material edits, additional GPU resources or rebake are
+     * required. Currently supported by Forward PBR; deferred paths keep their
+     * previous response. Disabling restores the original reflection shader.
+     * Change on the application thread. See ViewPort for manual viewport ownership.
+     * <pre>{@code
+     * // 第一步：编辑器勾选 GI specular occlusion 并保存场景。
+     * // 第二步：普通加载并挂载，自动场景服务会应用已保存的宏开关。
+     * Spatial scene = assetManager.loadModel("Scenes/World.j3o");
+     * rootNode.attachChild(scene);
+     * // 第三步：也可在应用线程修改并保存 WorldSettings，无须遍历材质。
+     * WorldSettings world = scene.getControl(WorldSettings.class);
+     * world.setGiSpecularOcclusionEnabled(true);
+     * // 第四步：关闭回到原 shader；移除场景或禁用服务同样清除场景策略。
+     * world.setGiSpecularOcclusionEnabled(false);
+     * }</pre>
+     *
+     * @param enabled whether to select GI-driven specular occlusion
+     */
+    public void setGiSpecularOcclusionEnabled(boolean enabled) {
+        giSpecularOcclusionEnabled = enabled;
+    }
+
+    /** @return the saved scene policy, default false */
+    public boolean isGiSpecularOcclusionEnabled() {
+        return giSpecularOcclusionEnabled;
+    }
 
     /**
      * Selects trilinear filtering for streamed lightmaps with baked mip levels.
@@ -419,6 +451,7 @@ public final class WorldSettings extends AbstractControl {
         capsule.write(octahedralProbeIrradiance, "octahedralProbeIrradiance", false);
         capsule.write(lightmapMipEnabled, "lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         capsule.write(directionalLightmapEnabled, "directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
+        capsule.write(giSpecularOcclusionEnabled, "giSpecularOcclusionEnabled", false);
         capsule.write(options.keySet().toArray(new String[0]), "optionNames", new String[0]);
         double[] values = new double[options.size()];
         int index = 0;
@@ -436,6 +469,7 @@ public final class WorldSettings extends AbstractControl {
         octahedralProbeIrradiance = capsule.readBoolean("octahedralProbeIrradiance", false);
         lightmapMipEnabled = capsule.readBoolean("lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         directionalLightmapEnabled = capsule.readBoolean("directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
+        giSpecularOcclusionEnabled = capsule.readBoolean("giSpecularOcclusionEnabled", false);
         postProcessing = capsule.readByteArray("postProcessing", new byte[0]);
         priority = capsule.readInt("priority", 0);
         displayOutput = capsule.readEnum("displayOutput", DisplayOutput.class, DisplayOutput.Application);

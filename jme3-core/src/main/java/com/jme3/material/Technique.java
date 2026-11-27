@@ -55,6 +55,7 @@ public final class Technique {
     private final Material owner;
     private final DefineList paramDefines;
     private final DefineList dynamicDefines;
+    private final Integer giSpecularOcclusionDefineId;
 
     /**
      * Creates a new technique instance that implements the given
@@ -68,6 +69,7 @@ public final class Technique {
         this.def = def;
         this.paramDefines = def.createDefineList();
         this.dynamicDefines = def.createDefineList();
+        this.giSpecularOcclusionDefineId = def.getShaderParamDefineId("GiSpecularOcclusion");
     }
 
     /**
@@ -148,6 +150,12 @@ public final class Technique {
         }
         if (forcedOverrides != null) {
             applyOverrides(dynamicDefines, forcedOverrides);
+        }
+
+        if (giSpecularOcclusionDefineId != null) {
+            // The viewport selects a variant without editing source materials or
+            // invalidating GPU Scene batches. Capture views keep their own policy.
+            dynamicDefines.set(giSpecularOcclusionDefineId, renderManager.isGiSpecularOcclusionEnabled());
         }
 
         Integer environmentDefine = def.getShaderParamDefineId("EnvironmentLighting");

@@ -98,6 +98,25 @@ public class RenderManager {
     private com.jme3.renderer.temporal.TemporalScene currentTemporal;
     private final java.util.Map<ViewPort, com.jme3.shadow.ShadowManager> shadowManagers = new java.util.IdentityHashMap<>();
     private com.jme3.shadow.ShadowManager currentShadows;
+    private ViewPort currentViewPort;
+
+    /**
+     * Internal technique-selection hook for the active viewport's GI specular
+     * macro. Configure WorldSettings or ViewPort on the render thread instead.
+     * False outside a Forward viewport or during forced capture techniques.
+     * No source material parameters are modified.
+     *
+     * @return whether the current draw may use GI-driven specular occlusion
+     * @see ViewPort#setGiSpecularOcclusionEnabled(boolean)
+     */
+    public boolean isGiSpecularOcclusionEnabled() {
+        if (currentViewPort == null || !currentViewPort.isGiSpecularOcclusionEnabled()
+                || forcedTechnique != null || forcedMaterial != null) {
+            return false;
+        }
+        RenderPath selected = currentViewPort.getRenderPath();
+        return (selected == null ? renderPath : selected) == RenderPath.Forward;
+    }
 
     /**
      * Returns the viewport's automatic, per-light shadow policy. See ShadowManager
@@ -1835,6 +1854,16 @@ public class RenderManager {
     }
 
     private <T extends PipelineContext> void renderViewPort(ViewPort vp, float tpf, RenderPipeline<T> pipeline) {
+        ViewPort previousViewPort = currentViewPort;
+        currentViewPort = vp;
+        try {
+            renderViewPortPipeline(vp, tpf, pipeline);
+        } finally {
+            currentViewPort = previousViewPort;
+        }
+    }
+
+    private <T extends PipelineContext> void renderViewPortPipeline(ViewPort vp, float tpf, RenderPipeline<T> pipeline) {
         T context = pipeline.fetchPipelineContext(this);
         if (context == null) {
             throw new NullPointerException("Failed to fetch pipeline context.");
@@ -2003,10 +2032,13 @@ public class RenderManager {
         String previousTechnique = forcedTechnique;
         RenderState previousState = forcedRenderState;
         com.jme3.shadow.ShadowManager previousShadows = currentShadows;
+        ViewPort previousViewPort = currentViewPort;
+        currentViewPort = vp;
         currentShadows = getShadowManager(vp);
         try {
             graph.execute(this, vp, vp.getQueue());
         } finally {
+            currentViewPort = previousViewPort;
             setForcedMaterial(previousMaterial);
             setForcedTechnique(previousTechnique);
             setForcedRenderState(previousState);

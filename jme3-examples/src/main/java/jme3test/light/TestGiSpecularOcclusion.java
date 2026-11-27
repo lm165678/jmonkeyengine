@@ -16,6 +16,7 @@ import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
+import com.jme3.post.WorldSettings;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.RenderPath;
 import com.jme3.scene.Geometry;
@@ -41,16 +42,14 @@ import java.util.List;
 /**
  * Forward PBR example of optional corrected reflection sampling and GI-driven
  * environment specular occlusion. The option defaults off, preserving the
- * pre-change reflection sampling and shading work. Clearing its four material
- * parameters restores that path and material grouping; enabling it opts into
- * both sampling corrections and GI attenuation. Scene-wide MatParamOverride
- * objects are avoided because their presence excludes geometry from GPU Scene.
- * Strength zero disables attenuation while retaining the sampling corrections;
- * clear all four parameters to disable the complete option.
+ * pre-change reflection sampling and shading work. Scene services restore the
+ * saved WorldSettings choice automatically after a J3O is loaded and attached.
+ * The viewport policy selects a shader macro without changing source materials
+ * or adding scene overrides, so GPU Scene registration is retained.
  * Raising the luminance threshold extends attenuation into brighter GI.
  * Strength zero bypasses attenuation but keeps the enabled sampling corrections.
  * Deferred techniques currently ignore the option; its public name is path-neutral.
- * As with other material defines, first use can compile a shader variant.
+ * As with other shader defines, first use can compile a shader variant.
  * Entry point: {@link #main}. Requires desktop OpenGL 4.3 and float render
  * targets. O toggles the reflection option, G toggles diffuse GI, and R switches the center
  * sphere between rough and smooth. The left sphere stays smooth and the right
@@ -62,21 +61,26 @@ import java.util.List;
  * smooth metals, local/sky composition, fallback and reversible switching.
  * This is a low-frequency approximation, not scene-ray visibility.
  * <pre>{@code
- * // 第一步：正常加载或烘焙 GiProbeVolume，并使用 Forward PBR 材质。
- * // 第二步：在渲染线程启用反射采样修正和 GI 衰减；缺省保留原路径。
- * material.setBoolean("GiSpecularOcclusion", true);
- * // 第三步：以下调节项可以省略，shader 的有效默认值为 1、0.125 和 (0.1, 0.3)。
- * material.setFloat("GiSpecularOcclusionStrength", 1f);
- * // 阈值是单位白色 Lambert 表面的线性亮度 E/pi。
- * material.setFloat("GiSpecularOcclusionLuminance", 0.125f);
- * material.setVector2("GiSpecularOcclusionRoughness", new Vector2f(0.1f, 0.3f));
- * // 第四步：完全关闭时移除这四项，恢复修改前的材质参数与着色路径。
- * material.clearParam("GiSpecularOcclusion");
- * material.clearParam("GiSpecularOcclusionStrength");
- * material.clearParam("GiSpecularOcclusionLuminance");
- * material.clearParam("GiSpecularOcclusionRoughness");
- * // 场景统一开关可在操作时遍历并修改材质，不添加根节点 override。
- * // 切换仅影响之后的绘制，无须重新烘焙；不要在每一帧重复遍历。
+ * // 第一步：在 SDK 设置 GI specular occlusion 并保存 J3O。
+ * // 第二步：普通加载并挂载后，SimpleApplication 自动应用保存的开关。
+ * Spatial scene = assetManager.loadModel("Scenes/World.j3o");
+ * rootNode.attachChild(scene);
+ * // 第三步：也可以在应用线程调整已加载场景；没有配置时才新建。
+ * WorldSettings world = scene.getControl(WorldSettings.class);
+ * if (world == null) {
+ *     world = new WorldSettings();
+ *     scene.addControl(world);
+ * }
+ * world.setGiSpecularOcclusionEnabled(true);
+ * // 关闭恢复原 shader 变体，无须重新烘焙或修改材质。
+ * world.setGiSpecularOcclusionEnabled(false);
+ * // 第四步：手动管理视口时先禁用自动服务，再直接设置视口策略。
+ * getSceneServices().setEnabled(false);
+ * viewPort.setGiSpecularOcclusionEnabled(true);
+ * viewPort.setGiSpecularOcclusionEnabled(false);
+ * // shader 有效默认值：强度 1、E/pi 亮度阈值 0.125、粗糙度过渡 (0.1, 0.3)。
+ * // 材质可单独调整数值，但不需要设置材质 Boolean；视口策略统一控制宏。
+ * // 场景移除或自动服务关闭后恢复关闭状态，捕获视口独立保持默认关闭。
  * // 无有效 GI 覆盖时仅应用采样修正，不施加 GI 衰减。
  * // 粗糙度不高于 0.1 的光滑材质不衰减。
  * // 显式 GI binding 的使用者须先关闭 binding，再释放自己拥有的探针数据。
@@ -91,8 +95,6 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
     private final List<GiProbeData.Binding> bindings = new ArrayList<>();
     private final List<Case> cases = new ArrayList<>();
     private final List<float[]> results = new ArrayList<>();
-    private static final String[] OPTION_PARAMETERS = {"GiSpecularOcclusion",
-        "GiSpecularOcclusionStrength", "GiSpecularOcclusionLuminance", "GiSpecularOcclusionRoughness"};
     private Geometry receiver;
     private Material centerMaterial;
     private SkyLight sky;
@@ -125,6 +127,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         boolean emission;
         boolean bakeBounce;
         boolean defaultsOnly;
+        boolean authoredBoolean;
         int staticMap = -1;
         RenderPath path = RenderPath.Forward;
 
@@ -278,20 +281,6 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         return material;
     }
 
-    private void setOption(Material material, boolean enabled, float strength, boolean defaultsOnly) {
-        for (String name : OPTION_PARAMETERS) {
-            material.clearParam(name);
-        }
-        if (enabled) {
-            material.setBoolean("GiSpecularOcclusion", true);
-            if (!defaultsOnly) {
-                material.setFloat("GiSpecularOcclusionStrength", strength);
-                material.setFloat("GiSpecularOcclusionLuminance", THRESHOLD);
-                material.setVector2("GiSpecularOcclusionRoughness", new Vector2f(0.1f, 0.3f));
-            }
-        }
-    }
-
     private void initDemo() {
         direct.setEnabled(false);
         local.setEnabled(false);
@@ -303,13 +292,13 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             Material material = material(i == 2 ? new ColorRGBA(0.02f, 0.1f, 0.7f, 1f)
                     : new ColorRGBA(1f, 0.65f, 0.15f, 1f), i == 2 ? 0f : 1f, i == 0 ? 0.05f : 0.6f);
             sphere.setMaterial(material);
-            setOption(material, true, 1f, true);
             bindings.add(data.get(0).bind(material, ORIGIN, 0f));
             rootNode.attachChild(sphere);
             if (i == 1) {
                 centerMaterial = material;
             }
         }
+        viewPort.setGiSpecularOcclusionEnabled(true);
         cam.setLocation(new Vector3f(0f, 0f, 6f));
         cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
         flyCam.setMoveSpeed(3f);
@@ -322,11 +311,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             }
             if ("Occlusion".equals(name)) {
                 featureEnabled = !featureEnabled;
-                for (com.jme3.scene.Spatial spatial : rootNode.getChildren()) {
-                    if (spatial instanceof Geometry) {
-                        setOption(((Geometry) spatial).getMaterial(), featureEnabled, 1f, true);
-                    }
-                }
+                viewPort.setGiSpecularOcclusionEnabled(featureEnabled);
             } else if ("GI".equals(name)) {
                 giEnabled = !giEnabled;
                 for (com.jme3.scene.Spatial spatial : rootNode.getChildren()) {
@@ -387,7 +372,8 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         add("deferred-unchanged", 0, 1).path = RenderPath.Deferred;
         add("smooth-gate-boundary", 0, 1).roughness = 0.1f;
         add("roughness-transition", 0, 1).roughness = 0.2f;
-        add("boolean-only-defaults", 0, 1).defaultsOnly = true;
+        add("viewport-only-defaults", 0, 1).defaultsOnly = true;
+        add("viewport-overrides-authored-Boolean", 0, 1).authoredBoolean = true;
         staticCovered = staticLightmap(0.0625f * FastMath.PI, 1f);
         staticEmpty = staticLightmap(0f, 0f);
     }
@@ -418,6 +404,15 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             }
             bindings.clear();
             Material material = material(value.albedo, value.metallic, value.roughness);
+            if (!value.defaultsOnly) {
+                material.setFloat("GiSpecularOcclusionStrength", value.strength);
+                material.setFloat("GiSpecularOcclusionLuminance", THRESHOLD);
+                material.setVector2("GiSpecularOcclusionRoughness", new Vector2f(0.1f, 0.3f));
+            }
+            if (value.authoredBoolean) {
+                // A historical material flag must not override the scene policy.
+                material.setBoolean("GiSpecularOcclusion", true);
+            }
             if (value.volume >= 0) {
                 bindings.add(data.get(value.volume).bind(material,
                         value.outside ? new Vector3f(100f, 100f, 100f) : ORIGIN, 0f));
@@ -441,16 +436,14 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             viewPort.setRenderPath(value.path);
             baselineParameters = new ArrayList<>(material.getParams());
         }
-        setOption(receiver.getMaterial(), stage == 1, value.strength, value.defaultsOnly);
-        if (stage == 2) {
-            Material material = receiver.getMaterial();
-            if (material.getParams().size() != baselineParameters.size()) {
-                throw new AssertionError(value.name + " material parameters not restored");
-            }
-            for (MatParam parameter : baselineParameters) {
-                if (material.getParam(parameter.getName()) != parameter) {
-                    throw new AssertionError(value.name + " changed baseline parameter " + parameter.getName());
-                }
+        viewPort.setGiSpecularOcclusionEnabled(stage == 1);
+        Material material = receiver.getMaterial();
+        if (material.getParams().size() != baselineParameters.size()) {
+            throw new AssertionError(value.name + " viewport switch changed material parameters");
+        }
+        for (MatParam parameter : baselineParameters) {
+            if (material.getParam(parameter.getName()) != parameter) {
+                throw new AssertionError(value.name + " changed baseline parameter " + parameter.getName());
             }
         }
     }

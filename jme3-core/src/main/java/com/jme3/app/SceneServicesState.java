@@ -109,6 +109,8 @@ public final class SceneServicesState extends AbstractAppState {
         catalog.refresh(app.getRootNode());
         physics.update(app, catalog.controls);
         WorldSettings selected = selectWorld();
+        app.getViewPort().setGiSpecularOcclusionEnabled(selected != null && selected.isEnabled()
+                && selected.isGiSpecularOcclusionEnabled());
         app.getViewPort().setHalfResolutionProbeGi(selected != null && selected.isHalfResolutionProbeGi());
         app.getViewPort().setProbeGiFullFallback(selected == null || selected.isProbeGiFullFallback());
         worldSettings.sync(selected, app.getAssetManager(), app.getViewPort(), app.getRenderer().getCaps());
@@ -315,6 +317,7 @@ public final class SceneServicesState extends AbstractAppState {
     public void setEnabled(boolean enabled) {
         if (!enabled) {
             if (app != null) {
+                app.getViewPort().setGiSpecularOcclusionEnabled(false);
                 app.getViewPort().setHalfResolutionProbeGi(false);
                 app.getViewPort().setProbeGiFullFallback(true);
             }
@@ -332,6 +335,7 @@ public final class SceneServicesState extends AbstractAppState {
     @Override
     public void cleanup() {
         if (app != null) {
+            app.getViewPort().setGiSpecularOcclusionEnabled(false);
             app.getViewPort().setHalfResolutionProbeGi(false);
             app.getViewPort().setProbeGiFullFallback(true);
         }
