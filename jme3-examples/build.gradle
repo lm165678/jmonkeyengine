@@ -116,6 +116,14 @@ tasks.register('giProbeInterpolationSmoke', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
 }
 
+tasks.register('giSpecularOcclusionSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    mainClass = 'jme3test.light.TestGiSpecularOcclusion'
+    classpath = sourceSets.main.runtimeClasspath
+    args '--verify'
+}
+
 tasks.register('giPagedStreamingSmoke', JavaExec) {
     group = 'verification'
     dependsOn 'classes'

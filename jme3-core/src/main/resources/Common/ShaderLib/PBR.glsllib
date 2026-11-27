@@ -149,7 +149,8 @@ float computeSpecularAO(float ao, float roughness, float NoV) {
 
 // from Sebastien Lagarde https://seblagarde.files.wordpress.com/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf page 69
 // The Frostbite note's "real roughness" here is the microfacet alpha term,
-// not perceptual roughness. Callers should pass alpha = roughness * roughness.
+// not perceptual roughness. Callers should pass alpha = roughness * roughness
+// and unit-length N/R inputs so the blend is independent of scene scale.
 vec3 getSpecularDominantDir(const in vec3 N, const in vec3 R, const in float alpha){
     vec3 dominant;
 
@@ -209,8 +210,12 @@ float renderProbe(vec3 viewDir, vec3 worldPos, vec3 normal, vec3 norm, float Rou
         #if NB_PROBES >= 1
             // probe blending
             // compute fragment position in probe local space
-            vec3 localPos = wToLocalRot * worldPos;
-            localPos -= probePos.xyz;
+            #ifdef GI_SPECULAR_OCCLUSION
+                vec3 localPos = wToLocalRot * direction;
+            #else
+                vec3 localPos = wToLocalRot * worldPos;
+                localPos -= probePos.xyz;
+            #endif
             // compute normalized distance field
             vec3 localDir = abs(localPos);
             localDir /= scale;
@@ -245,6 +250,17 @@ float renderProbe(vec3 viewDir, vec3 worldPos, vec3 normal, vec3 norm, float Rou
             ndf = dist * invRadius;
         #endif
     }
+
+    #ifdef GI_SPECULAR_OCCLUSION
+        // Opt-in corrected sampling; the disabled variant keeps legacy output.
+        // Dominant direction and horizon fade require a unit parallax direction.
+        float reflectionLengthSquared = dot(rv, rv);
+        if (reflectionLengthSquared > PBR_EPSILON * PBR_EPSILON) {
+            rv *= inversesqrt(reflectionLengthSquared);
+        } else {
+            rv = reflect(-viewDir, normal);
+        }
+    #endif
 
     vec3 indirectDiffuse = vec3(0.0);
     vec3 indirectSpecular = vec3(0.0);

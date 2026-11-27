@@ -7,6 +7,10 @@ float giReceiverCurvature = 0.0;
 float giSkyDiffuseWeight = 1.0;
 // Geometric coverage of total-light volumes, regardless of SH direction.
 float giTotalSkyCoverage = 0.0;
+#ifdef GI_SPECULAR_OCCLUSION
+// Actual diffuse-GI support, independent of total/separated sky replacement.
+float giSpecularSupport = 0.0;
+#endif
 // The first angular moment of visibility describes direction, not radiance.
 vec3 giSkyBentMoment = vec3(0.0);
 vec3 giSkyDirection(vec3 normal) {
@@ -759,6 +763,9 @@ vec4 giSampleIndirectOnPlane(vec3 worldPosition, vec3 normal, vec3 planeNormal) 
         result = giSampleRoots(worldPosition, normal, planeNormal);
     }
     float coverage = result.sky.y;
+    #ifdef GI_SPECULAR_OCCLUSION
+        giSpecularSupport = clamp(coverage, 0.0, 1.0);
+    #endif
     giTotalSkyCoverage = result.sky.z * coverage;
     giSkyBentMoment = result.bent * coverage;
     giSkyDiffuseWeight = mix(1.0, result.sky.x, coverage);
@@ -797,6 +804,9 @@ vec3 giSampleIrradiance(vec3 worldPosition, vec3 normal, vec3 geometryNormal) {
                 lookup.y = clamp(lookup.y * 0.5, inset, 0.5 - inset);
             }
             vec4 cached = texture2D(m_GiStaticLightmap, lookup);
+            #ifdef GI_SPECULAR_OCCLUSION
+                giSpecularSupport = clamp(cached.a, 0.0, 1.0);
+            #endif
             if (inset > 0.0) {
                 vec4 cachedSky = texture2D(m_GiStaticLightmap, vec2(lookup.x, lookup.y + 0.5));
                 giSkyBentMoment = cachedSky.rgb;

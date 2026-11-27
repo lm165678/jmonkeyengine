@@ -32,6 +32,19 @@ MaterialDef PBR Lighting {
         Vector4 GiAtlas
         Float GiBias : 0.05
         Boolean GiEnabled : false
+        // Optional Forward reflection sampling fixes and diffuse-GI specular occlusion.
+        // Unset is disabled: legacy materials acquire no new per-draw parameters.
+        // Clear these four parameters to restore the baseline. See TestGiSpecularOcclusion.
+        Boolean GiSpecularOcclusion
+        // Shader default 1; 0 disables attenuation but retains the sampling fixes.
+        Float GiSpecularOcclusionStrength
+        // Linear white-Lambert response (irradiance / pi) at which attenuation ends.
+        // Evaluated before albedo, metallic, AO and display exposure.
+        // Shader default 0.125, including materials loaded from older scenes.
+        Float GiSpecularOcclusionLuminance
+        // Perceptual roughness: no attenuation below x, full estimate above y.
+        // Shader default (0.1, 0.3).
+        Vector2 GiSpecularOcclusionRoughness
         // Internal render-thread bake override; leave false in applications.
         Boolean GiBakeBounce : false
         // 0 replaces environment diffuse inside GI coverage; 1 explicitly adds it.
@@ -279,6 +292,11 @@ MaterialDef PBR Lighting {
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
             HSV_OFFSET : HSVOffset
+            // Preserve existing define IDs and disabled material sorting.
+            GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
+            GI_SPECULAR_OCCLUSION_STRENGTH : GiSpecularOcclusionStrength
+            GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
+            GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
         }
     }
 

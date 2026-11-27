@@ -17,6 +17,7 @@
 
 #import "Common/ShaderLib/module/pbrlighting/PBRLightingUtils.glsllib"
 #import "Common/ShaderLib/Deferred/PbrIndirect.glsllib"
+#import "Common/ShaderLib/GI/SpecularOcclusion.glsllib"
 
 #ifdef DEBUG_VALUES_MODE
     uniform int m_DebugValuesMode;
@@ -145,8 +146,21 @@ void main(){
     #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT)
         volumeIrradiance = giSampleIrradiance(wpos, surface.normal, surface.geometryNormal);
     #endif
+    #ifdef GI_FORWARD_SPECULAR_OCCLUSION
+        vec3 specularIllumination = volumeIrradiance;
+        #ifdef ENVIRONMENT_LIGHTING
+            // Include visible live sky in separated mode and at volume edges.
+            specularIllumination += shNativeIrradiance(g_SkySh, giSkyDirection(surface.normal))
+                    * giSkyDiffuseWeight * g_SkyIntensity;
+        #endif
+        float giSpecularWeight = giSpecularVisibility(specularIllumination, surface.roughness);
+    #endif
     // Calculate env probes
     PBRLightingUtils_computeProbesContribution(surface);
+    #ifdef GI_FORWARD_SPECULAR_OCCLUSION
+        // The local reflection binding supplies zero diffuse SH.
+        surface.envLightContribution *= giSpecularWeight;
+    #endif
     #ifdef ENVIRONMENT_LIGHTING
         #ifdef GI_CAPTURE_SKY
             float skyHemisphere;
@@ -168,6 +182,9 @@ void main(){
                     surface.specularColor, surface.roughness, surface.NdotV, reflected,
                     g_SkyMipCount) * g_SkyIntensity * (1.0 - environmentReflectionCoverage) * computeSpecularAO(clamp(surface.ao.r, 0.0, 1.0),
                     surface.roughness, surface.NdotV)
+                    #ifdef GI_FORWARD_SPECULAR_OCCLUSION
+                        * giSpecularWeight
+                    #endif
                     #ifdef GI_CAPTURE_SKY
                         * skyHemisphere
                     #endif
