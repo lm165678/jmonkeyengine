@@ -944,8 +944,19 @@ final class BinaryOutputCapsule implements OutputCapsule {
         }
         int length = value.limit();
         write(length);
-        for (int x = 0; x < length; x++) {
-            writeForBuffer(value.get(x));
+        if (value.hasArray()) {
+            baos.write(value.array(), value.arrayOffset(), length);
+        } else {
+            // Serialize indices 0..limit without disturbing a live buffer's
+            // position or mark, including direct and read-only image data.
+            ByteBuffer source = value.duplicate();
+            source.position(0);
+            byte[] chunk = new byte[Math.min(length, 8192)];
+            while (source.hasRemaining()) {
+                int count = Math.min(source.remaining(), chunk.length);
+                source.get(chunk, 0, count);
+                baos.write(chunk, 0, count);
+            }
         }
     }
 

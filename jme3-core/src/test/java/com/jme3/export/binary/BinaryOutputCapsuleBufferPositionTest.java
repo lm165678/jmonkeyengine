@@ -40,14 +40,81 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
+import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 public class BinaryOutputCapsuleBufferPositionTest {
+
+    @Test
+    public void byteBufferPayloadMatchesLegacyWritesAcrossBufferKinds() throws IOException {
+        for (int length : new int[] {0, 1, 8191, 8192, 8193, 65543}) {
+            for (ByteBuffer source : byteBufferVariants(length)) {
+                source.order(ByteOrder.LITTLE_ENDIAN);
+                source.position(Math.min(1, source.limit()));
+                source.mark();
+                int mark = source.position();
+                source.position(Math.min(3, source.limit()));
+                int position = source.position();
+
+                BinaryOutputCapsule legacy = capsule();
+                legacy.write(source.limit());
+                for (int index = 0; index < source.limit(); index++) {
+                    legacy.writeForBuffer(source.get(index));
+                }
+                legacy.finish();
+
+                BinaryOutputCapsule actual = capsule();
+                actual.write(source);
+                actual.finish();
+                assertArrayEquals(legacy.bytes, actual.bytes);
+                assertEquals(position, source.position());
+                assertEquals(length, source.limit());
+                assertEquals(ByteOrder.LITTLE_ENDIAN, source.order());
+                source.reset();
+                assertEquals(mark, source.position());
+            }
+        }
+
+        BinaryOutputCapsule nullBuffer = capsule();
+        nullBuffer.write((ByteBuffer) null);
+        nullBuffer.finish();
+        BinaryOutputCapsule legacyNull = capsule();
+        legacyNull.write(BinaryOutputCapsule.NULL_OBJECT);
+        legacyNull.finish();
+        assertArrayEquals(legacyNull.bytes, nullBuffer.bytes);
+    }
+
+    private static BinaryOutputCapsule capsule() {
+        return new BinaryOutputCapsule(new BinaryExporter(), new BinaryClassObject());
+    }
+
+    private static List<ByteBuffer> byteBufferVariants(int length) {
+        byte[] values = new byte[length + 14];
+        for (int index = 0; index < values.length; index++) {
+            values[index] = (byte) (index * 131 + 17);
+        }
+        ByteBuffer heap = ByteBuffer.wrap(Arrays.copyOf(values, values.length));
+        heap.limit(length);
+        ByteBuffer heapParent = ByteBuffer.wrap(values);
+        heapParent.position(7);
+        ByteBuffer heapSlice = heapParent.slice();
+        heapSlice.limit(length);
+        ByteBuffer directParent = ByteBuffer.allocateDirect(values.length);
+        directParent.put(values);
+        directParent.position(7);
+        ByteBuffer directSlice = directParent.slice();
+        directSlice.limit(length);
+        return Arrays.asList(heap, heapSlice, heapSlice.asReadOnlyBuffer(),
+                directSlice, directSlice.asReadOnlyBuffer());
+    }
 
     @Test
     public void savePreservesNioBufferPositions() throws IOException {
