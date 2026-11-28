@@ -1,9 +1,11 @@
 package com.jme3.renderer.lwjgl;
 
 import com.jme3.app.LegacyApplication;
+import com.jme3.asset.AssetManager;
 import com.jme3.math.Matrix3f;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
+import com.jme3.shader.plugins.ShaderAssetKey;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
 import java.io.IOException;
@@ -25,6 +27,8 @@ import static org.lwjgl.opengl.GL43.*;
  * without depending on a particular HDR environment or prefilter resolution.
  * Both material-toggle variants are checked. Invoke main with {@code --legacy}
  * to emit disabled-variant float bits for comparison with pre-change resources.
+ * The complete PBR ShaderNode fragment also compiles as GLSL150 without an outer
+ * GLSLCompat import, matching the generated asset-thumbnail shader contract.
  */
 @EnabledIfSystemProperty(named = "jme.nativeShaderTests", matches = "true")
 public class ProbeParallaxShaderTest {
@@ -47,6 +51,7 @@ public class ProbeParallaxShaderTest {
             public void initialize() {
                 super.initialize();
                 try {
+                    verifyStandalonePbrNode(getAssetManager());
                     for (boolean horizonFade : new boolean[]{false, true}) {
                         verify(horizonFade, false);
                         if (!legacyOnly) {
@@ -79,6 +84,47 @@ public class ProbeParallaxShaderTest {
         } finally {
             application.stop(true);
         }
+    }
+
+    private static void verifyStandalonePbrNode(AssetManager assets) {
+        String node = (String) assets.loadAsset(new ShaderAssetKey(
+                "Common/MatDefs/ShaderNodes/PBRLighting/pbrLighting.frag", true));
+        String inputs = "uniform vec3 worldNormal;\nuniform vec3 viewDir;\n"
+                + "uniform vec3 worldPosition;\nuniform vec4 lightColor;\n"
+                + "uniform vec4 lightPosition;\nuniform mat4 viewMatrixInverse;\n"
+                + "uniform vec4 lightDirection;\nuniform float metallic;\n"
+                + "uniform float roughness;\nuniform vec4 baseColor;\n"
+                + "uniform vec4 ambientLightColor;\nuniform float ao;\n"
+                + "out vec4 outColor;\n";
+        node = node.replace("void main(){", inputs + "void main(){");
+        // These sampler aliases are emitted by Glsl150ShaderGenerator. In
+        // particular, it does not provide the GLSLCompat-only mat3_sub alias.
+        String header = "#version 150\n#define texture2D texture\n"
+                + "#define textureCubeLod textureLod\n";
+        for (boolean corrections : new boolean[]{false, true}) {
+            int vertex = glCreateShader(GL_VERTEX_SHADER);
+            int fragment = glCreateShader(GL_FRAGMENT_SHADER);
+            int program = glCreateProgram();
+            try {
+                glShaderSource(vertex, "#version 150\nvoid main() { gl_Position = vec4(0.0); }\n");
+                glCompileShader(vertex);
+                assertEquals(GL_TRUE, glGetShaderi(vertex, GL_COMPILE_STATUS), glGetShaderInfoLog(vertex));
+                glShaderSource(fragment, header + (corrections
+                        ? "#define GI_SPECULAR_OCCLUSION\n" : "") + node);
+                glCompileShader(fragment);
+                assertEquals(GL_TRUE, glGetShaderi(fragment, GL_COMPILE_STATUS),
+                        "Standalone PBR ShaderNode GLSL150: " + glGetShaderInfoLog(fragment));
+                glAttachShader(program, vertex);
+                glAttachShader(program, fragment);
+                glLinkProgram(program);
+                assertEquals(GL_TRUE, glGetProgrami(program, GL_LINK_STATUS), glGetProgramInfoLog(program));
+            } finally {
+                glDeleteProgram(program);
+                glDeleteShader(fragment);
+                glDeleteShader(vertex);
+            }
+        }
+        System.out.println("PBR_NODE_STANDALONE_GLSL150_PASS");
     }
 
     private static void verify(boolean horizonFade, boolean corrections) throws IOException {

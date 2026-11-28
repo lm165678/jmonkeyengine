@@ -1,3 +1,8 @@
+## 2026-11-28 PBR ShaderNode thumbnail compilation
+
+- The SDK thumbnail error `Default.frag`, GLSL150, `C1503: undefined variable mat3_sub` came from an old implicit dependency in `PBR.glsllib`. The built-in PBRLighting ShaderNode imports Lighting and PBR libraries; its generated entry supplies texture aliases but not the GLSLCompat matrix helper. The compiler still checks the unused reflection helper in the direct-lighting node. The dependency predates the GI specular option and the intensity-default change.
+- `renderProbe` now extracts the three matrix columns directly. This is equivalent to the compatibility helper and avoids importing a full entry-point compatibility layer into generated shaders. It adds no textures, passes or rendering features. `ProbeParallaxShaderTest` compiles and links the actual expanded ShaderNode fragment under GLSL150, with the option off and on. Current resources pass; the old resource reproduces the exact undefined-variable error. Existing parallax tests pass and all 12 legacy samples / 48 float channels remain bit-identical. Evidence: `build/pbr-node-compat-check/{compile.log,run.log,before.log,legacy-bits.log}`. No SDK build or deployment was performed; the user's next build needs the corrected engine resource.
+
 ## 2026-11-28 scene-owned GI specular macro switch
 
 - Compatible implementation pair: engine `104007383` and SDK `495fadbf48c953a7a203a353a4806e731e2f6197`. Documentation-only checkpoints may follow. Matching source was verified through targeted compilation and isolated programs; the user owns the paired engine export and SDK rebuild.
