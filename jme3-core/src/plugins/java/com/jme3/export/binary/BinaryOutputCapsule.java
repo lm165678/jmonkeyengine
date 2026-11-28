@@ -62,6 +62,7 @@ final class BinaryOutputCapsule implements OutputCapsule {
     protected byte[] bytes;
     protected BinaryExporter exporter;
     protected BinaryClassObject cObj;
+    private byte[] arrayBuffer;
 
     public BinaryOutputCapsule(BinaryExporter exporter, BinaryClassObject bco) {
         this.baos = new ByteArrayOutputStream();
@@ -470,6 +471,15 @@ final class BinaryOutputCapsule implements OutputCapsule {
         // collection!!!
         bytes = baos.toByteArray();
         baos = null;
+        arrayBuffer = null;
+    }
+
+    private byte[] arrayBuffer(int length, int maximumBytesPerElement) {
+        int capacity = (int) Math.min(8192L, (long) length * maximumBytesPerElement);
+        if (arrayBuffer == null || arrayBuffer.length < capacity) {
+            arrayBuffer = new byte[capacity];
+        }
+        return arrayBuffer;
     }
 
     // byte primitive
@@ -522,8 +532,37 @@ final class BinaryOutputCapsule implements OutputCapsule {
             return;
         }
         write(value.length);
-        for (int x = 0; x < value.length; x++)
-            write(value[x]);
+        if (value.length == 0) {
+            return;
+        }
+        byte[] buffer = arrayBuffer(value.length, 5);
+        int written = 0;
+        for (int element : value) {
+            if (buffer.length - written < 5) {
+                baos.write(buffer, 0, written);
+                written = 0;
+            }
+            // Preserve the scalar deflate format, including its two sentinels.
+            if (element == NULL_OBJECT || element == DEFAULT_OBJECT) {
+                buffer[written++] = (byte) element;
+                continue;
+            }
+            int size = (32 - Integer.numberOfLeadingZeros(element) + 7) >>> 3;
+            buffer[written++] = (byte) size;
+            if (size == 4) {
+                buffer[written++] = (byte) (element >>> 24);
+            }
+            if (size >= 3) {
+                buffer[written++] = (byte) (element >>> 16);
+            }
+            if (size >= 2) {
+                buffer[written++] = (byte) (element >>> 8);
+            }
+            if (size >= 1) {
+                buffer[written++] = (byte) element;
+            }
+        }
+        baos.write(buffer, 0, written);
     }
 
     protected void write(int[][] value) throws IOException {
@@ -553,8 +592,24 @@ final class BinaryOutputCapsule implements OutputCapsule {
             return;
         }
         write(value.length);
-        for (int x = 0; x < value.length; x++)
-            write(value[x]);
+        if (value.length == 0) {
+            return;
+        }
+        byte[] buffer = arrayBuffer(value.length, 4);
+        int written = 0;
+        for (float element : value) {
+            if (buffer.length - written < 4) {
+                baos.write(buffer, 0, written);
+                written = 0;
+            }
+            // Arrays use big endian ByteUtils encoding, unlike NIO buffers.
+            int bits = Float.floatToIntBits(element);
+            buffer[written++] = (byte) (bits >>> 24);
+            buffer[written++] = (byte) (bits >>> 16);
+            buffer[written++] = (byte) (bits >>> 8);
+            buffer[written++] = (byte) bits;
+        }
+        baos.write(buffer, 0, written);
     }
 
     protected void write(float[][] value) throws IOException {
