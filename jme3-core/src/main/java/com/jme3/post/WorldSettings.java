@@ -64,6 +64,12 @@ public final class WorldSettings extends AbstractControl {
     private boolean lightmapMipEnabled = DEFAULT_LIGHTMAP_MIP_ENABLED;
     private boolean directionalLightmapEnabled = DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED;
     private boolean giSpecularOcclusionEnabled;
+    /** Preserve environment reflections below this perceptual roughness by default. */
+    public static final float DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START = 0.1f;
+    /** Apply the full GI attenuation estimate above this roughness by default. */
+    public static final float DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END = 0.3f;
+    private float giSpecularOcclusionRoughnessStart = DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START;
+    private float giSpecularOcclusionRoughnessEnd = DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END;
 
     /**
      * Selects optional GI-driven environment specular occlusion for this world.
@@ -94,6 +100,44 @@ public final class WorldSettings extends AbstractControl {
     /** @return the saved scene policy, default false */
     public boolean isGiSpecularOcclusionEnabled() {
         return giSpecularOcclusionEnabled;
+    }
+
+    /**
+     * Sets the perceptual roughness interval for GI-driven specular attenuation.
+     * Reflections at or below start are retained; at or above end the full GI
+     * estimate is applied, with a smooth transition between them. This controls
+     * attenuation, not whether a material has specular reflection. Defaults are
+     * 0.1 and 0.3, including old J3O files. No rebake or material edit is required.
+     * Set on the application thread; ignored while the feature is disabled.
+     * <pre>{@code
+     * // 第一步：获取已加载场景的配置，设置粗糙度平滑过渡区间。
+     * WorldSettings world = scene.getControl(WorldSettings.class);
+     * world.setGiSpecularOcclusionRoughnessRange(0.1f, 0.3f);
+     * // 第二步：开启场景宏；低粗糙度保留反射，高粗糙度完整应用 GI 衰减。
+     * world.setGiSpecularOcclusionEnabled(true);
+     * // 第三步：保存 J3O 可保留数值；关闭开关恢复原反射。
+     * world.setGiSpecularOcclusionEnabled(false);
+     * }</pre>
+     * @param start no attenuation at or below this perceptual roughness
+     * @param end full attenuation at or above this perceptual roughness
+     * @throws IllegalArgumentException unless 0 <= start < end <= 1 and both are finite
+     */
+    public void setGiSpecularOcclusionRoughnessRange(float start, float end) {
+        if (!Float.isFinite(start) || !Float.isFinite(end) || start < 0f || start >= end || end > 1f) {
+            throw new IllegalArgumentException("GI specular roughness requires 0 <= start < end <= 1.");
+        }
+        giSpecularOcclusionRoughnessStart = start;
+        giSpecularOcclusionRoughnessEnd = end;
+    }
+
+    /** @return roughness below which GI does not attenuate reflections, default 0.1 */
+    public float getGiSpecularOcclusionRoughnessStart() {
+        return giSpecularOcclusionRoughnessStart;
+    }
+
+    /** @return roughness above which the full GI estimate is used, default 0.3 */
+    public float getGiSpecularOcclusionRoughnessEnd() {
+        return giSpecularOcclusionRoughnessEnd;
     }
 
     /**
@@ -452,6 +496,10 @@ public final class WorldSettings extends AbstractControl {
         capsule.write(lightmapMipEnabled, "lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         capsule.write(directionalLightmapEnabled, "directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
         capsule.write(giSpecularOcclusionEnabled, "giSpecularOcclusionEnabled", false);
+        capsule.write(giSpecularOcclusionRoughnessStart, "giSpecularOcclusionRoughnessStart",
+                DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START);
+        capsule.write(giSpecularOcclusionRoughnessEnd, "giSpecularOcclusionRoughnessEnd",
+                DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END);
         capsule.write(options.keySet().toArray(new String[0]), "optionNames", new String[0]);
         double[] values = new double[options.size()];
         int index = 0;
@@ -470,6 +518,13 @@ public final class WorldSettings extends AbstractControl {
         lightmapMipEnabled = capsule.readBoolean("lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         directionalLightmapEnabled = capsule.readBoolean("directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
         giSpecularOcclusionEnabled = capsule.readBoolean("giSpecularOcclusionEnabled", false);
+        try {
+            setGiSpecularOcclusionRoughnessRange(
+                    capsule.readFloat("giSpecularOcclusionRoughnessStart", DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START),
+                    capsule.readFloat("giSpecularOcclusionRoughnessEnd", DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid GI specular roughness range", invalid);
+        }
         postProcessing = capsule.readByteArray("postProcessing", new byte[0]);
         priority = capsule.readInt("priority", 0);
         displayOutput = capsule.readEnum("displayOutput", DisplayOutput.class, DisplayOutput.Application);

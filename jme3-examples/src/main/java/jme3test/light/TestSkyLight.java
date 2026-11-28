@@ -25,8 +25,9 @@ import java.util.ArrayList;
  * texture changes and separately rebake any static GI volumes. Rendering and
  * lifecycle changes run on the application's render thread.
  * SkyLight.get/setIntensity scales diffuse and fallback reflections without
- * changing the background or recapturing maps. Default 1; 0 disables the
- * contribution. The final smoke phases check 0, 0.5 and restored 1 in every path.
+ * changing the background or recapturing maps. New lights default to 0.05;
+ * this fixture explicitly uses unit intensity as its reference. The final smoke
+ * phases check 0, 0.5 and restored unit intensity in every path.
  */
 public final class TestSkyLight extends SimpleApplication {
     private int frames;
@@ -90,6 +91,7 @@ public final class TestSkyLight extends SimpleApplication {
         }
         // 第二步：控制天空捕捉质量；普通帧不会重新烘焙。
         skyLighting = sky.getControl(SkyLightControl.class);
+        skyLighting.getLight().setIntensity(1f);
         skyLighting.setResolution(16);
         rootNode.attachChild(sky);
         skySpatial = sky;
@@ -201,7 +203,7 @@ public final class TestSkyLight extends SimpleApplication {
             data = null;
         }
         if (frames >= 100 && frames % 4 == 0) {
-            // 第五步：渲染线程调节天光，无需重新捕捉；最后恢复默认 1。
+            // 第五步：渲染线程调节天光，无需重新捕捉；最后恢复测试基准强度 1。
             int phase = (frames - 100) / 32;
             skyLighting.getLight().setIntensity(phase == 0 ? 0f : phase == 1 ? 0.5f : 1f);
             viewPort.setRenderPath(paths[((frames - 100) / 4) % 4]);

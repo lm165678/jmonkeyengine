@@ -55,6 +55,7 @@ public class GiSkyIsolationTest {
         GiProbeVolume volume = new GiProbeVolume();
         root.attachChild(volume);
         SkyLight sky = new SkyLight();
+        float initialIntensity = sky.getIntensity();
         sky.setShCoeffs(new Vector3f[]{new Vector3f(), new Vector3f(), new Vector3f(),
             new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f()});
         sky.setReady(true);
@@ -66,7 +67,7 @@ public class GiSkyIsolationTest {
         sky.setIntensity(2);
         assertEquals("Stale (rebake)", volume.getSkyBakeStatus());
         assertSame(baked, volume.getData());
-        sky.setIntensity(1);
+        sky.setIntensity(initialIntensity);
         assertEquals("Current", volume.getSkyBakeStatus());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         BinaryExporter.getInstance().save(root, out);

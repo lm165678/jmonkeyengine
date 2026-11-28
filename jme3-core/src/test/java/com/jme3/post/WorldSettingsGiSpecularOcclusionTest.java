@@ -33,17 +33,55 @@ public class WorldSettingsGiSpecularOcclusionTest {
         WorldSettings settings = new WorldSettings();
         original.addControl(settings);
         assertFalse(settings.isGiSpecularOcclusionEnabled());
+        assertRange(settings, 0.1f, 0.3f);
         // The false serialization default omits this field, as in old scenes.
-        assertFalse(roundTrip(original).getControl(WorldSettings.class).isGiSpecularOcclusionEnabled());
+        WorldSettings missingFields = roundTrip(original).getControl(WorldSettings.class);
+        assertFalse(missingFields.isGiSpecularOcclusionEnabled());
+        assertRange(missingFields, 0.1f, 0.3f);
         settings.setGiSpecularOcclusionEnabled(true);
+        settings.setGiSpecularOcclusionRoughnessRange(0.4f, 0.8f);
         Node loaded = roundTrip(original);
         WorldSettings restored = loaded.getControl(WorldSettings.class);
         assertTrue(restored.isGiSpecularOcclusionEnabled());
+        assertRange(restored, 0.4f, 0.8f);
         WorldSettings clone = loaded.clone(true).getControl(WorldSettings.class);
         clone.setGiSpecularOcclusionEnabled(false);
+        clone.setGiSpecularOcclusionRoughnessRange(0.2f, 0.6f);
         assertTrue(restored.isGiSpecularOcclusionEnabled());
+        assertRange(restored, 0.4f, 0.8f);
         restored.setGiSpecularOcclusionEnabled(false);
-        assertFalse(roundTrip(loaded).getControl(WorldSettings.class).isGiSpecularOcclusionEnabled());
+        WorldSettings disabled = roundTrip(loaded).getControl(WorldSettings.class);
+        assertFalse(disabled.isGiSpecularOcclusionEnabled());
+        assertRange(disabled, 0.4f, 0.8f);
+    }
+
+    @Test
+    public void invalidRoughnessRangesDoNotPartiallyChangeEitherPolicy() {
+        WorldSettings world = new WorldSettings();
+        ViewPort view = new ViewPort("policy", new Camera(16, 16));
+        world.setGiSpecularOcclusionRoughnessRange(0.2f, 0.7f);
+        view.setGiSpecularOcclusionRoughnessRange(0.2f, 0.7f);
+        float[][] invalid = {{Float.NaN, 0.3f}, {0.1f, Float.NaN},
+            {Float.NEGATIVE_INFINITY, 0.3f}, {0.1f, Float.POSITIVE_INFINITY},
+            {-0.01f, 0.3f}, {0.1f, 1.01f}, {0.4f, 0.2f}, {0.3f, 0.3f}, {1f, 1f}};
+        for (float[] range : invalid) {
+            try {
+                world.setGiSpecularOcclusionRoughnessRange(range[0], range[1]);
+                fail("WorldSettings accepted an invalid roughness range");
+            } catch (IllegalArgumentException expected) {
+                assertRange(world, 0.2f, 0.7f);
+            }
+            try {
+                view.setGiSpecularOcclusionRoughnessRange(range[0], range[1]);
+                fail("ViewPort accepted an invalid roughness range");
+            } catch (IllegalArgumentException expected) {
+                assertRange(view, 0.2f, 0.7f);
+            }
+        }
+        world.setGiSpecularOcclusionRoughnessRange(0f, 1f);
+        view.setGiSpecularOcclusionRoughnessRange(0f, 1f);
+        assertRange(world, 0f, 1f);
+        assertRange(view, 0f, 1f);
     }
 
     @Test
@@ -53,20 +91,26 @@ public class WorldSettingsGiSpecularOcclusionTest {
         services.initialize(app.getStateManager(), app);
         try {
             Node authored = world("saved world", 0, true);
+            authored.getControl(WorldSettings.class).setGiSpecularOcclusionRoughnessRange(0.4f, 0.8f);
             Node loaded = roundTrip(authored);
             assertFalse(app.getViewPort().isGiSpecularOcclusionEnabled());
             app.getRootNode().attachChild(loaded);
             services.update(0f);
             assertTrue(app.getViewPort().isGiSpecularOcclusionEnabled());
+            assertRange(app.getViewPort(), 0.4f, 0.8f);
             loaded.getControl(WorldSettings.class).setGiSpecularOcclusionEnabled(false);
+            loaded.getControl(WorldSettings.class).setGiSpecularOcclusionRoughnessRange(0.2f, 0.6f);
             services.update(0f);
             assertFalse(app.getViewPort().isGiSpecularOcclusionEnabled());
+            assertRange(app.getViewPort(), 0.2f, 0.6f);
             loaded.getControl(WorldSettings.class).setGiSpecularOcclusionEnabled(true);
             services.update(0f);
             assertTrue(app.getViewPort().isGiSpecularOcclusionEnabled());
+            assertRange(app.getViewPort(), 0.2f, 0.6f);
             loaded.removeFromParent();
             services.update(0f);
             assertFalse(app.getViewPort().isGiSpecularOcclusionEnabled());
+            assertRange(app.getViewPort(), 0.1f, 0.3f);
         } finally {
             services.cleanup();
         }
@@ -125,8 +169,10 @@ public class WorldSettingsGiSpecularOcclusionTest {
             int scans = app.sceneRoot.scans;
             for (boolean enabled : new boolean[]{true, false, true, false}) {
                 settings.setGiSpecularOcclusionEnabled(enabled);
+                settings.setGiSpecularOcclusionRoughnessRange(enabled ? 0.4f : 0.2f, 0.8f);
                 services.update(0f);
                 assertEquals(enabled, app.getViewPort().isGiSpecularOcclusionEnabled());
+                assertRange(app.getViewPort(), enabled ? 0.4f : 0.2f, 0.8f);
                 assertEquals(scans, app.sceneRoot.scans);
                 assertEquals(revision, material.getContentRevision());
                 assertEquals(1, material.getParams().size());
@@ -199,6 +245,16 @@ public class WorldSettingsGiSpecularOcclusionTest {
         settings.setGiSpecularOcclusionEnabled(enabled);
         world.addControl(settings);
         return world;
+    }
+
+    private static void assertRange(WorldSettings world, float start, float end) {
+        assertEquals(start, world.getGiSpecularOcclusionRoughnessStart(), 0f);
+        assertEquals(end, world.getGiSpecularOcclusionRoughnessEnd(), 0f);
+    }
+
+    private static void assertRange(ViewPort view, float start, float end) {
+        assertEquals(start, view.getGiSpecularOcclusionRoughnessStart(), 0f);
+        assertEquals(end, view.getGiSpecularOcclusionRoughnessEnd(), 0f);
     }
 
     private static Node roundTrip(Node scene) throws Exception {

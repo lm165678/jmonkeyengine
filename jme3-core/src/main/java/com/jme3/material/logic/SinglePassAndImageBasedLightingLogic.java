@@ -66,6 +66,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
     private final int nbLightsDefineId;
     private final int nbProbesDefineId;
     private final int useAmbientLightDefineId;
+    private final boolean giSpecularOcclusion;
 
     public SinglePassAndImageBasedLightingLogic(TechniqueDef techniqueDef) {
         super(techniqueDef);
@@ -73,6 +74,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
         nbLightsDefineId = techniqueDef.addShaderUnmappedDefine(DEFINE_NB_LIGHTS, VarType.Int);
         nbProbesDefineId = techniqueDef.addShaderUnmappedDefine(DEFINE_NB_PROBES, VarType.Int);
         useAmbientLightDefineId = techniqueDef.addShaderUnmappedDefine(DEFINE_USE_AMBIENT_LIGHT, VarType.Boolean);
+        giSpecularOcclusion = techniqueDef.getShaderParamDefineId("GiSpecularOcclusion") != null;
     }
 
     @Override
@@ -285,6 +287,9 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
 
     @Override
     public void render(RenderManager renderManager, Shader shader, Geometry geometry, LightList lights, BindUnits lastBindUnits) {
+        if (giSpecularOcclusion) {
+            renderManager.bindGiSpecularOcclusion(shader);
+        }
         int shadowUnits = renderManager.bindManagedShadows(shader, lastBindUnits.textureUnit);
         int nbRenderedLights = 0;
         Renderer renderer = renderManager.getRenderer();

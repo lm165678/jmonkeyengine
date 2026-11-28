@@ -42,8 +42,8 @@ MaterialDef PBR Lighting {
         // Evaluated before albedo, metallic, AO and display exposure.
         // Shader default 0.125, including materials loaded from older scenes.
         Float GiSpecularOcclusionLuminance
-        // Perceptual roughness: no attenuation below x, full estimate above y.
-        // Shader default (0.1, 0.3).
+        // Runtime uniform hook supplied by WorldSettings / ViewPort, default (0.1, 0.3).
+        // The scene policy overrides legacy per-material values without material edits.
         Vector2 GiSpecularOcclusionRoughness
         // Internal render-thread bake override; leave false in applications.
         Boolean GiBakeBounce : false

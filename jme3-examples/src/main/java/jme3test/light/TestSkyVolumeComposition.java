@@ -88,6 +88,8 @@ public final class TestSkyVolumeComposition extends SimpleApplication {
         Spatial background = SkyFactory.createSky(assetManager, cube, SkyFactory.EnvMapType.CubeMap);
         rootNode.attachChild(background);
         sky = background.getControl(SkyLightControl.class);
+        // Quantitative lighting fixtures use an explicit unit reference.
+        sky.getLight().setIntensity(1f);
         sky.setResolution(16);
         receiver = new Geometry("receiver", new Box(0.3f, 0.3f, 0.02f));
         receiver.setMobility(Mobility.Dynamic);

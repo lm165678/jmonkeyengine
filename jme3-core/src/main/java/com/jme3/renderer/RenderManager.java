@@ -50,6 +50,7 @@ import com.jme3.material.Technique;
 import com.jme3.material.TechniqueDef;
 import com.jme3.math.FastMath;
 import com.jme3.math.Matrix4f;
+import com.jme3.math.Vector2f;
 import com.jme3.post.SceneProcessor;
 import com.jme3.profile.AppProfiler;
 import com.jme3.profile.AppStep;
@@ -99,6 +100,7 @@ public class RenderManager {
     private final java.util.Map<ViewPort, com.jme3.shadow.ShadowManager> shadowManagers = new java.util.IdentityHashMap<>();
     private com.jme3.shadow.ShadowManager currentShadows;
     private ViewPort currentViewPort;
+    private final Vector2f giSpecularRoughness = new Vector2f();
 
     /**
      * Internal technique-selection hook for the active viewport's GI specular
@@ -116,6 +118,16 @@ public class RenderManager {
         }
         RenderPath selected = currentViewPort.getRenderPath();
         return (selected == null ? renderPath : selected) == RenderPath.Forward;
+    }
+
+    /** Internal lighting hook; uploads two scalars without changing source materials. */
+    public void bindGiSpecularOcclusion(Shader shader) {
+        if (isGiSpecularOcclusionEnabled()) {
+            giSpecularRoughness.set(currentViewPort.getGiSpecularOcclusionRoughnessStart(),
+                    currentViewPort.getGiSpecularOcclusionRoughnessEnd());
+            shader.getUniform("m_GiSpecularOcclusionRoughness").setValue(
+                    com.jme3.shader.VarType.Vector2, giSpecularRoughness);
+        }
     }
 
     /**

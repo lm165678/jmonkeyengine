@@ -66,6 +66,8 @@ import com.jme3.util.SafeArrayList;
  */
 public class ViewPort {
     private boolean giSpecularOcclusionEnabled;
+    private float giSpecularOcclusionRoughnessStart = com.jme3.post.WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START;
+    private float giSpecularOcclusionRoughnessEnd = com.jme3.post.WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END;
     private boolean halfResolutionProbeGi;
     private boolean probeGiFullFallback = true;
     private ProbeGiObserver probeGiObserver;
@@ -101,6 +103,46 @@ public class ViewPort {
     /** @return this viewport's GI specular policy, default false */
     public boolean isGiSpecularOcclusionEnabled() {
         return giSpecularOcclusionEnabled;
+    }
+
+    /**
+     * Sets the scene-wide perceptual roughness transition, default 0.1 to 0.3.
+     * At or below start, preserve reflections; at or above end, use the full
+     * GI attenuation estimate. No material parameters or GPU batches are changed.
+     * Use WorldSettings for automatically managed scenes. Set on the render
+     * thread; changing an enabled policy resets this viewport's temporal history.
+     * <pre>{@code
+     * // 第一步：手动管理视口时设置粗糙度过渡，无须遍历材质。
+     * viewPort.setGiSpecularOcclusionRoughnessRange(0.1f, 0.3f);
+     * // 第二步：启用宏；关闭时数值保留，但不参与着色。
+     * viewPort.setGiSpecularOcclusionEnabled(true);
+     * viewPort.setGiSpecularOcclusionEnabled(false);
+     * }</pre>
+     * @param start no attenuation at or below this roughness
+     * @param end full attenuation at or above this roughness
+     * @throws IllegalArgumentException unless 0 <= start < end <= 1 and both are finite
+     */
+    public void setGiSpecularOcclusionRoughnessRange(float start, float end) {
+        if (!Float.isFinite(start) || !Float.isFinite(end) || start < 0f || start >= end || end > 1f) {
+            throw new IllegalArgumentException("GI specular roughness requires 0 <= start < end <= 1.");
+        }
+        if (giSpecularOcclusionRoughnessStart != start || giSpecularOcclusionRoughnessEnd != end) {
+            giSpecularOcclusionRoughnessStart = start;
+            giSpecularOcclusionRoughnessEnd = end;
+            if (giSpecularOcclusionEnabled && temporalScene != null) {
+                temporalScene.resetHistory();
+            }
+        }
+    }
+
+    /** @return the viewport's no-attenuation roughness boundary */
+    public float getGiSpecularOcclusionRoughnessStart() {
+        return giSpecularOcclusionRoughnessStart;
+    }
+
+    /** @return the viewport's full-attenuation roughness boundary */
+    public float getGiSpecularOcclusionRoughnessEnd() {
+        return giSpecularOcclusionRoughnessEnd;
     }
 
     /**

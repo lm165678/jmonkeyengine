@@ -109,6 +109,11 @@ public final class SceneServicesState extends AbstractAppState {
         catalog.refresh(app.getRootNode());
         physics.update(app, catalog.controls);
         WorldSettings selected = selectWorld();
+        app.getViewPort().setGiSpecularOcclusionRoughnessRange(
+                selected == null ? WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START
+                        : selected.getGiSpecularOcclusionRoughnessStart(),
+                selected == null ? WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END
+                        : selected.getGiSpecularOcclusionRoughnessEnd());
         app.getViewPort().setGiSpecularOcclusionEnabled(selected != null && selected.isEnabled()
                 && selected.isGiSpecularOcclusionEnabled());
         app.getViewPort().setHalfResolutionProbeGi(selected != null && selected.isHalfResolutionProbeGi());

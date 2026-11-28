@@ -21,6 +21,8 @@ import com.jme3.util.TempVars;
  * Use SkyLightControl on the sky for automatic baking and lifecycle management.
  * Saved prefiltered maps from the older GPU baker have their mip layout repaired
  * on load when the original pixel data is complete.
+ * New lights start at intensity 0.05. Saved values are retained; legacy files
+ * without an intensity field keep their historical value of one.
  * <pre>{@code
  * // 第一步：创建天空；SkyFactory 自动添加 SkyLightControl。
  * Spatial sky = SkyFactory.createSky(assetManager, "Textures/Sky/Path.hdr",
@@ -35,6 +37,9 @@ import com.jme3.util.TempVars;
  * shadowing, dynamic occlusion, or multi-bounce solution is implied.
  */
 public class SkyLight extends Light {
+    /** Initial intensity for newly created sky lights; saved values are independent. */
+    public static final float DEFAULT_INTENSITY = 0.05f;
+
     private Vector3f[] shCoefficients;
     private com.jme3.texture.TextureCubeMap prefilteredEnvMap;
     private int nbMipMaps;
@@ -56,10 +61,11 @@ public class SkyLight extends Light {
      * preview.removeLight(sky);
      * }</pre>
      * @param source legacy global environment capture
-     * @return independent sky with default intensity one
+     * @return independent sky at unit intensity, preserving the legacy preview response
      */
     public static SkyLight fromEnvironment(LightProbe source) {
         SkyLight result = new SkyLight();
+        result.setIntensity(1f);
         result.setPrefilteredMap(source.getPrefilteredEnvMap());
         result.setNbMipMaps(source.getNbMipMaps());
         if (source.getShCoeffs() != null) {
@@ -150,14 +156,16 @@ public class SkyLight extends Light {
     /**
      * Scales sky diffuse and fallback specular lighting, independently of the
      * visible background and local reflection probes. No environment recapture
-     * is needed. Existing baked GI is not recomputed. Call on the render thread.
+     * is needed. Existing baked GI is not recomputed. New lights use 0.05;
+     * saved intensities and historical missing-field defaults are retained.
+     * Call on the render thread.
      * <pre>{@code
      * // 第一步：获取 SkyFactory 创建的天空上的天光。
      * SkyLight light = sky.getControl(SkyLightControl.class).getLight();
-     * // 第二步：调节天光；0 关闭贡献，2 加倍，允许大于 1。
+     * // 第二步：调节天光；0 关闭贡献，允许设置大于 1 的强度系数。
      * light.setIntensity(2f);
-     * // 第三步：恢复默认；保存 J3O 会保留强度，旧文件默认 1。
-     * light.setIntensity(1f);
+     * // 第三步：恢复新建默认 0.05；保存 J3O 会保留强度，旧文件缺省仍为 1。
+     * light.setIntensity(SkyLight.DEFAULT_INTENSITY);
      * }</pre>
      * @param intensity finite, nonnegative multiplier
      * @throws IllegalArgumentException for negative or non-finite values
@@ -198,7 +206,9 @@ public class SkyLight extends Light {
         captureRevision = in.readString("captureRevision", "legacy");
     }
 
+    /** Creates a sky light with intensity {@link #DEFAULT_INTENSITY}. */
     public SkyLight() {
+        setIntensity(DEFAULT_INTENSITY);
         setName("SkyLight");
     }
 

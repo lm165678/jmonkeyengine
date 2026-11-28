@@ -46,6 +46,10 @@ import java.util.List;
  * saved WorldSettings choice automatically after a J3O is loaded and attached.
  * The viewport policy selects a shader macro without changing source materials
  * or adding scene overrides, so GPU Scene registration is retained.
+ * The saved roughness range defaults to 0.1 to 0.3: smooth reflections are
+ * preserved below the start, and rough surfaces use the full GI estimate above
+ * the end. Between them, the weight changes smoothly. Runtime range edits do
+ * not require a new shader variant or a material update.
  * Raising the luminance threshold extends attenuation into brighter GI.
  * Strength zero bypasses attenuation but keeps the enabled sampling corrections.
  * Deferred techniques currently ignore the option; its public name is path-neutral.
@@ -71,18 +75,22 @@ import java.util.List;
  *     world = new WorldSettings();
  *     scene.addControl(world);
  * }
+ * // 默认 0.1 以下保留光滑反射，0.3 以上应用完整估计；中间平滑过渡。
+ * world.setGiSpecularOcclusionRoughnessRange(0.1f, 0.3f);
  * world.setGiSpecularOcclusionEnabled(true);
  * // 关闭恢复原 shader 变体，无须重新烘焙或修改材质。
  * world.setGiSpecularOcclusionEnabled(false);
  * // 第四步：手动管理视口时先禁用自动服务，再直接设置视口策略。
  * getSceneServices().setEnabled(false);
+ * viewPort.setGiSpecularOcclusionRoughnessRange(0.1f, 0.3f);
  * viewPort.setGiSpecularOcclusionEnabled(true);
  * viewPort.setGiSpecularOcclusionEnabled(false);
  * // shader 有效默认值：强度 1、E/pi 亮度阈值 0.125、粗糙度过渡 (0.1, 0.3)。
- * // 材质可单独调整数值，但不需要设置材质 Boolean；视口策略统一控制宏。
+ * // 范围必须满足有限数值 0 <= start < end <= 1，并随场景保存。
+ * // 视口统一控制宏和粗糙度范围；不需要逐个设置材质参数。
  * // 场景移除或自动服务关闭后恢复关闭状态，捕获视口独立保持默认关闭。
  * // 无有效 GI 覆盖时仅应用采样修正，不施加 GI 衰减。
- * // 粗糙度不高于 0.1 的光滑材质不衰减。
+ * // 默认范围下，粗糙度不高于 0.1 的光滑材质不衰减。
  * // 显式 GI binding 的使用者须先关闭 binding，再释放自己拥有的探针数据。
  * }</pre>
  */
@@ -119,6 +127,8 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         float roughness = 0.6f;
         float metallic;
         float strength = 1f;
+        float roughnessStart = 0.1f;
+        float roughnessEnd = 0.3f;
         ColorRGBA albedo = ColorRGBA.Black;
         boolean gi = true;
         boolean outside;
@@ -187,6 +197,8 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         data.add(bake(0f, true, false));
         environment = constantEnvironment();
         sky = new SkyLight();
+        // Quantitative lighting fixtures use an explicit unit reference.
+        sky.setIntensity(1f);
         sky.setPrefilteredMap(environment);
         sky.setNbMipMaps(1);
         Vector3f[] sh = new Vector3f[9];
@@ -374,6 +386,12 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         add("roughness-transition", 0, 1).roughness = 0.2f;
         add("viewport-only-defaults", 0, 1).defaultsOnly = true;
         add("viewport-overrides-authored-Boolean", 0, 1).authoredBoolean = true;
+        addRange("custom-range-below-start", 0.3f, 0.4f, 0.8f);
+        addRange("custom-range-at-start", 0.4f, 0.4f, 0.8f);
+        addRange("custom-range-midpoint", 0.6f, 0.4f, 0.8f);
+        addRange("custom-range-at-end", 0.8f, 0.4f, 0.8f);
+        addRange("custom-range-above-end", 0.9f, 0.4f, 0.8f);
+        addRange("full-range-midpoint", 0.5f, 0f, 1f);
         staticCovered = staticLightmap(0.0625f * FastMath.PI, 1f);
         staticEmpty = staticLightmap(0f, 0f);
     }
@@ -389,6 +407,13 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         Case result = new Case(name, volume, source);
         cases.add(result);
         return result;
+    }
+
+    private void addRange(String name, float roughness, float start, float end) {
+        Case value = add(name, 0, 1);
+        value.roughness = roughness;
+        value.roughnessStart = start;
+        value.roughnessEnd = end;
     }
 
     @Override
@@ -434,6 +459,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             local.setEnabled((value.source & 2) != 0);
             direct.setEnabled(value.direct);
             viewPort.setRenderPath(value.path);
+            viewPort.setGiSpecularOcclusionRoughnessRange(value.roughnessStart, value.roughnessEnd);
             baselineParameters = new ArrayList<>(material.getParams());
         }
         viewPort.setGiSpecularOcclusionEnabled(stage == 1);
@@ -478,7 +504,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         float on = center(snapshots[1], 0);
         boolean attenuated = value.volume == 0 || value.volume == 2 || value.staticMap == 1;
         attenuated &= value.gi && !value.outside && value.strength > 0f
-                && value.roughness > 0.1f && value.source != 0 && !value.bakeBounce
+                && value.roughness > value.roughnessStart && value.source != 0 && !value.bakeBounce
                 && value.path == RenderPath.Forward;
         if (attenuated) {
             if (off - on < 0.005f) {
@@ -501,6 +527,10 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             near(value.name + " interpolation", 0.75f, on / off, 0.025f);
         } else if ("static-covered".equals(value.name)) {
             near("Static E/pi threshold half response", 0.5f, on / off, 0.025f);
+        } else if ("custom-range-midpoint".equals(value.name) || "full-range-midpoint".equals(value.name)) {
+            near(value.name + " half roughness weight", 0.75f, on / off, 0.025f);
+        } else if ("custom-range-at-end".equals(value.name) || "custom-range-above-end".equals(value.name)) {
+            near(value.name + " full roughness weight", 0.5f, on / off, 0.025f);
         }
         System.out.println("GI_SPECULAR_CASE " + value.name + " off=" + off + " on=" + on);
         snapshots = new float[3][];
