@@ -1,3 +1,8 @@
+## 2026-11-29 final first-edit and save implementation checkpoint
+
+- Compatible implementations: engine `b23e9eaf4c63d420c1ee009defd71c64af03c834` (including static-GI fix `168b0d9ca`) and SDK `d123a09a65490c05047d13b53e3222c1626e0078`. Later handoff-only commits may follow. Both source sets are required for the measured first-edit and save improvements; export the engine before the user rebuilds the SDK. No SDK build/export/install/launch or push was performed by the agent.
+- Final read-only actual saveAsset after adding/moving Box and Quad is 479-535 ms in the workspace-copy/JFR fixture, versus 701-750 ms before the array writer change. Source TestScene2 and texture-registry hashes are unchanged. Disk-specific E: latency remains separate. The entries below distinguish rendering, encoding, UI discovery and BVH ownership changes and record their regression coverage.
+
 ## 2026-11-29 large-array scene save throughput
 
 - JFR on actual SDK saveAsset after adding/moving Box and Quad identified BinaryOutputCapsule integer-array writes and ByteArrayOutputStream growth/allocation as a CPU hotspot. Integer and float arrays now use a lazily sized, reusable per-capsule chunk of at most 8 KiB, released at finish. Integer size prefixes and -1/-2 sentinels, big-endian array floats, canonical NaNs, null/empty/nested arrays and existing alias/layout rules are preserved. Scalar and NIO writers, physics and J3O format are unchanged.
