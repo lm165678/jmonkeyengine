@@ -74,6 +74,11 @@ public class UrlAssetInfo extends AssetInfo {
     public boolean hasInitialConnection(){
         return in != null;
     }
+
+    @Override
+    public URL getSourceUrl() {
+        return url;
+    }
     
     @Override
     public InputStream openStream() {

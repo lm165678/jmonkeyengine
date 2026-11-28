@@ -183,6 +183,10 @@ final class ImplHandler {
         return locatorsList.size();
     }
 
+    Iterable<ImplThreadLocal<AssetLocator>> getLocators() {
+        return locatorsList;
+    }
+
     /**
      * Returns the AssetLoader registered for the given extension
      * of the current thread.

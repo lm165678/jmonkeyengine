@@ -69,6 +69,8 @@ public class DesktopAssetManager implements AssetManager {
     private ShaderGenerator shaderGenerator;
 
     private final ImplHandler handler = new ImplHandler(this);
+    private final GeneratedTextureResolver generatedTextures = new GeneratedTextureResolver(this, handler);
+    private volatile boolean useGeneratedTextures = true;
 
     final private CopyOnWriteArrayList<AssetEventListener> eventListeners =
             new CopyOnWriteArrayList<>();
@@ -89,6 +91,55 @@ public class DesktopAssetManager implements AssetManager {
             loadConfigFile(configFile);
         }
         logger.fine("DesktopAssetManager created.");
+    }
+
+    /**
+     * Selects validated SDK-generated DDS variants for ordinary 2D PNG/JPEG
+     * keys. Enabled by default. The owning asset locator must contain
+     * {@code .jme-textures.properties}, the source image and the registered DDS.
+     * Source/output hashes, registry version and BC3 generation profile must
+     * match. Missing, stale or undecodable variants fall back to the source.
+     * This is read-only and also works for resources packaged in an asset JAR.
+     * Explicit DDS keys, custom TextureKey subclasses and non-2D keys retain
+     * their existing loading path. A BC3-capable renderer is required to display
+     * generated BC3 images; disable this selection for other targets.
+     * <p>
+     * Changing the option clears the asset and registry caches. It affects
+     * subsequent loads, not textures already attached to a scene. Call before
+     * starting asset workers, or on the application thread while loading is
+     * idle. File changes are revalidated after {@link #clearCache()}.
+     * <pre>
+     * // 第一步：将 SDK 生成的登记表、原图和 DDS 一起放进 assets 或资源 JAR。
+     * // 第二步：正常加载 J3O；内嵌材质的 PNG/JPG key 自动选择有效 DDS。
+     * Spatial scene = assetManager.loadModel("Scenes/TestScene2.j3o");
+     * rootNode.attachChild(scene);
+     * // 第三步：需要原图对照时，在渲染线程关闭选择并重新加载场景。
+     * DesktopAssetManager desktop = (DesktopAssetManager) assetManager;
+     * desktop.setUseGeneratedTextures(false);
+     * scene.removeFromParent();
+     * scene = assetManager.loadModel("Scenes/TestScene2.j3o");
+     * rootNode.attachChild(scene);
+     * // 第四步：设回 true 后同样重新加载，恢复生成 DDS；不需要重新烘焙。
+     * desktop.setUseGeneratedTextures(true);
+     * </pre>
+     *
+     * @param enabled true to select validated generated textures on future loads
+     */
+    public void setUseGeneratedTextures(boolean enabled) {
+        if (useGeneratedTextures != enabled) {
+            useGeneratedTextures = enabled;
+            clearCache();
+        }
+    }
+
+    /**
+     * Returns whether future loads select validated generated DDS variants.
+     *
+     * @return true by default
+     * @see #setUseGeneratedTextures(boolean)
+     */
+    public boolean isUseGeneratedTextures() {
+        return useGeneratedTextures;
     }
 
     private void loadConfigFile(URL configFile) {
@@ -170,6 +221,7 @@ public class DesktopAssetManager implements AssetManager {
     @Override
     public void registerLocator(String rootPath, Class<? extends AssetLocator> locatorClass) {
         handler.addLocator(locatorClass, rootPath);
+        generatedTextures.clear();
         if (logger.isLoggable(Level.FINER)) {
             logger.log(Level.FINER, "Registered locator: {0}",
                     locatorClass.getSimpleName());
@@ -194,6 +246,7 @@ public class DesktopAssetManager implements AssetManager {
     @Override
     public void unregisterLocator(String rootPath, Class<? extends AssetLocator> clazz) {
         handler.removeLocator(clazz, rootPath);
+        generatedTextures.clear();
         if (logger.isLoggable(Level.FINER)) {
             logger.log(Level.FINER, "Unregistered locator: {0}",
                     clazz.getSimpleName());
@@ -248,6 +301,7 @@ public class DesktopAssetManager implements AssetManager {
     @Override
     public void clearCache() {
         handler.clearCache();
+        generatedTextures.clear();
         if (logger.isLoggable(Level.FINER)) {
             logger.log(Level.FINER, "All asset caches cleared.");
         }
@@ -267,13 +321,24 @@ public class DesktopAssetManager implements AssetManager {
      */
     @SuppressWarnings("unchecked")
     protected <T> T loadLocatedAsset(AssetKey<T> key, AssetInfo info, AssetProcessor proc, AssetCache cache) {
-        AssetLoader loader = handler.aquireLoader(key);
+        return loadLocatedAsset(key, info, proc, cache, key);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T loadLocatedAsset(AssetKey<T> key, AssetInfo info, AssetProcessor proc,
+            AssetCache cache, AssetKey<?> loaderKey) {
+        AssetLoader loader = handler.aquireLoader(loaderKey);
         Object obj;
         try {
             handler.establishParentKey(key);
             obj = loader.load(info);
         } catch (IOException ex) {
             throw new AssetLoadException("An exception has occurred while loading asset: " + key, ex);
+        } catch (RuntimeException ex) {
+            if (loaderKey != key) {
+                throw new AssetLoadException("Unable to decode generated texture: " + loaderKey, ex);
+            }
+            throw ex;
         } finally {
             handler.releaseParentKey(key);
         }
@@ -373,7 +438,9 @@ public class DesktopAssetManager implements AssetManager {
         Object obj = cache != null ? cache.getFromCache(key) : null;
         if (obj == null) {
             // Asset not in cache, load it from file system.
-            AssetInfo info = handler.tryLocate(key);
+            GeneratedTextureResolver.Selection selection = GeneratedTextureResolver.supports(key)
+                    ? generatedTextures.resolve((TextureKey) key, useGeneratedTextures) : null;
+            AssetInfo info = selection == null ? handler.tryLocate(key) : selection.source;
             if (info == null) {
                 if (handler.getParentKey() != null) {
                     // Inform event listener that an asset has failed to load.
@@ -387,7 +454,19 @@ public class DesktopAssetManager implements AssetManager {
                 throw new AssetNotFoundException(key.toString());
             }
 
-            obj = loadLocatedAsset(key, info, proc, cache);
+            if (selection != null && selection.generated != null) {
+                try {
+                    obj = loadLocatedAsset(key, selection.generated, proc, cache, selection.generated.getKey());
+                } catch (AssetLoadException exception) {
+                    selection.rejectGenerated();
+                    logger.log(Level.WARNING, "Generated texture could not be loaded; using source: " + key, exception);
+                    obj = loadLocatedAsset(key, info, proc, cache, info.getKey());
+                }
+            } else if (info.getKey() != key) {
+                obj = loadLocatedAsset(key, info, proc, cache, info.getKey());
+            } else {
+                obj = loadLocatedAsset(key, info, proc, cache);
+            }
         }
 
         T clone = (T) obj;

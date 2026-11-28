@@ -32,6 +32,7 @@
 package com.jme3.asset;
 
 import java.io.InputStream;
+import java.net.URL;
 
 /**
  * The result of locating an asset through an AssetKey. Provides
@@ -55,6 +56,25 @@ public abstract class AssetInfo {
 
     public AssetManager getManager() {
         return manager;
+    }
+
+    /**
+     * Identifies a URL-backed resource without opening another connection.
+     * The default is null for locators without URL metadata. Generated texture
+     * lookup uses this to keep a classpath registry and its images in the same
+     * directory or JAR; it otherwise relies on the owning locator's root.
+     * Custom URL-backed AssetInfo implementations should return their resource
+     * URL, with the full asset-key path as its suffix. The value is read-only
+     * and may be queried on the asset-loading thread.
+     * <pre>
+     * // 第一步：自定义 URL 定位器在 AssetInfo 中保留实际资源 URL。
+     * // 第二步：覆写 getSourceUrl() 返回该 URL，不要在查询时建立连接。
+     * // 第三步：普通 loadModel 会用它防止多个资源 JAR 的 DDS 映射串用。
+     * </pre>
+     * @return the resource URL, or null when the locator does not expose it
+     */
+    public URL getSourceUrl() {
+        return null;
     }
 
     @Override

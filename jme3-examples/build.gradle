@@ -12,6 +12,19 @@ plugins {
 
 ext.mainClassName = 'jme3test.TestChooser'
 
+['generatedTextureMappingDemo', 'generatedTextureMappingSmoke'].each { taskName ->
+    tasks.register(taskName, JavaExec) {
+        group = taskName.endsWith('Smoke') ? 'verification' : 'application'
+        dependsOn classes
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'jme3test.asset.TestGeneratedTextureMapping'
+        workingDir rootProject.projectDir
+        if (taskName.endsWith('Smoke')) {
+            args '--verify'
+        }
+    }
+}
+
 ['skinTransmissionDemo', 'skinTransmissionSmoke'].each { taskName ->
     tasks.register(taskName, JavaExec) {
         group = taskName.endsWith('Smoke') ? 'verification' : 'application'
