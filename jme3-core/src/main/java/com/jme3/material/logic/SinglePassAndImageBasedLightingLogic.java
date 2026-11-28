@@ -320,7 +320,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
                     j--;
                 }
             }
-            if (l instanceof LightProbe || l instanceof com.jme3.light.SkyLight) {
+            if (l instanceof LightProbe || l instanceof com.jme3.light.EnvironmentLight) {
                 if (l instanceof LightProbe) {
                     lightProbes.add((LightProbe) l);
                 }

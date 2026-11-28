@@ -1,0 +1,141 @@
+// Copyright (c) 2026 jMonkeyEngine.
+// Spherical transport and MS closure based on Hillaire's 2020 MIT reference.
+// Copyright (c) 2020 Epic Games, Inc. See licenses/sky-atmosphere.txt.
+uniform float m_PlanetRadius;
+uniform float m_AtmosphereHeight;
+uniform vec3 m_RayleighScattering;
+uniform vec3 m_OzoneAbsorption;
+uniform vec3 m_GroundAlbedo;
+uniform float m_RayleighScaleHeight;
+uniform float m_MieScaleHeight;
+uniform float m_MieScattering;
+uniform float m_MieAbsorption;
+uniform float m_OzoneCenterHeight;
+uniform float m_OzoneWidth;
+uniform vec3 m_SunDirection;
+uniform vec3 m_SunColor;
+uniform float m_SunIntensity;
+uniform float m_SunAngularRadius;
+uniform float m_MieG;
+uniform int m_ScatteringSamples;
+uniform sampler2D m_Transmittance;
+uniform sampler2D m_MultiScattering;
+uniform vec2 m_TransmittanceSize;
+uniform float m_MultiScatteringSize;
+const float SKY_PI = 3.141592653589793;
+
+float skySphere(vec3 p, vec3 d, float r) {
+    float b = dot(p, d);
+    float delta = b * b - dot(p, p) + r * r;
+    return delta < 0.0 ? -1.0 : -b + sqrt(delta);
+}
+
+float skyGround(vec3 p, vec3 d) {
+    float b = dot(p, d);
+    float delta = b * b - dot(p, p) + m_PlanetRadius * m_PlanetRadius;
+    return b >= 0.0 || delta < 0.0 ? -1.0 : -b - sqrt(delta);
+}
+
+vec3 skySunTransmittance(vec3 p, vec3 sun) {
+    float top = m_PlanetRadius + m_AtmosphereHeight;
+    if (length(p) > top) {
+        float b = dot(p, sun);
+        float delta = b * b - dot(p, p) + top * top;
+        if (delta < 0.0 || -b - sqrt(delta) <= 0.0) {
+            return vec3(1.0);
+        }
+        p += sun * (-b - sqrt(delta) + 0.001);
+    }
+    if (skyGround(p, sun) >= 0.0) {
+        return vec3(0.0);
+    }
+    float r = length(p);
+    float H = sqrt(top * top - m_PlanetRadius * m_PlanetRadius);
+    float rho = sqrt(max(0.0, r * r - m_PlanetRadius * m_PlanetRadius));
+    float distance = max(0.0, skySphere(p, sun, top));
+    vec2 uv = vec2((distance - (top - r)) / max(0.0001, rho + H - (top - r)), rho / H);
+    uv = (clamp(uv, 0.0, 1.0) * (m_TransmittanceSize - 1.0) + 0.5) / m_TransmittanceSize;
+    return texture2D(m_Transmittance, uv).rgb;
+}
+
+void skyMedium(vec3 p, out vec3 extinction, out vec3 rayleigh, out float mie) {
+    float h = max(0.0, length(p) - m_PlanetRadius);
+    rayleigh = m_RayleighScattering * exp(-h / m_RayleighScaleHeight);
+    mie = m_MieScattering * exp(-h / m_MieScaleHeight);
+    float ozone = max(0.0, 1.0 - abs(h - m_OzoneCenterHeight) / m_OzoneWidth);
+    extinction = rayleigh + vec3(mie + m_MieAbsorption * exp(-h / m_MieScaleHeight)) + m_OzoneAbsorption * ozone;
+}
+
+// Analytically integrate a constant source/extinction within every spherical segment.
+void skyIntegrate(vec3 origin, vec3 direction, float maximum, out vec3 radiance, out vec3 throughput) {
+    vec3 p = origin;
+    float top = m_PlanetRadius + m_AtmosphereHeight;
+    if (length(p) > top) {
+        float b = dot(p, direction);
+        float delta = b * b - dot(p, p) + top * top;
+        if (delta < 0.0 || -b - sqrt(delta) < 0.0) {
+            radiance = vec3(0.0);
+            throughput = vec3(1.0);
+            return;
+        }
+        float entry = -b - sqrt(delta) + 0.001;
+        p += direction * entry;
+        maximum = max(0.0, maximum - entry);
+    }
+    float distance = min(maximum, max(0.0, skySphere(p, direction, top)));
+    float ground = skyGround(p, direction);
+    bool hitsGround = ground >= 0.0 && ground <= distance;
+    if (hitsGround) {
+        distance = ground;
+    }
+    float mu = dot(direction, m_SunDirection);
+    float phaseR = 3.0 * (1.0 + mu * mu) / (16.0 * SKY_PI);
+    float gg = m_MieG * m_MieG;
+    float phaseM = (1.0 - gg) / (4.0 * SKY_PI * pow(max(0.001, 1.0 + gg - 2.0 * m_MieG * mu), 1.5));
+    throughput = vec3(1.0);
+    radiance = vec3(0.0);
+    for (int i = 0; i < 128; i++) {
+        if (i >= m_ScatteringSamples) {
+            break;
+        }
+        float start = float(i) / float(m_ScatteringSamples);
+        float end = float(i + 1) / float(m_ScatteringSamples);
+        start *= start;
+        end *= end;
+        float stepLength = (end - start) * distance;
+        vec3 samplePosition = p + direction * ((start + end) * 0.5 * distance);
+        vec3 extinction;
+        vec3 rayleigh;
+        float mie;
+        skyMedium(samplePosition, extinction, rayleigh, mie);
+        vec3 sunT = skySunTransmittance(samplePosition, m_SunDirection);
+        float altitude = clamp((length(samplePosition) - m_PlanetRadius) / m_AtmosphereHeight, 0.0, 1.0);
+        vec2 msUv = vec2(dot(normalize(samplePosition), m_SunDirection) * 0.5 + 0.5, altitude);
+        msUv = (msUv * (m_MultiScatteringSize - 1.0) + 0.5) / m_MultiScatteringSize;
+        vec3 multiple = texture2D(m_MultiScattering, msUv).rgb;
+        vec3 source = sunT * (rayleigh * phaseR + vec3(mie * phaseM)) + multiple * (rayleigh + vec3(mie));
+        vec3 segmentT = exp(-extinction * stepLength);
+        vec3 integral = (vec3(1.0) - segmentT) / max(extinction, vec3(0.0000001));
+        radiance += throughput * source * integral;
+        throughput *= segmentT;
+    }
+    if (hitsGround) {
+        vec3 groundPosition = p + direction * distance;
+        radiance += throughput * m_GroundAlbedo * skySunTransmittance(groundPosition + normalize(groundPosition) * 0.001, m_SunDirection)
+                * max(0.0, dot(normalize(groundPosition), m_SunDirection)) / SKY_PI;
+    }
+    radiance *= m_SunColor * m_SunIntensity;
+}
+
+vec2 skyViewUv(vec3 direction) {
+    float elevation = asin(clamp(direction.y, -1.0, 1.0));
+    return vec2(atan(direction.z, direction.x) / (2.0 * SKY_PI) + 0.5,
+            0.5 + 0.5 * sign(elevation) * sqrt(abs(elevation) / (0.5 * SKY_PI)));
+}
+
+vec3 skyViewDirection(vec2 uv) {
+    float angle = (uv.x - 0.5) * 2.0 * SKY_PI;
+    float v = uv.y * 2.0 - 1.0;
+    float elevation = sign(v) * v * v * 0.5 * SKY_PI;
+    return vec3(cos(angle) * cos(elevation), sin(elevation), sin(angle) * cos(elevation));
+}

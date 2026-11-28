@@ -60,6 +60,67 @@ import java.nio.ByteBuffer;
 public class SkyFactory {
 
     /**
+     * Creates a scene-owned sky with its paired, independently configured
+     * environment light. Existing texture overloads retain their legacy control.
+     * Configure and attach on the application thread; physical resources belong
+     * to the rendering viewport and are created only for the physical mode.
+     * <pre>{@code
+     * // 第一步：选择背景来源；低成本模式不创建物理大气 LUT。
+     * com.jme3.environment.sky.SkySettings settings = new com.jme3.environment.sky.SkySettings();
+     * settings.setMode(com.jme3.environment.sky.SkySettings.Mode.Procedural);
+     * // 第二步：创建并挂载，环境光默认跟随这个天空。
+     * Spatial sky = SkyFactory.createSky(assetManager, settings);
+     * rootNode.attachChild(sky);
+     * // 第三步：环境光可独立关闭，Sky 与配对组件均保留。
+     * sky.getControl(com.jme3.environment.EnvironmentLightControl.class).getLight()
+     *         .setSourceMode(com.jme3.light.EnvironmentLight.SourceMode.Off);
+     * }</pre>
+     * @param assetManager material and texture asset owner
+     * @param settings serialized authoring settings
+     * @return a sky geometry with its paired environment light control
+     */
+    public static Spatial createSky(AssetManager assetManager,
+            com.jme3.environment.sky.SkySettings settings) {
+        return createSky(assetManager, settings, true);
+    }
+
+    /**
+     * Creates a sky, optionally with a paired environment light. Background-only
+     * skies are useful for private environment captures without recursive lights.
+     * <pre>{@code
+     * // 第一步：为私有捕获创建背景，不添加环境光控制器。
+     * Spatial background = SkyFactory.createSky(assetManager, settings, false);
+     * // 第二步：挂到私有视口；使用后清理该视口的渲染资源。
+     * captureView.attachScene(background);
+     * }</pre>
+     * @param assetManager material and texture asset owner
+     * @param settings serialized authoring settings
+     * @param environmentLighting whether to create the paired light control
+     * @return the configured sky geometry
+     */
+    public static Spatial createSky(AssetManager assetManager,
+            com.jme3.environment.sky.SkySettings settings, boolean environmentLighting) {
+        java.util.Objects.requireNonNull(assetManager, "assetManager");
+        java.util.Objects.requireNonNull(settings, "settings");
+        Geometry sky = new Geometry("Sky", new Sphere(10, 10, 10f, false, true));
+        sky.setQueueBucket(Bucket.Sky);
+        sky.setCullHint(Spatial.CullHint.Never);
+        sky.setModelBound(new BoundingSphere(Float.POSITIVE_INFINITY, Vector3f.ZERO));
+        sky.setShadowMode(ShadowMode.Off);
+        com.jme3.environment.sky.SkyControl appearance =
+                new com.jme3.environment.sky.SkyControl(assetManager, settings);
+        sky.addControl(appearance);
+        appearance.applySettings();
+        if (environmentLighting) {
+            com.jme3.environment.EnvironmentLightControl environment =
+                    new com.jme3.environment.EnvironmentLightControl(assetManager);
+            environment.getLight().setFollowSource(settings);
+            sky.addControl(environment);
+        }
+        return sky;
+    }
+
+    /**
      * The type of map fed to the shader
      */
     public enum EnvMapType {

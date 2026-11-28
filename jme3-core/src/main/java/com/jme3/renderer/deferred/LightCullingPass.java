@@ -70,7 +70,7 @@ final class LightCullingPass implements DeferredPass {
             if (light instanceof AmbientLight) {
                 ColorRGBA color = light.getEffectiveColor(effectiveLightColor);
                 frame.ambient.addLocal(color.r, color.g, color.b);
-            } else if (!(light instanceof LightProbe) && !(light instanceof com.jme3.light.SkyLight)) {
+            } else if (!(light instanceof LightProbe) && !(light instanceof com.jme3.light.EnvironmentLight)) {
                 frame.lights.add(light);
             }
         }

@@ -33,6 +33,14 @@ package com.jme3.renderer;
 
 import com.jme3.renderer.deferred.TiledDeferredProcessor;
 import com.jme3.renderer.framegraph.FrameGraph;
+import com.jme3.asset.AssetManager;
+import com.jme3.environment.sky.SkyControl;
+import com.jme3.environment.sky.SkyRenderer;
+import com.jme3.environment.sky.SkySettings;
+import com.jme3.renderer.framegraph.RenderTarget;
+import com.jme3.renderer.framegraph.RenderTargetDefinition;
+import com.jme3.texture.Image;
+import com.jme3.util.SkyFactory;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import com.jme3.renderer.pipeline.OpaquePipeline;
@@ -350,6 +358,143 @@ public class RenderManager {
 
     private final Map<ViewPort, FrameGraph> viewportGraphs = new IdentityHashMap<>();
     private final Map<ViewPort, FrameGraph> queueGraphs = new IdentityHashMap<>();
+    private final Map<AssetManager, SkyRenderer> skyRenderers = new IdentityHashMap<>();
+    private final Map<ViewPort, SkyRenderer> viewportSkies = new IdentityHashMap<>();
+    private final Map<ViewPort, SkyControl> queuedSkies = new IdentityHashMap<>();
+    private final Map<SkySettings, EnvironmentWarmup> environmentWarmups = new IdentityHashMap<>();
+    private final Map<ViewPort, RenderTarget> skyOutputs = new IdentityHashMap<>();
+    private static final RenderTargetDefinition SKY_OUTPUT =
+            new RenderTargetDefinition(1f, 1, Image.Format.Depth24, Image.Format.RGBA16F);
+
+    private static final class EnvironmentWarmup {
+        ViewPort owner;
+        ViewPort viewport;
+        SkyControl control;
+        SkyRenderer renderer;
+        boolean requested;
+    }
+
+    /** Internal SkyControl queue hook; does not scan scene materials or geometry. */
+    public void registerSky(ViewPort viewport, SkyControl control) {
+        queuedSkies.put(viewport, control);
+    }
+
+    /**
+     * Tests whether the selected physical sky's current optical and view tables
+     * have executed. Analytic, legacy, pending and unsupported skies return false.
+     * Query on the render thread after the viewport render; see TestSkyModels for
+     * a complete load, warm-up and restoration example.
+     */
+    public boolean isPhysicalSkyReady(ViewPort viewport) {
+        SkyRenderer sky = viewportSkies.get(viewport);
+        return sky != null && sky.isReady(viewport);
+    }
+
+    /** Internal capture gate, equivalent to isPhysicalSkyReady. */
+    public boolean isSkyReady(ViewPort viewport) {
+        return isPhysicalSkyReady(viewport);
+    }
+
+    /**
+     * Internal EnvironmentLightControl hook. Requests optical/SkyView warm-up in
+     * the owner's FrameGraph before capturing a physical lighting source. The
+     * private view has no scene geometry, AP volume or post-processing. Returns
+     * true only after physical tables have executed, never for analytic fallback.
+     */
+    public boolean prepareEnvironmentSource(ViewPort owner, AssetManager assets, SkySettings source) {
+        if (source.getMode() != SkySettings.Mode.PhysicalAtmosphere) {
+            return true;
+        }
+        EnvironmentWarmup warmup = environmentWarmups.get(source);
+        if (warmup == null) {
+            warmup = new EnvironmentWarmup();
+            warmup.owner = owner;
+            warmup.viewport = new ViewPort("EnvironmentSourceWarmup", new Camera(8, 8));
+            warmup.viewport.setEnvironmentCapture(true);
+            Spatial background = SkyFactory.createSky(assets, source, false);
+            background.updateLogicalState(0);
+            background.updateGeometricState();
+            warmup.control = background.getControl(SkyControl.class);
+            warmup.renderer = skyRenderers.computeIfAbsent(assets, SkyRenderer::new);
+            environmentWarmups.put(source, warmup);
+        }
+        warmup.owner = owner;
+        warmup.requested = true;
+        warmup.renderer.prepare(this, warmup.viewport, warmup.control);
+        return warmup.renderer.isReady(warmup.viewport);
+    }
+
+    /**
+     * Releases viewport-owned sky resources on the render thread with a current
+     * graphics context. Required for caller-created capture viewports; managed
+     * viewports are released automatically on removal. Ordinary sky modes own no
+     * physical resources. Calling repeatedly is safe.
+     */
+    public void releaseSkyResources(ViewPort viewport) {
+        SkyRenderer sky = viewportSkies.remove(viewport);
+        if (sky != null) {
+            sky.release(viewport);
+        }
+        queuedSkies.remove(viewport);
+        RenderTarget output = skyOutputs.remove(viewport);
+        if (output != null) {
+            SKY_OUTPUT.destroy(output);
+        }
+        java.util.Iterator<EnvironmentWarmup> pending = environmentWarmups.values().iterator();
+        while (pending.hasNext()) {
+            EnvironmentWarmup warmup = pending.next();
+            if (warmup.owner == viewport) {
+                warmup.renderer.release(warmup.viewport);
+                pending.remove();
+            }
+        }
+    }
+
+    /**
+     * Releases all renderer-owned state for a caller-owned private capture view,
+     * including pipelines, graphs, shadows and sky tables. Its framebuffer and
+     * scenes remain caller-owned. Call on the render thread after the final use;
+     * reusable capture views may retain this state until their operation closes.
+     * See EnvironmentCapture for the complete try/finally capture example.
+     */
+    public void releaseCaptureResources(ViewPort viewport) {
+        if (isManagedViewPort(viewport)) {
+            throw new IllegalArgumentException("Remove managed viewports through their RenderManager owner");
+        }
+        cleanupRenderPath(viewport);
+    }
+
+    private void appendSkyUpdates(FrameGraph graph, ViewPort viewport) {
+        SkyControl control = queuedSkies.get(viewport);
+        SkyRenderer previous = viewportSkies.get(viewport);
+        SkyRenderer next = control == null || control.getSettings().getMode() != SkySettings.Mode.PhysicalAtmosphere
+                ? null : skyRenderers.computeIfAbsent(control.getAssetManager(), SkyRenderer::new);
+        if (previous != null && previous != next) {
+            previous.release(viewport);
+        }
+        if (next == null) {
+            viewportSkies.remove(viewport);
+        } else {
+            viewportSkies.put(viewport, next);
+            next.prepare(this, viewport, control);
+            graph.addExpansionPass("Atmosphere", target -> next.appendLutPasses(target, viewport));
+        }
+        int index = 0;
+        java.util.Iterator<EnvironmentWarmup> pending = environmentWarmups.values().iterator();
+        while (pending.hasNext()) {
+            EnvironmentWarmup warmup = pending.next();
+            if (warmup.owner != viewport) {
+                continue;
+            }
+            if (!warmup.requested) {
+                warmup.renderer.release(warmup.viewport);
+                pending.remove();
+            } else {
+                graph.addExpansionPass("EnvironmentSource[" + index++ + "]",
+                        target -> warmup.renderer.appendLutPasses(target, warmup.viewport));
+            }
+        }
+    }
 
     /**
      * Returns the engine-owned whole-viewport graph after the first rendered frame.
@@ -377,6 +522,17 @@ public class RenderManager {
 
     /** Releases pipelines owned by this manager while the graphics context is current. */
     public void cleanupRenderPaths() {
+        for (SkyRenderer sky : skyRenderers.values()) {
+            sky.close();
+        }
+        skyRenderers.clear();
+        viewportSkies.clear();
+        queuedSkies.clear();
+        environmentWarmups.clear();
+        for (RenderTarget output : skyOutputs.values()) {
+            SKY_OUTPUT.destroy(output);
+        }
+        skyOutputs.clear();
         for (com.jme3.shadow.ShadowManager shadows : shadowManagers.values()) {
             shadows.close();
         }
@@ -396,6 +552,7 @@ public class RenderManager {
     }
 
     private void cleanupRenderPath(ViewPort viewport) {
+        releaseSkyResources(viewport);
         releaseShadowManager(viewport);
         try {
             pipelines.remove(viewport);
@@ -1192,7 +1349,7 @@ public class RenderManager {
      */
     public void renderGeometry(Geometry geom) {
 
-        if (renderFilter != null && !renderFilter.test(geom)) {
+        if (renderFilter != null && !isEnvironmentBackground(geom) && !renderFilter.test(geom)) {
             return;
         }
 
@@ -1232,7 +1389,7 @@ public class RenderManager {
      */
     public void renderGeometry(Geometry geom, LightList lightList) {
 
-        if (renderFilter != null && !renderFilter.test(geom)) {
+        if (renderFilter != null && !isEnvironmentBackground(geom) && !renderFilter.test(geom)) {
             return;
         }
 
@@ -1409,8 +1566,15 @@ public class RenderManager {
      * @param scene the scene to be rendered (not null)
      * @param vp the ViewPort to render in (not null)
      */
-    private void renderSubScene(Spatial scene, ViewPort vp) {
+    private boolean isEnvironmentBackground(Geometry geometry) {
+        return currentViewPort != null && currentViewPort.hasEnvironmentBackgroundOverride()
+                && currentViewPort.getEnvironmentBackground() == geometry;
+    }
 
+    private void renderSubScene(Spatial scene, ViewPort vp) {
+        if (vp.hasEnvironmentBackgroundOverride() && scene.getQueueBucket() == Bucket.Sky) {
+            return;
+        }
         OpaquePipeline pipeline = getPipeline(vp);
         if (pipeline != null && pipeline.handlesSceneQueue(scene)) {
             return;
@@ -1855,6 +2019,7 @@ public class RenderManager {
      */
     public void renderViewPort(ViewPort vp, float tpf) {
         if (!vp.isEnabled()) {
+            releaseSkyResources(vp);
             return;
         }
         RenderPipeline<? extends PipelineContext> pipeline = vp.getPipeline();
@@ -1901,6 +2066,7 @@ public class RenderManager {
      */
     public void renderFrameGraphViewPort(ViewPort vp, float tpf) {
         if (!vp.isEnabled()) {
+            releaseSkyResources(vp);
             return;
         }
         if (prof != null) {
@@ -1957,6 +2123,12 @@ public class RenderManager {
             }
         }).sideEffect().after(preFrame);
         FrameGraph.PassBuilder sceneQueue = graph.addPass("SceneQueue", context -> {
+            queuedSkies.remove(vp);
+            for (EnvironmentWarmup warmup : environmentWarmups.values()) {
+                if (warmup.owner == vp) {
+                    warmup.requested = false;
+                }
+            }
             OpaquePipeline selected = getPipeline(vp);
             if (selected != null && selected.isInitialized()) {
                 selected.prepareSceneQueue();
@@ -1968,8 +2140,49 @@ public class RenderManager {
             for (int i = scenes.size() - 1; i >= 0; i--) {
                 renderScene(scenes.get(i), vp);
             }
+            Spatial background = vp.getEnvironmentBackground();
+            if (vp.hasEnvironmentBackgroundOverride() && background != null) {
+                background.updateLogicalState(0);
+                background.updateGeometricState();
+                background.runControlRender(this, vp);
+                if (background instanceof Geometry) {
+                    vp.getQueue().addToQueue((Geometry) background, Bucket.Sky);
+                }
+            }
         }).sideEffect().after(prepareOutput);
+        FrameBuffer[] skyOriginalOutput = new FrameBuffer[1];
+        boolean[] skyRedirected = new boolean[1];
         FrameGraph.PassBuilder shadowAndPostQueue = graph.addExpansionPass("ShadowAndPostQueue", current -> {
+            appendSkyUpdates(current, vp);
+            SkyRenderer sky = viewportSkies.get(vp);
+            if (sky != null && sky.isPhysical(vp) && !vp.isEnvironmentCapture()
+                    && vp.getOutputFrameBuffer() == null) {
+                // Physical AP needs sampled depth. Only the physical default-output
+                // path owns this target; old skies and existing FPP targets bypass it.
+                current.addPass("Sky.PrepareSceneOutput", context -> {
+                    int width = vp.getRenderTargetWidth();
+                    int height = vp.getRenderTargetHeight();
+                    RenderTarget output = skyOutputs.get(vp);
+                    if (output != null && (output.getFrameBuffer().getWidth() != width
+                            || output.getFrameBuffer().getHeight() != height)) {
+                        SKY_OUTPUT.destroy(output);
+                        output = null;
+                    }
+                    if (output == null) {
+                        output = SKY_OUTPUT.create(renderer, width, height);
+                        skyOutputs.put(vp, output);
+                    }
+                    skyOriginalOutput[0] = vp.getOutputFrameBuffer();
+                    skyRedirected[0] = true;
+                    vp.setOutputFrameBuffer(output.getFrameBuffer());
+                    renderer.setFrameBuffer(output.getFrameBuffer());
+                    setCamera(vp.getCamera(), false, width, height);
+                    renderer.setBackgroundColor(vp.getBackgroundColor());
+                    renderer.clearBuffers(vp.isClearColor(), vp.isClearDepth(), vp.isClearStencil());
+                }).sideEffect();
+            } else if (skyOutputs.containsKey(vp)) {
+                SKY_OUTPUT.destroy(skyOutputs.remove(vp));
+            }
             current.addExpansionPass("ManagedShadows", target -> getShadowManager(vp).appendPasses(target));
             if (processors != null) {
                 if (prof != null) {
@@ -2008,10 +2221,24 @@ public class RenderManager {
                 // Preserve legacy RenderManager subclasses overriding flushQueue.
                 current.addPass("CompatibilityFlush", context -> flushQueue(vp)).sideEffect();
             } else {
-                appendQueuePasses(current, vp, true);
+                SkyRenderer sky = viewportSkies.get(vp);
+                if (sky != null && sky.isPhysical(vp) && !vp.isEnvironmentCapture()) {
+                    for (Bucket bucket : new Bucket[] {Bucket.Opaque, Bucket.Sky, Bucket.Transparent}) {
+                        current.addPass(bucket.name(), context -> renderGraphBucket(vp, bucket, true)).sideEffect();
+                    }
+                } else {
+                    appendQueuePasses(current, vp, true);
+                }
             }
         }).sideEffect().after(opaquePipeline);
         FrameGraph.PassBuilder postProcessing = graph.addExpansionPass("PostProcessing", current -> {
+            SkyRenderer sky = viewportSkies.get(vp);
+            if (sky != null && !vp.isEnvironmentCapture()) {
+                current.addExpansionPass("AtmosphereComposite", target -> sky.appendAerialPerspectivePass(target, vp));
+                if (getClass() == RenderManager.class && sky.isPhysical(vp)) {
+                    current.addPass("Gui", context -> renderGraphBucket(vp, Bucket.Gui, true)).sideEffect();
+                }
+            }
             // Active processors install temporal inputs during PreFrame. With
             // no consumer, leave the motion passes out of the viewport graph.
             if (vp.getTemporalScene() != null) {
@@ -2038,6 +2265,12 @@ public class RenderManager {
         }).sideEffect().after(forwardAndBuckets);
         FrameGraph.PassBuilder translucent = graph.addPass("Translucent", context -> {
             renderTranslucentQueue(vp);
+            if (skyRedirected[0]) {
+                renderer.copyFrameBuffer(vp.getOutputFrameBuffer(), skyOriginalOutput[0], true, false);
+                vp.setOutputFrameBuffer(skyOriginalOutput[0]);
+                renderer.setFrameBuffer(skyOriginalOutput[0]);
+                skyRedirected[0] = false;
+            }
         }).sideEffect().after(postProcessing);
         Material previousMaterial = forcedMaterial;
         String previousTechnique = forcedTechnique;
@@ -2049,6 +2282,10 @@ public class RenderManager {
         try {
             graph.execute(this, vp, vp.getQueue());
         } finally {
+            if (skyRedirected[0]) {
+                vp.setOutputFrameBuffer(skyOriginalOutput[0]);
+                renderer.setFrameBuffer(skyOriginalOutput[0]);
+            }
             currentViewPort = previousViewPort;
             setForcedMaterial(previousMaterial);
             setForcedTechnique(previousTechnique);

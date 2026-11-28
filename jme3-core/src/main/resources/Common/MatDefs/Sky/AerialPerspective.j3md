@@ -1,0 +1,24 @@
+MaterialDef AerialPerspective {
+    MaterialParameters {
+        Matrix4 InverseViewProjection
+        Vector3 WorldCamera
+        Float UnitsPerKilometer
+        Float AerialDistance
+        Float AtlasSize
+        Texture2D SceneColor
+        Texture2D SceneDepth
+        Texture2D AerialRadiance
+        Texture2D AerialTransmittance
+        Float Intensity
+        Vector4 SceneViewport
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 : Common/MatDefs/Sky/Lut.vert
+        FragmentShader GLSL300 GLSL150 : Common/MatDefs/Sky/AerialPerspective.frag
+        RenderState {
+            DepthTest Off
+            DepthWrite Off
+            FaceCull Off
+        }
+    }
+}

@@ -1,7 +1,7 @@
 package com.jme3.environment.gi;
 
 import com.jme3.light.Light;
-import com.jme3.light.SkyLight;
+import com.jme3.light.EnvironmentLight;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
 import java.nio.charset.StandardCharsets;
@@ -19,8 +19,8 @@ final class GiSkyState {
             // Include scope and order: moving a sky between scopes changes lighting.
             state.append('[');
             for (Light light : spatial.getLocalLightList()) {
-                if (light instanceof SkyLight) {
-                    SkyLight sky = (SkyLight) light;
+                if (light instanceof EnvironmentLight) {
+                    EnvironmentLight sky = (EnvironmentLight) light;
                     state.append(sky.isEnabled()).append(':').append(sky.isReady())
                             .append(':').append(sky.isDiffuseEnabled()).append(':')
                             .append(Float.floatToIntBits(sky.getIntensity())).append(':')
@@ -28,6 +28,13 @@ final class GiSkyState {
                     if (sky.getShCoeffs() != null) {
                         for (Vector3f coefficient : sky.getShCoeffs()) {
                             state.append(coefficient).append(';');
+                        }
+                    }
+                    if (sky.getSourceMode() != EnvironmentLight.SourceMode.FollowSky
+                            || sky.getEffectiveSource() != null) {
+                        state.append("source:").append(sky.getSourceMode()).append(':');
+                        if (sky.getEffectiveSource() != null) {
+                            state.append(sky.getEffectiveSource().getRevision());
                         }
                     }
                 }

@@ -1,0 +1,60 @@
+MaterialDef Sky {
+    MaterialParameters {
+        Boolean CaptureDecodeSrgb : false
+        Float PlanetRadius
+        Float AtmosphereHeight
+        Vector3 RayleighScattering
+        Vector3 OzoneAbsorption
+        Vector3 GroundAlbedo
+        Float RayleighScaleHeight
+        Float MieScaleHeight
+        Float MieScattering
+        Float MieAbsorption
+        Float OzoneCenterHeight
+        Float OzoneWidth
+        Vector3 SunDirection
+        Vector3 SunColor
+        Float SunIntensity
+        Float SunAngularRadius
+        Float MieG
+        Float Turbidity
+        Float Rayleigh
+        Float MieCoefficient
+        Int ScatteringSamples
+        Texture2D Transmittance
+        Texture2D MultiScattering
+        Vector2 TransmittanceSize
+        Float MultiScatteringSize
+        Vector3 PlanetCamera
+        Color Color
+        Float Intensity
+        Matrix3 SkyRotation
+        Texture2D Texture
+        TextureCubeMap CubeTexture
+        Texture2D SkyView
+        Boolean Solid
+        Boolean Textured
+        Boolean Cube
+        Boolean Physical
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Sky/Sky.vert
+        FragmentShader GLSL300 GLSL150 GLSL100 : Common/MatDefs/Sky/Sky.frag
+        WorldParameters {
+            ViewMatrix
+            ProjectionMatrix
+        }
+        Defines {
+            CAPTURE_DECODE_SRGB : CaptureDecodeSrgb
+            SOLID : Solid
+            TEXTURED : Textured
+            CUBE : Cube
+            PHYSICAL : Physical
+        }
+        RenderState {
+            DepthWrite Off
+            DepthFunc Equal
+            FaceCull Off
+        }
+    }
+}

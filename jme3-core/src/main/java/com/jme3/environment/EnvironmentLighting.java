@@ -3,7 +3,7 @@ package com.jme3.environment;
 import com.jme3.light.Light;
 import com.jme3.light.LightList;
 import com.jme3.light.LightProbe;
-import com.jme3.light.SkyLight;
+import com.jme3.light.EnvironmentLight;
 import com.jme3.material.Material;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
@@ -34,7 +34,7 @@ public final class EnvironmentLighting {
         }
         for (Light light : lights) {
             if (((light instanceof LightProbe && ((LightProbe) light).isReady())
-                    || (light instanceof SkyLight && ((SkyLight) light).isReady()))
+                    || (light instanceof EnvironmentLight && ((EnvironmentLight) light).isReady()))
                     && light.isEnabled()) {
                 return true;
             }
@@ -47,15 +47,15 @@ public final class EnvironmentLighting {
         if (lights == null || material.getMaterialDef().getMaterialParam("EnvironmentLighting") == null) {
             return;
         }
-        SkyLight sky = null;
+        EnvironmentLight sky = null;
         LightProbe local = null;
         for (Light light : lights) {
             if (!light.isEnabled()) {
                 continue;
             }
-            if (light instanceof SkyLight) {
-                if (sky == null && ((SkyLight) light).isReady()) {
-                    sky = (SkyLight) light;
+            if (light instanceof EnvironmentLight) {
+                if (sky == null && ((EnvironmentLight) light).isReady()) {
+                    sky = (EnvironmentLight) light;
                 }
             } else if (local == null && light instanceof LightProbe && ((LightProbe) light).isReady()) {
                 local = (LightProbe) light;
@@ -69,7 +69,7 @@ public final class EnvironmentLighting {
         units.textureUnit = Math.max(1, units.textureUnit);
         shader.getUniform("g_ShadowAtlas").setValue(VarType.Int, 0);
         shader.getUniform("g_ShadowRecords").setValue(VarType.Int, 0);
-        SkyLight diffuse = sky;
+        EnvironmentLight diffuse = sky;
         // Separate sky scaling preserves local probe radiance and stored SH data.
         shader.getUniform("g_SkyIntensity").setValue(VarType.Float,
                 sky == null ? 1f : sky.getIntensity());

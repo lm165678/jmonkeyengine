@@ -1,0 +1,48 @@
+Sky and atmosphere source attribution
+=====================================
+
+Analytic sky: Three.js r170, examples/jsm/objects/Sky.js
+https://github.com/mrdoob/three.js/blob/r170/examples/jsm/objects/Sky.js
+Copyright (c) 2010-2024 three.js authors
+Original implementations: Simon Wallner, Martin Upitis; Three.js integration: zz85.
+The JME port retains linear radiance and leaves tone mapping/display transfer to
+the existing application output pipeline. No cloud implementation is included.
+
+Spherical atmosphere: Sebastien Hillaire, EGSR 2020, Computer Graphics Forum 39(4),
+13-22, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique".
+Pinned algorithm publication: https://doi.org/10.1111/cgf.14050
+Reference implementation pinned at 183ead5bdacc701b3b626347a680a2f3cd3d4fbd:
+https://github.com/sebh/UnrealEngineSkyAtmosphere/tree/183ead5bdacc701b3b626347a680a2f3cd3d4fbd
+Resources/RenderSkyCommon.hlsl and Resources/RenderSkyRayMarching.hlsl.
+SHA-256 RenderSkyCommon.hlsl:
+7d799dce0dcb5b30a810d1a25b7642a821042fe1f56ef5a70a69a49fc9d011a4
+SHA-256 RenderSkyRayMarching.hlsl:
+023871e742842d8b347967331e72d78036bd3750884d3d94707f6db3c971673e
+Copyright (c) 2020 Epic Games, Inc.
+This port implements the published spherical transport and isotropic higher-order
+scattering closure. It uses CPU-generated portable global optical tables and
+fragment-generated view/colored aerial-perspective atlases rather than compute
+shaders or the reference application's Direct3D infrastructure.
+
+Both source implementations use the MIT license reproduced below. Their original
+copyright notices above apply to the respective portions and derivatives.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

@@ -100,7 +100,7 @@ public final class DefaultLightFilter implements LightFilter {
                     }
                 }
 
-                if (light instanceof SkyLight && ((SkyLight) light).isReady()) {
+                if (light instanceof EnvironmentLight && ((EnvironmentLight) light).isReady()) {
                     filteredLightList.add(light);
                 } else if (light.getType() == Light.Type.Probe) {
                     probeBlendStrategy.registerProbe((LightProbe) light);

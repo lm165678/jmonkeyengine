@@ -1099,8 +1099,13 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      */
     protected void setParent(Node parent) {
         assert SceneGraphThreadWarden.updateRequirement(this, parent);
+        com.jme3.environment.EnvironmentLightControl sky = getControl(com.jme3.environment.EnvironmentLightControl.class);
+        if (sky != null && sky.getSpatial() == this) {
+            // Imported light lists can already contain this control's light
+            // before its transient registration has observed the restored parent.
+            sky.synchronizeParent();
+        }
         this.parent = parent;
-        com.jme3.environment.SkyLightControl sky = getControl(com.jme3.environment.SkyLightControl.class);
         if (sky != null && sky.getSpatial() == this) {
             sky.synchronizeParent();
         }

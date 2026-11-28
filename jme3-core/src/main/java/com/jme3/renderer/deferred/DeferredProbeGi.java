@@ -3,7 +3,7 @@ package com.jme3.renderer.deferred;
 import com.jme3.environment.EnvironmentLighting;
 import com.jme3.light.Light;
 import com.jme3.light.LightProbe;
-import com.jme3.light.SkyLight;
+import com.jme3.light.EnvironmentLight;
 import com.jme3.renderer.Renderer;
 import com.jme3.renderer.RendererException;
 import com.jme3.renderer.TextureUnitException;
@@ -28,7 +28,7 @@ final class DeferredProbeGi {
     private final Set<Geometry> eligible = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Texture[] textures = new Texture[TEXTURES.length];
     private final Object[] values = new Object[VALUES.length];
-    private SkyLight sky;
+    private EnvironmentLight sky;
 
     static DeferredProbeGi select(DeferredBatch batch) {
         DeferredProbeGi selected = new DeferredProbeGi();
@@ -47,7 +47,7 @@ final class DeferredProbeGi {
                     || GBufferPass.parameter(geometry, "DebugValuesMode") != null) {
                 continue;
             }
-            SkyLight sky = null;
+            EnvironmentLight sky = null;
             boolean local = false;
             for (Light light : geometry.getWorldLightList()) {
                 if (!light.isEnabled()) {
@@ -57,8 +57,8 @@ final class DeferredProbeGi {
                     local = true;
                     break;
                 }
-                if (sky == null && light instanceof SkyLight && ((SkyLight) light).isReady()) {
-                    sky = (SkyLight) light;
+                if (sky == null && light instanceof EnvironmentLight && ((EnvironmentLight) light).isReady()) {
+                    sky = (EnvironmentLight) light;
                 }
             }
             if (!local && selected.accept(geometry, sky)) {
@@ -68,7 +68,7 @@ final class DeferredProbeGi {
         return selected.eligible.isEmpty() ? null : selected;
     }
 
-    private boolean accept(Geometry geometry, SkyLight candidateSky) {
+    private boolean accept(Geometry geometry, EnvironmentLight candidateSky) {
         if (eligible.isEmpty()) {
             sky = candidateSky;
             for (int i = 0; i < textures.length; ++i) {

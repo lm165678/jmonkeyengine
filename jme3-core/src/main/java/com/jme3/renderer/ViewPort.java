@@ -65,6 +65,65 @@ import com.jme3.util.SafeArrayList;
  * @see Camera
  */
 public class ViewPort {
+    private boolean environmentCapture;
+    private boolean environmentBackgroundOverride;
+    private Spatial environmentBackground;
+
+    /**
+     * Marks a private linear-radiance capture. Such views do not apply the main
+     * camera's aerial perspective. Set before rendering on the render thread.
+     * <pre>{@code
+     * // 第一步：私有环境捕获保持线性辐亮度，不叠主相机的空气透视。
+     * capture.setEnvironmentCapture(true);
+     * // 第二步：普通显示视口保留默认 false，使用自身的大气传播结果。
+     * }</pre>
+     * @param capture whether this is a private environment capture
+     */
+    public void setEnvironmentCapture(boolean capture) {
+        environmentCapture = capture;
+    }
+
+    /** @return whether the view captures environment radiance */
+    public boolean isEnvironmentCapture() {
+        return environmentCapture;
+    }
+
+    /**
+     * Replaces only this view's visible Sky bucket without modifying the scene.
+     * A null background intentionally captures black sky; clear the override to
+     * restore ordinary scene skies. The caller owns the background and releases
+     * its viewport resources after the private capture.
+     * <pre>{@code
+     * // 第一步：捕获使用独立背景；不临时隐藏或修改主场景。
+     * capture.setEnvironmentBackground(independentSky);
+     * // 第二步：结束后释放视口资源并取消覆盖。
+     * renderManager.releaseSkyResources(capture);
+     * capture.clearEnvironmentBackground();
+     * }</pre>
+     * @param sky independent background, or null for black sky
+     */
+    public void setEnvironmentBackground(Spatial sky) {
+        environmentCapture = true;
+        environmentBackgroundOverride = true;
+        environmentBackground = sky;
+    }
+
+    /** Restores the scene's Sky bucket; does not change the private-capture flag. */
+    public void clearEnvironmentBackground() {
+        environmentBackgroundOverride = false;
+        environmentBackground = null;
+    }
+
+    /** @return whether this view supplies its own environment background */
+    public boolean hasEnvironmentBackgroundOverride() {
+        return environmentBackgroundOverride;
+    }
+
+    /** @return the independently owned capture background, possibly null */
+    public Spatial getEnvironmentBackground() {
+        return environmentBackground;
+    }
+
     private boolean giSpecularOcclusionEnabled;
     private float giSpecularOcclusionRoughnessStart = com.jme3.post.WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START;
     private float giSpecularOcclusionRoughnessEnd = com.jme3.post.WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END;

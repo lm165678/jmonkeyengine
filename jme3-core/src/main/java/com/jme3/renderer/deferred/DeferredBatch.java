@@ -76,7 +76,7 @@ final class DeferredBatch {
         }
         int count = 0;
         for (Light light : list) {
-            if (!(light instanceof LightProbe) && !(light instanceof com.jme3.light.SkyLight)) {
+            if (!(light instanceof LightProbe) && !(light instanceof com.jme3.light.EnvironmentLight)) {
                 count++;
                 if (!identities.contains(light)) {
                     return false;

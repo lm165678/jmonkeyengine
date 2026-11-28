@@ -286,7 +286,7 @@ public final class DeferredPipeline implements OpaquePipeline {
             Light l = list.get(i);
             if (!(l instanceof AmbientLight || l instanceof DirectionalLight
                     || l instanceof PointLight || l instanceof SpotLight
-                    || l instanceof LightProbe || l instanceof com.jme3.light.SkyLight)) {
+                    || l instanceof LightProbe || l instanceof com.jme3.light.EnvironmentLight)) {
                 return false;
             }
         }
@@ -415,7 +415,7 @@ public final class DeferredPipeline implements OpaquePipeline {
                     selected.giSpecularOcclusionLuminance = luminance;
                 }
                 for (Light light : worldLights) {
-                    if (!(light instanceof LightProbe) && !(light instanceof com.jme3.light.SkyLight)) {
+                    if (!(light instanceof LightProbe) && !(light instanceof com.jme3.light.EnvironmentLight)) {
                         selected.lights.add(light);
                         selected.identities.add(light);
                     }

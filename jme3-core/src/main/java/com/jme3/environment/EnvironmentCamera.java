@@ -154,6 +154,21 @@ public class EnvironmentCamera extends BaseAppState {
 
     /**
      * Takes a snapshot of the surrounding scene.
+     * New EnvironmentLight sources replace the private capture background;
+     * legacy SkyLight spatial backgrounds remain unchanged. Captures are linear
+     * HDR without the display camera's aerial perspective. Prepare physical
+     * atmosphere LUTs before requesting a snapshot; analytic fallbacks are not
+     * published as physical captures.
+     * <pre>{@code
+     * // 第一步：在应用更新线程配置场景的独立环境源，并等待其物理 LUT 就绪。
+     * // 第二步：请求异步快照；只影响 EnvironmentCamera 的私有视口。
+     * envCamera.snapshot(scene, new JobProgressAdapter<TextureCubeMap>() {
+     *     public void done(TextureCubeMap map) {
+     *         // 在此按原有 LightProbeFactory 流程处理线性 HDR。
+     *     }
+     * });
+     * // 第三步：移除 app state 时会释放其私有视口资源。
+     * }</pre>
      *
      * @param scene the scene to snapshot.
      * @param done a callback to call when the snapshot is done.
@@ -176,26 +191,44 @@ public class EnvironmentCamera extends BaseAppState {
             final SnapshotJob job = jobs.get(0);
             final Image.Format format = getImageFormat(renderManager.getRenderer());
 
-            for (int i = 0; i < 6; i++) {
-                viewports[i].clearScenes();
-                viewports[i].attachScene(job.scene);
-                renderManager.renderViewPort(viewports[i], 0.16f);
-                buffers[i] = BufferUtils.createByteBuffer(
-                        size * size * format.getBitsPerPixel() / 8);
-                renderManager.getRenderer().readFrameBufferWithFormat(
-                        framebuffers[i], buffers[i], format);
-                images[i] = new Image(format, size, size, buffers[i],
-                        ColorSpace.Linear);
-                MipMapGenerator.generateMipMaps(images[i]);
+            try (EnvironmentCapture background = EnvironmentCapture.create(job.scene,
+                    getApplication().getAssetManager(), false)) {
+                for (int i = 0; i < 6; i++) {
+                    ViewPort capture = viewports[i];
+                    capture.setEnvironmentCapture(true);
+                    capture.clearScenes();
+                    capture.attachScene(job.scene);
+                    capture.setBackgroundColor(backGroundColor);
+                    background.apply(capture);
+                    try {
+                        renderManager.renderViewPort(capture, 0.16f);
+                        background.requireReady(renderManager, capture);
+                        buffers[i] = BufferUtils.createByteBuffer(
+                                size * size * format.getBitsPerPixel() / 8);
+                        renderManager.getRenderer().readFrameBufferWithFormat(
+                                framebuffers[i], buffers[i], format);
+                        images[i] = new Image(format, size, size, buffers[i],
+                                ColorSpace.Linear);
+                        MipMapGenerator.generateMipMaps(images[i]);
+                    } finally {
+                        try {
+                            renderManager.releaseSkyResources(capture);
+                        } finally {
+                            capture.clearEnvironmentBackground();
+                        }
+                    }
+                }
+                final TextureCubeMap map = EnvMapUtils.makeCubeMap(images[0],
+                        images[1], images[2], images[3], images[4], images[5], format);
+                debugEnv = map;
+                try {
+                    job.callback.done(map);
+                } finally {
+                    map.getImage().dispose();
+                }
+            } finally {
+                jobs.remove(job);
             }
-
-            final TextureCubeMap map = EnvMapUtils.makeCubeMap(images[0],
-                    images[1], images[2], images[3], images[4], images[5],
-                    format);
-            debugEnv = map;
-            job.callback.done(map);
-            map.getImage().dispose();
-            jobs.remove(0);
         }
     }
 
@@ -307,6 +340,7 @@ public class EnvironmentCamera extends BaseAppState {
         for (int i = 0; i < 6; i++) {
             cameras[i] = createOffCamera(size, position, axisX[i], axisY[i], axisZ[i]);
             viewports[i] = createOffViewPort("EnvView" + i, cameras[i]);
+            viewports[i].setEnvironmentCapture(true);
             framebuffers[i] = createOffScreenFrameBuffer(size, viewports[i]);
             textures[i] = new Texture2D(size, size, colorFormat);
             framebuffers[i].addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(textures[i]));
@@ -316,6 +350,12 @@ public class EnvironmentCamera extends BaseAppState {
     @Override
     protected void cleanup(Application app) {
         this.backGroundColor = null;
+
+        for (ViewPort capture : viewports) {
+            app.getRenderManager().releaseCaptureResources(capture);
+            capture.clearEnvironmentBackground();
+            capture.clearScenes();
+        }
 
         for (final FrameBuffer frameBuffer : framebuffers) {
             frameBuffer.dispose();

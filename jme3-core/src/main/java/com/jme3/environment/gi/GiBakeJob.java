@@ -520,7 +520,8 @@ public final class GiBakeJob implements AutoCloseable {
             if (ownsCaptureSky && captureSky != null) {
                 captureSky.close();
             }
-            manager.releaseShadowManager(capture.viewport);
+            manager.releaseCaptureResources(capture.viewport);
+            capture.close();
             manager.getRenderer().deleteFrameBuffer(capture.framebuffer);
             for (int face = 0; face < 6; face++) {
                 BufferUtils.destroyDirectBuffer(capture.colors[face]);

@@ -40,6 +40,7 @@ import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import com.jme3.asset.AssetManager;
+import com.jme3.environment.EnvironmentCapture;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
@@ -205,48 +206,73 @@ public abstract class GenericEnvBaker implements EnvBaker {
         return envBakers;
     }
 
+    /**
+     * Captures scene radiance with the selected independent environment as its
+     * private background. Legacy SkyLight spatial backgrounds remain unchanged;
+     * isolated source-only skies retain their own background. Capture is linear
+     * HDR without aerial perspective, and cold physical skies must be prepared.
+     * <pre>{@code
+     * // 第一步：低级扩展路径创建 IBL baker；应用通常使用 EnvironmentLightControl。
+     * IBLGLEnvBakerLight baker = new IBLGLEnvBakerLight(renderManager, assetManager,
+     *         Format.RGBA16F, Format.Depth, 128, 128);
+     * // 第二步：在渲染线程捕获；背景替换仅属于私有视口。
+     * try {
+     *     baker.bakeEnvironment(scene, position, 0.1f, 1000f, null);
+     *     baker.bakeSpecularIBL();
+     * } finally {
+     *     // 第三步：完成或失败后释放临时目标，主场景状态无需恢复。
+     *     baker.clean();
+     * }
+     * }</pre>
+     */
     @Override
     public void bakeEnvironment(Spatial scene, Vector3f position, float frustumNear, float frustumFar, Predicate<Geometry> filter) {
         FrameBuffer envbakers[] = getEnvBakers();
-
-        if (isTexturePulling()) {
-            startPulling();
-        }
-
-        for (int i = 0; i < 6; i++) {
-            FrameBuffer envbaker = envbakers[i];
-
-            ViewPort viewPort = new ViewPort("EnvBaker", updateAndGetInternalCamera(i, envbaker.getWidth(), envbaker.getHeight(), position, frustumNear, frustumFar));
-            viewPort.setClearFlags(true, true, true);
-            viewPort.setBackgroundColor(ColorRGBA.Pink);
-
-            viewPort.setOutputFrameBuffer(envbaker);
-            viewPort.clearScenes();
-            viewPort.attachScene(scene);
-
-            scene.updateLogicalState(0);
-            scene.updateGeometricState();
-
-            Predicate<Geometry> ofilter = renderManager.getRenderFilter();
-
-            renderManager.setRenderFilter(filter);
-            try {
-                renderManager.renderViewPort(viewPort, 0.16f);
-            } finally {
-                renderManager.setRenderFilter(ofilter);
-            }
-
+        scene.updateLogicalState(0);
+        scene.updateGeometricState();
+        try (EnvironmentCapture background = EnvironmentCapture.create(scene, assetManager, false)) {
             if (isTexturePulling()) {
-                pull(envbaker, envMap, i);
+                startPulling();
             }
-
+            for (int i = 0; i < 6; i++) {
+                FrameBuffer envbaker = envbakers[i];
+                ViewPort viewPort = new ViewPort("EnvBaker", updateAndGetInternalCamera(i,
+                        envbaker.getWidth(), envbaker.getHeight(), position, frustumNear, frustumFar));
+                viewPort.setEnvironmentCapture(true);
+                viewPort.setClearFlags(true, true, true);
+                viewPort.setBackgroundColor(ColorRGBA.Pink);
+                viewPort.setOutputFrameBuffer(envbaker);
+                viewPort.clearScenes();
+                viewPort.attachScene(scene);
+                background.apply(viewPort);
+                if (i > 0) {
+                    scene.updateLogicalState(0);
+                }
+                // Attaching a standalone Geometry marks its world transform
+                // and light list dirty, including the very first cube face.
+                scene.updateGeometricState();
+                Predicate<Geometry> ofilter = renderManager.getRenderFilter();
+                renderManager.setRenderFilter(filter);
+                try {
+                    renderManager.renderViewPort(viewPort, 0.16f);
+                    background.requireReady(renderManager, viewPort);
+                    if (isTexturePulling()) {
+                        pull(envbaker, envMap, i);
+                    }
+                } finally {
+                    renderManager.setRenderFilter(ofilter);
+                    try {
+                        renderManager.releaseCaptureResources(viewPort);
+                    } finally {
+                        viewPort.clearEnvironmentBackground();
+                    }
+                }
+            }
+            if (isTexturePulling()) {
+                endPulling(envMap);
+            }
+            envMap.getImage().clearUpdateNeeded();
         }
-
-        if (isTexturePulling()) {
-            endPulling(envMap);
-        }
-
-        envMap.getImage().clearUpdateNeeded();
     }
 
     /**

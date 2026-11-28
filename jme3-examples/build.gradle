@@ -1269,3 +1269,28 @@ tasks.register('halfResolutionProbeGiSmoke', JavaExec) {
     mainClass = 'jme3test.light.TestHalfResolutionProbeGi'
     classpath = sourceSets.main.runtimeClasspath
 }
+
+tasks.register('skyModelsDemo', JavaExec) {
+    group = 'application'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.environment.TestSkyModels'
+}
+
+tasks.register('skyModelsSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.environment.TestSkyModels'
+    args '--verify'
+    enableAssertions = true
+}
+
+tasks.register('environmentSourceCaptureSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.environment.TestEnvironmentSourceCapture'
+    args '--verify'
+    enableAssertions = true
+}

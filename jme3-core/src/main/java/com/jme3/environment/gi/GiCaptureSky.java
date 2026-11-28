@@ -5,7 +5,7 @@ import com.jme3.bounding.BoundingSphere;
 import com.jme3.bounding.BoundingVolume;
 import com.jme3.light.Light;
 import com.jme3.light.LightList;
-import com.jme3.light.SkyLight;
+import com.jme3.light.EnvironmentLight;
 import com.jme3.material.MatParamOverride;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
@@ -152,8 +152,8 @@ final class GiCaptureSky implements AutoCloseable {
         root.depthFirstTraversal(spatial -> {
             if (!found[0]) {
                 for (Light light : spatial.getLocalLightList()) {
-                    if (light instanceof SkyLight) {
-                        SkyLight sky = (SkyLight) light;
+                    if (light instanceof EnvironmentLight) {
+                        EnvironmentLight sky = (EnvironmentLight) light;
                         if (sky.isEnabled() && sky.isReady() && sky.isDiffuseEnabled() && sky.getIntensity() > 0f) {
                             found[0] = true;
                             break;

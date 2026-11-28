@@ -1,0 +1,44 @@
+MaterialDef Lut {
+    MaterialParameters {
+        Float PlanetRadius
+        Float AtmosphereHeight
+        Vector3 RayleighScattering
+        Vector3 OzoneAbsorption
+        Vector3 GroundAlbedo
+        Float RayleighScaleHeight
+        Float MieScaleHeight
+        Float MieScattering
+        Float MieAbsorption
+        Float OzoneCenterHeight
+        Float OzoneWidth
+        Vector3 SunDirection
+        Vector3 SunColor
+        Float SunIntensity
+        Float SunAngularRadius
+        Float MieG
+        Float Turbidity
+        Float Rayleigh
+        Float MieCoefficient
+        Int ScatteringSamples
+        Texture2D Transmittance
+        Texture2D MultiScattering
+        Vector2 TransmittanceSize
+        Float MultiScatteringSize
+        Vector3 PlanetCamera
+        Matrix4 InverseViewProjection
+        Vector3 WorldCamera
+        Float UnitsPerKilometer
+        Float AerialDistance
+        Float AtlasSize
+        Int LutMode
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 : Common/MatDefs/Sky/Lut.vert
+        FragmentShader GLSL300 GLSL150 : Common/MatDefs/Sky/Lut.frag
+        RenderState {
+            DepthTest Off
+            DepthWrite Off
+            FaceCull Off
+        }
+    }
+}

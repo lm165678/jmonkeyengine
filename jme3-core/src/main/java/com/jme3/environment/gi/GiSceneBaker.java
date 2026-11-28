@@ -80,6 +80,23 @@ public final class GiSceneBaker {
 
     /** Bake quality and resource limits. Split large areas into smaller volumes to stay within the atlas budget. */
     public static final class Settings {
+        /**
+         * Optional asset manager for independent environment backgrounds. The
+         * default resolves paired SkyControl/EnvironmentLightControl assets;
+         * manually installed EnvironmentLights can supply the application one.
+         * This is render-thread capture context, not serialized GI payload.
+         * <pre>{@code
+         * // 第一步：手工创建环境光时，为捕获材质提供应用资源管理器。
+         * GiSceneBaker.Settings quality = new GiSceneBaker.Settings();
+         * quality.assetManager = assetManager;
+         * // 第二步：等待环境捕获就绪（物理源还需要 LUT），再在渲染线程启动 GI 烘焙。
+         * GiSceneBaker.bake(renderManager, scene, volume, quality,
+         *         view -> { }, () -> false, count -> { });
+         * // 第三步：恢复自动查找；同步入口会关闭任务，失败保留原有 GI 数据。
+         * quality.assetManager = null;
+         * }</pre>
+         */
+        public com.jme3.asset.AssetManager assetManager;
         public int captureSize = 64;
         public int radianceSamples = 1024;
         /** Total diffuse bounce passes, 1..8; default 1 preserves legacy baking.
@@ -177,6 +194,7 @@ public final class GiSceneBaker {
 
         Settings copy() {
             Settings copy = new Settings();
+            copy.assetManager = assetManager;
             copy.captureSize = captureSize;
             copy.radianceSamples = radianceSamples;
             copy.bounceCount = bounceCount;
@@ -285,6 +303,7 @@ public final class GiSceneBaker {
         private final Settings settings;
         private final Camera camera;
         private final float backgroundSkyScale;
+        private final com.jme3.environment.EnvironmentCapture background;
         final ViewPort viewport;
         final FrameBuffer framebuffer;
         final ByteBuffer[] colors = new ByteBuffer[6];
@@ -296,29 +315,14 @@ public final class GiSceneBaker {
 
         Capture(Settings settings, Spatial scene) {
             this.settings = settings;
-            Spatial skyRoot = scene;
-            while (skyRoot.getParent() != null) {
-                skyRoot = skyRoot.getParent();
-            }
-            final float[] skyScale = {-1f};
-            final boolean[] hasSky = {false};
-            skyRoot.depthFirstTraversal(spatial -> {
-                for (com.jme3.light.Light light : spatial.getLocalLightList()) {
-                    if (light instanceof com.jme3.light.SkyLight) {
-                        hasSky[0] = true;
-                        com.jme3.light.SkyLight sky = (com.jme3.light.SkyLight) light;
-                        if (skyScale[0] < 0f && sky.isEnabled() && sky.isReady()) {
-                            skyScale[0] = sky.isDiffuseEnabled() ? sky.getIntensity() : 0f;
-                        }
-                    }
-                }
-            });
-            // The background shader does not apply SkyLight intensity. Scale sky
-            // pixels here; the captured surfaces already include that intensity.
-            backgroundSkyScale = skyScale[0] >= 0f ? skyScale[0] : hasSky[0] ? 0f : 1f;
+            background = com.jme3.environment.EnvironmentCapture.create(scene, settings.assetManager, true);
+            // The independent background retains raw source radiance. Apply its
+            // diffuse multiplier once to sky pixels; surfaces already include it.
+            backgroundSkyScale = background.getDiffuseScale();
             camera = new Camera(settings.captureSize, settings.captureSize);
             camera.setFrustumPerspective(90, 1, settings.near, settings.far);
             viewport = new ViewPort("GI probe capture", camera);
+            viewport.setEnvironmentCapture(true);
             viewport.setRenderPath(RenderPath.Forward);
             viewport.setClearFlags(true, true, true);
             viewport.setBackgroundColor(settings.background);
@@ -340,11 +344,26 @@ public final class GiSceneBaker {
         void renderFace(RenderManager manager, Vector3f position, int face) {
             camera.setLocation(position);
             camera.setAxes(right[face].negate(), up[face], forward[face]);
-            manager.renderViewPort(viewport, 0);
-            colors[face].clear();
-            depths[face].clear();
-            manager.getRenderer().readFrameBufferWithFormat(framebuffer, colors[face], Image.Format.RGBA32F);
-            manager.getRenderer().readFrameBufferWithFormat(framebuffer, depths[face], Image.Format.Depth32F);
+            background.apply(viewport);
+            try {
+                manager.renderViewPort(viewport, 0);
+                background.requireReady(manager, viewport);
+                colors[face].clear();
+                depths[face].clear();
+                manager.getRenderer().readFrameBufferWithFormat(framebuffer, colors[face], Image.Format.RGBA32F);
+                manager.getRenderer().readFrameBufferWithFormat(framebuffer, depths[face], Image.Format.Depth32F);
+            } finally {
+                try {
+                    manager.releaseSkyResources(viewport);
+                } finally {
+                    viewport.clearEnvironmentBackground();
+                }
+            }
+        }
+
+        void close() {
+            viewport.clearEnvironmentBackground();
+            background.close();
         }
 
         private int face(Vector3f direction) {
