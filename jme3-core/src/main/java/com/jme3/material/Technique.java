@@ -36,9 +36,16 @@ import com.jme3.light.LightList;
 import com.jme3.material.Material.BindUnits;
 import com.jme3.material.TechniqueDef.LightMode;
 import com.jme3.material.logic.TechniqueDefLogic;
+import com.jme3.material.logic.DefaultTechniqueDefLogic;
+import com.jme3.material.logic.DeferredSurfaceLightingLogic;
+import com.jme3.material.logic.MultiPassLightingLogic;
+import com.jme3.material.logic.SinglePassAndImageBasedLightingLogic;
+import com.jme3.material.logic.SinglePassLightingLogic;
+import com.jme3.material.logic.StaticPassLightingLogic;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.Mobility;
 import com.jme3.shader.DefineList;
 import com.jme3.shader.Shader;
 import com.jme3.shader.VarType;
@@ -60,6 +67,8 @@ public final class Technique {
     private final Integer giSpecularOcclusionLuminanceDefineId;
     private final Integer giSpecularOcclusionRoughnessDefineId;
     private final boolean giSpecularGBuffer;
+    private final boolean staticProbeGi;
+    private final Integer probeGiDefineId;
 
     /**
      * Creates a new technique instance that implements the given
@@ -78,6 +87,13 @@ public final class Technique {
         this.giSpecularOcclusionLuminanceDefineId = def.getShaderParamDefineId("GiSpecularOcclusionLuminance");
         this.giSpecularOcclusionRoughnessDefineId = def.getShaderParamDefineId("GiSpecularOcclusionRoughness");
         this.giSpecularGBuffer = "GBuffer".equals(def.getName()) && giSpecularOcclusionDefineId != null;
+        MatParam bounce = owner.getMaterialDef().getMaterialParam("GiBakeBounce");
+        MatParam enabled = owner.getMaterialDef().getMaterialParam("GiEnabled");
+        this.staticProbeGi = "GI_PROBES".equals(def.getShaderParamDefine("GiIrradiance"))
+                && bounce != null && bounce.getVarType() == VarType.Boolean
+                && enabled != null && enabled.getVarType() == VarType.Boolean
+                && def.getClass() == TechniqueDef.class;
+        this.probeGiDefineId = def.getShaderParamDefineId("GiIrradiance");
     }
 
     /**
@@ -155,6 +171,13 @@ public final class Technique {
     Shader makeCurrent(RenderManager renderManager, SafeArrayList<MatParamOverride> worldOverrides,
             SafeArrayList<MatParamOverride> forcedOverrides,
             LightList lights, EnumSet<Caps> rendererCaps) {
+        return makeCurrent(renderManager, worldOverrides, forcedOverrides, lights, rendererCaps, null);
+    }
+
+    // Geometry is supplied only for real draws/preloads, not generic technique queries.
+    Shader makeCurrent(RenderManager renderManager, SafeArrayList<MatParamOverride> worldOverrides,
+            SafeArrayList<MatParamOverride> forcedOverrides,
+            LightList lights, EnumSet<Caps> rendererCaps, Geometry geometry) {
         TechniqueDefLogic logic = def.getLogic();
         AssetManager assetManager = owner.getMaterialDef().getAssetManager();
 
@@ -213,7 +236,48 @@ public final class Technique {
         if (directDefine != null && !renderManager.hasBakedDirectLighting()) {
             dynamicDefines.set(directDefine, false);
         }
-        return logic.makeCurrent(assetManager, renderManager, rendererCaps, lights, dynamicDefines);
+        Shader shader = logic.makeCurrent(assetManager, renderManager, rendererCaps, lights, dynamicDefines);
+        if (staticProbeGi && supportsStaticGiLogic(logic) && dynamicDefines.isSet(probeGiDefineId)
+                && geometry != null && geometry.getMobility() == Mobility.Static
+                && !usesGiBakeBounce(worldOverrides, forcedOverrides)) {
+            return def.getStaticGiShader(shader);
+        }
+        return shader;
+    }
+
+    private static boolean supportsStaticGiLogic(TechniqueDefLogic logic) {
+        // Custom logic may attach uniforms or private state to the Shader it
+        // returns. Only built-in selectors that return definition-owned shaders
+        // and initialize draw state later can use a derived shader safely.
+        Class<?> type = logic.getClass();
+        return type == DefaultTechniqueDefLogic.class
+                || type == SinglePassAndImageBasedLightingLogic.class
+                || type == SinglePassLightingLogic.class
+                || type == MultiPassLightingLogic.class
+                || type == StaticPassLightingLogic.class
+                || type == DeferredSurfaceLightingLogic.class;
+    }
+
+    private boolean usesGiBakeBounce(SafeArrayList<MatParamOverride> worldOverrides,
+            SafeArrayList<MatParamOverride> forcedOverrides) {
+        Boolean bounce = Boolean.TRUE.equals(owner.getParamValue("GiBakeBounce"));
+        bounce = giBakeBounceOverride(bounce, worldOverrides);
+        bounce = giBakeBounceOverride(bounce, forcedOverrides);
+        // Null overrides have legacy uniform-reset semantics. Keep the complete
+        // shader when their effective transport mode cannot be proven false.
+        return !Boolean.FALSE.equals(bounce);
+    }
+
+    private Boolean giBakeBounceOverride(Boolean bounce, SafeArrayList<MatParamOverride> overrides) {
+        if (overrides != null) {
+            for (MatParamOverride override : overrides.getArray()) {
+                if (override.isEnabled() && override.getVarType() == VarType.Boolean
+                        && "GiBakeBounce".equals(override.getName())) {
+                    bounce = (Boolean) override.getValue();
+                }
+            }
+        }
+        return bounce;
     }
     
     /**

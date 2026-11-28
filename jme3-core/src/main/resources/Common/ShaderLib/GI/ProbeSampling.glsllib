@@ -828,6 +828,11 @@ vec3 giSampleIrradiance(vec3 worldPosition, vec3 normal, vec3 geometryNormal) {
             #endif
         }
     #endif
+    #ifdef GI_STATIC_RECEIVER
+    // Ordinary static draws use cached lightmaps or no probe GI. The renderer
+    // never selects this specialization for a previous-bounce bake capture.
+    return vec3(0.0);
+    #else
     // A missing static lightmap does not opt this receiver into the live volume.
     // Offline multi-bounce capture still reads the previous probe bake.
     if (g_GiStaticReceiver && !m_GiBakeBounce) {
@@ -848,6 +853,7 @@ vec3 giSampleIrradiance(vec3 worldPosition, vec3 normal, vec3 geometryNormal) {
     return sampleValue.rgb;
     #else
     return vec3(0.0);
+    #endif
     #endif
 }
 // Compatibility for custom shaders without a separate geometry normal. Built-in

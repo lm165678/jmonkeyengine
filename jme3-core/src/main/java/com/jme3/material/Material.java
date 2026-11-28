@@ -1068,6 +1068,25 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      * Preloading the material can ensure that when the material is first
      * used for rendering, there won't be any delay since the material has
      * been already been setup for rendering.
+     * Probe-GI shaders use the supplied geometry's resolved mobility, just as a
+     * real draw does. Static receivers specialize their existing lightmap path;
+     * dynamic receivers and previous-bounce captures retain live probe sampling.
+     * World overrides are applied before the render manager's forced overrides.
+     * Call on the owning render thread with a current graphics context. Restore
+     * temporary capture overrides after preloading and rendering that capture.
+     * <pre>{@code
+     * // 第一步：在渲染线程声明本轮捕获需要读取上一轮探针。
+     * MatParamOverride bounce = new MatParamOverride(VarType.Boolean, "GiBakeBounce", true);
+     * renderManager.addForcedMatParam(bounce);
+     * try {
+     *     // 第二步：预热同一组 Geometry 和覆盖参数，再执行捕获。
+     *     material.preload(renderManager, geometry);
+     *     renderManager.renderGeometry(geometry); // capture target/camera already configured
+     * } finally {
+     *     // 第三步：结束本轮捕获后恢复普通静态/动态接收策略。
+     *     renderManager.removeForcedMatParam(bounce);
+     * }
+     * }</pre>
      *
      * @param renderManager The render manager to preload for
      * @param geometry to determine the applicable parameter overrides, if any
@@ -1085,9 +1104,13 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         }
         // Get world overrides
         SafeArrayList<MatParamOverride> overrides = geometry.getWorldMatParamOverrides();
+        SafeArrayList<MatParamOverride> forcedOverrides = renderManager.getForcedMatParams();
 
-        Shader shader = technique.makeCurrent(renderManager, overrides, null, null, rendererCaps);
-        updateShaderMaterialParameters(renderer, shader, overrides, null);
+        Shader shader = technique.makeCurrent(renderManager, overrides, forcedOverrides,
+                null, rendererCaps, geometry);
+        clearUniformsSetByCurrent(shader);
+        updateShaderMaterialParameters(renderer, shader, overrides, forcedOverrides);
+        resetUniformsNotSetByCurrent(shader);
         renderManager.getRenderer().setShader(shader);
     }
 
@@ -1168,6 +1191,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     /**
      * Called by {@link RenderManager} to render the geometry by
      * using this material.
+     * Static probe-GI receivers select a cached shader specialization without
+     * changing this material. Mobility changes select the matching shader on the
+     * next draw; previous-bounce captures retain the complete probe shader.
      * <p>
      * The material is rendered as follows:
      * <ul>
@@ -1243,7 +1269,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         SafeArrayList<MatParamOverride> overrides = geometry.getWorldMatParamOverrides();
 
         // Select shader to use
-        Shader shader = technique.makeCurrent(renderManager, overrides, renderManager.getForcedMatParams(), lights, rendererCaps);
+        Shader shader = technique.makeCurrent(renderManager, overrides, renderManager.getForcedMatParams(),
+                lights, rendererCaps, geometry);
         Shader ordinaryShader = shader;
         var direct = def.getMaterialParam("GiBakedDirect") == null ? null : geometry.getResidentDirectLightmap();
         if (direct == null && (bindlessTextures || (geometry.usesResidentProbeLightmap()

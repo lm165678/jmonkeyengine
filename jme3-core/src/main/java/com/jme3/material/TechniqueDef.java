@@ -147,6 +147,7 @@ public class TechniqueDef implements Savable, Cloneable {
     private ArrayList<VarType> defineTypes;
     private HashMap<String, Integer> paramToDefineId;
     private final HashMap<DefineList, Shader> definesToShaderMap;
+    private final IdentityHashMap<Shader, StaticGiShader> staticGiShaders;
 
     private boolean usesNodes = false;
     private List<ShaderNode> shaderNodes;
@@ -191,6 +192,7 @@ public class TechniqueDef implements Savable, Cloneable {
         defineTypes = new ArrayList<VarType>();
         paramToDefineId = new HashMap<String, Integer>();
         definesToShaderMap = new HashMap<DefineList, Shader>();
+        staticGiShaders = new IdentityHashMap<>();
         worldBinds = new ArrayList<>();
     }
 
@@ -523,6 +525,89 @@ public class TechniqueDef implements Savable, Cloneable {
           }
           return shader;
      }
+
+    // Keep geometry-only specialization outside mapped defines and material sort
+    // keys. Shared materials can alternate static and dynamic draws without edits.
+    Shader getStaticGiShader(Shader original) {
+        StaticGiShader cached = staticGiShaders.get(original);
+        if (cached != null && cached.matches(original)) {
+            return cached.shader;
+        }
+        boolean supported = false;
+        for (Shader.ShaderSource source : original.getSources()) {
+            if (source.getType() == ShaderType.Fragment
+                    && source.getSource().contains("#ifdef GI_STATIC_RECEIVER")) {
+                supported = true;
+                break;
+            }
+        }
+        if (!supported) {
+            // Old/custom shader sources retain their original transport policy.
+            staticGiShaders.put(original, new StaticGiShader(original, original));
+            return original;
+        }
+        Shader specialized = new Shader();
+        for (Shader.ShaderSource source : original.getSources()) {
+            String defines = source.getDefines();
+            specialized.addSource(source.getType(), source.getName(), source.getSource(),
+                    (defines == null ? "" : defines) + "\n#define GI_STATIC_RECEIVER 1\n", source.getLanguage());
+        }
+        for (Uniform uniform : original.getBoundUniforms()) {
+            specialized.addUniformBinding(uniform.getBinding());
+        }
+        staticGiShaders.put(original, new StaticGiShader(original, specialized));
+        return specialized;
+    }
+
+    private static final class StaticGiShader {
+        final Shader shader;
+        final Shader.ShaderSource[] sources;
+        final String[] sourceText;
+        final String[] defines;
+        final String[] languages;
+        final String[] names;
+        final Uniform[] boundUniforms;
+
+        StaticGiShader(Shader original, Shader shader) {
+            this.shader = shader;
+            boundUniforms = original.getBoundUniforms().toArray(new Uniform[0]);
+            sources = original.getSources().toArray(new Shader.ShaderSource[0]);
+            sourceText = new String[sources.length];
+            defines = new String[sources.length];
+            languages = new String[sources.length];
+            names = new String[sources.length];
+            for (int i = 0; i < sources.length; i++) {
+                sourceText[i] = sources[i].getSource();
+                defines[i] = sources[i].getDefines();
+                languages[i] = sources[i].getLanguage();
+                names[i] = sources[i].getName();
+            }
+        }
+
+        boolean matches(Shader original) {
+            if (sources.length != original.getSources().size()
+                    || boundUniforms.length != original.getBoundUniforms().size()) {
+                return false;
+            }
+            for (int binding = 0; binding < boundUniforms.length; binding++) {
+                if (boundUniforms[binding] != original.getBoundUniforms().get(binding)) {
+                    return false;
+                }
+            }
+            int i = 0;
+            // Strings are immutable; identity detects hot reload without hashing
+            // the complete shader source for every geometry draw.
+            for (Shader.ShaderSource source : original.getSources()) {
+                if (source != sources[i] || source.getSource() != sourceText[i]
+                        || source.getDefines() != defines[i] || source.getLanguage() != languages[i]
+                        || source.getName() != names[i]) {
+                    return false;
+                }
+                i++;
+            }
+            return true;
+        }
+    }
 
     /**
      * Sets the shaders that this technique definition will use.
