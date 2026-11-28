@@ -67,8 +67,15 @@ final class DeferredLightingPass implements DeferredPass {
         List<Light> lights = frame.lights;
         Vector3f ambient = frame.ambient;
         DeferredProbeGi probeGi = frame.batch.probeGi;
+        boolean specularOcclusion = rm.isGiSpecularOcclusionEnabled();
         Shader shader = frame.resources.lightingShader(gpu, frame.models, probeGi != null,
-                frame.resources.resolvedProbeGi != null, rm.hasBakedShadowRecords(), frame.batch.directShadowId != null);
+                frame.resources.resolvedProbeGi != null, rm.hasBakedShadowRecords(),
+                frame.batch.directShadowId != null, specularOcclusion);
+        if (specularOcclusion) {
+            uniform(shader, "GiSpecularOcclusionStrength", VarType.Float, frame.batch.giSpecularOcclusionStrength);
+            uniform(shader, "GiSpecularOcclusionLuminance", VarType.Float, frame.batch.giSpecularOcclusionLuminance);
+            rm.bindGiSpecularOcclusion(shader);
+        }
         if (frame.batch.directShadowId != null) {
             Light bakedLight = rm.findBakedDirectLight(frame.batch.directShadowId);
             uniform(shader, "BakedDirectLightIndex", VarType.Int, lights.indexOf(bakedLight));

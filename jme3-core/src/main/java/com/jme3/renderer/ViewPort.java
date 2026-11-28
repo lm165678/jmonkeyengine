@@ -74,10 +74,11 @@ public class ViewPort {
 
     /**
      * Selects the GI_SPECULAR_OCCLUSION shader variant without mutating materials.
-     * Defaults false. Forward PBR reuses existing diffuse GI to attenuate rough
-     * environment reflections and enables corrected local-probe sampling. No
-     * textures, buffers or passes are allocated. Deferred paths currently ignore
-     * this policy. GUI and capture viewports have their own disabled default.
+     * Defaults false. Forward PBR and all deferred paths reuse existing diffuse
+     * GI to attenuate rough environment reflections and enable corrected local
+     * probe sampling. No textures, buffers or passes are allocated. GUI and
+     * capture viewports have their own disabled default; forced capture techniques
+     * and forced materials are excluded.
      * Set on the render thread; changes reset this viewport's temporal history.
      * Ordinary SimpleApplication scenes use the selected WorldSettings instead.
      * First use can compile a shader variant. Off restores the original shader.

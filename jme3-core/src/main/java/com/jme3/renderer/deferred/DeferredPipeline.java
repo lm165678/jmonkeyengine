@@ -355,6 +355,7 @@ public final class DeferredPipeline implements OpaquePipeline {
         }
         forward.clear();
         batchCount = 0;
+        boolean specularOcclusion = rm.isGiSpecularOcclusionEnabled();
         GeometryList opaque = queue.getOpaqueQueue();
         for (Geometry geometry : opaque) {
             LightList worldLights = geometry.getWorldLightList();
@@ -379,10 +380,26 @@ public final class DeferredPipeline implements OpaquePipeline {
                 continue;
             }
             Texture ramp = (Texture) GBufferPass.parameter(geometry, "ColorRamp");
+            float strength = 1f;
+            float luminance = 0.125f;
+            if (specularOcclusion) {
+                Object strengthValue = GBufferPass.parameter(geometry, "GiSpecularOcclusionStrength");
+                Object luminanceValue = GBufferPass.parameter(geometry, "GiSpecularOcclusionLuminance");
+                if (strengthValue instanceof Float) {
+                    strength = (Float) strengthValue;
+                }
+                if (luminanceValue instanceof Float) {
+                    luminance = (Float) luminanceValue;
+                }
+            }
             DeferredBatch selected = null;
             for (int i = 0; i < batchCount; i++) {
-                if (batches.get(i).matches(worldLights, ramp)) {
-                    selected = batches.get(i);
+                DeferredBatch candidate = batches.get(i);
+                boolean matches = specularOcclusion
+                        ? candidate.matches(worldLights, ramp, strength, luminance)
+                        : candidate.matches(worldLights, ramp);
+                if (matches) {
+                    selected = candidate;
                     break;
                 }
             }
@@ -393,6 +410,10 @@ public final class DeferredPipeline implements OpaquePipeline {
                 selected = batches.get(batchCount++);
                 selected.reset();
                 selected.colorRamp = ramp;
+                if (specularOcclusion) {
+                    selected.giSpecularOcclusionStrength = strength;
+                    selected.giSpecularOcclusionLuminance = luminance;
+                }
                 for (Light light : worldLights) {
                     if (!(light instanceof LightProbe) && !(light instanceof com.jme3.light.SkyLight)) {
                         selected.lights.add(light);

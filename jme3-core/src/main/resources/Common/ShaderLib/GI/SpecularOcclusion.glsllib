@@ -1,6 +1,11 @@
 // A low-frequency lighting heuristic, not a directional visibility test.
-// Forward PBR reuses its diffuse GI lookup; other paths retain their response.
-#if defined(GI_SPECULAR_OCCLUSION) && (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GBUFFER) && !defined(GI_CAPTURE_SKY) && !defined(SURFACE_CAPTURE)
+// Surface shaders reuse GI they already evaluate. Deferred live GI keeps its
+// query in the existing lighting/half-resolution path and transports specular
+// separately using the existing receiver target.
+#if defined(GI_SPECULAR_OCCLUSION) && defined(DEFERRED_GBUFFER) && defined(DEFERRED_GI_LIGHT)
+    #define GI_DEFERRED_SPECULAR_PAYLOAD
+#endif
+#if defined(GI_SPECULAR_OCCLUSION) && (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && (!defined(DEFERRED_GBUFFER) || !defined(DEFERRED_GI_LIGHT)) && !defined(GI_CAPTURE_SKY) && !defined(SURFACE_CAPTURE)
     #define GI_FORWARD_SPECULAR_OCCLUSION
     // Defaults live here so old serialized materials need only the opt-in flag.
     // Unconfigured materials do not add parameters to the CPU uniform loop.
@@ -15,9 +20,9 @@
         const float m_GiSpecularOcclusionLuminance = 0.125;
     #endif
     #ifdef GI_SPECULAR_OCCLUSION_ROUGHNESS
-        uniform vec2 m_GiSpecularOcclusionRoughness;
+        uniform vec2 g_GiSpecularOcclusionRoughness;
     #else
-        const vec2 m_GiSpecularOcclusionRoughness = vec2(0.1, 0.3);
+        const vec2 g_GiSpecularOcclusionRoughness = vec2(0.1, 0.3);
     #endif
 
     float giSpecularVisibility(vec3 irradiance, float roughness) {
@@ -31,8 +36,8 @@
         float luminance = dot(illumination, vec3(0.2126, 0.7152, 0.0722));
         float threshold = max(m_GiSpecularOcclusionLuminance, 0.000001);
         float visibility = smoothstep(0.0, threshold, luminance);
-        float low = clamp(m_GiSpecularOcclusionRoughness.x, 0.0, 0.9999);
-        float high = clamp(m_GiSpecularOcclusionRoughness.y, low + 0.0001, 1.0);
+        float low = clamp(g_GiSpecularOcclusionRoughness.x, 0.0, 0.9999);
+        float high = clamp(g_GiSpecularOcclusionRoughness.y, low + 0.0001, 1.0);
         float weight = clamp(m_GiSpecularOcclusionStrength, 0.0, 1.0)
                 * giSpecularSupport * smoothstep(low, high, roughness);
         return mix(1.0, visibility, weight);

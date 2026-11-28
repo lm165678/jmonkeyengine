@@ -142,4 +142,56 @@ public class DeferredResourcesTest {
         assertFalse(source.contains("int(base.a)"));
         assertFalse(source.contains("// CUSTOM_MODEL_DISPATCH"));
     }
+
+    @Test
+    public void specularOcclusionVariantsKeepAllLegacyProgramsAndDefines() {
+        DesktopAssetManager assets = new DesktopAssetManager(false) {
+            @Override
+            public Object loadAsset(String name) {
+                return "// CUSTOM_MODEL_FUNCTIONS\n// CUSTOM_MODEL_DISPATCH";
+            }
+        };
+        DeferredResources resources = new DeferredResources(assets, new NullRenderer());
+        ShadingModelRegistry models = new ShadingModelRegistry();
+        Set<Shader> programs = Collections.newSetFromMap(new IdentityHashMap<Shader, Boolean>());
+        try {
+            for (int bits = 0; bits < 32; bits++) {
+                boolean gpu = (bits & 1) != 0;
+                boolean probes = (bits & 2) != 0;
+                boolean half = (bits & 4) != 0;
+                boolean shadows = (bits & 8) != 0;
+                boolean direct = (bits & 16) != 0;
+                Shader legacy = resources.lightingShader(gpu, models, probes, half, shadows, direct);
+                assertSame(legacy, resources.lightingShader(gpu, models, probes, half, shadows, direct, false));
+                String oldDefines = DeferredRenderContext.uniformDefines()
+                        + (gpu ? "#define GPU_TILES\n" : "")
+                        + (probes ? "#define DEFERRED_GI_LIGHT\n#define GI_PROBES\n" : "")
+                        + (half ? "#define DEFERRED_GI_HALF\n" : "")
+                        + (shadows ? "#define BAKED_DIRECTIONAL_SHADOWS\n" : "")
+                        + (direct ? "#define DEFERRED_BAKED_DIRECT\n" : "");
+                assertEquals(oldDefines, fragmentDefines(legacy));
+                Shader enabled = resources.lightingShader(gpu, models, probes, half, shadows, direct, true);
+                assertNotSame(legacy, enabled);
+                assertSame(enabled, resources.lightingShader(gpu, models, probes, half, shadows, direct, true));
+                assertEquals(oldDefines + "#define GI_SPECULAR_OCCLUSION\n"
+                        + "#define GI_SPECULAR_OCCLUSION_STRENGTH\n"
+                        + "#define GI_SPECULAR_OCCLUSION_LUMINANCE\n"
+                        + "#define GI_SPECULAR_OCCLUSION_ROUGHNESS\n", fragmentDefines(enabled));
+                programs.add(legacy);
+                programs.add(enabled);
+            }
+            assertEquals(64, programs.size());
+        } finally {
+            resources.cleanup();
+        }
+    }
+
+    private static String fragmentDefines(Shader shader) {
+        for (Shader.ShaderSource source : shader.getSources()) {
+            if (source.getType() == Shader.ShaderType.Fragment) {
+                return source.getDefines();
+            }
+        }
+        throw new AssertionError("No fragment shader");
+    }
 }

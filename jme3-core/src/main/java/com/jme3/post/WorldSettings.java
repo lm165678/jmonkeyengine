@@ -76,8 +76,9 @@ public final class WorldSettings extends AbstractControl {
      * Defaults false, including old scenes without the saved field. Scene services
      * apply the selected world's policy to the main viewport; attaching a saved
      * J3O is sufficient. No material edits, additional GPU resources or rebake are
-     * required. Currently supported by Forward PBR; deferred paths keep their
-     * previous response. Disabling restores the original reflection shader.
+     * required. Forward PBR and all deferred paths reuse existing GI data;
+     * capture techniques remain excluded. Disabling restores the original
+     * reflection shader.
      * Change on the application thread. See ViewPort for manual viewport ownership.
      * <pre>{@code
      * // 第一步：编辑器勾选 GI specular occlusion 并保存场景。

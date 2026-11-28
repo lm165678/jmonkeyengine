@@ -19,6 +19,10 @@ import com.jme3.math.Vector3f;
 import com.jme3.post.WorldSettings;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.RenderPath;
+import com.jme3.renderer.deferred.DeferredPipeline;
+import com.jme3.renderer.deferred.TiledDeferredProcessor;
+import com.jme3.renderer.gpuscene.GpuScenePipeline;
+import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mobility;
 import com.jme3.scene.Node;
@@ -35,12 +39,18 @@ import com.jme3.texture.TextureCubeMap;
 import com.jme3.texture.image.ColorSpace;
 import com.jme3.util.BufferUtils;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * Forward PBR example of optional corrected reflection sampling and GI-driven
+ * Four-path PBR example of optional corrected reflection sampling and GI-driven
  * environment specular occlusion. The option defaults off, preserving the
  * pre-change reflection sampling and shading work. Scene services restore the
  * saved WorldSettings choice automatically after a J3O is loaded and attached.
@@ -52,17 +62,32 @@ import java.util.List;
  * not require a new shader variant or a material update.
  * Raising the luminance threshold extends attenuation into brighter GI.
  * Strength zero bypasses attenuation but keeps the enabled sampling corrections.
- * Deferred techniques currently ignore the option; its public name is path-neutral.
+ * Deferred lighting reuses its existing incident-GI result and storage; enabling
+ * this option does not add a Probe query to the GBuffer stage.
  * As with other shader defines, first use can compile a shader variant.
  * Entry point: {@link #main}. Requires desktop OpenGL 4.3 and float render
- * targets. O toggles the reflection option, G toggles diffuse GI, and R switches the center
+ * targets. O toggles the reflection option, G toggles diffuse GI, P cycles the
+ * four rendering paths, H toggles half-resolution deferred GI, and R switches the center
  * sphere between rough and smooth. The left sphere stays smooth and the right
  * sphere is a rough dielectric. The synthetic environment isolates the response;
  * application materials normally use SkyFactory and captured Reflection Probes.
  * Run {@code gradlew :jme3-examples:giSpecularOcclusionSmoke} for native,
  * linear RGBA32F checks without exposure, tone mapping or post-processing.
  * The smoke checks total/separated sky, unit conventions, albedo independence,
- * smooth metals, local/sky composition, fallback and reversible switching.
+ * smooth metals, local/sky composition, full/half deferred GI, custom material
+ * strength/luminance/range, non-unit material AO, fallback and reversible switching
+ * in all four paths.
+ * Each case checks numeric attenuation as well as exact off/on/off restoration.
+ * Record a same-path legacy off baseline with {@code --verify --record-off DIR}
+ * using the old engine, then run {@code --verify --compare-off DIR} with the new
+ * engine. Those optional files contain little-endian linear RGBA32F samples.
+ * Add {@code --path Deferred}, {@code --path TiledDeferredCPU}, or
+ * {@code --path TiledDeferredGPU} to verify one path without repeating the others.
+ * {@code --case NAME[,NAME]} selects existing cases for a focused regression.
+ * {@code --results DIR} writes each case's off/on/restored RGBA32F and JSON
+ * summary for comparisons between paths. Deferred unchanged-output comparisons
+ * allow one RGBA16F ULP plus float arithmetic error; legacy-off and restoration
+ * comparisons remain exact.
  * This is a low-frequency approximation, not scene-ray visibility.
  * <pre>{@code
  * // 第一步：在 SDK 设置 GI specular occlusion 并保存 J3O。
@@ -85,6 +110,12 @@ import java.util.List;
  * viewPort.setGiSpecularOcclusionRoughnessRange(0.1f, 0.3f);
  * viewPort.setGiSpecularOcclusionEnabled(true);
  * viewPort.setGiSpecularOcclusionEnabled(false);
+ * // 第五步：选择实际待验收管线；延迟路径复用已有 GI，不增加 GBuffer 探针查询。
+ * viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
+ * viewPort.setHalfResolutionProbeGi(true);
+ * viewPort.setGiSpecularOcclusionEnabled(true);
+ * // 仍可关闭并恢复旧变体；不需要改逐材质开关或重新烘焙。
+ * viewPort.setGiSpecularOcclusionEnabled(false);
  * // shader 有效默认值：强度 1、E/pi 亮度阈值 0.125、粗糙度过渡 (0.1, 0.3)。
  * // 范围必须满足有限数值 0 <= start < end <= 1，并随场景保存。
  * // 视口统一控制宏和粗糙度范围；不需要逐个设置材质参数。
@@ -98,11 +129,13 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
     private static final int SIZE = 64;
     private static final float THRESHOLD = 0.125f;
     private static final Vector3f ORIGIN = new Vector3f(-2f, -2f, -2f);
+    private static final RenderPath[] PATHS = {RenderPath.Forward, RenderPath.Deferred,
+        RenderPath.TiledDeferredCPU, RenderPath.TiledDeferredGPU};
     private final boolean verify;
     private final List<GiProbeData> data = new ArrayList<>();
     private final List<GiProbeData.Binding> bindings = new ArrayList<>();
     private final List<Case> cases = new ArrayList<>();
-    private final List<float[]> results = new ArrayList<>();
+    private final Map<String, float[]> results = new LinkedHashMap<>();
     private Geometry receiver;
     private Material centerMaterial;
     private SkyLight sky;
@@ -112,6 +145,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
     private TextureCubeMap environment;
     private Texture2D staticCovered;
     private Texture2D staticEmpty;
+    private Texture2D ambientOcclusion;
     private int frame;
     private int test;
     private float[][] snapshots = new float[3][];
@@ -119,6 +153,18 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
     private boolean roughCenter = true;
     private boolean featureEnabled = true;
     private List<MatParam> baselineParameters;
+    private Path recordOff;
+    private Path compareOff;
+    private Path resultDirectory;
+    private List<RenderPath> verificationPaths = Arrays.asList(PATHS);
+    private List<String> verificationCases;
+    private int demoPath;
+    private boolean halfGi;
+    private int gbufferAttachments;
+    private final int[] attachments = new int[3];
+    private final int[] pooledTargets = new int[3];
+    private final int[] persistentTargets = new int[3];
+    private final List<List<String>> executedPasses = new ArrayList<>();
 
     private static final class Case {
         final String name;
@@ -127,6 +173,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         float roughness = 0.6f;
         float metallic;
         float strength = 1f;
+        float luminance = THRESHOLD;
         float roughnessStart = 0.1f;
         float roughnessEnd = 0.3f;
         ColorRGBA albedo = ColorRGBA.Black;
@@ -139,12 +186,42 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         boolean defaultsOnly;
         boolean authoredBoolean;
         int staticMap = -1;
+        boolean halfGi;
+        boolean ao;
         RenderPath path = RenderPath.Forward;
 
         Case(String name, int volume, int source) {
             this.name = name;
             this.volume = volume;
             this.source = source;
+        }
+
+        Case copy(RenderPath selected, boolean half) {
+            Case value = new Case(name, volume, source);
+            value.roughness = roughness;
+            value.metallic = metallic;
+            value.strength = strength;
+            value.luminance = luminance;
+            value.roughnessStart = roughnessStart;
+            value.roughnessEnd = roughnessEnd;
+            value.albedo = albedo;
+            value.gi = gi;
+            value.outside = outside;
+            value.skyDiffuse = skyDiffuse;
+            value.direct = direct;
+            value.emission = emission;
+            value.bakeBounce = bakeBounce;
+            value.defaultsOnly = defaultsOnly;
+            value.authoredBoolean = authoredBoolean;
+            value.staticMap = staticMap;
+            value.path = selected;
+            value.halfGi = half;
+            value.ao = ao;
+            return value;
+        }
+
+        String id() {
+            return path + "-" + (halfGi ? "halfGI-" : "fullGI-") + name;
         }
     }
 
@@ -159,6 +236,26 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
     public static void main(String[] args) {
         boolean verify = Arrays.asList(args).contains("--verify");
         TestGiSpecularOcclusion app = new TestGiSpecularOcclusion(verify);
+        for (int index = 0; index < args.length; index++) {
+            if ("--record-off".equals(args[index])) {
+                app.recordOff = Path.of(args[++index]);
+            } else if ("--compare-off".equals(args[index])) {
+                app.compareOff = Path.of(args[++index]);
+            } else if ("--path".equals(args[index])) {
+                RenderPath selected = RenderPath.valueOf(args[++index]);
+                if (!Arrays.asList(PATHS).contains(selected)) {
+                    throw new IllegalArgumentException("Unsupported verification path: " + selected);
+                }
+                app.verificationPaths = Arrays.asList(selected);
+            } else if ("--results".equals(args[index])) {
+                app.resultDirectory = Path.of(args[++index]);
+            } else if ("--case".equals(args[index])) {
+                app.verificationCases = Arrays.asList(args[++index].split(","));
+            }
+        }
+        if ((app.recordOff != null || app.compareOff != null) && !verify) {
+            throw new IllegalArgumentException("Off-baseline files require --verify");
+        }
         AppSettings settings = new AppSettings(true);
         settings.setRenderer(AppSettings.LWJGL_OPENGL43);
         settings.setAudioRenderer(null);
@@ -166,13 +263,13 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         settings.setVSync(false);
         settings.setFrameRate(verify ? -1 : 60);
         settings.setResolution(verify ? SIZE : 1000, verify ? SIZE : 650);
-        settings.setTitle("GI specular occlusion: O occlusion / G GI / R roughness");
+        settings.setTitle("GI specular occlusion: O occlusion / G GI / R roughness / P path / H half GI");
         app.setSettings(settings);
         app.setShowSettings(false);
         if (verify) {
             Thread watchdog = new Thread(() -> {
                 try {
-                    Thread.sleep(300000L);
+                    Thread.sleep(900000L);
                     System.err.println("GI_SPECULAR_OCCLUSION_TIMEOUT");
                     System.exit(1);
                 } catch (InterruptedException interrupted) {
@@ -317,6 +414,8 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         inputManager.addMapping("Occlusion", new KeyTrigger(KeyInput.KEY_O));
         inputManager.addMapping("GI", new KeyTrigger(KeyInput.KEY_G));
         inputManager.addMapping("Roughness", new KeyTrigger(KeyInput.KEY_R));
+        inputManager.addMapping("Path", new KeyTrigger(KeyInput.KEY_P));
+        inputManager.addMapping("HalfGI", new KeyTrigger(KeyInput.KEY_H));
         inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
             if (!pressed) {
                 return;
@@ -331,13 +430,20 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
                         ((Geometry) spatial).getMaterial().setBoolean("GiEnabled", giEnabled);
                     }
                 }
+            } else if ("Path".equals(name)) {
+                demoPath = (demoPath + 1) % PATHS.length;
+                viewPort.setRenderPath(PATHS[demoPath]);
+            } else if ("HalfGI".equals(name)) {
+                halfGi = !halfGi;
+                viewPort.setHalfResolutionProbeGi(halfGi);
             } else {
                 roughCenter = !roughCenter;
                 centerMaterial.setFloat("Roughness", roughCenter ? 0.6f : 0.05f);
             }
             System.out.println("Occlusion=" + featureEnabled + " GI=" + giEnabled
-                    + " center roughness=" + centerMaterial.getParam("Roughness").getValue());
-        }, "Occlusion", "GI", "Roughness");
+                    + " center roughness=" + centerMaterial.getParam("Roughness").getValue()
+                    + " path=" + PATHS[demoPath] + " halfGI=" + halfGi);
+        }, "Occlusion", "GI", "Roughness", "Path", "HalfGI");
     }
 
     private void initSmoke() {
@@ -381,7 +487,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         add("static-covered", -1, 1).staticMap = 1;
         add("static-zero-coverage", -1, 1).staticMap = 0;
         add("static-missing-map", -1, 1).staticMap = 2;
-        add("deferred-unchanged", 0, 1).path = RenderPath.Deferred;
+        add("local-and-sky-no-binding", -1, 3);
         add("smooth-gate-boundary", 0, 1).roughness = 0.1f;
         add("roughness-transition", 0, 1).roughness = 0.2f;
         add("viewport-only-defaults", 0, 1).defaultsOnly = true;
@@ -392,6 +498,40 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         addRange("custom-range-at-end", 0.8f, 0.4f, 0.8f);
         addRange("custom-range-above-end", 0.9f, 0.4f, 0.8f);
         addRange("full-range-midpoint", 0.5f, 0f, 1f);
+        add("custom-luminance-quarter", 0, 1).luminance = 0.25f;
+        add("custom-luminance-eighth", 0, 1).luminance = 0.5f;
+        add("custom-luminance-brighter-GI", 0, 1).luminance = 0.03125f;
+        Case roughGold = add("rough-gold", 0, 1);
+        roughGold.metallic = 1f;
+        roughGold.albedo = new ColorRGBA(1f, 0.65f, 0.15f, 1f);
+        add("ambient-occlusion", 0, 1).ao = true;
+        ambientOcclusion = staticLightmap(0.25f, 1f);
+        List<Case> templates = new ArrayList<>(cases);
+        cases.clear();
+        List<String> halfCases = Arrays.asList("total-dark-sky", "separated-dark-sky", "separated-open-sky",
+                "dark-local-and-sky", "no-binding", "GI-disabled", "half-strength", "static-covered",
+                "static-missing-map", "custom-luminance-quarter", "viewport-only-defaults");
+        for (RenderPath path : verificationPaths) {
+            for (Case template : templates) {
+                cases.add(template.copy(path, false));
+            }
+            if (path != RenderPath.Forward) {
+                for (Case template : templates) {
+                    if (halfCases.contains(template.name)) {
+                        cases.add(template.copy(path, true));
+                    }
+                }
+            }
+        }
+        if (verificationCases != null) {
+            cases.removeIf(value -> !verificationCases.contains(value.name));
+            if (cases.isEmpty()) {
+                throw new IllegalArgumentException("No verification cases matched " + verificationCases);
+            }
+        }
+        viewPort.setGBufferObserver((batch, surfaces) -> {
+            gbufferAttachments = surfaces.getFrameBuffer().getNumColorTargets();
+        });
         staticCovered = staticLightmap(0.0625f * FastMath.PI, 1f);
         staticEmpty = staticLightmap(0f, 0f);
     }
@@ -424,6 +564,10 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         int stage = test % 3;
         Case value = cases.get(test / 3);
         if (stage == 0) {
+            if ("total-dark-sky".equals(value.name) && !value.halfGi) {
+                System.out.println("GI_SPECULAR_PATH_BEGIN path=" + value.path);
+            }
+            gbufferAttachments = 0;
             for (GiProbeData.Binding binding : bindings) {
                 binding.close();
             }
@@ -431,7 +575,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             Material material = material(value.albedo, value.metallic, value.roughness);
             if (!value.defaultsOnly) {
                 material.setFloat("GiSpecularOcclusionStrength", value.strength);
-                material.setFloat("GiSpecularOcclusionLuminance", THRESHOLD);
+                material.setFloat("GiSpecularOcclusionLuminance", value.luminance);
                 material.setVector2("GiSpecularOcclusionRoughness", new Vector2f(0.1f, 0.3f));
             }
             if (value.authoredBoolean) {
@@ -454,15 +598,21 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
                 material.setFloat("EmissiveIntensity", 1f);
             }
             receiver.setMaterial(material);
+            if (value.ao) {
+                material.setTexture("LightMap", ambientOcclusion);
+                material.setBoolean("LightMapAsAOMap", true);
+                material.setFloat("AoStrength", 1f);
+            }
             sky.setEnabled((value.source & 1) != 0);
             sky.setDiffuseEnabled(value.skyDiffuse);
             local.setEnabled((value.source & 2) != 0);
             direct.setEnabled(value.direct);
             viewPort.setRenderPath(value.path);
+            viewPort.setHalfResolutionProbeGi(value.halfGi);
             viewPort.setGiSpecularOcclusionRoughnessRange(value.roughnessStart, value.roughnessEnd);
             baselineParameters = new ArrayList<>(material.getParams());
         }
-        viewPort.setGiSpecularOcclusionEnabled(stage == 1);
+        viewPort.setGiSpecularOcclusionEnabled(stage == 1 && recordOff == null);
         Material material = receiver.getMaterial();
         if (material.getParams().size() != baselineParameters.size()) {
             throw new AssertionError(value.name + " viewport switch changed material parameters");
@@ -484,35 +634,95 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         float[] pixels = new float[SIZE * SIZE * 4];
         bytes.asFloatBuffer().get(pixels);
         snapshots[test % 3] = pixels;
+        Case value = cases.get(test / 3);
+        int stage = test % 3;
+        attachments[stage] = gbufferAttachments;
+        FrameGraph graph = manager.getViewPortFrameGraph(viewPort);
+        FrameGraph.PoolStats pool = graph.getPoolStats();
+        pooledTargets[stage] = pool.transientAllocations;
+        persistentTargets[stage] = pool.persistentAllocations;
+        executedPasses.add(new ArrayList<>(graph.getExecutedPasses()));
+        if (value.path != RenderPath.Forward) {
+            com.jme3.renderer.pipeline.OpaquePipeline selected = manager.getPipeline(viewPort);
+            while (selected instanceof GpuScenePipeline) {
+                selected = ((GpuScenePipeline) selected).getShadingPipeline();
+            }
+            if (selected instanceof TiledDeferredProcessor) {
+                selected = ((TiledDeferredProcessor) selected).getPipeline();
+            }
+            if (!(selected instanceof DeferredPipeline)) {
+                throw new AssertionError(value.id() + " unexpected pipeline="
+                        + manager.getPipeline(viewPort).getClass().getName() + " delegate="
+                        + selected.getClass().getName() + " viewport=" + viewPort.getRenderPath()
+                        + " manager=" + manager.getRenderPath());
+            }
+            DeferredPipeline deferred = (DeferredPipeline) selected;
+            if (deferred.getActivePath() != value.path || deferred.getDeferredGeometryCount() != 1
+                    || deferred.getForwardGeometryCount() != 0) {
+                throw new AssertionError(value.id() + " unexpected rendering route: "
+                        + deferred.getActivePath() + " deferred=" + deferred.getDeferredGeometryCount()
+                        + " forward=" + deferred.getForwardGeometryCount() + " " + deferred.getFallbackReason());
+            }
+        }
+        if (stage == 0) {
+            offBaseline(value, pixels);
+        }
         if (test % 3 == 2) {
-            checkCase(cases.get(test / 3));
+            checkCase(value);
         }
         test++;
         if (test == cases.size() * 3) {
             compareCases();
             System.out.println("GI_SPECULAR_OCCLUSION_PASS cases=" + cases.size()
-                    + " format=RGBA32F path=Forward");
+                    + " format=RGBA32F paths=" + verificationPaths + " recordOff=" + (recordOff != null));
             stop();
         }
     }
 
     private void checkCase(Case value) {
+        float maximumUnchangedDifference = 0f;
         for (int i = 0; i < snapshots[0].length; i++) {
-            near(value.name + " restore pixel " + i, snapshots[0][i], snapshots[2][i], 0f);
+            near(value.id() + " restore pixel " + i, snapshots[0][i], snapshots[2][i], 0f);
+            if (!Float.isFinite(snapshots[1][i])) {
+                throw new AssertionError(value.id() + " enabled pixel is not finite: " + i);
+            }
+        }
+        for (int stage = 1; stage < 3; stage++) {
+            if (attachments[stage] != attachments[0] || pooledTargets[stage] != pooledTargets[0]
+                    || persistentTargets[stage] != persistentTargets[0]
+                    || !executedPasses.get(stage).equals(executedPasses.get(0))) {
+                throw new AssertionError(value.id() + " toggle changed GBuffer attachments, targets or executed passes");
+            }
+        }
+        if (value.halfGi && value.volume >= 0 && value.gi && (value.source & 2) == 0) {
+            boolean evaluatedHalf = false;
+            for (String pass : executedPasses.get(0)) {
+                evaluatedHalf |= pass.contains("GI/HalfEvaluate");
+            }
+            if (!evaluatedHalf) {
+                throw new AssertionError(value.id() + " half GI was requested but not executed");
+            }
         }
         float off = center(snapshots[0], 0);
         float on = center(snapshots[1], 0);
         boolean attenuated = value.volume == 0 || value.volume == 2 || value.staticMap == 1;
         attenuated &= value.gi && !value.outside && value.strength > 0f
                 && value.roughness > value.roughnessStart && value.source != 0 && !value.bakeBounce
-                && value.path == RenderPath.Forward;
-        if (attenuated) {
-            if (off - on < 0.005f) {
-                throw new AssertionError(value.name + " missing attenuation: " + off + " -> " + on);
+                && value.luminance > 0.0625f;
+        if (recordOff != null) {
+            for (int i = 0; i < snapshots[0].length; i++) {
+                near(value.id() + " record-off pixel " + i, snapshots[0][i], snapshots[1][i], 0f);
+            }
+        } else if (attenuated) {
+            if (off - on < (value.ao ? off * 0.2f : 0.005f)) {
+                throw new AssertionError(value.id() + " missing attenuation: " + off + " -> " + on);
             }
         } else {
             for (int i = 0; i < snapshots[0].length; i++) {
-                near(value.name + " unchanged pixel " + i, snapshots[0][i], snapshots[1][i], 0.00001f);
+                near(value.id() + " unchanged pixel " + i, snapshots[0][i], snapshots[1][i],
+                        pixelTolerance(value.path, snapshots[0][i], snapshots[1][i]));
+                maximumUnchangedDifference = Math.max(maximumUnchangedDifference,
+                        Math.abs(snapshots[0][i] - snapshots[1][i]));
             }
         }
         float[] result = new float[6];
@@ -520,8 +730,12 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             result[channel] = center(snapshots[0], channel);
             result[channel + 3] = center(snapshots[1], channel);
         }
-        results.add(result);
-        if ("total-dark-sky".equals(value.name)) {
+        results.put(value.id(), result);
+        writeResults(value, result, maximumUnchangedDifference);
+        if (recordOff != null) {
+            // Legacy recording deliberately never enables the new shader variant.
+        } else if ("total-dark-sky".equals(value.name) || "rough-gold".equals(value.name)
+                || "ambient-occlusion".equals(value.name)) {
             near("E/pi threshold half response", 0.5f, on / off, 0.025f);
         } else if ("half-strength".equals(value.name) || "roughness-transition".equals(value.name)) {
             near(value.name + " interpolation", 0.75f, on / off, 0.025f);
@@ -531,9 +745,73 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
             near(value.name + " half roughness weight", 0.75f, on / off, 0.025f);
         } else if ("custom-range-at-end".equals(value.name) || "custom-range-above-end".equals(value.name)) {
             near(value.name + " full roughness weight", 0.5f, on / off, 0.025f);
+        } else if ("custom-luminance-quarter".equals(value.name)) {
+            near(value.id() + " smooth luminance response", 0.15625f, on / off, 0.01f);
+        } else if ("custom-luminance-eighth".equals(value.name)) {
+            near(value.id() + " smooth luminance response", 0.04296875f, on / off, 0.01f);
         }
-        System.out.println("GI_SPECULAR_CASE " + value.name + " off=" + off + " on=" + on);
+        System.out.println("GI_SPECULAR_CASE " + value.id() + " off=" + off + " on=" + on
+                + " attachments=" + attachments[0] + " targets=" + pooledTargets[0]
+                + " unchangedMax=" + maximumUnchangedDifference);
         snapshots = new float[3][];
+        executedPasses.clear();
+    }
+
+    private static float pixelTolerance(RenderPath path, float expected, float actual) {
+        if (path == RenderPath.Forward) {
+            return 0.00001f;
+        }
+        // RGBA16F step is 2^(exponent-10), with 2^-24 subnormal spacing.
+        float magnitude = Math.max(Math.abs(expected), Math.abs(actual));
+        int exponent = Math.max(-14, Math.getExponent(magnitude));
+        return Math.scalb(1f, exponent - 10) + 0.0000002f;
+    }
+
+    private void writeResults(Case value, float[] result, float maximumUnchangedDifference) {
+        if (resultDirectory == null) {
+            return;
+        }
+        try {
+            Files.createDirectories(resultDirectory);
+            String[] stages = {"off", "on", "restored"};
+            for (int stage = 0; stage < stages.length; stage++) {
+                ByteBuffer bytes = ByteBuffer.allocate(snapshots[stage].length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+                bytes.asFloatBuffer().put(snapshots[stage]);
+                Files.write(resultDirectory.resolve(value.id() + "-" + stages[stage] + ".rgba32f"), bytes.array());
+            }
+            String json = "{\"id\":\"" + value.id() + "\",\"path\":\"" + value.path
+                    + "\",\"halfGI\":" + value.halfGi + ",\"centerOffOn\":" + Arrays.toString(result)
+                    + ",\"attachments\":" + Arrays.toString(attachments)
+                    + ",\"pooledTargets\":" + Arrays.toString(pooledTargets)
+                    + ",\"maximumUnchangedDifference\":" + maximumUnchangedDifference + "}";
+            Files.writeString(resultDirectory.resolve(value.id() + ".json"), json);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot write " + value.id() + " result", failure);
+        }
+    }
+
+    private void offBaseline(Case value, float[] pixels) {
+        try {
+            String file = value.id() + ".rgba32f";
+            if (recordOff != null) {
+                Files.createDirectories(recordOff);
+                ByteBuffer encoded = ByteBuffer.allocate(pixels.length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+                encoded.asFloatBuffer().put(pixels);
+                Files.write(recordOff.resolve(file), encoded.array());
+            }
+            if (compareOff != null) {
+                byte[] encoded = Files.readAllBytes(compareOff.resolve(file));
+                if (encoded.length != pixels.length * Float.BYTES) {
+                    throw new AssertionError(value.id() + " legacy baseline has an unexpected size");
+                }
+                java.nio.FloatBuffer expected = ByteBuffer.wrap(encoded).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer();
+                for (int index = 0; index < pixels.length; index++) {
+                    near(value.id() + " legacy-off pixel " + index, expected.get(), pixels[index], 0f);
+                }
+            }
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot read/write " + value.id() + " legacy baseline", failure);
+        }
     }
 
     private float center(float[] pixels, int channel) {
@@ -547,18 +825,32 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
     }
 
     private void compareCases() {
-        float[] dark = results.get(0);
-        float[] separated = results.get(2);
-        float[] red = results.get(11);
-        float[] blue = results.get(12);
-        float[] additive = results.get(15);
-        for (int channel = 0; channel < 3; channel++) {
-            near("Total/separated dark response", dark[channel + 3], separated[channel + 3], 0.0005f);
-            near("Albedo-independent attenuation", red[channel] - red[channel + 3],
-                    blue[channel] - blue[channel + 3], 0.00001f);
-            near("Direct/emission retain additive energy", dark[channel] - dark[channel + 3],
-                    additive[channel] - additive[channel + 3], 0.00001f);
+        if (verificationCases != null) {
+            return;
         }
+        for (RenderPath path : verificationPaths) {
+            float[] dark = result(path, "total-dark-sky");
+            float[] separated = result(path, "separated-dark-sky");
+            float[] red = result(path, "red-dielectric");
+            float[] blue = result(path, "blue-dielectric");
+            float[] additive = result(path, "environment-direct-emission");
+            for (int channel = 0; channel < 3; channel++) {
+                near(path + " total/separated dark response", dark[channel + 3], separated[channel + 3],
+                        pixelTolerance(path, dark[channel + 3], separated[channel + 3]));
+                near(path + " albedo-independent attenuation", red[channel] - red[channel + 3],
+                        blue[channel] - blue[channel + 3], path == RenderPath.Forward ? 0.00001f
+                                : pixelTolerance(path, red[channel], red[channel + 3])
+                                + pixelTolerance(path, blue[channel], blue[channel + 3]));
+                near(path + " direct/emission retain additive energy", dark[channel] - dark[channel + 3],
+                        additive[channel] - additive[channel + 3], path == RenderPath.Forward ? 0.00001f
+                                : pixelTolerance(path, dark[channel], dark[channel + 3])
+                                + pixelTolerance(path, additive[channel], additive[channel + 3]));
+            }
+        }
+    }
+
+    private float[] result(RenderPath path, String name) {
+        return results.get(path + "-fullGI-" + name);
     }
 
     private static void near(String label, float expected, float actual, float tolerance) {
@@ -584,6 +876,9 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         if (staticCovered != null) {
             staticCovered.getImage().dispose();
             staticEmpty.getImage().dispose();
+        }
+        if (ambientOcclusion != null) {
+            ambientOcclusion.getImage().dispose();
         }
         super.destroy();
     }

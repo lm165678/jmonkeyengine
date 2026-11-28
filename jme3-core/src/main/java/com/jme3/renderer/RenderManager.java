@@ -104,28 +104,27 @@ public class RenderManager {
 
     /**
      * Internal technique-selection hook for the active viewport's GI specular
-     * macro. Configure WorldSettings or ViewPort on the render thread instead.
-     * False outside a Forward viewport or during forced capture techniques.
-     * No source material parameters are modified.
+     * macro in Forward and all deferred paths. Configure WorldSettings or ViewPort
+     * on the render thread instead. The native GBuffer technique is allowed;
+     * forced capture techniques and forced materials are excluded. No source
+     * material parameters are modified.
      *
      * @return whether the current draw may use GI-driven specular occlusion
      * @see ViewPort#setGiSpecularOcclusionEnabled(boolean)
      */
     public boolean isGiSpecularOcclusionEnabled() {
-        if (currentViewPort == null || !currentViewPort.isGiSpecularOcclusionEnabled()
-                || forcedTechnique != null || forcedMaterial != null) {
-            return false;
-        }
-        RenderPath selected = currentViewPort.getRenderPath();
-        return (selected == null ? renderPath : selected) == RenderPath.Forward;
+        return currentViewPort != null && currentViewPort.isGiSpecularOcclusionEnabled()
+                && (forcedTechnique == null || "GBuffer".equals(forcedTechnique))
+                && forcedMaterial == null;
     }
 
     /** Internal lighting hook; uploads two scalars without changing source materials. */
     public void bindGiSpecularOcclusion(Shader shader) {
         if (isGiSpecularOcclusionEnabled()) {
+            // Viewport globals survive material resets between otherwise identical draws.
             giSpecularRoughness.set(currentViewPort.getGiSpecularOcclusionRoughnessStart(),
                     currentViewPort.getGiSpecularOcclusionRoughnessEnd());
-            shader.getUniform("m_GiSpecularOcclusionRoughness").setValue(
+            shader.getUniform("g_GiSpecularOcclusionRoughness").setValue(
                     com.jme3.shader.VarType.Vector2, giSpecularRoughness);
         }
     }

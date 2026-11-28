@@ -7,6 +7,7 @@ import com.jme3.export.binary.BinaryImporter;
 import com.jme3.material.MatParam;
 import com.jme3.material.Material;
 import com.jme3.material.MaterialDef;
+import com.jme3.math.Vector2f;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.Renderer;
 import com.jme3.renderer.RenderManager;
@@ -17,6 +18,8 @@ import com.jme3.renderer.pipeline.RenderPipeline;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.SceneGraphVisitor;
+import com.jme3.shader.Shader;
+import com.jme3.shader.Uniform;
 import com.jme3.shader.VarType;
 import com.jme3.system.NullRenderer;
 import java.io.ByteArrayInputStream;
@@ -186,6 +189,119 @@ public class WorldSettingsGiSpecularOcclusionTest {
     }
 
     @Test
+    public void everyRenderPathUsesTheSameViewportPolicyAndRoughness() {
+        RenderManager manager = new RenderManager(new NullRenderer());
+        for (RenderPath defaultPath : RenderPath.values()) {
+            if (defaultPath == RenderPath.Inherit) {
+                continue;
+            }
+            manager.setRenderPath(defaultPath);
+            ViewPort view = new ViewPort("policy", new Camera(16, 16));
+            assertEquals(RenderPath.Inherit, view.getRenderPath());
+            view.setGiSpecularOcclusionEnabled(true);
+            view.setGiSpecularOcclusionRoughnessRange(0.2f, 0.6f);
+            view.setPipeline(pipeline(current -> {
+                for (RenderPath viewportPath : RenderPath.values()) {
+                    view.setRenderPath(viewportPath);
+                    assertTrue(defaultPath + "/" + viewportPath,
+                            current.isGiSpecularOcclusionEnabled());
+                    Shader shader = new Shader();
+                    current.bindGiSpecularOcclusion(shader);
+                    assertEquals(new Vector2f(0.2f, 0.6f),
+                            shader.getUniform("g_GiSpecularOcclusionRoughness").getValue());
+                    view.setGiSpecularOcclusionEnabled(false);
+                    assertFalse(current.isGiSpecularOcclusionEnabled());
+                    Shader disabled = new Shader();
+                    current.bindGiSpecularOcclusion(disabled);
+                    assertTrue(disabled.getUniformMap().isEmpty());
+                    view.setGiSpecularOcclusionEnabled(true);
+                }
+            }));
+            manager.renderViewPort(view, 0f);
+            assertFalse(manager.isGiSpecularOcclusionEnabled());
+        }
+    }
+
+    @Test
+    public void viewportRoughnessSurvivesMaterialResetAndOnlyChangesWhenNeeded() throws Exception {
+        java.lang.reflect.Method reset = Material.class.getDeclaredMethod("resetUniformsNotSetByCurrent", Shader.class);
+        reset.setAccessible(true);
+        Material material = new Material(new MaterialDef(null, "reset"));
+        RenderManager manager = new RenderManager(new NullRenderer());
+        ViewPort view = new ViewPort("policy", new Camera(16, 16));
+        view.setGiSpecularOcclusionEnabled(true);
+        view.setGiSpecularOcclusionRoughnessRange(0.2f, 0.6f);
+        view.setPipeline(pipeline(current -> {
+            Shader shader = new Shader();
+            current.bindGiSpecularOcclusion(shader);
+            Uniform range = shader.getUniform("g_GiSpecularOcclusionRoughness");
+            Uniform control = shader.getUniform("m_ResetControl");
+            control.setValue(VarType.Vector2, new Vector2f(0.2f, 0.6f));
+            range.clearUpdateNeeded();
+            control.clearUpdateNeeded();
+            range.clearSetByCurrentMaterial();
+            control.clearSetByCurrentMaterial();
+            try {
+                reset.invoke(material, shader);
+            } catch (ReflectiveOperationException failure) {
+                throw new AssertionError(failure);
+            }
+            assertEquals(new Vector2f(0.2f, 0.6f), range.getValue());
+            assertFalse(range.isUpdateNeeded());
+            assertEquals(Vector2f.ZERO, control.getValue());
+            assertTrue(control.isUpdateNeeded());
+            current.bindGiSpecularOcclusion(shader);
+            assertFalse(range.isUpdateNeeded());
+            view.setGiSpecularOcclusionRoughnessRange(0.4f, 0.8f);
+            current.bindGiSpecularOcclusion(shader);
+            assertEquals(new Vector2f(0.4f, 0.8f), range.getValue());
+            assertTrue(range.isUpdateNeeded());
+            assertNull(shader.getUniformMap().get("m_GiSpecularOcclusionRoughness"));
+        }));
+        manager.renderViewPort(view, 0f);
+    }
+
+    @Test
+    public void nativeGBufferUsesPolicyWhileCapturesAndForcedMaterialsDoNot() {
+        RenderManager manager = new RenderManager(new NullRenderer());
+        ViewPort view = new ViewPort("deferred", new Camera(16, 16));
+        view.setRenderPath(RenderPath.TiledDeferredGPU);
+        view.setGiSpecularOcclusionEnabled(true);
+        view.setGiSpecularOcclusionRoughnessRange(0.4f, 0.8f);
+        Material forced = new Material(new MaterialDef(null, "capture"));
+        view.setPipeline(pipeline(current -> {
+            try {
+                current.setForcedTechnique("GBuffer");
+                assertTrue(current.isGiSpecularOcclusionEnabled());
+                Shader shader = new Shader();
+                current.bindGiSpecularOcclusion(shader);
+                assertEquals(new Vector2f(0.4f, 0.8f),
+                        shader.getUniform("g_GiSpecularOcclusionRoughness").getValue());
+                for (String technique : new String[]{"PreShadow", "SurfaceCapture",
+                        "PreNormalPass", "PostShadow", "Glow"}) {
+                    current.setForcedTechnique(technique);
+                    assertFalse(technique, current.isGiSpecularOcclusionEnabled());
+                    Shader capture = new Shader();
+                    current.bindGiSpecularOcclusion(capture);
+                    assertTrue(capture.getUniformMap().isEmpty());
+                }
+                current.setForcedTechnique("GBuffer");
+                current.setForcedMaterial(forced);
+                assertFalse(current.isGiSpecularOcclusionEnabled());
+                current.setForcedTechnique(null);
+                assertFalse(current.isGiSpecularOcclusionEnabled());
+                current.setForcedMaterial(null);
+                assertTrue(current.isGiSpecularOcclusionEnabled());
+            } finally {
+                current.setForcedTechnique(null);
+                current.setForcedMaterial(null);
+            }
+        }));
+        manager.renderViewPort(view, 0f);
+        assertFalse(manager.isGiSpecularOcclusionEnabled());
+    }
+
+    @Test
     public void nestedViewportsAndExceptionsRestorePolicyScope() {
         RenderManager manager = new RenderManager(new NullRenderer());
         ViewPort main = new ViewPort("main", new Camera(16, 16));
@@ -197,7 +313,7 @@ public class WorldSettingsGiSpecularOcclusionTest {
         ViewPort deferred = new ViewPort("deferred", new Camera(16, 16));
         deferred.setRenderPath(RenderPath.Deferred);
         deferred.setGiSpecularOcclusionEnabled(true);
-        deferred.setPipeline(pipeline(current -> assertFalse(current.isGiSpecularOcclusionEnabled())));
+        deferred.setPipeline(pipeline(current -> assertTrue(current.isGiSpecularOcclusionEnabled())));
         RuntimeException expected = new IllegalStateException("capture failure");
         ViewPort failingCapture = new ViewPort("failing capture", new Camera(16, 16));
         failingCapture.setPipeline(pipeline(current -> {

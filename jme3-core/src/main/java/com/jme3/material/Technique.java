@@ -56,7 +56,10 @@ public final class Technique {
     private final DefineList paramDefines;
     private final DefineList dynamicDefines;
     private final Integer giSpecularOcclusionDefineId;
+    private final Integer giSpecularOcclusionStrengthDefineId;
+    private final Integer giSpecularOcclusionLuminanceDefineId;
     private final Integer giSpecularOcclusionRoughnessDefineId;
+    private final boolean giSpecularGBuffer;
 
     /**
      * Creates a new technique instance that implements the given
@@ -71,7 +74,10 @@ public final class Technique {
         this.paramDefines = def.createDefineList();
         this.dynamicDefines = def.createDefineList();
         this.giSpecularOcclusionDefineId = def.getShaderParamDefineId("GiSpecularOcclusion");
+        this.giSpecularOcclusionStrengthDefineId = def.getShaderParamDefineId("GiSpecularOcclusionStrength");
+        this.giSpecularOcclusionLuminanceDefineId = def.getShaderParamDefineId("GiSpecularOcclusionLuminance");
         this.giSpecularOcclusionRoughnessDefineId = def.getShaderParamDefineId("GiSpecularOcclusionRoughness");
+        this.giSpecularGBuffer = "GBuffer".equals(def.getName()) && giSpecularOcclusionDefineId != null;
     }
 
     /**
@@ -96,6 +102,14 @@ public final class Technique {
             return;
         }
 
+        if (giSpecularGBuffer && (defineId.equals(giSpecularOcclusionDefineId)
+                || defineId.equals(giSpecularOcclusionStrengthDefineId)
+                || defineId.equals(giSpecularOcclusionLuminanceDefineId)
+                || defineId.equals(giSpecularOcclusionRoughnessDefineId))) {
+            // These appended GBuffer defines are viewport policy, not sort keys.
+            // Ignoring authored tuning here preserves the pre-feature sort hash.
+            return;
+        }
         paramDefines.set(defineId, type, value);
     }
     
@@ -146,6 +160,18 @@ public final class Technique {
 
         dynamicDefines.clear();
         dynamicDefines.setAll(paramDefines);
+        boolean giSpecularEnabled = giSpecularOcclusionDefineId != null
+                && renderManager.isGiSpecularOcclusionEnabled();
+        if (giSpecularGBuffer && giSpecularEnabled) {
+            if (giSpecularOcclusionStrengthDefineId != null) {
+                dynamicDefines.set(giSpecularOcclusionStrengthDefineId, VarType.Float,
+                        owner.getParamValue("GiSpecularOcclusionStrength"));
+            }
+            if (giSpecularOcclusionLuminanceDefineId != null) {
+                dynamicDefines.set(giSpecularOcclusionLuminanceDefineId, VarType.Float,
+                        owner.getParamValue("GiSpecularOcclusionLuminance"));
+            }
+        }
 
         if (worldOverrides != null) {
             applyOverrides(dynamicDefines, worldOverrides);
@@ -157,10 +183,20 @@ public final class Technique {
         if (giSpecularOcclusionDefineId != null) {
             // The viewport selects a variant without editing source materials or
             // invalidating GPU Scene batches. Capture views keep their own policy.
-            boolean enabled = renderManager.isGiSpecularOcclusionEnabled();
-            dynamicDefines.set(giSpecularOcclusionDefineId, enabled);
-            if (enabled && giSpecularOcclusionRoughnessDefineId != null) {
+            dynamicDefines.set(giSpecularOcclusionDefineId, giSpecularEnabled);
+            if (giSpecularEnabled && giSpecularOcclusionRoughnessDefineId != null) {
                 dynamicDefines.set(giSpecularOcclusionRoughnessDefineId, true);
+            } else if (giSpecularGBuffer) {
+                // Authored values and overrides must not create disabled variants.
+                if (giSpecularOcclusionStrengthDefineId != null) {
+                    dynamicDefines.unset(giSpecularOcclusionStrengthDefineId);
+                }
+                if (giSpecularOcclusionLuminanceDefineId != null) {
+                    dynamicDefines.unset(giSpecularOcclusionLuminanceDefineId);
+                }
+                if (giSpecularOcclusionRoughnessDefineId != null) {
+                    dynamicDefines.unset(giSpecularOcclusionRoughnessDefineId);
+                }
             }
         }
 

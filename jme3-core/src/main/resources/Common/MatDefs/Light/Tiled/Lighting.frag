@@ -10,6 +10,7 @@
 #import "Common/ShaderLib/Deferred/PbrModel.glsllib"
 #import "Common/ShaderLib/Deferred/UnshadedModel.glsllib"
 #import "Common/ShaderLib/IrradianceSH.glsllib"
+#import "Common/ShaderLib/GI/SpecularOcclusion.glsllib"
 
 #ifdef DEFERRED_GI_LIGHT
 uniform sampler2D m_DeferredGiReceivers;
@@ -33,10 +34,22 @@ vec3 evaluateDeferredProbeGi() {
     vec3 irradiance;
     vec4 sky;
     if (texelFetch(m_GiReconstructionMask, getGBufferPixel(), 0).r > 0.5) {
+        #ifdef GI_SPECULAR_OCCLUSION
+        vec4 indirect = texelFetch(m_GiFallbackIrradiance, getGBufferPixel(), 0);
+        irradiance = indirect.rgb;
+        giSpecularSupport = clamp(indirect.a, 0.0, 1.0);
+        #else
         irradiance = texelFetch(m_GiFallbackIrradiance, getGBufferPixel(), 0).rgb;
+        #endif
         sky = texelFetch(m_GiFallbackSky, getGBufferPixel(), 0);
     } else {
+        #ifdef GI_SPECULAR_OCCLUSION
+        vec4 indirect = texelFetch(m_GiResolvedIrradiance, getGBufferPixel(), 0);
+        irradiance = indirect.rgb;
+        giSpecularSupport = clamp(indirect.a, 0.0, 1.0);
+        #else
         irradiance = texelFetch(m_GiResolvedIrradiance, getGBufferPixel(), 0).rgb;
+        #endif
         sky = texelFetch(m_GiResolvedSky, getGBufferPixel(), 0);
     }
     giSkyBentMoment = sky.xyz;
@@ -53,6 +66,13 @@ vec3 evaluateDeferredProbeGi() {
         irradiance += shNativeIrradiance(m_DeferredGiSky, giSkyDirection(normal))
                 * (giSkyDiffuseWeight * m_DeferredGiSkyIntensity);
     }
+    #ifdef GI_SPECULAR_OCCLUSION
+        if (deferredPbrSpecularPayload) {
+            float visibility = giSpecularVisibility(irradiance, deferredPbrSpecularRoughness);
+            return shLambertResponse(irradiance, deferredPbrDiffuseResponse, 1.0)
+                    + receiver.rgb * visibility;
+        }
+    #endif
     return shLambertResponse(irradiance, receiver.rgb, 1.0);
 }
 #endif

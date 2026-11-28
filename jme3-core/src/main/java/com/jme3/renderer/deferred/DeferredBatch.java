@@ -42,7 +42,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
-/** Opaque geometry sharing the same direct-light scope and color ramp. */
+/** Opaque geometry sharing direct lights, color ramp and enabled specular-GI tuning. */
 final class DeferredBatch {
     final List<Geometry> geometries = new ArrayList<>();
     final List<Light> lights = new ArrayList<>();
@@ -50,6 +50,8 @@ final class DeferredBatch {
     Texture colorRamp;
     DeferredProbeGi probeGi;
     String directShadowId;
+    float giSpecularOcclusionStrength = 1f;
+    float giSpecularOcclusionLuminance = 0.125f;
 
     void reset() {
         geometries.clear();
@@ -58,6 +60,14 @@ final class DeferredBatch {
         colorRamp = null;
         probeGi = null;
         directShadowId = null;
+        giSpecularOcclusionStrength = 1f;
+        giSpecularOcclusionLuminance = 0.125f;
+    }
+
+    boolean matches(LightList list, Texture ramp, float strength, float luminance) {
+        return Float.floatToIntBits(giSpecularOcclusionStrength) == Float.floatToIntBits(strength)
+                && Float.floatToIntBits(giSpecularOcclusionLuminance) == Float.floatToIntBits(luminance)
+                && matches(list, ramp);
     }
 
     boolean matches(LightList list, Texture ramp) {

@@ -192,6 +192,12 @@ void main(){
         }
     #endif
 
+    #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+        // Only the built-in PBR decoder owns this alternate receiver layout.
+        bool deferredSpecularReceiver = m_DeferredShadingId == 2;
+        vec3 deferredEnvironmentSpecular = surface.envLightContribution;
+    #endif
+
     // Put it all together
     gl_FragColor.rgb = surface.directLightContribution;
     // Additional passes accumulate only their batch of direct lights.
@@ -200,7 +206,13 @@ void main(){
         #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
             gl_FragColor.rgb += shLambertResponse(volumeIrradiance, surface.diffuseColor, surface.ao.r);
         #endif
-        gl_FragColor.rgb += surface.envLightContribution;
+        #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+            if (!deferredSpecularReceiver) {
+                gl_FragColor.rgb += surface.envLightContribution;
+            }
+        #else
+            gl_FragColor.rgb += surface.envLightContribution;
+        #endif
         gl_FragColor.rgb += surface.emission;
     }
     gl_FragColor.a = surface.alpha;    
@@ -253,6 +265,12 @@ void main(){
             #endif
             setDeferredGiReceiver(wpos, surface.normal, surface.geometryNormal,
                     surface.diffuseColor * clamp(surface.ao.r, 0.0, 1.0) * transmission, deferredSky);
+            #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+                if (deferredSpecularReceiver) {
+                    // GI stays deferred. No probe sample is added to this pass.
+                    deferredGiReceiver.rgb = deferredEnvironmentSpecular * transmission;
+                }
+            #endif
         #endif
         // PBR decoder: record4 holds fog transmission, sun exposure, and flag 1.
         writeDeferredSurface(surface.diffuseColor, surface.normal, deferredRoughness,
@@ -261,6 +279,16 @@ void main(){
         #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
             // The batch identifies the light. Keep the original fog/exposure flags in alpha.
             outGBuffer4.b = bakedCoverage.x;
+        #endif
+        #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+            if (deferredSpecularReceiver) {
+                // PBR-only, enabled live-GI receiver layout: .b is diffuse AO,
+                // .a is negative unfiltered roughness (-2 encodes exact zero).
+                // The decoder restores flag 1 and zero baked coverage. Other
+                // surfaces retain their original modifier/coverage contract.
+                outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
+                outGBuffer4.a = surface.roughness > 0.0 ? -surface.roughness : -2.0;
+            }
         #endif
     #endif
 }

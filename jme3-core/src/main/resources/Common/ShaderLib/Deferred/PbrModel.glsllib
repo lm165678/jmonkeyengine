@@ -6,6 +6,15 @@
 // gbuffer2.rgb: F0
 // gbuffer3.rgb: precomputed IBL/indirect/emissive; .a: opacity
 // gbuffer4.rg: fog transmission/sun exposure; .a: modifier flags (bit 0 enables factors)
+#if defined(GI_SPECULAR_OCCLUSION) && defined(DEFERRED_GI_LIGHT)
+// Enabled live-GI PBR receivers instead use record4.b for diffuse AO and
+// negative record4.a for unfiltered roughness (-2 means zero). Receiver.rgb
+// stores already evaluated environment specular, including fog transmission.
+// Diffuse response is reconstructed without another GBuffer texture fetch.
+bool deferredPbrSpecularPayload = false;
+vec3 deferredPbrDiffuseResponse = vec3(0.0);
+float deferredPbrSpecularRoughness = 0.0;
+#endif
 #ifdef DEFERRED_BAKED_DIRECT
 // gbuffer4.b: coverage of the batch's baked light, zero on ordinary PBR receivers.
 uniform int m_BakedDirectLightIndex;
@@ -77,6 +86,17 @@ PbrSurface decodePbrSurface() {
     surface.flags = int(record4.a);
     #ifdef DEFERRED_BAKED_DIRECT
         surface.bakedCoverage = record4.b;
+    #endif
+    #if defined(GI_SPECULAR_OCCLUSION) && defined(DEFERRED_GI_LIGHT)
+        deferredPbrSpecularPayload = record4.a < 0.0;
+        if (deferredPbrSpecularPayload) {
+            deferredPbrDiffuseResponse = record0.rgb * record4.b * record4.r;
+            deferredPbrSpecularRoughness = record4.a == -2.0 ? 0.0 : -record4.a;
+            surface.flags = 1;
+            #ifdef DEFERRED_BAKED_DIRECT
+                surface.bakedCoverage = 0.0;
+            #endif
+        }
     #endif
     return surface;
 }
