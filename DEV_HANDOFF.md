@@ -1,3 +1,7 @@
+## 2026-11-30 Animation layer source checkpoint
+
+- Compatible implementation pair: engine `cd88187fdf5f0cd6a8c5245846c44d79b222c11c` and SDK `2c7edee824fc1e28338f35a32df084167afcd190`. Documentation-only revisions may follow. Commits are local; no push was performed. Engine core export and the user's SDK rebuild are required before installed-SDK acceptance. Separate working-tree changes remain intact.
+
 ## 2026-11-30 Empty masked layer creation fix
 
 - Reproduced the editor's default Add layer flow with a valid Spine mask and only the automatically created Empty state. AnimationGraph.validate(composer) incorrectly required an animated joint in the layer's own empty clip list. Empty-only layers now validate their mask against available composer joint tracks and remain a valid no-contribution layer; populated layers still must animate a masked joint. Invalid masks still fail, with separate messages for an unknown empty-layer mask versus clips outside a populated layer's mask. This changes validation only, not per-frame pose mixing.
