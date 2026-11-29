@@ -1,0 +1,40 @@
+#import "Common/MatDefs/VolumetricFog/Froxel.glsllib"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba16f) uniform writeonly image3D m_IntegratedImage;
+uniform sampler3D m_InjectionVolume;
+
+void main() {
+    ivec2 column = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(column, ivec2(m_Grid.xy)))) {
+        return;
+    }
+    vec3 origin;
+    vec3 ray;
+    fogRay((vec2(column) + 0.5) / m_Grid.xy, origin, ray);
+    float rayScale = length(ray);
+    float sliceCount = m_Grid.z;
+    float previousDepth = m_DepthRange.x;
+    float linearStep = (m_DepthRange.y - m_DepthRange.x) / sliceCount;
+    float depthRatio = m_Parallel ? 1.0 : sliceDepth(1.0 / sliceCount) / previousDepth;
+    vec4 integrated = vec4(0.0, 0.0, 0.0, 1.0);
+    for (int slice = 0; slice < int(sliceCount); ++slice) {
+        ivec3 cell = ivec3(column, slice);
+        if (integrated.a > 0.0001) {
+            float depth = m_Parallel ? previousDepth + linearStep : previousDepth * depthRatio;
+            float stepLength = max(depth - previousDepth, 0.0) * rayScale;
+            previousDepth = depth;
+            vec4 source = texelFetch(m_InjectionVolume, cell, 0);
+            float opticalDepth = source.a * stepLength;
+            float transmittance = exp(-opticalDepth);
+            // (1 - exp(-x)) / x tends to 1. Use its series near zero to
+            // avoid subtracting two floats that rounded to the same value.
+            float integral = opticalDepth < 0.001
+                    ? stepLength * (1.0 - 0.5 * opticalDepth)
+                    : (1.0 - transmittance) / source.a;
+            integrated.rgb += source.rgb * (integrated.a * integral);
+            integrated.a *= transmittance;
+        }
+        imageStore(m_IntegratedImage, cell, min(integrated, vec4(65504.0)));
+    }
+}

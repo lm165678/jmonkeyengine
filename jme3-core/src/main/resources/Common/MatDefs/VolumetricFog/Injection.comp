@@ -1,0 +1,226 @@
+#import "Common/MatDefs/VolumetricFog/Froxel.glsllib"
+
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+layout(rgba16f) uniform writeonly image3D m_Injection;
+layout(std430) readonly buffer m_FogData {
+    vec4 records[];
+};
+
+uniform int m_VolumeCount;
+uniform int m_DirectionalCount;
+uniform int m_TileOffset;
+uniform vec4 m_GlobalFog;
+uniform vec2 m_Height;
+uniform float m_Anisotropy;
+uniform sampler3D m_PreviousInjection;
+uniform mat4 m_PreviousViewProjection;
+uniform vec4 m_PreviousViewDepth;
+uniform float m_HistoryWeight;
+uniform vec3 m_Jitter;
+
+#ifdef FOG_MANAGED_SHADOWS
+    uniform sampler2D m_ShadowAtlas;
+    uniform sampler2D m_ShadowRecords;
+    uniform vec2 m_ShadowAtlasSize;
+    uniform int m_ShadowRecordCount;
+    uniform vec4 m_ShadowViewRow;
+
+    vec4 fogShadowRecord(int light, int slot) {
+        return texelFetch(m_ShadowRecords, ivec2(slot, light), 0);
+    }
+
+    // Match the dynamic atlas layout in ManagedShadows.glsllib. A single
+    // depth comparison per froxel needs no surface receiver normal.
+    float fogShadow(int light, vec3 worldPosition) {
+        if (light < 0 || light >= m_ShadowRecordCount) {
+            return 1.0;
+        }
+        vec4 header = fogShadowRecord(light, 0);
+        if (header.y < 0.5) {
+            return 1.0;
+        }
+        int face = 0;
+        if (header.x < 0.5) {
+            float depth = dot(m_ShadowViewRow, vec4(worldPosition, 1.0));
+            vec4 splits = fogShadowRecord(light, 2);
+            if (depth >= splits.x) {
+                face = 1;
+            }
+            if (header.y > 1.5 && depth >= splits.y) {
+                face = 2;
+            }
+            if (header.y > 2.5 && depth >= splits.z) {
+                face = 3;
+            }
+            if (float(face) >= header.y || (header.y > 3.5 && depth >= splits.w)) {
+                return 1.0;
+            }
+        } else if (header.x < 1.5) {
+            vec3 delta = worldPosition - fogShadowRecord(light, 1).xyz;
+            vec3 magnitude = abs(delta);
+            if (magnitude.y >= max(magnitude.x, magnitude.z)) {
+                face = delta.y < 0.0 ? 0 : 1;
+            } else if (magnitude.z >= magnitude.x) {
+                face = delta.z < 0.0 ? 2 : 3;
+            } else {
+                face = delta.x < 0.0 ? 4 : 5;
+            }
+        }
+        int offset = 3 + face * 4;
+        mat4 projection = mat4(fogShadowRecord(light, offset), fogShadowRecord(light, offset + 1),
+                fogShadowRecord(light, offset + 2), fogShadowRecord(light, offset + 3));
+        vec4 clip = projection * vec4(worldPosition, 1.0);
+        if (clip.w <= 0.0) {
+            return 1.0;
+        }
+        vec3 coordinate = clip.xyz / clip.w * 0.5 + 0.5;
+        if (any(lessThan(coordinate, vec3(0.0))) || any(greaterThan(coordinate, vec3(1.0)))) {
+            return 1.0;
+        }
+        vec4 rect = fogShadowRecord(light, 27 + face);
+        vec2 texel = 0.5 / m_ShadowAtlasSize;
+        vec2 uv = clamp(rect.xy + coordinate.xy * rect.zw, rect.xy + texel, rect.xy + rect.zw - texel);
+        float visibility = step(coordinate.z - header.w, textureLod(m_ShadowAtlas, uv, 0.0).r);
+        return mix(1.0, visibility, clamp(fogShadowRecord(light, 33).y, 0.0, 1.0));
+    }
+#endif
+
+// RGB stores the scattering coefficient (albedo times density), A the extinction.
+vec4 fogMedium(vec3 worldPosition, ivec2 volumes) {
+    float height = max(worldPosition.y - m_Height.x, 0.0);
+    float density = m_GlobalFog.w * exp(-height * m_Height.y);
+    vec4 medium = vec4(m_GlobalFog.rgb * density, density);
+    vec4 position = vec4(worldPosition, 1.0);
+    for (int index = 0; index < volumes.y; ++index) {
+        int volume = int(records[volumes.x + index / 4][index % 4]);
+        int base = volume * 5;
+        vec3 local = vec3(dot(records[base], position), dot(records[base + 1], position),
+                dot(records[base + 2], position));
+        vec2 shape = records[base + 4].xy;
+        vec3 extent = abs(local);
+        float boundary = max(extent.x, max(extent.y, extent.z));
+        if (shape.x > 0.5) {
+            boundary = length(local);
+        }
+        if (boundary >= 1.0) {
+            continue;
+        }
+        vec4 component = records[base + 3];
+        float fade = shape.y > 0.0 ? smoothstep(0.0, shape.y, 1.0 - boundary) : 1.0;
+        float contribution = component.w * fade;
+        medium += vec4(component.rgb * contribution, contribution);
+    }
+    return medium;
+}
+
+vec3 fogLight(int index, vec3 position, vec3 viewDirection) {
+    int base = m_VolumeCount * 5 + index * 4;
+    vec4 lightPosition = records[base];
+    vec4 lightDirection = records[base + 1];
+    vec3 toLight = -lightDirection.xyz;
+    float attenuation = 1.0;
+    if (lightPosition.w > 0.5) {
+        vec3 offset = lightPosition.xyz - position;
+        float distanceSquared = dot(offset, offset);
+        float range = lightDirection.w;
+        if (range > 0.0 && distanceSquared >= range * range) {
+            return vec3(0.0);
+        }
+        float distance = sqrt(distanceSquared);
+        toLight = offset / max(distance, 0.0001);
+        if (lightPosition.w > 1.5) {
+            vec2 cone = records[base + 3].xy;
+            float angle = dot(-toLight, lightDirection.xyz);
+            if (angle <= cone.y) {
+                return vec3(0.0);
+            }
+            float rim = clamp((angle - cone.y) / max(cone.x - cone.y, 0.00001), 0.0, 1.0);
+            attenuation *= rim * rim;
+        }
+        // Match the linear-light surface falloff for finite ranges.
+        if (range > 0.0) {
+            attenuation *= (range - distance) / (range + distanceSquared);
+        }
+    }
+
+    vec4 energy = records[base + 2];
+    #ifdef FOG_MANAGED_SHADOWS
+        attenuation *= fogShadow(int(energy.a), position);
+    #endif
+    float g = clamp(m_Anisotropy, -0.95, 0.95);
+    float cosine = clamp(dot(viewDirection, toLight), -1.0, 1.0);
+    float denominator = max(1.0 + g * g - 2.0 * g * cosine, 0.0001);
+    float phase = 0.0795774715 * (1.0 - g * g) * inversesqrt(denominator) / denominator;
+    return energy.rgb * (attenuation * phase);
+}
+
+vec4 fogHistory(vec4 current, vec3 centerPosition) {
+    vec4 previousClip = m_PreviousViewProjection * vec4(centerPosition, 1.0);
+    if (previousClip.w <= 0.0) {
+        return current;
+    }
+    vec2 previousUv = previousClip.xy / previousClip.w * 0.5 + 0.5;
+    float previousDepth = dot(m_PreviousViewDepth, vec4(centerPosition, 1.0));
+    if (any(lessThan(previousUv, vec2(0.0))) || any(greaterThan(previousUv, vec2(1.0)))
+            || previousDepth < m_DepthRange.x || previousDepth > m_DepthRange.y) {
+        return current;
+    }
+    vec4 previous = textureLod(m_PreviousInjection, vec3(previousUv, sliceCoordinate(previousDepth)), 0.0);
+    float densityDelta = abs(previous.a - current.a);
+    float densityLimit = max(0.003, max(previous.a, current.a) * 0.2);
+    float validity = 1.0 - smoothstep(0.0, densityLimit, densityDelta);
+    // Rapidly changing lights and shadows have little influence from old scattering.
+    float recentLight = max(current.r, max(current.g, current.b));
+    float historicalLight = max(previous.r, max(previous.g, previous.b));
+    float lightChange = length(previous.rgb - current.rgb);
+    float lightLimit = max(0.002, max(recentLight, historicalLight));
+    validity *= 1.0 - 0.85 * smoothstep(0.1, 0.75, lightChange / lightLimit);
+    return vec4(mix(current.rgb, previous.rgb, m_HistoryWeight * validity), current.a);
+}
+
+void main() {
+    ivec3 cell = ivec3(gl_GlobalInvocationID);
+    ivec3 size = ivec3(m_Grid);
+    if (any(greaterThanEqual(cell, size))) {
+        return;
+    }
+    vec3 origin;
+    vec3 ray;
+    fogRay((vec2(cell.xy) + 0.5) / m_Grid.xy, origin, ray);
+    float centerDepth = sliceDepth((float(cell.z) + 0.5) / m_Grid.z);
+    vec3 center = origin + ray * centerDepth;
+    // Keep extinction stable at static volume edges. Jitter the light and
+    // shadow lookup in the same cell, then accumulate only the lighting sample.
+    ivec2 tile = cell.xy / 8;
+    int tileWidth = (size.x + 7) / 8;
+    // XY tile header contains the offset/count of both light and medium lists.
+    ivec4 header = ivec4(records[m_TileOffset + tile.y * tileWidth + tile.x]);
+    vec4 medium = fogMedium(center, header.zw);
+    if (medium.a <= 0.000001) {
+        imageStore(m_Injection, cell, vec4(0.0));
+        return;
+    }
+
+    fogRay((vec2(cell.xy) + m_Jitter.xy) / m_Grid.xy, origin, ray);
+    float sampleDepth = sliceDepth((float(cell.z) + m_Jitter.z) / m_Grid.z);
+    vec3 position = origin + ray * sampleDepth;
+    vec3 direction = normalize(ray);
+    vec3 illumination = vec3(0.0);
+    for (int index = 0; index < m_DirectionalCount; ++index) {
+        illumination += fogLight(index, position, direction);
+    }
+    for (int index = 0; index < header.y; index += 4) {
+        ivec4 lights = ivec4(records[header.x + index / 4]);
+        int count = min(4, header.y - index);
+        for (int lane = 0; lane < count; ++lane) {
+            illumination += fogLight(lights[lane], position, direction);
+        }
+    }
+
+    // RGB is in-scattered radiance per unit length; A is extinction per unit length.
+    vec4 result = vec4(illumination * medium.rgb, medium.a);
+    if (m_HistoryWeight > 0.0) {
+        result = fogHistory(result, center);
+    }
+    imageStore(m_Injection, cell, min(result, vec4(65504.0)));
+}

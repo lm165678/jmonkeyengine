@@ -13,6 +13,14 @@
 - **已否决本机直写 DXGI 后缓冲原型。** 同一 1600×900 scRGB 空窗口，三组交错测试中现有路径为 0.430–0.483 ms/帧，直写为 0.782–1.141 ms/帧。读回的 RGBA16F 各通道误差最多一个半精度量化步长。省去第二次全屏绘制后，`SDL_RenderPresent` 调用反而更慢。现有路径保留，原型和原始数据在 `build/hdr-dxgi-direct`。
 - **验收底层改动。** 在同一原生 HDR 路径下比较帧时间中位数及 P95，验收 SDR 参考白、HDR 高光、颜色、方向、GUI、缩放及 SDR 回退。只有画面通过且多轮可重现提速才合入。长期评估由同一图形后端负责渲染和原生 HDR 交换链，减少跨 API 交接。详见 HDR 后续清单和引擎交接记录。
 
+## 使用备注：SDR 输出抖动与自动曝光过渡（2026-11-29）
+
+用户实测：关闭 HDR display output、使用 SDR 输出时，开启 SDR output dithering 可以缓解自动曝光带来的圈状色带和不平滑过渡（用户描述的“线圈过渡”）。
+
+操作位置为 SDK 的 Post processing，将 Game display output 设为 SDR，并勾选 SDR output dithering。此处记录用户观察到的缓解效果，具体场景覆盖和改善幅度尚未量化。
+
+提醒约定：以后排查自动曝光、暗部渐变、圈状色带、SDR 输出或 HDR 关闭后的呈现问题时，主动提醒这项设置，并先检查当前是否已开启。
+
 ## 目标与当前状态
 
 用户希望将当前 JME 分支的渲染质量提升到适合商业游戏的水平，重点改善光照、Bloom、AO、Tonemap 和运动时的画面稳定性。参考 UE5 的整体渲染设计，但保持 JME 材质系统、Forward/Deferred 路径和旧项目兼容。不要将通用引擎功能写成仅适用于一个示例的实现。
@@ -113,7 +121,9 @@
 
 ### 阶段五：摄影效果
 
-在前述基础正确且稳定后，再开发景深、运动模糊、体积雾、局部曝光等。每项单独定义质量档位、适用范围和性能预算，避免用摄影效果遮盖材质或光照错误。
+在前述基础正确且稳定后，再开发景深、运动模糊、局部曝光等。每项单独定义质量档位、适用范围和性能预算，避免用摄影效果遮盖材质或光照错误。
+
+2026-11-29 已接入默认关闭的桌面体积雾首版。RTX 5080 离屏验证覆盖 Forward 和三条 Deferred、局部雾、各方向光的独立体积阴影、聚光灯和透明材质。大型场景的性能预算、更多 GPU/后端验证、间接光和介质自阴影仍待评估。详见 [体积雾技术说明](docs/VOLUMETRIC_FOG.md)。
 
 ## 画质基准与性能验收
 
@@ -510,6 +520,16 @@ GPU synthetic four-path switching/motion/disocclusion/alpha/GUI and static-edge 
 
 下次继续 VT、纹理流送或 LightProbe 烘焙时主动提醒 VT 重构；继续阴影、阴影图集或多光源优化时主动提醒 VSM。两项均为开发待办，记录不授权启动实现。
 
+## SkyDiffuseGI 与 EnvironmentLight 开关语义核查（2026-11-29）
+
+用户观察到添加 Sky 后，即使关闭 EnvironmentLight，已经烘焙并生效的 SkyDiffuseGI 仍有贡献。用户进一步疑问：单独关闭 Diffuse Enable，是否也应该禁用这一份天空漫反射 GI？目前按用户要求保留疑问，后续再排查。
+
+- [ ] 复现添加 Sky、烘焙并启用 GI 后，分别关闭 EnvironmentLight 总开关和 Diffuse Enable 的结果，记录对应场景、烘焙表示和运行时设置。
+- [ ] 追踪实时天空漫反射、烘焙总辐照度和分离天空可见性模式的贡献来源，核对 Probe 与静态 Lightmap 两条接收路径，确认开关能控制哪些贡献，以及是否存在重复叠加或残留。
+- [ ] 明确用户期望的开关语义：Diffuse Enable 是否应同时控制已烘焙的 SkyDiffuseGI；如烘焙数据无法独立分离天光，说明限制及所需的数据或运行时改动，再确定修复方案。
+
+提醒约定：下次继续 Sky、EnvironmentLight、Diffuse Enable、SkyDiffuseGI 或天光／GI 开关工作时，主动提醒本节及用户的疑问。当前只登记观察与待核查问题。
+
 ## 天光 SH 求值优化待办（2026-11-23）
 
 2026-11-27 补记。已在探针烘焙的表面捕获阶段加入天空遮挡，遮挡图集与宏仅供烘焙使用。Sponza 侧廊的局部探针对照已验证，完整场景重烘焙和覆盖范围外的运行时天空遮挡仍待处理。详见交接文档。
@@ -624,3 +644,18 @@ UE 的 Game Thread、Render Thread、RHI Thread 分别可概括为游戏状态�
 - [ ] 在 Scene Explorer 和 3DViewer 支持多选后右键 Merge → Instance，按兼容网格与材质分组，保留世界变换，并支持整组撤销/重做。
 
 操作细节见 SDK 的 `DEV_HANDOFF.md`。本节仅记录顺序和范围。
+
+## 待办：J3MD 声明式物体多 Pass 与 ShaderNode 编辑（2026-11-28）
+
+用户要求把选定回复及后续讨论完整归档，并登记后续推进计划。原始六条对话见 [multpass.md](multpass.md)。当前只完成原文归档和待办登记，RenderPasses 等语法属于拟议设计，没有实现引擎或 SDK 功能，也不据此自动开始开发。
+
+- [ ] 为 J3MD 设计并实现 RenderPasses、Repeat 和阶段 Technique 映射，补齐解析、序列化及校验。没有该结构的材质保留现有行为，包括逐灯 MultiPass；有该结构也不能把缺少的 shader／阶段实现当作已经支持。
+- [ ] 编译材质 Pass 计划，展开引用原 Geometry 的内部绘制记录，共用 Mesh、世界变换、骨骼／Morph 姿态和公共材质参数。每条记录独立保存 Pass ID、Technique、用途、队列、局部参数与迭代信息，避免真实克隆 Spatial／Control／整份材质，避免每帧分配完整计划或修改共享材质参数。
+- [ ] 分离 Role、Queue、Technique、现有 LightModel 与 Repeat。保留 SinglePass、MultiPass、PBR 等原光照 Logic 的职责，在完整材质／状态准备之外组织物体多次绘制；每次迭代重新应用正确状态，处理逐灯或灯光分批遗留的加法混合状态。
+- [ ] GBuffer 阶段按每条记录的 GBufferTechnique 选择目标 Technique，支持同一物体在同一 GBuffer 中使用多个不同 Technique。旧材质继续回退固定名称 GBuffer；每条记录不递归展开整个计划。阶段开始清理一次目标，记录之间保留数据。Shadow、Depth、Velocity 等用途分别解析，不能在辅助阶段展开整条颜色链。
+- [ ] 明确 GBuffer 各 Pass 的深度、覆盖及写入／解码契约。多次写入不自动累计多层透明光照；普通半透明毛发可用 Forward 透明阶段，Deferred 毛发需要匹配的 writer／decoder。不得把通用多 Pass 功能与完整毛发着色实现混为一项完成。
+- [ ] 保证同阶段局部顺序与跨阶段全局调度，透明记录仍服从全局排序；NextPass 如保留为编辑入口，应编译为计划并检查环、无效引用、重复 ID、重复次数及非法阶段依赖。需要参与 TAA／超分的毛发放在 Transparent 或明确的后处理前阶段，不能直接等同于 JME 的后处理后 Translucent 队列。
+- [ ] SDK ShaderNode 增加 Pass 列表及各 Pass 的图、用途、队列、渲染状态、重复次数编辑，共享材质参数，并提供 PassIndex／PassCount 等迭代输入。支持保存重载、撤销重做、校验诊断和实际 shader 编译，重复 Shell 不要求复制几十份节点图。
+- [ ] 接入 GPU Scene 的 Pass 分组与命令生成、顶点外扩后的剔除／阴影包围体、各层位移与风动的运动历史。FrameGraph 按阶段消费绘制记录，不为每个物体／壳层创建独立图节点。补齐 Forward／Deferred、SinglePass／MultiPass、同阶段多 GBuffer、跨队列、阴影、运动向量、骨骼／Morph 共享姿态及旧材质的正确性验证和成本测量。
+
+提醒约定：下次读取 Markdown 刷新上下文并列出待办，或继续 ShaderNode、声明式物体多 Pass、Fur／Shell、GBuffer 材质与相关管线开发时，主动提醒本项并引用 [multpass.md](multpass.md)，以便与用户确认并推进。当前为计划，未获实施指令前不自动开发；这是接续工作提醒，不是定时通知。

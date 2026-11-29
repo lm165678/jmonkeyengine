@@ -70,6 +70,7 @@ public final class Technique {
     private final boolean staticProbeGi;
     private final Integer probeGiDefineId;
     private final Integer giEnvironmentSpecularDefineId;
+    private final Integer volumetricFogBlendDefineId;
 
     /**
      * Creates a new technique instance that implements the given
@@ -96,6 +97,7 @@ public final class Technique {
                 && def.getClass() == TechniqueDef.class;
         this.probeGiDefineId = def.getShaderParamDefineId("GiIrradiance");
         this.giEnvironmentSpecularDefineId = def.getShaderParamDefineId("GiEnvironmentSpecular");
+        this.volumetricFogBlendDefineId = def.getShaderParamDefineId("VolumetricFogBlend");
     }
 
     /**
@@ -116,7 +118,7 @@ public final class Technique {
     final void notifyParamChanged(String paramName, VarType type, Object value) {
         Integer defineId = def.getShaderParamDefineId(paramName);
 
-        if (defineId == null) {
+        if (defineId == null || defineId.equals(volumetricFogBlendDefineId)) {
             return;
         }
 
@@ -152,7 +154,7 @@ public final class Technique {
                 continue;
             }
             Integer defineId = def.getShaderParamDefineId(override.name);
-            if (defineId != null) {
+            if (defineId != null && !defineId.equals(volumetricFogBlendDefineId)) {
                 if (def.getDefineIdType(defineId) == override.type) {
                     defineList.set(defineId, override.type, override.value);
                 }
@@ -180,6 +182,13 @@ public final class Technique {
     Shader makeCurrent(RenderManager renderManager, SafeArrayList<MatParamOverride> worldOverrides,
             SafeArrayList<MatParamOverride> forcedOverrides,
             LightList lights, EnumSet<Caps> rendererCaps, Geometry geometry) {
+        return makeCurrent(renderManager, worldOverrides, forcedOverrides, lights,
+                rendererCaps, geometry, null);
+    }
+
+    Shader makeCurrent(RenderManager renderManager, SafeArrayList<MatParamOverride> worldOverrides,
+            SafeArrayList<MatParamOverride> forcedOverrides,
+            LightList lights, EnumSet<Caps> rendererCaps, Geometry geometry, RenderState.BlendMode blendMode) {
         TechniqueDefLogic logic = def.getLogic();
         AssetManager assetManager = owner.getMaterialDef().getAssetManager();
 
@@ -203,6 +212,13 @@ public final class Technique {
         }
         if (forcedOverrides != null) {
             applyOverrides(dynamicDefines, forcedOverrides);
+        }
+        if (volumetricFogBlendDefineId != null && blendMode != null
+                && renderManager.hasTransparentVolumetricFog()) {
+            int fogBlend = volumetricFogBlend(blendMode);
+            if (fogBlend != 0) {
+                dynamicDefines.set(volumetricFogBlendDefineId, VarType.Int, fogBlend);
+            }
         }
         if (giEnvironmentSpecularDefineId != null) {
             dynamicDefines.set(giEnvironmentSpecularDefineId,
@@ -251,6 +267,22 @@ public final class Technique {
         return shader;
     }
 
+    private static int volumetricFogBlend(RenderState.BlendMode blendMode) {
+        switch (blendMode) {
+            case Off:
+            case Alpha:
+            case AlphaSumA:
+                return 1;
+            case PremultAlpha:
+                return 2;
+            case Additive:
+            case AlphaAdditive:
+                return 3;
+            default:
+                return 0;
+        }
+    }
+
     private static boolean supportsStaticGiLogic(TechniqueDefLogic logic) {
         // Custom logic may attach uniforms or private state to the Shader it
         // returns. Only built-in selectors that return definition-owned shaders
@@ -297,6 +329,12 @@ public final class Technique {
      * @param lastTexUnit the index of the most recently used texture unit
      */
     void render(RenderManager renderManager, Shader shader, Geometry geometry, LightList lights, BindUnits lastBindUnits) {
+        if (volumetricFogBlendDefineId != null && dynamicDefines.isSet(volumetricFogBlendDefineId)) {
+            // Optional surface samplers may still resolve to unit zero when
+            // unbound. The 3D fog sampler must never alias a sampler2D there.
+            lastBindUnits.textureUnit = renderManager.bindTransparentVolumetricFog(shader,
+                    Math.max(1, lastBindUnits.textureUnit));
+        }
         if (giEnvironmentSpecularDefineId != null && dynamicDefines.isSet(giEnvironmentSpecularDefineId)) {
             com.jme3.environment.gi.GiEnvironmentSpecular.bind(shader, geometry, renderManager);
         }

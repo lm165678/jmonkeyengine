@@ -99,6 +99,33 @@ public final class ProbeLightmapControl extends AbstractControl {
     }
 
     /**
+     * Returns the external base asset used by this binding. This accessor does
+     * not load the asset or change residency; call on the owning scene thread.
+     * Editor recomposition can retain the existing direct-light bands by loading
+     * this asset on an I/O worker before publishing a replacement binding.
+     * <pre>{@code
+     * // 第一步：在场景线程取得原图引用，保留原绑定直至新图成功写盘。
+     * String key = control.getAssetPath();
+     * // 第二步：在 I/O 线程读取 key，重新合成后创建新 ProbeLightmapControl。
+     * // 第三步：保存场景；取消时保留原绑定，无需修改运行时采样参数。
+     * }</pre>
+     * @return the base asset path
+     */
+    public String getAssetPath() {
+        return asset;
+    }
+
+    /**
+     * Returns the optional directional companion path without loading it.
+     * Use with {@link #getAssetPath()} when replacing an editor bake; null means
+     * that the binding has no directional companion.
+     * @return the companion path, or null
+     */
+    public String getDirectionalAssetPath() {
+        return directionalAsset;
+    }
+
+    /**
      * Checks whether the renderer can clamp a texture to its stored mip range.
      * See {@link #updateResidency(AssetManager, Vector3f, boolean, boolean)}
      * for using this capability with a precomputed lightmap.

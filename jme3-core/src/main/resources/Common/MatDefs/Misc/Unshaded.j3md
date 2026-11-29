@@ -2,6 +2,8 @@ MaterialDef Unshaded {
     ShadingId 3
 
     MaterialParameters {
+        // Internal viewport shader variant.
+        Int VolumetricFogBlend
         // Internal per-view motion inputs; populated by TemporalAAFilter.
         Boolean TemporalGpuInstances
         Boolean TemporalVelocity
@@ -131,6 +133,7 @@ MaterialDef Unshaded {
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
             DESATURATION : DesaturationValue
             HSV_OFFSET : HSVOffset
+            VOLUMETRIC_FOG_BLEND : VolumetricFogBlend
         }
     }
 

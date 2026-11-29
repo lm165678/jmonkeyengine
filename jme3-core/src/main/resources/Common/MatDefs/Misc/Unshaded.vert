@@ -3,6 +3,11 @@
 #import "Common/ShaderLib/Instancing.glsllib"
 #import "Common/ShaderLib/MorphAnim.glsllib"
 
+#ifdef VOLUMETRIC_FOG_BLEND
+uniform vec4 g_VolumetricFogViewDepth;
+varying float fogViewDepth;
+#endif
+
 attribute vec3 inPosition;
 #ifdef GI_PROBES
 attribute vec3 inNormal;
@@ -75,6 +80,9 @@ void main(){
     #ifdef GI_PROBES
         giWorldPosition = TransformWorld(modelSpacePos).xyz;
         giWorldNormal = TransformWorldNormal(giModelNormal);
+    #endif
+    #ifdef VOLUMETRIC_FOG_BLEND
+        fogViewDepth = dot(g_VolumetricFogViewDepth, TransformWorld(modelSpacePos));
     #endif
     gl_Position = TransformWorldViewProjection(modelSpacePos);
     #ifdef TEMPORAL_VELOCITY

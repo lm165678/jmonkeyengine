@@ -37,6 +37,8 @@ import com.jme3.export.InputCapsule;
 import com.jme3.export.JmeExporter;
 import com.jme3.export.JmeImporter;
 import com.jme3.export.OutputCapsule;
+import com.jme3.export.Savable;
+import com.jme3.environment.gi.ProbeLightmapControl;
 import com.jme3.util.SafeArrayList;
 import com.jme3.util.clone.Cloner;
 
@@ -50,6 +52,21 @@ import java.util.logging.Logger;
  * The AssetLinkNode does not store its children when exported to file.
  * Instead, you can add a list of AssetKeys that will be loaded and attached
  * when the AssetLinkNode is restored.
+ * Scene-owned Lightmap bindings are an exception: their UV mesh and control are
+ * stored as per-instance overrides and restored after loading the linked model.
+ * The source model and its materials are never written by this operation.
+ * A changed source hierarchy or mesh invalidates its matching override rather
+ * than applying a bake to different geometry. Older files have no overrides.
+ * Capture, save and reload on the owning scene thread, outside rendering.
+ * <pre>{@code
+ * // 第一步：两个场景分别链接同一个源模型，模型文件保持共享。
+ * AssetLinkNode linked = new AssetLinkNode(new ModelKey("Models/Room.j3o"));
+ * linked.attachLinkedChildren(assetManager);
+ * scene.attachChild(linked);
+ * // 第二步：在各场景烘焙，为接收几何体设置 UV2 和 ProbeLightmapControl。
+ * // 第三步：分别保存场景 J3O；重载会恢复该场景自己的网格与 Lightmap 引用。
+ * // 原模型更新后，如层级或网格不匹配，需要在对应场景重新烘焙。
+ * }</pre>
  *
  * @author normenhansen
  */
@@ -57,6 +74,8 @@ public class AssetLinkNode extends Node {
 
     protected ArrayList<ModelKey> assetLoaderKeys = new ArrayList<>();
     protected Map<ModelKey, Spatial> assetChildren = new HashMap<>();
+    private ArrayList<LinkedLightmap> lightmapOverrides = new ArrayList<>();
+    private transient Map<Geometry, Mesh> linkedBaseMeshes = new IdentityHashMap<>();
 
     public AssetLinkNode() {
     }
@@ -82,6 +101,15 @@ public class AssetLinkNode extends Node {
         // I think that's probably undesirable. -pspeed
         this.assetLoaderKeys = cloner.clone(assetLoaderKeys);
         this.assetChildren = new HashMap<ModelKey, Spatial>();
+        AssetLinkNode source = (AssetLinkNode) original;
+        for (Map.Entry<ModelKey, Spatial> entry : source.assetChildren.entrySet()) {
+            assetChildren.put(cloner.clone(entry.getKey()), cloner.clone(entry.getValue()));
+        }
+        lightmapOverrides = cloner.clone(source.lightmapOverrides);
+        linkedBaseMeshes = new IdentityHashMap<>();
+        for (Map.Entry<Geometry, Mesh> entry : source.linkedBaseMeshes.entrySet()) {
+            linkedBaseMeshes.put(cloner.clone(entry.getKey()), cloner.clone(entry.getValue()));
+        }
     }
 
     /**
@@ -109,12 +137,14 @@ public class AssetLinkNode extends Node {
         addLinkedChild(key);
         Spatial child = manager.loadAsset(key);
         assetChildren.put(key, child);
+        rememberBaseMeshes(child);
         attachChild(child);
     }
 
     public void attachLinkedChild(Spatial spat, ModelKey key) {
         addLinkedChild(key);
         assetChildren.put(key, spat);
+        rememberBaseMeshes(spat);
         attachChild(spat);
     }
 
@@ -150,10 +180,13 @@ public class AssetLinkNode extends Node {
             Spatial child = manager.loadAsset(assetKey);
             attachChild(child);
             assetChildren.put(assetKey, child);
+            rememberBaseMeshes(child);
         }
+        applyLightmapOverrides();
     }
 
     public void detachLinkedChildren() {
+        linkedBaseMeshes.clear();
         Set<Entry<ModelKey, Spatial>> set = assetChildren.entrySet();
         for (Iterator<Entry<ModelKey, Spatial>> it = set.iterator(); it.hasNext();) {
             Entry<ModelKey, Spatial> entry = it.next();
@@ -171,6 +204,8 @@ public class AssetLinkNode extends Node {
         final AssetManager assetManager = importer.getAssetManager();
 
         assetLoaderKeys = capsule.readSavableArrayList("assetLoaderKeyList", new ArrayList<>());
+        lightmapOverrides = capsule.readSavableArrayList("linkedLightmaps", new ArrayList<>());
+        linkedBaseMeshes = new IdentityHashMap<>();
 
         for (final Iterator<ModelKey> iterator = assetLoaderKeys.iterator(); iterator.hasNext(); ) {
 
@@ -181,20 +216,256 @@ public class AssetLinkNode extends Node {
                 child.parent = this;
                 children.add(child);
                 assetChildren.put(modelKey, child);
+                rememberBaseMeshes(child);
             } else {
                 Logger.getLogger(this.getClass().getName()).log(Level.WARNING,
                         "Cannot locate {0} for asset link node {1}", new Object[]{modelKey, key});
             }
         }
+        applyLightmapOverrides();
     }
 
     @Override
     public void write(JmeExporter e) throws IOException {
+        lightmapOverrides = snapshotLightmaps();
         SafeArrayList<Spatial> childList = children;
         children = new SafeArrayList<>(Spatial.class);
-        super.write(e);
-        OutputCapsule capsule = e.getCapsule(this);
-        capsule.writeSavableArrayList(assetLoaderKeys, "assetLoaderKeyList", null);
-        children = childList;
+        try {
+            super.write(e);
+            OutputCapsule capsule = e.getCapsule(this);
+            capsule.writeSavableArrayList(assetLoaderKeys, "assetLoaderKeyList", null);
+            capsule.writeSavableArrayList(lightmapOverrides.isEmpty() ? null : lightmapOverrides,
+                    "linkedLightmaps", null);
+        } finally {
+            children = childList;
+        }
+    }
+
+    private void rememberBaseMeshes(Spatial root) {
+        root.depthFirstTraversal(spatial -> {
+            if (spatial instanceof Geometry) {
+                Geometry geometry = (Geometry) spatial;
+                linkedBaseMeshes.put(geometry, geometry.getMesh());
+            }
+        });
+    }
+
+    private ArrayList<LinkedLightmap> snapshotLightmaps() {
+        ArrayList<LinkedLightmap> result = new ArrayList<>();
+        for (ModelKey key : assetLoaderKeys) {
+            Spatial root = assetChildren.get(key);
+            if (root != null) {
+                collectLightmaps(key, root, new int[0], new String[]{root.getName()}, result);
+            }
+        }
+        return result;
+    }
+
+    private void collectLightmaps(ModelKey key, Spatial spatial, int[] path, String[] names,
+            ArrayList<LinkedLightmap> result) {
+        if (spatial instanceof Geometry) {
+            Geometry geometry = (Geometry) spatial;
+            ProbeLightmapControl control = geometry.getControl(ProbeLightmapControl.class);
+            boolean previous = false;
+            for (LinkedLightmap saved : lightmapOverrides) {
+                if (key.equals(saved.key) && Arrays.equals(path, saved.path)) {
+                    previous = true;
+                    break;
+                }
+            }
+            Mesh source = linkedBaseMeshes.get(geometry);
+            boolean changedUv = source != geometry.getMesh() && geometry.getMesh() != null
+                    && geometry.getMesh().getBuffer(VertexBuffer.Type.TexCoord2) != null;
+            if ((control != null || previous || changedUv) && !isDeformable(geometry)) {
+                if (source != null) {
+                    result.add(new LinkedLightmap(key, path, names, meshSignature(source),
+                            geometry, geometry.getMesh(), control));
+                }
+            }
+        } else if (spatial instanceof Node) {
+            List<Spatial> nested = ((Node) spatial).getChildren();
+            for (int index = 0; index < nested.size(); index++) {
+                int[] childPath = Arrays.copyOf(path, path.length + 1);
+                childPath[path.length] = index;
+                String[] childNames = Arrays.copyOf(names, names.length + 1);
+                childNames[names.length] = nested.get(index).getName();
+                collectLightmaps(key, nested.get(index), childPath, childNames, result);
+            }
+        }
+    }
+
+    private void applyLightmapOverrides() {
+        for (LinkedLightmap saved : lightmapOverrides) {
+            Spatial current = assetChildren.get(saved.key);
+            boolean valid = current != null && saved.names != null && saved.path != null
+                    && saved.names.length == saved.path.length + 1
+                    && Objects.equals(current.getName(), saved.names[0]);
+            if (valid) {
+                for (int index = 0; index < saved.path.length; index++) {
+                    if (!(current instanceof Node) || saved.path[index] < 0
+                            || saved.path[index] >= ((Node) current).getQuantity()) {
+                        valid = false;
+                        break;
+                    }
+                    current = ((Node) current).getChild(saved.path[index]);
+                    if (!Objects.equals(current.getName(), saved.names[index + 1])) {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+            if (!valid || !(current instanceof Geometry) || saved.mesh == null
+                    || isDeformable((Geometry) current)
+                    || meshSignature(linkedBaseMeshes.get((Geometry) current)) != saved.signature) {
+                Logger.getLogger(AssetLinkNode.class.getName()).log(Level.WARNING,
+                        "Linked Lightmap skipped after source model changed: {0}", saved.key);
+                continue;
+            }
+            Geometry geometry = (Geometry) current;
+            if (saved.receiver != null && saved.receiver.getClass() == geometry.getClass()) {
+                // Shadow snapshots can reference this exact serialized receiver.
+                // Adopt it while retaining the freshly linked material and placement.
+                Geometry restored = saved.receiver;
+                restored.setMaterial(geometry.getMaterial());
+                restored.setLocalTransform(geometry.getLocalTransform());
+                Mesh base = linkedBaseMeshes.remove(geometry);
+                linkedBaseMeshes.put(restored, base);
+                if (geometry.getParent() != null) {
+                    Node parent = geometry.getParent();
+                    int index = parent.getChildIndex(geometry);
+                    parent.detachChild(geometry);
+                    parent.attachChildAt(restored, index);
+                } else {
+                    assetChildren.put(saved.key, restored);
+                }
+                // A linked root Geometry is also an immediate child of this node.
+                if (assetChildren.get(saved.key) == geometry) {
+                    assetChildren.put(saved.key, restored);
+                }
+                geometry = restored;
+            }
+            geometry.removeControl(ProbeLightmapControl.class);
+            geometry.setMesh(saved.mesh);
+            if (saved.control != null) {
+                geometry.addControl(saved.control);
+            }
+        }
+    }
+
+    private static long meshSignature(Mesh mesh) {
+        if (mesh == null) {
+            return 0;
+        }
+        long hash = 0xcbf29ce484222325L;
+        hash = (hash ^ mesh.getMode().ordinal()) * 0x100000001b3L;
+        for (VertexBuffer.Type type : new VertexBuffer.Type[]{VertexBuffer.Type.Position,
+                VertexBuffer.Type.Normal, VertexBuffer.Type.TexCoord, VertexBuffer.Type.Index}) {
+            VertexBuffer buffer = mesh.getBuffer(type);
+            hash = (hash ^ type.ordinal()) * 0x100000001b3L;
+            if (buffer == null) {
+                continue;
+            }
+            java.nio.Buffer values = buffer.getData();
+            hash = (hash ^ buffer.getNumComponents()) * 0x100000001b3L;
+            hash = (hash ^ values.limit()) * 0x100000001b3L;
+            for (int index = 0; index < values.limit(); index++) {
+                int value;
+                if (values instanceof java.nio.FloatBuffer) {
+                    value = Float.floatToIntBits(((java.nio.FloatBuffer) values).get(index));
+                } else if (values instanceof java.nio.IntBuffer) {
+                    value = ((java.nio.IntBuffer) values).get(index);
+                } else if (values instanceof java.nio.ShortBuffer) {
+                    value = ((java.nio.ShortBuffer) values).get(index) & 0xffff;
+                } else if (values instanceof java.nio.ByteBuffer) {
+                    value = ((java.nio.ByteBuffer) values).get(index) & 0xff;
+                } else {
+                    return 0;
+                }
+                hash = (hash ^ value) * 0x100000001b3L;
+            }
+        }
+        return hash;
+    }
+
+    private static boolean isDeformable(Geometry geometry) {
+        if (geometry.getMesh() == null || geometry.getMesh().isAnimated() || geometry.getMesh().hasMorphTargets()) {
+            return true;
+        }
+        for (Spatial owner = geometry; owner != null; owner = owner.getParent()) {
+            if (owner.getControl(com.jme3.anim.SkinningControl.class) != null
+                    || owner.getControl(com.jme3.animation.SkeletonControl.class) != null
+                    || owner.getControl(com.jme3.anim.MorphControl.class) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Serialized scene-local state, instantiated by the binary importer. */
+    public static final class LinkedLightmap implements Savable, com.jme3.util.clone.JmeCloneable, Cloneable {
+        private ModelKey key;
+        private int[] path;
+        private String[] names;
+        private long signature;
+        private Geometry receiver;
+        private Mesh mesh;
+        private ProbeLightmapControl control;
+
+        public LinkedLightmap() {
+        }
+
+        private LinkedLightmap(ModelKey key, int[] path, String[] names, long signature,
+                Geometry receiver, Mesh mesh, ProbeLightmapControl control) {
+            this.key = key;
+            this.path = path;
+            this.names = names;
+            this.signature = signature;
+            this.receiver = receiver;
+            this.mesh = mesh;
+            this.control = control;
+        }
+
+        @Override
+        public Object jmeClone() {
+            try {
+                return super.clone();
+            } catch (CloneNotSupportedException impossible) {
+                throw new AssertionError(impossible);
+            }
+        }
+
+        @Override
+        public void cloneFields(Cloner cloner, Object original) {
+            key = cloner.clone(key);
+            path = cloner.clone(path);
+            names = names == null ? null : names.clone();
+            receiver = cloner.clone(receiver);
+            mesh = cloner.clone(mesh);
+            control = cloner.clone(control);
+        }
+
+        @Override
+        public void write(JmeExporter exporter) throws IOException {
+            OutputCapsule capsule = exporter.getCapsule(this);
+            capsule.write(key, "key", null);
+            capsule.write(path, "path", null);
+            capsule.write(names, "names", null);
+            capsule.write(signature, "signature", 0);
+            capsule.write(receiver, "receiver", null);
+            capsule.write(mesh, "mesh", null);
+            capsule.write(control, "lightmap", null);
+        }
+
+        @Override
+        public void read(JmeImporter importer) throws IOException {
+            InputCapsule capsule = importer.getCapsule(this);
+            key = (ModelKey) capsule.readSavable("key", null);
+            path = capsule.readIntArray("path", null);
+            names = capsule.readStringArray("names", null);
+            signature = capsule.readLong("signature", 0);
+            receiver = (Geometry) capsule.readSavable("receiver", null);
+            mesh = (Mesh) capsule.readSavable("mesh", null);
+            control = (ProbeLightmapControl) capsule.readSavable("lightmap", null);
+        }
     }
 }

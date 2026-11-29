@@ -1,0 +1,39 @@
+uniform vec3 m_Grid;
+uniform vec2 m_DepthRange;
+uniform bool m_Parallel;
+uniform mat4 m_InvViewProjection;
+uniform vec4 m_ViewDepth;
+uniform vec3 m_CameraPosition;
+
+float sliceDepth(float normalizedSlice) {
+    if (m_Parallel) {
+        return mix(m_DepthRange.x, m_DepthRange.y, normalizedSlice);
+    }
+    return m_DepthRange.x * exp2(log2(m_DepthRange.y / m_DepthRange.x) * normalizedSlice);
+}
+
+float sliceCoordinate(float depth) {
+    if (m_Parallel) {
+        return (depth - m_DepthRange.x) / (m_DepthRange.y - m_DepthRange.x);
+    }
+    return log2(max(depth, m_DepthRange.x) / m_DepthRange.x) / log2(m_DepthRange.y / m_DepthRange.x);
+}
+
+vec4 unprojectFog(vec2 uv, float deviceDepth) {
+    return m_InvViewProjection * vec4(uv * 2.0 - 1.0, deviceDepth * 2.0 - 1.0, 1.0);
+}
+
+// One unit of ray parameter advances one unit of axial depth. The ray length
+// accounts for the longer optical path through froxels away from the center.
+void fogRay(vec2 uv, out vec3 origin, out vec3 ray) {
+    vec4 nearPoint = unprojectFog(uv, 0.0);
+    vec3 point = nearPoint.xyz / nearPoint.w;
+    if (m_Parallel) {
+        ray = m_ViewDepth.xyz;
+        origin = point - ray * dot(m_ViewDepth, vec4(point, 1.0));
+    } else {
+        origin = m_CameraPosition;
+        ray = point - origin;
+        ray /= max(dot(m_ViewDepth.xyz, ray), 0.000001);
+    }
+}

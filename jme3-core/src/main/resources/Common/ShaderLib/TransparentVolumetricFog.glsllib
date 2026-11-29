@@ -1,0 +1,29 @@
+#ifdef VOLUMETRIC_FOG_BLEND
+#ifndef TRANSPARENT_VOLUMETRIC_FOG
+#define TRANSPARENT_VOLUMETRIC_FOG
+
+#import "Common/ShaderLib/FogVolumeSampling.glsllib"
+
+uniform sampler3D g_VolumetricFog;
+uniform vec3 g_VolumetricFogGrid;
+uniform vec2 g_VolumetricFogDepthRange;
+uniform bool g_VolumetricFogParallel;
+uniform vec4 g_VolumetricFogViewport;
+
+vec3 fogTransparentSurface(vec4 surface, float axialDepth, bool firstLightBatch) {
+    vec2 uv = (gl_FragCoord.xy - g_VolumetricFogViewport.xy) / g_VolumetricFogViewport.zw;
+    vec4 fog = integratedFogAtDepth(g_VolumetricFog, uv, axialDepth, g_VolumetricFogDepthRange,
+            g_VolumetricFogParallel, g_VolumetricFogGrid.z);
+    vec3 attenuated = surface.rgb * fog.a;
+    // Additive blending preserves the fog already in the destination.
+    #if VOLUMETRIC_FOG_BLEND == 1
+        return firstLightBatch ? attenuated + fog.rgb : attenuated;
+    #elif VOLUMETRIC_FOG_BLEND == 2
+        return firstLightBatch ? attenuated + fog.rgb * surface.a : attenuated;
+    #else
+        return attenuated;
+    #endif
+}
+
+#endif
+#endif

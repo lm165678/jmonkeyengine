@@ -1,0 +1,35 @@
+#ifndef FOG_VOLUME_SAMPLING
+#define FOG_VOLUME_SAMPLING
+
+vec4 integratedFogAtDepth(sampler3D volume, vec2 uv, float depth, vec2 depthRange,
+        bool parallel, float sliceCount) {
+    vec4 clearFog = vec4(0.0, 0.0, 0.0, 1.0);
+    if (depth <= depthRange.x) {
+        return clearFog;
+    }
+
+    // The last slice reaches the configured maximum distance.
+    float fraction;
+    float slice;
+    depth = min(depth, depthRange.y);
+    if (parallel) {
+        float coordinate = (depth - depthRange.x) / (depthRange.y - depthRange.x) * sliceCount;
+        slice = min(floor(coordinate), sliceCount - 1.0);
+        fraction = coordinate - slice;
+    } else {
+        float logRange = log2(depthRange.y / depthRange.x);
+        float coordinate = log2(depth / depthRange.x) * sliceCount / logRange;
+        slice = min(floor(coordinate), sliceCount - 1.0);
+        float nearDepth = depthRange.x * exp2(logRange * slice / sliceCount);
+        float farDepth = depthRange.x * exp2(logRange * (slice + 1.0) / sliceCount);
+        fraction = clamp((depth - nearDepth) / (farDepth - nearDepth), 0.0, 1.0);
+    }
+
+    // The volume stores slice exit values. The first entry has an implicit
+    // identity entry before it, at the near boundary.
+    float sampleZ = (max(slice + fraction, 1.0) - 0.5) / sliceCount;
+    vec4 fog = texture(volume, vec3(uv, sampleZ));
+    return slice == 0.0 ? mix(clearFog, fog, fraction) : fog;
+}
+
+#endif

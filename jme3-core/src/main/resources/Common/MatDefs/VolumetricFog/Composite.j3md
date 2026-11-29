@@ -1,0 +1,21 @@
+MaterialDef Volumetric Fog Composite {
+    MaterialParameters {
+        Texture3D IntegratedVolume
+        Texture2D SceneDepth
+        Vector3 Grid
+        Vector2 DepthRange
+        Boolean Parallel
+        Matrix4 InvViewProjection
+        Vector4 ViewDepth
+        Vector3 CameraPosition
+    }
+    Technique {
+        VertexShader GLSL430: Common/MatDefs/Post/FrameGraphFullscreen.vert
+        FragmentShader GLSL430: Common/MatDefs/VolumetricFog/Composite.frag
+        RenderState {
+            DepthTest Off
+            DepthWrite Off
+            FaceCull Off
+        }
+    }
+}

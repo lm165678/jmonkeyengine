@@ -1,0 +1,35 @@
+MaterialDef Volumetric Fog Injection {
+    MaterialParameters {
+        Image3D Injection
+        Vector3 Grid
+        Vector2 DepthRange
+        Boolean Parallel
+        Matrix4 InvViewProjection
+        Vector4 ViewDepth
+        Vector3 CameraPosition
+        ShaderStorageBufferObject FogData
+        Int VolumeCount
+        Int DirectionalCount
+        Int TileOffset
+        Vector4 GlobalFog
+        Vector2 Height
+        Float Anisotropy
+        Texture3D PreviousInjection
+        Matrix4 PreviousViewProjection
+        Vector4 PreviousViewDepth
+        Float HistoryWeight
+        Vector3 Jitter
+        Boolean ManagedShadowing
+        Texture2D ShadowAtlas
+        Texture2D ShadowRecords
+        Vector2 ShadowAtlasSize
+        Int ShadowRecordCount
+        Vector4 ShadowViewRow
+    }
+    Technique {
+        ComputeShader GLSL430: Common/MatDefs/VolumetricFog/Injection.comp
+        Defines {
+            FOG_MANAGED_SHADOWS : ManagedShadowing
+        }
+    }
+}

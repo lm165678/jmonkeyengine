@@ -1,0 +1,15 @@
+MaterialDef Volumetric Fog Integration {
+    MaterialParameters {
+        Image3D IntegratedImage
+        Texture3D InjectionVolume
+        Vector3 Grid
+        Vector2 DepthRange
+        Boolean Parallel
+        Matrix4 InvViewProjection
+        Vector4 ViewDepth
+        Vector3 CameraPosition
+    }
+    Technique {
+        ComputeShader GLSL430: Common/MatDefs/VolumetricFog/Integration.comp
+    }
+}

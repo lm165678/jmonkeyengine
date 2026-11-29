@@ -4,6 +4,7 @@ import com.jme3.asset.AssetManager;
 import com.jme3.export.*;
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.export.binary.BinaryImporter;
+import com.jme3.math.ColorRGBA;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 import com.jme3.scene.control.AbstractControl;
@@ -70,6 +71,113 @@ public final class WorldSettings extends AbstractControl {
     public static final float DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END = 0.3f;
     private float giSpecularOcclusionRoughnessStart = DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START;
     private float giSpecularOcclusionRoughnessEnd = DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END;
+    private boolean volumetricFogEnabled;
+    private float volumetricFogDensity = 0.02f;
+    private float volumetricFogHeightFalloff = 0.08f;
+    private float volumetricFogBaseHeight;
+    private float volumetricFogMaxDistance = 80f;
+    private float volumetricFogAnisotropy = 0.35f;
+    private ColorRGBA volumetricFogColor = ColorRGBA.White.clone();
+
+    /**
+     * Enables the main viewport's froxel fog on supported OpenGL 4.3 renderers.
+     * Defaults to false, including worlds saved before volumetric fog was available.
+     * Change this on the application thread. Scene services bind the attached
+     * world automatically. Custom applications can bind it through ViewPort.
+     * <pre>{@code
+     * // 第一步：在场景根节点挂载设置，或加载已经保存设置的 J3O。
+     * WorldSettings settings = new WorldSettings();
+     * rootNode.addControl(settings);
+     * // 第二步：设置全局雾。密度 0 时仍可使用局部 FogVolume。
+     * settings.setVolumetricFogDensity(0.02f);
+     * settings.setVolumetricFogEnabled(true);
+     * // 第三步：关闭即恢复原渲染路径，不需要修改材质或灯光。
+     * settings.setVolumetricFogEnabled(false);
+     * }</pre>
+     * @param enabled whether to add volumetric fog to the viewport
+     */
+    public void setVolumetricFogEnabled(boolean enabled) {
+        volumetricFogEnabled = enabled;
+    }
+
+    /** @return whether this world requests volumetric fog */
+    public boolean isVolumetricFogEnabled() {
+        return volumetricFogEnabled;
+    }
+
+    /** @param density extinction at and below the base height, in inverse world units */
+    public void setVolumetricFogDensity(float density) {
+        volumetricFogDensity = fogRange(density, 0f, Float.MAX_VALUE);
+    }
+
+    /** @return extinction at the base height, default 0.02 */
+    public float getVolumetricFogDensity() {
+        return volumetricFogDensity;
+    }
+
+    /** @param falloff exponential falloff above the base height, in inverse world units */
+    public void setVolumetricFogHeightFalloff(float falloff) {
+        volumetricFogHeightFalloff = fogRange(falloff, 0f, Float.MAX_VALUE);
+    }
+
+    /** @return height falloff, default 0.08 */
+    public float getVolumetricFogHeightFalloff() {
+        return volumetricFogHeightFalloff;
+    }
+
+    /** @param height world Y at which the full density starts to fall off */
+    public void setVolumetricFogBaseHeight(float height) {
+        volumetricFogBaseHeight = fogRange(height, -Float.MAX_VALUE, Float.MAX_VALUE);
+    }
+
+    /** @return base height in world units, default 0 */
+    public float getVolumetricFogBaseHeight() {
+        return volumetricFogBaseHeight;
+    }
+
+    /** @param distance positive camera-space fog distance in world units */
+    public void setVolumetricFogMaxDistance(float distance) {
+        volumetricFogMaxDistance = fogRange(distance, 0.01f, Float.MAX_VALUE);
+    }
+
+    /** @return camera-space fog distance, default 80 */
+    public float getVolumetricFogMaxDistance() {
+        return volumetricFogMaxDistance;
+    }
+
+    /** @param anisotropy scattering phase asymmetry, from -0.95 to 0.95 */
+    public void setVolumetricFogAnisotropy(float anisotropy) {
+        volumetricFogAnisotropy = fogRange(anisotropy, -0.95f, 0.95f);
+    }
+
+    /** @return scattering asymmetry, default 0.35 (forward scattering) */
+    public float getVolumetricFogAnisotropy() {
+        return volumetricFogAnisotropy;
+    }
+
+    /** @param color linear RGB scattering albedo, each channel between 0 and 1 */
+    public void setVolumetricFogColor(ColorRGBA color) {
+        volumetricFogColor.set(fogRange(color.r, 0f, 1f), fogRange(color.g, 0f, 1f),
+                fogRange(color.b, 0f, 1f), 1f);
+    }
+
+    /** @return a copy of the linear scattering albedo, default white */
+    public ColorRGBA getVolumetricFogColor() {
+        return getVolumetricFogColor(new ColorRGBA());
+    }
+
+    /** @param store destination color
+     *  @return the destination with the current linear scattering albedo */
+    public ColorRGBA getVolumetricFogColor(ColorRGBA store) {
+        return store.set(volumetricFogColor);
+    }
+
+    private static float fogRange(float value, float min, float max) {
+        if (!Float.isFinite(value) || value < min || value > max) {
+            throw new IllegalArgumentException("Volumetric fog value outside its supported range: " + value);
+        }
+        return value;
+    }
 
     /**
      * Selects optional GI-driven environment specular occlusion for this world.
@@ -477,6 +585,7 @@ public final class WorldSettings extends AbstractControl {
         super.cloneFields(cloner, original);
         postProcessing = postProcessing.clone();
         options = new LinkedHashMap<>(options);
+        volumetricFogColor = cloner.clone(volumetricFogColor);
     }
 
     @Override
@@ -497,6 +606,13 @@ public final class WorldSettings extends AbstractControl {
         capsule.write(lightmapMipEnabled, "lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         capsule.write(directionalLightmapEnabled, "directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
         capsule.write(giSpecularOcclusionEnabled, "giSpecularOcclusionEnabled", false);
+        capsule.write(volumetricFogEnabled, "volumetricFogEnabled", false);
+        capsule.write(volumetricFogDensity, "volumetricFogDensity", 0.02f);
+        capsule.write(volumetricFogHeightFalloff, "volumetricFogHeightFalloff", 0.08f);
+        capsule.write(volumetricFogBaseHeight, "volumetricFogBaseHeight", 0f);
+        capsule.write(volumetricFogMaxDistance, "volumetricFogMaxDistance", 80f);
+        capsule.write(volumetricFogAnisotropy, "volumetricFogAnisotropy", 0.35f);
+        capsule.write(volumetricFogColor, "volumetricFogColor", ColorRGBA.White);
         capsule.write(giSpecularOcclusionRoughnessStart, "giSpecularOcclusionRoughnessStart",
                 DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START);
         capsule.write(giSpecularOcclusionRoughnessEnd, "giSpecularOcclusionRoughnessEnd",
@@ -519,6 +635,17 @@ public final class WorldSettings extends AbstractControl {
         lightmapMipEnabled = capsule.readBoolean("lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         directionalLightmapEnabled = capsule.readBoolean("directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
         giSpecularOcclusionEnabled = capsule.readBoolean("giSpecularOcclusionEnabled", false);
+        volumetricFogEnabled = capsule.readBoolean("volumetricFogEnabled", false);
+        try {
+            setVolumetricFogDensity(capsule.readFloat("volumetricFogDensity", 0.02f));
+            setVolumetricFogHeightFalloff(capsule.readFloat("volumetricFogHeightFalloff", 0.08f));
+            setVolumetricFogBaseHeight(capsule.readFloat("volumetricFogBaseHeight", 0f));
+            setVolumetricFogMaxDistance(capsule.readFloat("volumetricFogMaxDistance", 80f));
+            setVolumetricFogAnisotropy(capsule.readFloat("volumetricFogAnisotropy", 0.35f));
+            setVolumetricFogColor((ColorRGBA) capsule.readSavable("volumetricFogColor", ColorRGBA.White));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid volumetric fog settings", invalid);
+        }
         try {
             setGiSpecularOcclusionRoughnessRange(
                     capsule.readFloat("giSpecularOcclusionRoughnessStart", DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START),

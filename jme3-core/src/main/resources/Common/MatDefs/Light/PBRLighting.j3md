@@ -225,6 +225,7 @@ MaterialDef PBR Lighting {
             //   8 - geometryNormals
         // Internal scene-owned macro; never set on application materials.
         Boolean GiEnvironmentSpecular
+        Int VolumetricFogBlend
     }
 
     Technique {
@@ -300,6 +301,7 @@ MaterialDef PBR Lighting {
             GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
             GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+            VOLUMETRIC_FOG_BLEND : VolumetricFogBlend
         }
     }
 

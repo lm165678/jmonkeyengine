@@ -85,6 +85,36 @@ public final class ProbeLightmapAsset implements Savable {
         return result;
     }
 
+    /**
+     * Replaces the composited indirect texture while retaining existing direct
+     * bands and shadow identifiers. Intended for offline editor regeneration;
+     * it adds no playback parameter or sampling layer. Both assets share the
+     * direct texture, so its owner must keep it alive until serialization ends.
+     * UV2 and direct-band resolution must remain unchanged when direct data is
+     * present. Without direct bands, replacement resolution may change.
+     * <pre>{@code
+     * // 第一步：在 I/O 线程读取旧 ProbeLightmapAsset，保留其直射和阴影记录。
+     * // 第二步：在渲染线程用已有 Probe 数据生成一张新的合成间接光图。
+     * ProbeLightmapAsset updated = previous.withIndirect(recomposed, true);
+     * // 第三步：在 I/O 线程另存新资产，成功后在场景线程替换绑定。
+     * // 失败时保留旧绑定；写盘完成后释放任务拥有的纹理。
+     * }</pre>
+     * @param indirect the replacement composited irradiance texture
+     * @param skyBand whether the replacement contains the existing sky band
+     * @return a new asset sharing the original direct bands
+     * @throws IllegalArgumentException if the replacement cannot retain direct data
+     */
+    public ProbeLightmapAsset withIndirect(Texture2D indirect, boolean skyBand) {
+        ProbeLightmapAsset result = new ProbeLightmapAsset(indirect, skyBand);
+        result.direct = direct;
+        result.directShadowIds = directShadowIds == null ? null : directShadowIds.clone();
+        result.directBandsVersion = directBandsVersion;
+        if (!result.isValid()) {
+            throw new IllegalArgumentException("Replacement indirect atlas must match existing direct bands");
+        }
+        return result;
+    }
+
     /** @return the optional direct diffuse atlas */
     public Texture2D getDirectTexture() {
         return direct;

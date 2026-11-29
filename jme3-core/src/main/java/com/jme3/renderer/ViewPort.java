@@ -31,14 +31,17 @@
  */
 package com.jme3.renderer;
 
+import com.jme3.asset.AssetManager;
 import com.jme3.math.ColorRGBA;
 import com.jme3.post.SceneProcessor;
+import com.jme3.post.WorldSettings;
 import com.jme3.renderer.pipeline.PipelineContext;
 import com.jme3.renderer.pipeline.RenderPipeline;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.FrameBuffer;
+import com.jme3.texture.Texture2D;
 import com.jme3.util.SafeArrayList;
 
 /**
@@ -68,6 +71,65 @@ public class ViewPort {
     private boolean environmentCapture;
     private boolean environmentBackgroundOverride;
     private Spatial environmentBackground;
+    private WorldSettings volumetricFogSettings;
+    private AssetManager volumetricFogAssets;
+    private VolumetricFogOutput volumetricFogOutput;
+
+    /**
+     * Applies per-scene volumetric fog to this viewport independently of post-processing.
+     * Ordinary application viewports receive this binding from the world settings runtime.
+     * Custom viewports can bind on the render thread before rendering. The setting is
+     * off by default, and unsupported viewports retain their existing pipeline.
+     * <pre>{@code
+     * // 第一步：在场景的 WorldSettings 里启用体积雾。
+     * settings.setVolumetricFogEnabled(true);
+     * // 第二步：为自定义视口绑定场景设置。
+     * viewPort.setVolumetricFog(settings, assetManager);
+     * // 第三步：恢复原有视口渲染并释放体积雾资源。
+     * viewPort.setVolumetricFog(null, null);
+     * }</pre>
+     *
+     * @param settings the viewport's world settings, or null to disable fog
+     * @param assets assets for internal fog shaders, required when settings are supplied
+     */
+    public void setVolumetricFog(WorldSettings settings, AssetManager assets) {
+        if (settings != null && assets == null) {
+            throw new IllegalArgumentException("Volumetric fog requires an asset manager");
+        }
+        if (settings == null || volumetricFogAssets != assets) {
+            releaseVolumetricFogOutput();
+        }
+        volumetricFogSettings = settings;
+        volumetricFogAssets = assets;
+    }
+
+    WorldSettings getVolumetricFogSettings() {
+        return volumetricFogSettings;
+    }
+
+    VolumetricFogOutput getVolumetricFogOutput() {
+        if (volumetricFogOutput == null) {
+            volumetricFogOutput = new VolumetricFogOutput(volumetricFogAssets);
+        }
+        return volumetricFogOutput;
+    }
+
+    void releaseVolumetricFogOutput() {
+        if (volumetricFogOutput != null) {
+            volumetricFogOutput.close();
+            volumetricFogOutput = null;
+        }
+    }
+
+    /** @return the sampleable scene depth for the currently executing fog composite */
+    public Texture2D getVolumetricFogSceneDepth() {
+        return volumetricFogOutput == null ? null : volumetricFogOutput.sceneDepth();
+    }
+
+    /** @return the color output for the currently executing fog composite */
+    public FrameBuffer getVolumetricFogCompositeTarget() {
+        return volumetricFogOutput == null ? null : volumetricFogOutput.compositeTarget();
+    }
 
     /**
      * Marks a private linear-radiance capture. Such views do not apply the main

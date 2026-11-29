@@ -4,6 +4,11 @@
 #import "Common/ShaderLib/Lighting.glsllib"
 #import "Common/ShaderLib/MorphAnim.glsllib"
 
+#ifdef VOLUMETRIC_FOG_BLEND
+uniform vec4 g_VolumetricFogViewDepth;
+varying float fogViewDepth;
+#endif
+
 #ifdef VERTEX_LIGHTING
     #import "Common/ShaderLib/BlinnPhongLighting.glsllib"
 #endif
@@ -146,6 +151,9 @@ void main(){
         #ifdef VERTEX_COLOR
             giDiffuseReflectance *= inColor.rgb;
         #endif
+    #ifdef VOLUMETRIC_FOG_BLEND
+        fogViewDepth = dot(g_VolumetricFogViewDepth, TransformWorld(modelSpacePos));
+    #endif
     gl_Position = TransformWorldViewProjection(modelSpacePos);
     #ifdef TEMPORAL_VELOCITY
         temporalPosition(modelSpacePos);

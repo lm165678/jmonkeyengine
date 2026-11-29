@@ -6,6 +6,11 @@ varying vec3 giWorldNormal;
 #endif
 #import "Common/ShaderLib/DeferredSurface.glsllib"
 #import "Common/ShaderLib/SurfaceCapture.glsllib"
+#import "Common/ShaderLib/TransparentVolumetricFog.glsllib"
+
+#ifdef VOLUMETRIC_FOG_BLEND
+varying float fogViewDepth;
+#endif
 
 #if defined(HAS_GLOWMAP) || defined(HAS_COLORMAP) || (defined(HAS_LIGHTMAP) && !defined(SEPARATE_TEXCOORD))
     #define NEED_TEXCOORD1
@@ -90,6 +95,9 @@ void main(){
         if (!m_GiBakeBounce) {
             color.rgb += color.rgb * giSampleIrradiance(giWorldPosition, normalize(giWorldNormal)) / 3.14159265359;
         }
+    #endif
+    #ifdef VOLUMETRIC_FOG_BLEND
+        color.rgb = fogTransparentSurface(color, fogViewDepth, true);
     #endif
     gl_FragColor = color;
     #ifdef DEFERRED_GBUFFER

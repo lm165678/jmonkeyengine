@@ -1,5 +1,7 @@
 package com.jme3.shadow;
 
+import com.jme3.material.Material;
+
 import com.jme3.asset.AssetManager;
 import com.jme3.environment.gi.BakedDirectionalShadow;
 import com.jme3.environment.gi.GiProbeVolume;
@@ -352,6 +354,17 @@ public final class ShadowManager implements AutoCloseable {
     public int getLightIndex(Light light) {
         Integer index = indices.get(light);
         return enabled && index != null ? index : -1;
+    }
+
+    /**
+     * Visits the mutation-aware viewport light catalog after shadow planning.
+     * Lights may be disabled or outside this view. The caller selects the lights
+     * it needs and must not modify the scene during iteration.
+     *
+     * @param visitor action to run for each unique light identity
+     */
+    public void forEachSceneLight(java.util.function.Consumer<? super Light> visitor) {
+        catalog.forEach(visitor);
     }
 
     /** Adds only shadow-caster and atlas-copy passes to the viewport's FrameGraph. */
@@ -828,6 +841,21 @@ public final class ShadowManager implements AutoCloseable {
             return unit + 3;
         }
         return unit + 2;
+    }
+
+    /** Supplies the current geometric shadow atlas to the fog compute material. */
+    public boolean configureVolumetricFog(Material material) {
+        if (!enabled || indices.isEmpty()) {
+            return false;
+        }
+        material.setTexture("ShadowAtlas", atlas);
+        material.setTexture("ShadowRecords", records);
+        material.setVector2("ShadowAtlasSize", new Vector2f(width, height));
+        material.setInt("ShadowRecordCount", records.getImage().getHeight());
+        Matrix4f projection = viewport.getCamera().getViewProjectionMatrix();
+        material.setVector4("ShadowViewRow",
+                new Vector4f(projection.m20, projection.m21, projection.m22, projection.m23));
+        return true;
     }
 
     private static void bindTexture(Renderer renderer, int unit, Texture texture) {

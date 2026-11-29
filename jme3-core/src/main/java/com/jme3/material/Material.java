@@ -1270,7 +1270,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
 
         // Select shader to use
         Shader shader = technique.makeCurrent(renderManager, overrides, renderManager.getForcedMatParams(),
-                lights, rendererCaps, geometry);
+                lights, rendererCaps, geometry, mergedRenderState.getBlendMode());
         Shader ordinaryShader = shader;
         var direct = def.getMaterialParam("GiBakedDirect") == null ? null : geometry.getResidentDirectLightmap();
         if (direct == null && (bindlessTextures || (geometry.usesResidentProbeLightmap()

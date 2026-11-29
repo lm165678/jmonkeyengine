@@ -25,11 +25,20 @@ public final class WorldSettingsRuntime implements AutoCloseable {
     private WorldSettings source;
     private long revision = -1;
     private ViewPort view;
+    private ViewPort fogView;
     private FilterPostProcessor processor;
 
     /** Existing manual FPPs win. Failed configuration is retried after its revision changes. */
     public void sync(WorldSettings settings, AssetManager assets, ViewPort target,
             Collection<Caps> caps) {
+        boolean fog = settings != null && settings.isEnabled() && settings.isVolumetricFogEnabled();
+        if (fogView != null && (!fog || fogView != target)) {
+            clearFog();
+        }
+        if (fog) {
+            target.setVolumetricFog(settings, assets);
+            fogView = target;
+        }
         boolean supported = caps.contains(Caps.HalfFloatColorBufferRGBA)
                 || caps.contains(Caps.FloatColorBufferRGBA);
         boolean other = false;
@@ -39,13 +48,13 @@ public final class WorldSettingsRuntime implements AutoCloseable {
             }
         }
         if (settings == null || !settings.isEnabled() || !supported || other) {
-            close();
+            clearPostProcessor();
             return;
         }
         if (source == settings && revision == settings.getRevision() && view == target) {
             return;
         }
-        close();
+        clearPostProcessor();
         source = settings;
         revision = settings.getRevision();
         view = target;
@@ -64,6 +73,18 @@ public final class WorldSettingsRuntime implements AutoCloseable {
 
     @Override
     public void close() {
+        clearFog();
+        clearPostProcessor();
+    }
+
+    private void clearFog() {
+        if (fogView != null) {
+            fogView.setVolumetricFog(null, null);
+            fogView = null;
+        }
+    }
+
+    private void clearPostProcessor() {
         if (processor != null && view != null) {
             if (view.getProcessors().contains(processor)) {
                 view.removeProcessor(processor);

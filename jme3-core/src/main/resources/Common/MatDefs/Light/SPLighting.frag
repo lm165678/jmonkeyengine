@@ -3,6 +3,11 @@
 uniform vec4 g_ShadowIndices[NB_LIGHTS];
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/TransparentVolumetricFog.glsllib"
+
+#ifdef VOLUMETRIC_FOG_BLEND
+varying float fogViewDepth;
+#endif
 
 #import "Common/ShaderLib/DeferredSurface.glsllib"
 #import "Common/ShaderLib/SurfaceCapture.glsllib"
@@ -384,4 +389,7 @@ void main(){
     #endif
 
     gl_FragColor.a = alpha;
+    #ifdef VOLUMETRIC_FOG_BLEND
+        gl_FragColor.rgb = fogTransparentSurface(gl_FragColor, fogViewDepth, g_IsFirstLightPass);
+    #endif
 }

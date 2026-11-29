@@ -4,6 +4,11 @@
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
 #import "Common/ShaderLib/DeferredSurface.glsllib"
 #import "Common/ShaderLib/SurfaceCapture.glsllib"
+#import "Common/ShaderLib/TransparentVolumetricFog.glsllib"
+
+#ifdef VOLUMETRIC_FOG_BLEND
+uniform vec4 g_VolumetricFogViewDepth;
+#endif
 
 // enable apis and import PBRLightingUtils
 #define ENABLE_PBRLightingUtils_getWorldPosition 1
@@ -223,6 +228,10 @@ void main(){
 
     #ifdef USE_FOG
         gl_FragColor = MaterialFog_calculateFogColor(vec4(gl_FragColor));
+    #endif
+    #ifdef VOLUMETRIC_FOG_BLEND
+        float fogDepth = dot(g_VolumetricFogViewDepth, vec4(wPosition, 1.0));
+        gl_FragColor.rgb = fogTransparentSurface(gl_FragColor, fogDepth, g_IsFirstLightPass);
     #endif
     
    //outputs the final value of the selected layer as a color for debug purposes. 

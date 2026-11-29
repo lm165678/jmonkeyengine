@@ -3,6 +3,8 @@ MaterialDef Phong Lighting {
 
     MaterialParameters {
         Boolean BakedDirectionalShadows
+        // Internal viewport shader variant.
+        Int VolumetricFogBlend
         // Internal per-view motion inputs; populated by TemporalAAFilter.
         Boolean TemporalGpuInstances
         Boolean TemporalVelocity
@@ -240,6 +242,7 @@ MaterialDef Phong Lighting {
             FOG_EXPSQ : ExpSqFog
 
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+            VOLUMETRIC_FOG_BLEND : VolumetricFogBlend
         }
     }
 

@@ -399,6 +399,8 @@ public abstract class Light implements Savable, Cloneable {
         OutputCapsule oc = ex.getCapsule(this);
         oc.write(color, "color", null);
         oc.write(intensity, "intensity", 1f);
+        oc.write(volumetricScatteringIntensity, "volumetricScatteringIntensity", 1f);
+        oc.write(castVolumetricShadow, "castVolumetricShadow", false);
         oc.write(enabled, "enabled", true);
         oc.write(castShadow, "castShadow", true);
         oc.write(shadowSettings, "shadowSettings", null);
@@ -413,6 +415,9 @@ public abstract class Light implements Savable, Cloneable {
         color = (ColorRGBA) ic.readSavable("color", null);
         float storedIntensity = ic.readFloat("intensity", 1f);
         intensity = Float.isFinite(storedIntensity) && storedIntensity >= 0f ? storedIntensity : 1f;
+        float scattering = ic.readFloat("volumetricScatteringIntensity", 1f);
+        volumetricScatteringIntensity = Float.isFinite(scattering) && scattering >= 0f ? scattering : 1f;
+        castVolumetricShadow = ic.readBoolean("castVolumetricShadow", false);
         enabled = ic.readBoolean("enabled", true);
         castShadow = ic.readBoolean("castShadow", true);
         shadowSettings = (com.jme3.shadow.LightShadowSettings) ic.readSavable("shadowSettings",
@@ -423,6 +428,48 @@ public abstract class Light implements Savable, Cloneable {
     }
 
     private Mobility mobility = Mobility.Static;
+    private float volumetricScatteringIntensity = 1f;
+    private boolean castVolumetricShadow;
+
+    /**
+     * Scales this direct light's contribution to fog. The default is one;
+     * zero leaves surface lighting intact and skips the light in the fog pass.
+     * Update on the application thread. Applies to directional, point and spot lights.
+     * <pre>{@code
+     * // 第一步：在 WorldSettings 启用体积雾并设置介质密度。
+     * // 第二步：按灯调整体积散射，表面照明继续使用原有强度。
+     * spot.setVolumetricScatteringIntensity(0.6f);
+     * // 第三步：需要遮挡时使用该灯自己的托管阴影图。
+     * spot.setCastVolumetricShadow(true);
+     * }</pre>
+     * @param intensity finite nonnegative scale applied only in fog
+     */
+    public void setVolumetricScatteringIntensity(float intensity) {
+        if (!Float.isFinite(intensity) || intensity < 0f) {
+            throw new IllegalArgumentException("Volumetric scattering intensity must be finite and nonnegative");
+        }
+        volumetricScatteringIntensity = intensity;
+    }
+
+    /** @return this light's volumetric scattering scale */
+    public float getVolumetricScatteringIntensity() {
+        return volumetricScatteringIntensity;
+    }
+
+    /**
+     * Requests geometric occlusion from this light's managed shadow map in fog.
+     * Defaults to false. A light with no available managed map still illuminates fog.
+     * This flag does not enable, allocate or change surface shadow maps.
+     * @param cast whether fog should sample this light's managed shadow map
+     */
+    public void setCastVolumetricShadow(boolean cast) {
+        castVolumetricShadow = cast;
+    }
+
+    /** @return whether this light requests volumetric shadow sampling */
+    public boolean isCastVolumetricShadow() {
+        return castVolumetricShadow;
+    }
 
     /**
      * Records the light's motion policy on the scene's owning thread.

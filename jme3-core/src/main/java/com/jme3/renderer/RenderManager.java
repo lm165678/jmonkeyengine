@@ -370,8 +370,19 @@ public class RenderManager {
     private final Map<ViewPort, SkyControl> queuedSkies = new IdentityHashMap<>();
     private final Map<SkySettings, EnvironmentWarmup> environmentWarmups = new IdentityHashMap<>();
     private final Map<ViewPort, RenderTarget> skyOutputs = new IdentityHashMap<>();
+    private com.jme3.renderer.fog.VolumetricFogRenderer transparentFog;
     private static final RenderTargetDefinition SKY_OUTPUT =
             new RenderTargetDefinition(1f, 1, Image.Format.Depth24, Image.Format.RGBA16F);
+
+    /** @return whether the current transparent queue has integrated volumetric fog */
+    public boolean hasTransparentVolumetricFog() {
+        return transparentFog != null;
+    }
+
+    /** Internal standard transparent-material binding. */
+    public int bindTransparentVolumetricFog(Shader shader, int unit) {
+        return transparentFog.bind(shader, unit);
+    }
 
     private static final class EnvironmentWarmup {
         ViewPort owner;
@@ -529,6 +540,15 @@ public class RenderManager {
 
     /** Releases pipelines owned by this manager while the graphics context is current. */
     public void cleanupRenderPaths() {
+        for (ViewPort viewport : preViewPorts) {
+            viewport.releaseVolumetricFogOutput();
+        }
+        for (ViewPort viewport : viewPorts) {
+            viewport.releaseVolumetricFogOutput();
+        }
+        for (ViewPort viewport : postViewPorts) {
+            viewport.releaseVolumetricFogOutput();
+        }
         for (SkyRenderer sky : skyRenderers.values()) {
             sky.close();
         }
@@ -559,6 +579,7 @@ public class RenderManager {
     }
 
     private void cleanupRenderPath(ViewPort viewport) {
+        viewport.releaseVolumetricFogOutput();
         releaseSkyResources(viewport);
         releaseShadowManager(viewport);
         try {
@@ -2026,6 +2047,7 @@ public class RenderManager {
      */
     public void renderViewPort(ViewPort vp, float tpf) {
         if (!vp.isEnabled()) {
+            vp.releaseVolumetricFogOutput();
             releaseSkyResources(vp);
             return;
         }
@@ -2073,8 +2095,21 @@ public class RenderManager {
      */
     public void renderFrameGraphViewPort(ViewPort vp, float tpf) {
         if (!vp.isEnabled()) {
+            vp.releaseVolumetricFogOutput();
             releaseSkyResources(vp);
             return;
+        }
+        final com.jme3.post.WorldSettings fogSettings = vp.getVolumetricFogSettings();
+        final VolumetricFogOutput fog;
+        if (fogSettings == null) {
+            fog = null;
+        } else if (fogSettings.isVolumetricFogEnabled() && getClass() == RenderManager.class
+                && !vp.isEnvironmentCapture()
+                && com.jme3.renderer.fog.VolumetricFogRenderer.isSupported(renderer)) {
+            fog = vp.getVolumetricFogOutput();
+        } else {
+            vp.releaseVolumetricFogOutput();
+            fog = null;
         }
         if (prof != null) {
             prof.vpStep(VpStep.BeginRender, vp, null);
@@ -2190,6 +2225,9 @@ public class RenderManager {
             } else if (skyOutputs.containsKey(vp)) {
                 SKY_OUTPUT.destroy(skyOutputs.remove(vp));
             }
+            if (fog != null && fog.renderer().hasMedia(vp, fogSettings)) {
+                current.addPass("Fog.PrepareOutput", context -> fog.begin(this, vp)).sideEffect();
+            }
             current.addExpansionPass("ManagedShadows", target -> getShadowManager(vp).appendPasses(target));
             if (processors != null) {
                 if (prof != null) {
@@ -2227,6 +2265,30 @@ public class RenderManager {
             if (getClass() != RenderManager.class) {
                 // Preserve legacy RenderManager subclasses overriding flushQueue.
                 current.addPass("CompatibilityFlush", context -> flushQueue(vp)).sideEffect();
+            } else if (fog != null && fog.isReady()) {
+                current.addPass("Opaque", context -> renderGraphBucket(vp, Bucket.Opaque, true)).sideEffect();
+                current.addPass("Sky", context -> renderGraphBucket(vp, Bucket.Sky, true)).sideEffect();
+                SkyRenderer sky = viewportSkies.get(vp);
+                if (sky != null && sky.isPhysical(vp)) {
+                    current.addExpansionPass("AtmosphereComposite",
+                            target -> sky.appendAerialPerspectivePass(target, vp)).sideEffect();
+                }
+                if (fog.needsDepthResolve()) {
+                    current.addPass("Fog.ResolveDepth", context -> fog.resolveDepth(vp, renderer)).sideEffect();
+                }
+                current.addPass("Fog.ScatterAndIntegrate", context ->
+                        fog.renderer().prepare(this, vp, fogSettings, currentShadows)).sideEffect();
+                current.addPass("Fog.Composite", context -> fog.renderer().composite(this, vp)).sideEffect();
+                current.addPass("Transparent", context -> {
+                    com.jme3.renderer.fog.VolumetricFogRenderer previousFog = transparentFog;
+                    transparentFog = fog.renderer().isPrepared() ? fog.renderer() : null;
+                    try {
+                        renderGraphBucket(vp, Bucket.Transparent, true);
+                    } finally {
+                        transparentFog = previousFog;
+                    }
+                }).sideEffect();
+                current.addPass("Gui", context -> renderGraphBucket(vp, Bucket.Gui, true)).sideEffect();
             } else {
                 SkyRenderer sky = viewportSkies.get(vp);
                 if (sky != null && sky.isPhysical(vp) && !vp.isEnvironmentCapture()) {
@@ -2240,7 +2302,7 @@ public class RenderManager {
         }).sideEffect().after(opaquePipeline);
         FrameGraph.PassBuilder postProcessing = graph.addExpansionPass("PostProcessing", current -> {
             SkyRenderer sky = viewportSkies.get(vp);
-            if (sky != null && !vp.isEnvironmentCapture()) {
+            if (sky != null && !vp.isEnvironmentCapture() && (fog == null || !fog.isReady())) {
                 current.addExpansionPass("AtmosphereComposite", target -> sky.appendAerialPerspectivePass(target, vp));
                 if (getClass() == RenderManager.class && sky.isPhysical(vp)) {
                     current.addPass("Gui", context -> renderGraphBucket(vp, Bucket.Gui, true)).sideEffect();
@@ -2272,6 +2334,9 @@ public class RenderManager {
         }).sideEffect().after(forwardAndBuckets);
         FrameGraph.PassBuilder translucent = graph.addPass("Translucent", context -> {
             renderTranslucentQueue(vp);
+            if (fog != null) {
+                fog.finish(vp, renderer, true);
+            }
             if (skyRedirected[0]) {
                 renderer.copyFrameBuffer(vp.getOutputFrameBuffer(), skyOriginalOutput[0], true, false);
                 vp.setOutputFrameBuffer(skyOriginalOutput[0]);
@@ -2289,6 +2354,9 @@ public class RenderManager {
         try {
             graph.execute(this, vp, vp.getQueue());
         } finally {
+            if (fog != null) {
+                fog.finish(vp, renderer, false);
+            }
             if (skyRedirected[0]) {
                 vp.setOutputFrameBuffer(skyOriginalOutput[0]);
                 renderer.setFrameBuffer(skyOriginalOutput[0]);
