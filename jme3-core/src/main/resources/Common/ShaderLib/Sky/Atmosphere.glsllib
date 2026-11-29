@@ -24,6 +24,19 @@ uniform vec2 m_TransmittanceSize;
 uniform float m_MultiScatteringSize;
 const float SKY_PI = 3.141592653589793;
 
+// Chord distance retains precision for small solar radii; dot/cos subtraction
+// near one quantizes the edge. Filter the edge over the actual pixel footprint.
+float skySunDisk(vec3 direction) {
+    float radius = 2.0 * sin(m_SunAngularRadius * 0.5);
+    float distance = length(direction - m_SunDirection);
+    float halfWidth = radius * 0.075;
+    #if !defined(GL_ES) || __VERSION__ >= 300
+        halfWidth = max(halfWidth, fwidth(distance) * 0.5);
+    #endif
+    return 1.0 - smoothstep(radius * 0.925 - halfWidth,
+            radius * 0.925 + halfWidth, distance);
+}
+
 float skySphere(vec3 p, vec3 d, float r) {
     float b = dot(p, d);
     float delta = b * b - dot(p, p) + r * r;

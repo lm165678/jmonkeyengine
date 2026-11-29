@@ -150,6 +150,7 @@ public final class GiProbeStreamer implements AutoCloseable {
         boolean borrowed;
         boolean selectableFile;
         float intensity = 1;
+        float environmentSpecularIntensity = 1f;
         float fadeDistance = -1;
         boolean stabilized;
         boolean wide;
@@ -422,6 +423,32 @@ public final class GiProbeStreamer implements AutoCloseable {
         setAppearance(id, intensity, fadeDistance, false);
     }
 
+    /** Updates only global reflection gains, without rebuilding GI textures.
+     * Automatic scene services call this from GiProbeVolume; one restores the
+     * legacy shader path. Requires the owning render thread. */
+    public void setEnvironmentSpecularIntensity(String id, float value) {
+        requireOpen();
+        if (!Float.isFinite(value) || value < 0f) {
+            throw new IllegalArgumentException("Finite nonnegative environment specular intensity required");
+        }
+        Chunk chunk = directory.get(id);
+        if (chunk == null) {
+            throw new IllegalArgumentException("Unknown GI chunk " + id);
+        }
+        chunk.environmentSpecularIntensity = value;
+        if (pages != null) {
+            pages.environmentSpecularIntensity(id, value);
+        } else if (atlas != null) {
+            for (int index = 0; index < atlasChunks.size(); index++) {
+                if (atlasChunks.get(index) == chunk) {
+                    atlas.setEnvironmentSpecularIntensity(index, value, true);
+                }
+            }
+        }
+    }
+
+    private List<Chunk> atlasChunks = Collections.emptyList();
+
     /** Render-thread appearance update including optional stabilized blending.
      * No payload rebake/reload is required; false restores strict mixing.
      * <pre>{@code
@@ -513,6 +540,7 @@ public final class GiProbeStreamer implements AutoCloseable {
         }
         root.dataOffset = offset.clone();
         root.bricks = directory;
+        root.environmentSpecularIntensity = volume.getEnvironmentSpecularIntensity();
         register(root);
         if (directory == null) {
             return;
@@ -764,6 +792,7 @@ public final class GiProbeStreamer implements AutoCloseable {
                 Chunk appearance = chunk.parent == null ? chunk : chunk.parent;
                 pages.appearance(chunk.id, appearance.intensity, chunk.parent == null ? fade : 0,
                         appearance.stabilized, appearance.smooth, appearance.wide, appearance.curved);
+                pages.environmentSpecularIntensity(chunk.id, appearance.environmentSpecularIntensity);
                 pages.relocate(chunk.id, offset);
             }
             pages.upload(uploadByteBudget, uploadNanos);
@@ -781,7 +810,7 @@ public final class GiProbeStreamer implements AutoCloseable {
                 for (Chunk chunk : selected) {
                     entries.add(new GiProbeSet.Entry(resident.get(chunk), offset(chunk, worldOriginX, worldOriginY, worldOriginZ),
                             chunk.fadeDistance >= 0 ? chunk.fadeDistance
-                                    : Math.min(chunk.size.x, Math.min(chunk.size.y, chunk.size.z)) * 0.2f, chunk.intensity, chunk.stabilized, chunk.smooth, chunk.wide, chunk.curved));
+                                    : Math.min(chunk.size.x, Math.min(chunk.size.y, chunk.size.z)) * 0.2f, chunk.intensity, chunk.stabilized, chunk.smooth, chunk.wide, chunk.curved, chunk.environmentSpecularIntensity));
                 }
                 try {
                     replacement = new GiProbeSet(entries, textureLimit,
@@ -809,6 +838,7 @@ public final class GiProbeStreamer implements AutoCloseable {
             }
             GiProbeSet previous = atlas;
             atlas = replacement;
+            atlasChunks = new ArrayList<>(selected);
             for (Material material : materials.keySet()) {
                 materials.put(material, atlas == null ? null : atlas.bind(material, 0.05f));
             }
@@ -880,6 +910,7 @@ public final class GiProbeStreamer implements AutoCloseable {
             }
         }
         resident.clear();
+        atlasChunks = Collections.emptyList();
         for (Load future : pending.values()) {
             future.discard();
         }

@@ -29,10 +29,15 @@ void main() {
         #endif
     #elif defined(PHYSICAL)
         color = texture2D(m_SkyView, skyViewUv(direction)).rgb;
+        float disk = skySunDisk(direction);
         if (skyGround(m_PlanetCamera, direction) < 0.0) {
-            float disk = smoothstep(cos(m_SunAngularRadius), cos(m_SunAngularRadius * 0.85), dot(direction, m_SunDirection));
-            float solidAngle = 2.0 * SKY_PI * (1.0 - cos(m_SunAngularRadius));
-            color += skySunTransmittance(m_PlanetCamera, direction) * m_SunColor * m_SunIntensity * disk / max(1e-7, solidAngle);
+            float halfChord = sin(m_SunAngularRadius * 0.5);
+            float solidAngle = 4.0 * SKY_PI * halfChord * halfChord;
+            vec3 solarRadiance = skySunTransmittance(m_PlanetCamera, direction)
+                    * m_SunColor * m_SunIntensity / max(1e-7, solidAngle);
+            // Limit the source before coverage so FP16 clipping does not sharpen
+            // the filtered edge again or modulate its energy between frames.
+            color += min(solarRadiance, vec3(65000.0)) * disk;
         }
     #else
         color = skyPreetham(direction);

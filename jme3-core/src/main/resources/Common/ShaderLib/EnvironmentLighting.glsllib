@@ -133,6 +133,9 @@ vec3 environmentPhong(vec3 position, vec3 normal, vec3 viewDirection,
             vec3 skySpecular = textureCube(g_SkyMap, direction, lod).rgb * specularReflectance;
         #endif
         specular = mix(skySpecular * g_SkyIntensity
+            #ifdef GI_ENVIRONMENT_SPECULAR
+                * giEnvironmentSpecularFactor(position)
+            #endif
             #ifdef GI_CAPTURE_SKY
                 * skyHemisphere
             #endif

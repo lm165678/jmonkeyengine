@@ -60,6 +60,7 @@ final class GiPagePool implements AutoCloseable {
         Vector3f offset;
         float fade;
         float intensity = 1;
+        float environmentSpecularIntensity = 1f;
         boolean stabilized;
         boolean wide;
         boolean curved;
@@ -261,6 +262,14 @@ final class GiPagePool implements AutoCloseable {
         appearance(id, intensity, fade, stabilized, false);
     }
 
+    void environmentSpecularIntensity(String id, float value) {
+        Slot slot = slots.get(id);
+        if (slot != null && slot.parent == null) {
+            slot.environmentSpecularIntensity = value;
+            bindings.setEnvironmentSpecularIntensity(slot.index, value, slot.published);
+        }
+    }
+
     void appearance(String id, float intensity, float fade, boolean stabilized, boolean smooth) {
         appearance(id, intensity, fade, stabilized, smooth, false);
     }
@@ -381,6 +390,9 @@ final class GiPagePool implements AutoCloseable {
     }
 
     private void descriptor(Slot slot, boolean active) {
+        if (slot.parent == null) {
+            bindings.setEnvironmentSpecularIntensity(slot.index, slot.environmentSpecularIntensity, active);
+        }
         GiProbeData data = slot.data;
         GiProbeGrid grid = data.getGrid();
         Vector3f origin = grid.getOrigin().add(slot.offset);

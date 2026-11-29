@@ -126,6 +126,13 @@ public class RenderManager {
                 && forcedMaterial == null;
     }
 
+    /** Internal environment-specular policy; private bake captures retain their original transport. */
+    public boolean allowsGiEnvironmentSpecular() {
+        return currentViewPort != null && !currentViewPort.isEnvironmentCapture()
+                && (forcedTechnique == null || "GBuffer".equals(forcedTechnique))
+                && forcedMaterial == null;
+    }
+
     /** Internal lighting hook; uploads two scalars without changing source materials. */
     public void bindGiSpecularOcclusion(Shader shader) {
         if (isGiSpecularOcclusionEnabled()) {

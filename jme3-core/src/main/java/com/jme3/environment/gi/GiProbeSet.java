@@ -59,6 +59,7 @@ public final class GiProbeSet implements AutoCloseable {
         final boolean wide;
         final boolean curved;
         final boolean smooth;
+        final float environmentSpecularIntensity;
 
         public Entry(GiProbeData data, Vector3f worldOffset, float fadeDistance) {
             this(data, worldOffset, fadeDistance, 1f);
@@ -98,6 +99,18 @@ public final class GiProbeSet implements AutoCloseable {
          * Manual atlas callers rebuild Entry/set and close old bindings to switch. */
         public Entry(GiProbeData data, Vector3f worldOffset, float fadeDistance,
                 float intensity, boolean stabilized, boolean smooth, boolean wide, boolean curved) {
+            this(data, worldOffset, fadeDistance, intensity, stabilized, smooth, wide, curved, 1f);
+        }
+
+        /** Explicit runtime sky-specular gain; one retains the legacy binding.
+         * See GiProbeVolume.setEnvironmentSpecularIntensity for scene usage. */
+        public Entry(GiProbeData data, Vector3f worldOffset, float fadeDistance,
+                float intensity, boolean stabilized, boolean smooth, boolean wide, boolean curved,
+                float environmentSpecularIntensity) {
+            if (!Float.isFinite(environmentSpecularIntensity) || environmentSpecularIntensity < 0f) {
+                throw new IllegalArgumentException("Finite nonnegative environment specular intensity required");
+            }
+            this.environmentSpecularIntensity = environmentSpecularIntensity;
             this.curved = curved;
             this.wide = wide;
             this.smooth = false;
@@ -119,6 +132,7 @@ public final class GiProbeSet implements AutoCloseable {
     private final Texture2D metadata;
     private final int count;
     private boolean closed;
+    private final GiEnvironmentSpecular.State environmentSpecular;
 
     public GiProbeSet(List<Entry> entries, int maxTextureSize, long maxBytes) {
         this(entries, maxTextureSize, maxBytes, false, false);
@@ -197,6 +211,10 @@ public final class GiProbeSet implements AutoCloseable {
             moments.setMagFilter(Texture.MagFilter.Bilinear);
         }
         metadata = GiProbeData.texture(4, count, descriptors, false);
+        environmentSpecular = GiEnvironmentSpecular.register(metadata, null);
+        for (int index = 0; index < count; index++) {
+            environmentSpecular.set(index, entries.get(index).environmentSpecularIntensity);
+        }
     }
 
     // Shared binding contract for the incremental resident page pool.
@@ -207,6 +225,11 @@ public final class GiProbeSet implements AutoCloseable {
         this.metadata = metadata;
         this.count = MAX_VOLUMES;
         this.legacyMetadata = legacyMetadata;
+        environmentSpecular = GiEnvironmentSpecular.register(metadata, legacyMetadata);
+    }
+
+    void setEnvironmentSpecularIntensity(int root, float gain, boolean active) {
+        environmentSpecular.set(root, gain, active);
     }
 
     private static void copy(Image source, ByteBuffer target, int width, int row, boolean compact) {
@@ -292,6 +315,7 @@ public final class GiProbeSet implements AutoCloseable {
     public void close() {
         if (!closed) {
             closed = true;
+            GiEnvironmentSpecular.unregister(metadata, legacyMetadata);
             sh.getImage().dispose();
             skyVisibility.getImage().dispose();
             moments.getImage().dispose();

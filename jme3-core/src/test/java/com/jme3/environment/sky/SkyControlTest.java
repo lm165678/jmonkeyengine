@@ -22,6 +22,28 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SkyControlTest {
+    @Test
+    public void environmentCreationDefaultsDependOnSourceWithoutResettingAuthoredValues() {
+        DesktopAssetManager assets = assets();
+        for (SkySettings.Mode mode : SkySettings.Mode.values()) {
+            SkySettings settings = new SkySettings();
+            settings.setMode(mode);
+            com.jme3.scene.Spatial sky = com.jme3.util.SkyFactory.createSky(assets, settings);
+            com.jme3.light.EnvironmentLight light = sky.getControl(
+                    com.jme3.environment.EnvironmentLightControl.class).getLight();
+            assertEquals(mode == SkySettings.Mode.Texture ? 0.65f : 1f, light.getIntensity(), 0f);
+            light.setIntensity(0.31f);
+            settings.setMode(SkySettings.Mode.SolidColor);
+            sky.getControl(SkyControl.class).applySettings();
+            assertEquals(0.31f, light.getIntensity(), 0f);
+        }
+        TextureCubeMap texture = new TextureCubeMap(1, 1, Image.Format.RGBA8);
+        com.jme3.scene.Spatial legacy = com.jme3.util.SkyFactory.createSky(
+                assets, texture, com.jme3.util.SkyFactory.EnvMapType.CubeMap);
+        assertEquals(0.65f, legacy.getControl(com.jme3.environment.SkyLightControl.class)
+                .getLight().getIntensity(), 0f);
+    }
+
     private static DesktopAssetManager assets() {
         DesktopAssetManager assets = new DesktopAssetManager(false);
         assets.registerLocator("/", com.jme3.asset.plugins.ClasspathLocator.class);

@@ -353,6 +353,7 @@ public final class GiAdaptiveProbeLayout {
             refinement.configure(high.subtract(low), 5, 5, 5);
             refinement.setLocalTranslation(low);
             refinement.setIntensity(source.getIntensity());
+            refinement.setEnvironmentSpecularIntensity(source.getEnvironmentSpecularIntensity());
             refinement.setUserData(GENERATED, true);
             result.add(refinement);
         }

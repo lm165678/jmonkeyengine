@@ -105,6 +105,7 @@ public final class GiAdaptiveBakeJob implements AutoCloseable {
             throw new IllegalArgumentException("Multi-bounce baking requires maxRefinements=0");
         }
         staging.setIntensity(target.getIntensity());
+        staging.setEnvironmentSpecularIntensity(target.getEnvironmentSpecularIntensity());
         pending.add(staging);
         // Adaptive coverage is meaningful only if capture uses the same safe
         // classification policy as planning. Ordinary non-adaptive jobs retain
@@ -192,6 +193,7 @@ public final class GiAdaptiveBakeJob implements AutoCloseable {
             for (int i = 1; i < pending.size(); i++) {
                 GiProbeVolume refinement = pending.get(i);
                 refinement.setIntensity(target.getIntensity());
+                refinement.setEnvironmentSpecularIntensity(target.getEnvironmentSpecularIntensity());
                 refinement.setStabilizedBlending(target.isStabilizedBlending());
                 refinement.setWideProbeSampling(target.isWideProbeSampling());
                 refinement.setCurvedReceiverCorrection(target.isCurvedReceiverCorrection());

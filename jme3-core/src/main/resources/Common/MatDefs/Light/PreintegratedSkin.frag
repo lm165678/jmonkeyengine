@@ -116,7 +116,11 @@ void main(){
                     reflect(-surface.viewDir, surface.normal), surface.roughness * surface.roughness);
             surface.envLightContribution += ApproximateSpecularIBLPolynomial(g_SkyMap,
                     surface.specularColor, surface.roughness, surface.NdotV, reflected,
-                    g_SkyMipCount) * g_SkyIntensity * (1.0 - environmentReflectionCoverage) * computeSpecularAO(clamp(surface.ao.r, 0.0, 1.0),
+                    g_SkyMipCount) * g_SkyIntensity
+                    #if defined(GI_ENVIRONMENT_SPECULAR) && !defined(DEFERRED_GI_LIGHT)
+                        * giEnvironmentSpecularFactor(wpos)
+                    #endif
+                    * (1.0 - environmentReflectionCoverage) * computeSpecularAO(clamp(surface.ao.r, 0.0, 1.0),
                     surface.roughness, surface.NdotV)
                     #ifdef GI_CAPTURE_SKY
                         * skyHemisphere

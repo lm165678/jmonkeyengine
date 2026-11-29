@@ -6,7 +6,7 @@
 // gbuffer2.rgb: F0
 // gbuffer3.rgb: precomputed IBL/indirect/emissive; .a: opacity
 // gbuffer4.rg: fog transmission/sun exposure; .a: modifier flags (bit 0 enables factors)
-#if defined(GI_SPECULAR_OCCLUSION) && defined(DEFERRED_GI_LIGHT)
+#if (defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)) && defined(DEFERRED_GI_LIGHT)
 // Enabled live-GI PBR receivers instead use record4.b for diffuse AO and
 // negative record4.a for unfiltered roughness (-2 means zero). Receiver.rgb
 // stores already evaluated environment specular, including fog transmission.
@@ -87,7 +87,7 @@ PbrSurface decodePbrSurface() {
     #ifdef DEFERRED_BAKED_DIRECT
         surface.bakedCoverage = record4.b;
     #endif
-    #if defined(GI_SPECULAR_OCCLUSION) && defined(DEFERRED_GI_LIGHT)
+    #if (defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)) && defined(DEFERRED_GI_LIGHT)
         deferredPbrSpecularPayload = record4.a < 0.0;
         if (deferredPbrSpecularPayload) {
             deferredPbrDiffuseResponse = record0.rgb * record4.b * record4.r;

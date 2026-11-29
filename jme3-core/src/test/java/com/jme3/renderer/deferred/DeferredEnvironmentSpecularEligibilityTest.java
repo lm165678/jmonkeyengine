@@ -1,0 +1,74 @@
+package com.jme3.renderer.deferred;
+
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.light.EnvironmentLight;
+import com.jme3.light.LightProbe;
+import com.jme3.material.Material;
+import com.jme3.material.MaterialDef;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Mobility;
+import com.jme3.scene.shape.Box;
+import com.jme3.shader.VarType;
+import com.jme3.texture.Texture2D;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class DeferredEnvironmentSpecularEligibilityTest {
+    @Test
+    public void combinedLocalAndSkyNeverEntersSkyOnlyPayload() {
+        Material material = material();
+        Geometry mixed = receiver(material);
+        EnvironmentLight sky = new EnvironmentLight();
+        sky.setReady(true);
+        mixed.addLight(sky);
+        LightProbe local = new LightProbe();
+        local.setReady(true);
+        mixed.addLight(local);
+        mixed.updateGeometricState();
+        DeferredBatch batch = new DeferredBatch();
+        batch.geometries.add(mixed);
+        assertNull(DeferredProbeGi.select(batch));
+    }
+
+    @Test
+    public void mixedBatchPublishesOnlyDistantSkyReceiver() {
+        Material material = material();
+        EnvironmentLight sky = new EnvironmentLight();
+        sky.setReady(true);
+        Geometry skyOnly = receiver(material);
+        skyOnly.addLight(sky);
+        skyOnly.updateGeometricState();
+        Geometry localOnly = receiver(material);
+        LightProbe local = new LightProbe();
+        local.setReady(true);
+        localOnly.addLight(local);
+        localOnly.updateGeometricState();
+        DeferredBatch batch = new DeferredBatch();
+        batch.geometries.add(localOnly);
+        batch.geometries.add(skyOnly);
+        DeferredProbeGi selected = DeferredProbeGi.select(batch);
+        assertNotNull(selected);
+        assertTrue(selected.includes(skyOnly));
+        assertFalse(selected.includes(localOnly));
+    }
+
+    private Material material() {
+        MaterialDef definition = new MaterialDef(new DesktopAssetManager(false), "Eligibility");
+        definition.addMaterialParam(VarType.Boolean, "DeferredGiPayload", null);
+        definition.addMaterialParam(VarType.Boolean, "GiEnabled", true);
+        definition.addMaterialParam(VarType.Boolean, "GiBakeBounce", false);
+        definition.addMaterialParamTexture(VarType.Texture2D, "GiIrradiance", com.jme3.texture.image.ColorSpace.Linear, null);
+        definition.addMaterialParamTexture(VarType.Texture2D, "GiMoments", com.jme3.texture.image.ColorSpace.Linear, null);
+        Material material = new Material(definition);
+        material.setTexture("GiIrradiance", new Texture2D(1, 1, com.jme3.texture.Image.Format.RGBA32F));
+        material.setTexture("GiMoments", new Texture2D(1, 1, com.jme3.texture.Image.Format.RGBA32F));
+        return material;
+    }
+
+    private Geometry receiver(Material material) {
+        Geometry geometry = new Geometry("Receiver", new Box(1, 1, 1));
+        geometry.setMaterial(material);
+        geometry.setMobility(Mobility.Dynamic);
+        return geometry;
+    }
+}

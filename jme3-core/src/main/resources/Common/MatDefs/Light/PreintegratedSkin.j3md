@@ -241,6 +241,8 @@ MaterialDef Preintegrated Skin {
             //   6 - exposure
             //   7 - alpha
             //   8 - geometryNormals
+        // Internal scene-owned macro; never set on application materials.
+        Boolean GiEnvironmentSpecular
     }
 
     Technique {
@@ -317,6 +319,7 @@ MaterialDef Preintegrated Skin {
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
             HSV_OFFSET : HSVOffset
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
 
@@ -342,6 +345,7 @@ MaterialDef Preintegrated Skin {
             INSTANCING : UseInstancing
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
 
         ForcedRenderState {
@@ -383,6 +387,7 @@ MaterialDef Preintegrated Skin {
             BACKFACE_SHADOWS: BackfaceShadows
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
 
         ForcedRenderState {
@@ -414,6 +419,7 @@ MaterialDef Preintegrated Skin {
             INSTANCING : UseInstancing
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
 
     }
@@ -440,6 +446,7 @@ MaterialDef Preintegrated Skin {
             INSTANCING : UseInstancing
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
 
@@ -508,6 +515,7 @@ MaterialDef Preintegrated Skin {
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
             HSV_OFFSET : HSVOffset
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
 }

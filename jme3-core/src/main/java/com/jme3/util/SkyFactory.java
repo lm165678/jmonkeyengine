@@ -64,6 +64,9 @@ public class SkyFactory {
      * environment light. Existing texture overloads retain their legacy control.
      * Configure and attach on the application thread; physical resources belong
      * to the rendering viewport and are created only for the physical mode.
+     * The new paired environment intensity is 0.65 for texture skies and 1.0
+     * for solid, analytic and physical skies. Later mode changes preserve the
+     * user's intensity. Loading an existing sky preserves its serialized value.
      * <pre>{@code
      * // 第一步：选择背景来源；低成本模式不创建物理大气 LUT。
      * com.jme3.environment.sky.SkySettings settings = new com.jme3.environment.sky.SkySettings();
@@ -115,6 +118,8 @@ public class SkyFactory {
             com.jme3.environment.EnvironmentLightControl environment =
                     new com.jme3.environment.EnvironmentLightControl(assetManager);
             environment.getLight().setFollowSource(settings);
+            environment.getLight().setIntensity(settings.getMode()
+                    == com.jme3.environment.sky.SkySettings.Mode.Texture ? 0.65f : 1f);
             sky.addControl(environment);
         }
         return sky;
@@ -294,7 +299,10 @@ public class SkyFactory {
         texture.setWrap(Texture.WrapMode.EdgeClamp);
         skyMat.setTexture("Texture", texture);
         sky.setMaterial(skyMat);
-        sky.addControl(new com.jme3.environment.SkyLightControl(assetManager));
+        com.jme3.environment.SkyLightControl environment =
+                new com.jme3.environment.SkyLightControl(assetManager);
+        environment.getLight().setIntensity(0.65f);
+        sky.addControl(environment);
 
         return sky;
     }

@@ -180,6 +180,8 @@ MaterialDef Phong Lighting {
         Float ExpFog
         Float ExpSqFog
 
+        // Internal scene-owned macro; never set on application materials.
+        Boolean GiEnvironmentSpecular
     }
 
     Technique {
@@ -237,6 +239,7 @@ MaterialDef Phong Lighting {
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
 
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
 
@@ -294,6 +297,7 @@ MaterialDef Phong Lighting {
             FOG_LINEAR : LinearFog
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
 
@@ -318,6 +322,7 @@ MaterialDef Phong Lighting {
             INSTANCING : UseInstancing
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
 
         ForcedRenderState {
@@ -360,6 +365,7 @@ MaterialDef Phong Lighting {
             BACKFACE_SHADOWS: BackfaceShadows
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
 
         ForcedRenderState {
@@ -392,6 +398,7 @@ MaterialDef Phong Lighting {
             INSTANCING : UseInstancing
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
 
     }
@@ -419,6 +426,7 @@ MaterialDef Phong Lighting {
             INSTANCING : UseInstancing
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
 
@@ -483,6 +491,7 @@ MaterialDef Phong Lighting {
             FOG_LINEAR : LinearFog
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
     // Static surface attributes only; no scene lighting or fog is captured.
@@ -525,6 +534,7 @@ MaterialDef Phong Lighting {
             SPHERE_MAP : EnvMapAsSphereMap
 
             // fog - jayfella
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
 }

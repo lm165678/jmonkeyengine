@@ -1294,3 +1294,21 @@ tasks.register('environmentSourceCaptureSmoke', JavaExec) {
     args '--verify'
     enableAssertions = true
 }
+
+tasks.register('skySunStabilitySmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.environment.TestSkySunStability'
+    args '--results', 'build/sky-sun-stability'
+    enableAssertions = true
+}
+
+tasks.register('giEnvironmentSpecularSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.light.TestGiEnvironmentSpecular'
+    args '--verify'
+    enableAssertions = true
+}

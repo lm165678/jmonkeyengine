@@ -262,6 +262,7 @@ public final class SceneServicesState extends AbstractAppState {
             if (old != null && old.data == data && old.bricks == streaming && Objects.equals(old.asset, asset)
                     && old.offset.equals(offset)) {
                 gi.setAppearance(old.id, volume.getIntensity(), volume.getFadeDistance(), volume.isStabilizedBlending(), volume.isSmoothBlending(), volume.isWideProbeSampling(), volume.isCurvedReceiverCorrection());
+                gi.setEnvironmentSpecularIntensity(old.id, volume.getEnvironmentSpecularIntensity());
                 continue;
             }
             if (old != null) {
@@ -276,6 +277,7 @@ public final class SceneServicesState extends AbstractAppState {
             gi.registerVolume(source.id, volume, app.getAssetManager());
             sources.put(volume, source);
             gi.setAppearance(source.id, volume.getIntensity(), volume.getFadeDistance(), volume.isStabilizedBlending(), volume.isSmoothBlending(), volume.isWideProbeSampling(), volume.isCurvedReceiverCorrection());
+            gi.setEnvironmentSpecularIntensity(source.id, volume.getEnvironmentSpecularIntensity());
         }
         gi.update(app.getCamera().getLocation(), 0, 0, 0);
         for (Material material : catalog.materials) {

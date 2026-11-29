@@ -69,6 +69,7 @@ public final class Technique {
     private final boolean giSpecularGBuffer;
     private final boolean staticProbeGi;
     private final Integer probeGiDefineId;
+    private final Integer giEnvironmentSpecularDefineId;
 
     /**
      * Creates a new technique instance that implements the given
@@ -94,6 +95,7 @@ public final class Technique {
                 && enabled != null && enabled.getVarType() == VarType.Boolean
                 && def.getClass() == TechniqueDef.class;
         this.probeGiDefineId = def.getShaderParamDefineId("GiIrradiance");
+        this.giEnvironmentSpecularDefineId = def.getShaderParamDefineId("GiEnvironmentSpecular");
     }
 
     /**
@@ -202,6 +204,10 @@ public final class Technique {
         if (forcedOverrides != null) {
             applyOverrides(dynamicDefines, forcedOverrides);
         }
+        if (giEnvironmentSpecularDefineId != null) {
+            dynamicDefines.set(giEnvironmentSpecularDefineId,
+                    com.jme3.environment.gi.GiEnvironmentSpecular.enabled(geometry, renderManager));
+        }
 
         if (giSpecularOcclusionDefineId != null) {
             // The viewport selects a variant without editing source materials or
@@ -291,6 +297,9 @@ public final class Technique {
      * @param lastTexUnit the index of the most recently used texture unit
      */
     void render(RenderManager renderManager, Shader shader, Geometry geometry, LightList lights, BindUnits lastBindUnits) {
+        if (giEnvironmentSpecularDefineId != null && dynamicDefines.isSet(giEnvironmentSpecularDefineId)) {
+            com.jme3.environment.gi.GiEnvironmentSpecular.bind(shader, geometry, renderManager);
+        }
         TechniqueDefLogic logic = def.getLogic();
         logic.render(renderManager, shader, geometry, lights, lastBindUnits);
     }

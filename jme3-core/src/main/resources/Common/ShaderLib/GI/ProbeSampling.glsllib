@@ -7,9 +7,33 @@ float giReceiverCurvature = 0.0;
 float giSkyDiffuseWeight = 1.0;
 // Geometric coverage of total-light volumes, regardless of SH direction.
 float giTotalSkyCoverage = 0.0;
-#ifdef GI_SPECULAR_OCCLUSION
+#if defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)
 // Actual diffuse-GI support, independent of total/separated sky replacement.
 float giSpecularSupport = 0.0;
+#endif
+#ifdef GI_ENVIRONMENT_SPECULAR
+uniform float g_GiEnvironmentSpecularCommon;
+uniform vec4 g_GiEnvironmentSpecular0;
+uniform vec4 g_GiEnvironmentSpecular1;
+uniform vec4 g_GiEnvironmentSpecular2;
+uniform vec4 g_GiEnvironmentSpecular3;
+float giEnvironmentSpecularGain = -1.0;
+float giRootEnvironmentSpecular(float slot) {
+    if (g_GiEnvironmentSpecularCommon >= 0.0) {
+        return g_GiEnvironmentSpecularCommon;
+    }
+    int index = int(slot);
+    if (index < 4) {
+        return g_GiEnvironmentSpecular0[index];
+    }
+    if (index < 8) {
+        return g_GiEnvironmentSpecular1[index - 4];
+    }
+    if (index < 12) {
+        return g_GiEnvironmentSpecular2[index - 8];
+    }
+    return g_GiEnvironmentSpecular3[index - 12];
+}
 #endif
 // The first angular moment of visibility describes direction, not radiance.
 vec3 giSkyBentMoment = vec3(0.0);
@@ -542,6 +566,9 @@ struct GiLighting {
     vec3 irradiance;
     vec3 sky;
     vec3 bent;
+    #ifdef GI_ENVIRONMENT_SPECULAR
+        float environmentSpecular;
+    #endif
 };
 
 GiRoot giEmptyRoot() {
@@ -613,7 +640,11 @@ void giFindRoots(vec3 worldPosition, GiRoot after, out GiRoot primary, out GiRoo
 }
 
 GiLighting giEmptyLighting() {
-    return GiLighting(vec3(0.0), vec3(1.0, 0.0, 0.0), vec3(0.0));
+    return GiLighting(vec3(0.0), vec3(1.0, 0.0, 0.0), vec3(0.0)
+            #ifdef GI_ENVIRONMENT_SPECULAR
+                , 1.0
+            #endif
+            );
 }
 
 // Combine irradiance and sky data with the same coverage-aware interpolation.
@@ -625,13 +656,20 @@ GiLighting giMixLighting(GiLighting a, GiLighting b, float aCoverage, float bCov
     float amount = bCoverage / coverage;
     vec3 sky = mix(a.sky, b.sky, amount);
     sky.y = coverage;
-    return GiLighting(mix(a.irradiance, b.irradiance, amount), sky, mix(a.bent, b.bent, amount));
+    return GiLighting(mix(a.irradiance, b.irradiance, amount), sky, mix(a.bent, b.bent, amount)
+            #ifdef GI_ENVIRONMENT_SPECULAR
+                , mix(a.environmentSpecular, b.environmentSpecular, amount)
+            #endif
+            );
 }
 
 GiLighting giSampleRoot(GiRoot root, vec3 worldPosition, vec3 normal, vec3 planeNormal, out vec3 cellSize) {
     vec3 local = worldPosition - root.origin.xyz;
     float transition = 0.0;
     GiLighting fine = giEmptyLighting();
+    #ifdef GI_ENVIRONMENT_SPECULAR
+        fine.environmentSpecular = giRootEnvironmentSpecular(root.slot);
+    #endif
     cellSize = root.spacing.xyz;
     if (m_GiVolumeDataHeight > 0) {
         vec3 blocks = giVolumeField(root.slot, 4.0).xyz;
@@ -651,6 +689,9 @@ GiLighting giSampleRoot(GiRoot root, vec3 worldPosition, vec3 normal, vec3 plane
     }
     vec4 atlasInfo = giVolumeField(root.slot, 3.0);
     GiLighting coarse;
+    #ifdef GI_ENVIRONMENT_SPECULAR
+        coarse.environmentSpecular = giRootEnvironmentSpecular(root.slot);
+    #endif
     coarse.irradiance = giSampleVolume(worldPosition, normal, planeNormal, root.origin.xyz, root.spacing.xyz,
             root.counts.xyz, vec2(root.spacing.w, root.counts.w), atlasInfo,
             m_GiTextureSize, root.origin.w, true, coarse.sky, coarse.bent);
@@ -677,6 +718,41 @@ float giRootInterior(GiRoot root, vec3 worldPosition, vec3 cellSize, GiRoot othe
     }
     return giOverlapWindow(min(low, high), width);
 }
+
+#ifdef GI_ENVIRONMENT_SPECULAR
+// Static lightmaps and half-resolution GI reuse existing support. Only mixed
+// gains need descriptor selection; no irradiance or distance lookup is repeated.
+float giDescriptorEnvironmentSpecular(vec3 position) {
+    GiRoot primary;
+    GiRoot backup;
+    giFindRoots(position, giEmptyRoot(), primary, backup);
+    if (primary.slot < 0.0) {
+        return 1.0;
+    }
+    float gain = giRootEnvironmentSpecular(primary.slot);
+    if (backup.slot < 0.0 || gain == giRootEnvironmentSpecular(backup.slot)) {
+        return gain;
+    }
+    float interior = giRootInterior(primary, position, primary.spacing.xyz, backup);
+    float backupInterior = giRootInterior(backup, position, backup.spacing.xyz, primary);
+    float weight = (1.0 - interior) * backupInterior;
+    return mix(gain, giRootEnvironmentSpecular(backup.slot), weight / max(interior + weight, 0.000001));
+}
+
+float giEnvironmentSpecularFactor(vec3 position) {
+    if (giSpecularSupport <= 0.0) {
+        return 1.0;
+    }
+    float gain = g_GiEnvironmentSpecularCommon;
+    if (gain < 0.0) {
+        gain = giEnvironmentSpecularGain;
+        if (gain < 0.0) {
+            gain = giDescriptorEnvironmentSpecular(position);
+        }
+    }
+    return mix(1.0, gain, clamp(giSpecularSupport, 0.0, 1.0));
+}
+#endif
 
 GiLighting giSampleRoots(vec3 worldPosition, vec3 normal, vec3 planeNormal) {
     GiRoot after = giEmptyRoot();
@@ -763,7 +839,10 @@ vec4 giSampleIndirectOnPlane(vec3 worldPosition, vec3 normal, vec3 planeNormal) 
         result = giSampleRoots(worldPosition, normal, planeNormal);
     }
     float coverage = result.sky.y;
-    #ifdef GI_SPECULAR_OCCLUSION
+    #ifdef GI_ENVIRONMENT_SPECULAR
+        giEnvironmentSpecularGain = m_GiVolumeCount == 0 ? 1.0 : result.environmentSpecular;
+    #endif
+    #if defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)
         giSpecularSupport = clamp(coverage, 0.0, 1.0);
     #endif
     giTotalSkyCoverage = result.sky.z * coverage;
@@ -804,7 +883,7 @@ vec3 giSampleIrradiance(vec3 worldPosition, vec3 normal, vec3 geometryNormal) {
                 lookup.y = clamp(lookup.y * 0.5, inset, 0.5 - inset);
             }
             vec4 cached = texture2D(m_GiStaticLightmap, lookup);
-            #ifdef GI_SPECULAR_OCCLUSION
+            #if defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)
                 giSpecularSupport = clamp(cached.a, 0.0, 1.0);
             #endif
             if (inset > 0.0) {

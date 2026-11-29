@@ -54,6 +54,7 @@ public final class GiProbeVolume extends Node {
     private String bakedSkyState;
     private long streamBytes;
     private float intensity = 1;
+    private float environmentSpecularIntensity = 0.05f;
     private boolean stabilizedBlending;
     private boolean wideProbeSampling;
     private boolean curvedReceiverCorrection;
@@ -256,6 +257,44 @@ public final class GiProbeVolume extends Node {
 
     public float getIntensity() {
         return intensity;
+    }
+
+    /**
+     * Returns the runtime EnvironmentLight specular multiplier inside usable
+     * probe coverage. The default is 0.05; one restores unscaled reflections.
+     */
+    public float getEnvironmentSpecularIntensity() {
+        return environmentSpecularIntensity;
+    }
+
+    /**
+     * Scales only distant EnvironmentLight specular where this volume supplies
+     * probe GI. Diffuse GI, environment diffuse, local reflection probes and
+     * direct specular are unchanged. This finite nonnegative multiplier is
+     * runtime-only and does not invalidate baked data. Scene services publish
+     * changes automatically; no material setup is required. Coverage fades and
+     * volume overlaps blend the multiplier with the same selected GI region.
+     * Change on the scene/render thread and save J3O to retain the value.
+     * <pre>{@code
+     * // 第一步：加载普通 J3O 后取得已烘焙的 GiProbeVolume。
+     * volume.setEnvironmentSpecularIntensity(0.05f);
+     * // 第二步：实时观察环境镜面变化，无需重新烘焙或遍历材质。
+     * // 第三步：恢复原环境镜面强度；无 GI 覆盖处始终保持原环境强度。
+     * volume.setEnvironmentSpecularIntensity(1f);
+     * }</pre>
+     * @param value finite nonnegative multiplier; zero removes only sky specular
+     */
+    public void setEnvironmentSpecularIntensity(float value) {
+        if (!Float.isFinite(value) || value < 0f) {
+            throw new IllegalArgumentException("Finite nonnegative environment specular intensity required");
+        }
+        environmentSpecularIntensity = value;
+        for (com.jme3.scene.Spatial child : getChildren()) {
+            if (child instanceof GiProbeVolume
+                    && Boolean.TRUE.equals(child.getUserData(GiAdaptiveProbeLayout.GENERATED))) {
+                ((GiProbeVolume) child).setEnvironmentSpecularIntensity(value);
+            }
+        }
     }
 
     /** Optional outer-boundary fade in world units, default 0 (no attenuation).
@@ -493,6 +532,7 @@ public final class GiProbeVolume extends Node {
         out.write(streamBytes, "giStreamBytes", 0L);
         out.write(bakedSkyState, "giSkyState", null);
         out.write(intensity, "giIntensity", 1f);
+        out.write(environmentSpecularIntensity, "giEnvironmentSpecularIntensity", 0.05f);
         out.write(smoothBlending, "giSmoothBlending", false);
         out.write(stabilizedBlending, "giStabilizedBlending", false);
         out.write(wideProbeSampling, "giWideProbeSampling", false);
@@ -515,6 +555,7 @@ public final class GiProbeVolume extends Node {
         streamBytes = in.readLong("giStreamBytes", 0L);
         bakedSkyState = in.readString("giSkyState", null);
         setIntensity(in.readFloat("giIntensity", 1f));
+        setEnvironmentSpecularIntensity(in.readFloat("giEnvironmentSpecularIntensity", 0.05f));
         surfaceLayout = in.readBoolean("giSurfaceLayout", false);
         setSmoothBlending(in.readBoolean("giSmoothBlending", false));
         setStabilizedBlending(in.readBoolean("giStabilizedBlending", false));

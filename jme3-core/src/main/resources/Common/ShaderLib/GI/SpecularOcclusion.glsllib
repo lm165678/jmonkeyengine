@@ -2,7 +2,7 @@
 // Surface shaders reuse GI they already evaluate. Deferred live GI keeps its
 // query in the existing lighting/half-resolution path and transports specular
 // separately using the existing receiver target.
-#if defined(GI_SPECULAR_OCCLUSION) && defined(DEFERRED_GBUFFER) && defined(DEFERRED_GI_LIGHT)
+#if (defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)) && defined(DEFERRED_GBUFFER) && defined(DEFERRED_GI_LIGHT)
     #define GI_DEFERRED_SPECULAR_PAYLOAD
 #endif
 #if defined(GI_SPECULAR_OCCLUSION) && (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && (!defined(DEFERRED_GBUFFER) || !defined(DEFERRED_GI_LIGHT)) && !defined(GI_CAPTURE_SKY) && !defined(SURFACE_CAPTURE)

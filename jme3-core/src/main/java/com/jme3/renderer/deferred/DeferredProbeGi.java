@@ -54,6 +54,9 @@ final class DeferredProbeGi {
                     continue;
                 }
                 if (light instanceof LightProbe && ((LightProbe) light).isReady()) {
+                    // Existing eligibility keeps local/mixed reflection receivers
+                    // in their original material GI path. The deferred RGB
+                    // specular payload therefore contains distant sky only.
                     local = true;
                     break;
                 }
@@ -99,6 +102,10 @@ final class DeferredProbeGi {
         return eligible.contains(geometry);
     }
 
+    boolean environmentSpecular() {
+        return sky != null && com.jme3.environment.gi.GiEnvironmentSpecular.enabled(textures[3]);
+    }
+
     void bindResolved(Renderer renderer, Shader shader, Texture receivers,
             com.jme3.renderer.framegraph.RenderTarget resolved,
             com.jme3.renderer.framegraph.RenderTarget fallback, int unit) {
@@ -113,6 +120,17 @@ final class DeferredProbeGi {
         DeferredProbeGiPass.texture(renderer, shader, "GiFallbackIrradiance", unit + 4, fallback.getColorTexture(0));
         DeferredProbeGiPass.texture(renderer, shader, "GiFallbackSky", unit + 5, fallback.getColorTexture(1));
         bindSky(shader);
+        if (environmentSpecular()) {
+            com.jme3.environment.gi.GiEnvironmentSpecular.bind(shader, textures[3]);
+            if (com.jme3.environment.gi.GiEnvironmentSpecular.hasMixedGains(textures[3])) {
+                DeferredProbeGiPass.texture(renderer, shader, "GiVolumeData", unit + 6, textures[3]);
+                for (int index = 0; index < values.length; index++) {
+                    if (values[index] != null) {
+                        uniform(shader, VALUES[index], TYPES[index], values[index]);
+                    }
+                }
+            }
+        }
     }
 
     void bind(Renderer renderer, Shader shader, Texture receivers, int unit) {
@@ -135,6 +153,9 @@ final class DeferredProbeGi {
         }
         uniform(shader, "GiEnabled", VarType.Boolean, true);
         uniform(shader, "GiBakeBounce", VarType.Boolean, false);
+        if (environmentSpecular()) {
+            com.jme3.environment.gi.GiEnvironmentSpecular.bind(shader, textures[3]);
+        }
         bindSky(shader);
     }
 

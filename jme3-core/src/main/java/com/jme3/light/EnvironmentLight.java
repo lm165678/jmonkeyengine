@@ -23,7 +23,8 @@ import com.jme3.util.TempVars;
  * Use EnvironmentLightControl on the sky for automatic baking and lifecycle management.
  * Saved prefiltered maps from the older GPU baker have their mip layout repaired
  * on load when the original pixel data is complete.
- * New lights start at intensity 0.05. Saved values are retained; legacy files
+ * New standalone lights start at intensity one. SkyFactory uses a source-specific
+ * initial value for paired lights. Saved values are retained; legacy files
  * without an intensity field keep their historical value of one.
  * <pre>{@code
  * // 第一步：创建新天空及其配对环境光；false 可创建仅显示的天空。
@@ -51,7 +52,7 @@ import com.jme3.util.TempVars;
  */
 public class EnvironmentLight extends Light implements com.jme3.util.clone.JmeCloneable {
     /** Initial intensity for newly created environment lights; saved values are independent. */
-    public static final float DEFAULT_INTENSITY = 0.05f;
+    public static final float DEFAULT_INTENSITY = 1f;
 
     /** Selects illumination independently of the visible background. */
     public enum SourceMode {
