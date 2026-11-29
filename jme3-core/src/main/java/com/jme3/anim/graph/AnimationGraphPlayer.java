@@ -15,14 +15,15 @@ import java.util.Map;
 
 /**
  * Plays a character's graph through the AnimComposer default layer.
- * It executes inside AnimComposer, before the normal skinning update. Other layers
- * are untouched. Create a fresh player after loading/cloning each character;
+ * It executes inside AnimComposer, before the normal skinning update. Other AnimComposer layers
+ * are untouched. Authored masked state-machine layers share this player's parameters
+ * and compose in definition order. Empty layer states leave lower layers untouched. Create a fresh player after loading/cloning each character;
  * player state is deliberately not serialized. The definition is String user data.
  * All methods belong to the application update thread (enqueue UI/network input).
  * <p>Transitions crossfade two advancing poses and cannot be interrupted in v1.
  * Conditions are evaluated once per update, in definition order. Triggers persist
  * until consumed by a winning edge or explicitly reset. Exit times and fades use
- * composer-scaled seconds; negative playback is unsupported. 1D blends clamp at
+ * composer-scaled seconds; EXIT_AT_END waits for a full normalized cycle; negative playback is unsupported. 1D blends clamp at
  * endpoints, blend adjacent samples, and synchronize normalized phase using the
  * weighted clip duration. Phase advances continuously as weights change; a fully
  * weighted clip plays at its native rate. Missing tracks use the pose captured at construction.
@@ -53,6 +54,11 @@ import java.util.Map;
  * Missing/invalid definitions throw; they never silently replace the model's data.
  */
 public final class AnimationGraphPlayer extends Action implements AutoCloseable {
+    private final boolean attached;
+    private final List<LayerRuntime> layerPlayers = new java.util.ArrayList<>();
+    private Pose lastPose;
+    private float influence = 1;
+    private double layerClock;
     private final AnimationGraph graph;
     private final AnimComposer composer;
     private final Map<String, State> states = new LinkedHashMap<>();
@@ -85,6 +91,11 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
 
     /** Validate before taking ownership; use {@link #attach(Spatial)} for stored graphs. */
     public AnimationGraphPlayer(AnimationGraph graph, AnimComposer composer) {
+        this(graph, composer, true);
+    }
+
+    private AnimationGraphPlayer(AnimationGraph graph, AnimComposer composer, boolean attached) {
+        this.attached = attached;
         this.graph = graph;
         this.composer = composer;
         graph.validate(composer);
@@ -129,8 +140,22 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
                 }
             }
         }
+        for (Layer definition : graph.layers) {
+            AnimationGraph machine = new AnimationGraph(definition.entry, graph.parameters,
+                    definition.states, definition.transitions);
+            AnimationGraphPlayer player = new AnimationGraphPlayer(machine, composer, false);
+            LayerRuntime runtime = new LayerRuntime(definition, player);
+            layerPlayers.add(runtime);
+            for (HasLocalTransform target : runtime.targets) {
+                baseline.transforms.putIfAbsent(target, player.baseline.transforms.get(target).clone());
+            }
+        }
         current = states.get(graph.entry);
         setLength(Double.MAX_VALUE);
+        if (!attached) {
+            resetPose();
+            return;
+        }
         AnimLayer layer = composer.getLayer(AnimComposer.DEFAULT_LAYER);
         if (layer.getCurrentAction() instanceof AnimationGraphPlayer) {
             throw new IllegalStateException("Close the existing graph player first");
@@ -163,7 +188,7 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
     }
 
     /**
-     * Starts an opted-in, stored graph on its owning composer. Ordinary graphs
+     * Starts a stored root-motion or masked-layer graph on its owning composer. Ordinary graphs
      * and an already selected action retain their previous startup behavior.
      *
      * @param composer attached composer on its first logical update
@@ -176,7 +201,8 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
         Object stored = owner.getUserData(AnimationGraph.USER_DATA);
         if (stored instanceof String) {
             String text = (String) stored;
-            if (text.startsWith("rootMotion.path=") || text.contains("\nrootMotion.path=")) {
+            if (text.startsWith("rootMotion.path=") || text.contains("\nrootMotion.path=")
+                    || text.startsWith("layers=") || text.contains("\nlayers=")) {
                 attach(owner);
             }
         }
@@ -244,6 +270,28 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
         return current.name;
     }
 
+    /** Returns the current state of a named masked layer, on the update thread. */
+    public String getLayerStateName(String name) {
+        return findLayer(name).player.getStateName();
+    }
+
+    /** Sets a masked layer's contribution in [0,1]; its state clock keeps advancing. */
+    public void setLayerWeight(String name, float weight) {
+        if (!Float.isFinite(weight) || weight < 0 || weight > 1 || closed) {
+            throw new IllegalArgumentException("Invalid layer weight");
+        }
+        findLayer(name).weight = weight;
+    }
+
+    private LayerRuntime findLayer(String name) {
+        for (LayerRuntime layer : layerPlayers) {
+            if (layer.definition.name.equals(name)) {
+                return layer;
+            }
+        }
+        throw new IllegalArgumentException("Unknown animation layer: " + name);
+    }
+
     public double getStateTime() {
         return time;
     }
@@ -273,13 +321,23 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
     }
 
     private void resetPose() {
+        layerClock = 0;
+        for (LayerRuntime layer : layerPlayers) {
+            layer.player.previousInput = 0;
+            layer.player.restart();
+        }
         rootMotionDelta = RootMotionDelta.ZERO;
         overlayTime = 0;
         overlayWeight = overlayEnabled() ? 1 : 0;
         Pose pose = sample(current, 0);
         applyOverlay(pose);
         stripRootMotion(pose);
-        apply(pose);
+        influence = current.clips.isEmpty() ? 0 : 1;
+        lastPose = pose;
+        composeLayers(pose, null, 0);
+        if (attached) {
+            apply(pose);
+        }
     }
 
     private boolean overlayEnabled() {
@@ -309,6 +367,7 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
         if (closed || paused) {
             return true;
         }
+        Map<String, Float> inputs = layerPlayers.isEmpty() ? null : new LinkedHashMap<>(values);
         if (delta > 0 && graph.rootMotion != null) {
             rootMotionDelta = stepMotion(delta);
         }
@@ -323,7 +382,7 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
             }
         } else {
             for (Transition edge : graph.transitions) {
-                if (edge.from.equals(current.name) && time >= edge.exitTime && matches(edge)) {
+                if (edge.from.equals(current.name) && (edge.exitTime == AnimationGraph.EXIT_AT_END ? phase >= 1 || stateLength(current) == 0 : time >= edge.exitTime) && matches(edge)) {
                     outgoing = edge.duration > 0 ? current : null;
                     outgoingTime = time;
                     outgoingPhase = phase;
@@ -340,10 +399,20 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
             }
         }
         Pose pose = sample(current, phase);
+        influence = current.clips.isEmpty() ? 0 : 1;
         if (outgoing != null) {
+            float blend = (float) (fadeTime / fadeDuration);
             Pose source = sample(outgoing, outgoingPhase);
-            source.blend(pose, (float) (fadeTime / fadeDuration));
-            pose = source;
+            if (!attached && (current.clips.isEmpty() || outgoing.clips.isEmpty())) {
+                influence = current.clips.isEmpty() && outgoing.clips.isEmpty() ? 0
+                        : outgoing.clips.isEmpty() ? blend : 1 - blend;
+                if (current.clips.isEmpty()) {
+                    pose = source;
+                }
+            } else {
+                source.blend(pose, blend);
+                pose = source;
+            }
         }
         if (graph.overlay != null) {
             boolean enabled = overlayEnabled();
@@ -357,12 +426,76 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
             }
             applyOverlay(pose);
         }
+        lastPose = pose;
+        composeLayers(pose, inputs, delta);
         stripRootMotion(pose);
-        apply(pose);
+        if (attached) {
+            apply(pose);
+        }
         if (rootMotionConsumer != null && delta > 0 && graph.rootMotion != null) {
             rootMotionConsumer.accept(rootMotionDelta);
         }
         return true;
+    }
+
+    private void composeLayers(Pose pose, Map<String, Float> inputs, double delta) {
+        if (layerPlayers.isEmpty()) {
+            return;
+        }
+        layerClock += delta;
+        for (LayerRuntime layer : layerPlayers) {
+            AnimationGraphPlayer machine = layer.player;
+            if (inputs != null) {
+                machine.values.putAll(inputs);
+                machine.interpolate(layerClock);
+                for (Parameter parameter : graph.parameters) {
+                    if (parameter.type == Type.TRIGGER && machine.values.get(parameter.name) == 0f) {
+                        values.put(parameter.name, 0f);
+                    }
+                }
+            }
+            float weight = layer.weight * machine.influence;
+            if (weight <= 0) {
+                continue;
+            }
+            for (HasLocalTransform target : layer.targets) {
+                Transform base = pose.transforms.get(target);
+                Transform sample = machine.lastPose.transforms.get(target);
+                if (layer.definition.mode == LayerMode.OVERRIDE) {
+                    base.interpolateTransforms(base, sample, weight);
+                } else {
+                    Transform rest = machine.baseline.transforms.get(target);
+                    base.getTranslation().addLocal(sample.getTranslation().subtract(rest.getTranslation()).multLocal(weight));
+                    Quaternion rotation = rest.getRotation().inverse().mult(sample.getRotation());
+                    Quaternion weighted = new Quaternion();
+                    weighted.slerp(Quaternion.IDENTITY, rotation, weight);
+                    base.getRotation().multLocal(weighted).normalizeLocal();
+                    for (int axis = 0; axis < 3; axis++) {
+                        float reference = rest.getScale().get(axis);
+                        float ratio = reference == 0 ? 1 : sample.getScale().get(axis) / reference;
+                        base.getScale().set(axis, base.getScale().get(axis) * (1 + (ratio - 1) * weight));
+                    }
+                }
+            }
+        }
+    }
+
+    private static final class LayerRuntime {
+        final Layer definition;
+        final AnimationGraphPlayer player;
+        final List<HasLocalTransform> targets = new java.util.ArrayList<>();
+        float weight;
+
+        LayerRuntime(Layer definition, AnimationGraphPlayer player) {
+            this.definition = definition;
+            this.player = player;
+            this.weight = definition.weight;
+            for (HasLocalTransform target : player.baseline.transforms.keySet()) {
+                if (target instanceof Joint && definition.includes((Joint) target)) {
+                    targets.add(target);
+                }
+            }
+        }
     }
 
     private boolean matches(Transition t) {
@@ -421,11 +554,14 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
                 }
             }
         }
-        return pose;
+        return pose == null ? baseline.copy() : pose;
     }
 
     private double[] weights(State state) {
         double[] weights = new double[state.clips.size()];
+        if (weights.length == 0) {
+            return weights;
+        }
         if (state.isTwoDimensional()) {
             cartesianWeights(state, weights);
             return weights;
@@ -670,6 +806,12 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
             return;
         }
         closed = true;
+        for (LayerRuntime masked : layerPlayers) {
+            masked.player.close();
+        }
+        if (!attached) {
+            return;
+        }
         AnimLayer layer = composer.getLayer(AnimComposer.DEFAULT_LAYER);
         if (layer.getCurrentAction() == this) {
             apply(baseline);

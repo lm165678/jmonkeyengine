@@ -22,6 +22,8 @@ import java.util.Properties;
  * See {@link AnimationGraphPlayer} for a complete game-side usage example.
  */
 public final class AnimationGraph {
+    /** Exit after one normalized clip/blend cycle, independent of clip duration. */
+    public static final float EXIT_AT_END = -2f;
     public static final String USER_DATA = "jme.animationGraph.v1";
     public enum Type { FLOAT, BOOLEAN, TRIGGER }
     public enum Operator { ALWAYS, GREATER, LESS, EQUAL, TRUE, FALSE, TRIGGER }
@@ -67,6 +69,11 @@ public final class AnimationGraph {
             this.loop = loop;
             this.x = x;
             this.y = y;
+        }
+
+        /** Creates an inactive layer state: it contributes no pose to lower layers. */
+        public static State empty(String name, float x, float y) {
+            return new State(name, "", Collections.emptyList(), new float[0], true, x, y);
         }
 
         public float threshold(int index) {
@@ -148,6 +155,43 @@ public final class AnimationGraph {
     public final List<Transition> transitions;
     public final Overlay overlay;
     public final RootMotion rootMotion;
+    public final List<Layer> layers;
+
+    public enum LayerMode {
+        OVERRIDE, ADDITIVE
+    }
+
+    /** An ordered, masked state machine using the graph's shared parameters. */
+    public static final class Layer {
+        public final String name;
+        public final String entry;
+        public final List<State> states;
+        public final List<Transition> transitions;
+        public final List<String> joints;
+        public final LayerMode mode;
+        public final float weight;
+
+        public Layer(String name, String entry, List<State> states, List<Transition> transitions,
+                List<String> joints, LayerMode mode, float weight) {
+            this.name = name;
+            this.entry = entry;
+            this.states = Collections.unmodifiableList(new ArrayList<>(states));
+            this.transitions = Collections.unmodifiableList(new ArrayList<>(transitions));
+            this.joints = Collections.unmodifiableList(new ArrayList<>(joints));
+            this.mode = mode;
+            this.weight = weight;
+        }
+
+        public boolean includes(com.jme3.anim.Joint joint) {
+            String path = jointPath(joint);
+            for (String root : joints) {
+                if (path.equals(root) || path.startsWith(root + "/")) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
 
     /** Authored root-motion source. Null on graphs that use ordinary playback. */
     public static final class RootMotion {
@@ -244,12 +288,32 @@ public final class AnimationGraph {
      */
     public AnimationGraph(String entry, List<Parameter> parameters, List<State> states,
             List<Transition> transitions, Overlay overlay, RootMotion rootMotion) {
+        this(entry, parameters, states, transitions, overlay, rootMotion, Collections.emptyList());
+    }
+
+    /**
+     * Creates ordered masked layers. Later layers compose over earlier layers;
+     * empty states contribute no pose. Additive layers use the captured initial
+     * local pose as reference. Root motion belongs only to the base machine.
+     * Mutate runtime parameters on the application update thread, not this definition.
+     * <pre>{@code
+     * // 第一步：共享声明 IsAiming BOOLEAN 和 Shot TRIGGER，保留基础移动图。
+     * // 第二步：创建 UpperBody 层，joints 选择 jointPath(chest)，weight=1。
+     * // 第三步：为该层添加空状态、Aim 和非循环 Fire，以及参数/播放结束转换。
+     * // 第四步：将层列表传入本构造器，保存 encode() 到 USER_DATA。
+     * // 第五步：加载后 player.setBoolean("IsAiming", true); player.trigger("Shot");
+     * // 第六步：player.setLayerWeight("UpperBody", 0) 暂停该层的姿态贡献。
+     * }</pre>
+     */
+    public AnimationGraph(String entry, List<Parameter> parameters, List<State> states,
+            List<Transition> transitions, Overlay overlay, RootMotion rootMotion, List<Layer> layers) {
         this.entry = entry;
         this.parameters = Collections.unmodifiableList(new ArrayList<>(parameters));
         this.states = Collections.unmodifiableList(new ArrayList<>(states));
         this.transitions = Collections.unmodifiableList(new ArrayList<>(transitions));
         this.overlay = overlay;
         this.rootMotion = rootMotion;
+        this.layers = Collections.unmodifiableList(new ArrayList<>(layers));
         validate(null);
     }
 
@@ -267,7 +331,7 @@ public final class AnimationGraph {
         for (State s : states) {
             require(s.name != null && !s.name.trim().isEmpty(), "Empty state name");
             require(names.put(s.name, s) == null, "Duplicate state: " + s.name);
-            require(!s.clips.isEmpty() && s.clips.size() == s.thresholds.length, "Clip/threshold count: " + s.name);
+            require(s.clips.size() == s.thresholds.length, "Clip/threshold count: " + s.name);
             require(Float.isFinite(s.x) && Float.isFinite(s.y), "Invalid node position");
             if (s.clips.size() > 1) {
                 require(params.containsKey(s.parameter) && params.get(s.parameter).type == Type.FLOAT,
@@ -331,13 +395,31 @@ public final class AnimationGraph {
         for (Transition t : transitions) {
             require(names.containsKey(t.from) && names.containsKey(t.to), "Unknown transition state");
             require(t.operator != null && Float.isFinite(t.duration) && t.duration >= 0
-                    && Float.isFinite(t.exitTime) && t.exitTime >= -1 && Float.isFinite(t.value), "Invalid transition timing/value");
+                    && Float.isFinite(t.exitTime) && (t.exitTime >= -1 || t.exitTime == EXIT_AT_END) && Float.isFinite(t.value), "Invalid transition timing/value");
             if (t.operator != Operator.ALWAYS) {
                 Parameter p = params.get(t.parameter);
                 require(p != null, "Unknown parameter: " + t.parameter);
                 Type expected = t.operator == Operator.TRIGGER ? Type.TRIGGER
                         : t.operator == Operator.TRUE || t.operator == Operator.FALSE ? Type.BOOLEAN : Type.FLOAT;
                 require(p.type == expected, "Condition type mismatch: " + t.parameter);
+            }
+        }
+        require(layers.size() <= 32, "At most 32 animation layers are supported");
+        java.util.Set<String> layerNames = new java.util.HashSet<>();
+        for (Layer layer : layers) {
+            require(layer.name != null && !layer.name.trim().isEmpty() && layerNames.add(layer.name),
+                    "Empty or duplicate layer name");
+            require(layer.mode != null && Float.isFinite(layer.weight) && layer.weight >= 0 && layer.weight <= 1
+                    && !layer.joints.isEmpty() && layer.joints.stream().allMatch(path -> path != null && !path.isEmpty()),
+                    "Invalid layer mode, weight or mask: " + layer.name);
+            new AnimationGraph(layer.entry, parameters, layer.states, layer.transitions).validate(composer);
+            if (composer != null) {
+                require(layer.states.stream().flatMap(state -> state.clips.stream())
+                        .flatMap(clip -> java.util.Arrays.stream(composer.getAnimClip(clip).getTracks()))
+                        .anyMatch(track -> track instanceof com.jme3.anim.TransformTrack
+                                && ((com.jme3.anim.TransformTrack) track).getTarget() instanceof com.jme3.anim.Joint
+                                && layer.includes((com.jme3.anim.Joint) ((com.jme3.anim.TransformTrack) track).getTarget())),
+                        "Layer mask has no animated joints: " + layer.name);
             }
         }
     }
@@ -359,7 +441,7 @@ public final class AnimationGraph {
     /** Encode portable String user data, including editor node positions. */
     public String encode() {
         Properties p = new Properties();
-        p.setProperty("version", rootMotion != null ? "3"
+        p.setProperty("version", !layers.isEmpty() || transitions.stream().anyMatch(edge -> edge.exitTime == EXIT_AT_END) || states.stream().anyMatch(state -> state.clips.isEmpty()) ? "4" : rootMotion != null ? "3"
                 : overlay != null || states.stream().anyMatch(State::isTwoDimensional) ? "2" : "1");
         if (rootMotion != null) {
             p.setProperty("rootMotion.path", rootMotion.path);
@@ -370,6 +452,17 @@ public final class AnimationGraph {
         p.setProperty("parameters", Integer.toString(parameters.size()));
         p.setProperty("states", Integer.toString(states.size()));
         p.setProperty("transitions", Integer.toString(transitions.size()));
+        if (!layers.isEmpty()) {
+            p.setProperty("layers", Integer.toString(layers.size()));
+            for (int i = 0; i < layers.size(); i++) {
+                Layer layer = layers.get(i);
+                String prefix = "layer." + i;
+                put(p, prefix, layer.name, layer.mode.name(), layer.weight, layer.joints.size());
+                put(p, prefix + ".joint", layer.joints.toArray());
+                p.setProperty(prefix + ".machine", new AnimationGraph(layer.entry, parameters,
+                        layer.states, layer.transitions).encode());
+            }
+        }
         for (int i = 0; i < parameters.size(); i++) {
             Parameter a = parameters.get(i);
             put(p, "p." + i, a.name, a.type.name(), a.initial);
@@ -413,6 +506,11 @@ public final class AnimationGraph {
 
     /** Decode and validate a definition. Unknown versions fail rather than losing data. */
     public static AnimationGraph decode(String text) {
+        return decode(text, false);
+    }
+
+    private static AnimationGraph decode(String text, boolean child) {
+        require(text != null, "Missing graph definition");
         Properties p = new Properties();
         try {
             p.load(new StringReader(text));
@@ -420,7 +518,7 @@ public final class AnimationGraph {
             throw new IllegalArgumentException("Invalid animation graph", exception);
         }
         String version = p.getProperty("version");
-        require("1".equals(version) || "2".equals(version) || "3".equals(version), "Unsupported animation graph version");
+        require("1".equals(version) || "2".equals(version) || "3".equals(version) || "4".equals(version), "Unsupported animation graph version");
         List<Parameter> parameters = new ArrayList<>();
         List<State> states = new ArrayList<>();
         List<Transition> transitions = new ArrayList<>();
@@ -464,7 +562,24 @@ public final class AnimationGraph {
                     Boolean.parseBoolean(p.getProperty("rootMotion.joint")),
                     Boolean.parseBoolean(p.getProperty("rootMotion.auto")));
         }
-        return new AnimationGraph(p.getProperty("entry"), parameters, states, transitions, overlay, rootMotion);
+        List<Layer> layers = new ArrayList<>();
+        if (p.containsKey("layers")) {
+            require(!child && "4".equals(version), "Nested layers are unsupported; layers require version 4");
+            require(count(p, "layers") <= 32, "Too many layers");
+            for (int i = 0; i < count(p, "layers"); i++) {
+                String prefix = "layer." + i;
+                AnimationGraph machine = decode(p.getProperty(prefix + ".machine"), true);
+                require(machine.layers.isEmpty() && machine.overlay == null && machine.rootMotion == null,
+                        "Nested layers are not supported");
+                List<String> joints = new ArrayList<>();
+                for (int j = 0; j < count(p, prefix + ".3"); j++) {
+                    joints.add(p.getProperty(prefix + ".joint." + j));
+                }
+                layers.add(new Layer(p.getProperty(prefix + ".0"), machine.entry, machine.states,
+                        machine.transitions, joints, LayerMode.valueOf(p.getProperty(prefix + ".1")), number(p, prefix + ".2")));
+            }
+        }
+        return new AnimationGraph(p.getProperty("entry"), parameters, states, transitions, overlay, rootMotion, layers);
     }
 
     private static int count(Properties p, String key) {
