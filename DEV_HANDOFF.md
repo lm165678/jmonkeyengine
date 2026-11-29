@@ -1,3 +1,7 @@
+## 2026-11-30 Animation layer source checkpoint
+
+- Compatible implementation pair: engine `192b4422b63e84df715e193eb579e5c4728ca307` and SDK `ecf766362149925742acbc7adfe9d493940e58e6`. Documentation-only revisions may follow. Commits are local; no push was performed. Engine core export and the user's SDK rebuild are required before installed-SDK acceptance. Separate working-tree changes remain intact.
+
 ## 2026-11-30 Masked animation state-machine layers
 
 - AnimationGraph v4 adds ordered Layer definitions with a joint-subtree mask, OVERRIDE/ADDITIVE mode, weight, entry, states and transitions. Parameters are shared by the base graph and all layers. Empty states pass through the lower pose. EXIT_AT_END (-2) waits for one normalized source cycle; ordinary exit times remain seconds. Trigger inputs are visible to every machine for an update and consumed if any matching transition accepts them. Existing v1-v3 and legacy Overlay definitions remain readable; definitions without new layers do not allocate/update layer players or parameter snapshots each frame.
