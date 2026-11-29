@@ -1,3 +1,8 @@
+## 2026-11-30 Verified full-workspace implementation checkpoint
+
+- Compatible implementation pair: engine 6a8be5e1aaa48cd43b8e824136b5a5737d83f288 (dev_sky_fog_sytem), SDK 1866278eb97f7e02f35f3a63ea5044e8df79c557 (master). Both implementation commits were pushed and read back from https://github.com/lm165678/jmonkeyengine and https://github.com/lm165678/jmesdk. Documentation-only commits may follow this pair.
+- This includes all authored local modifications and prior local commits, including animation, Sky, volumetric fog, shader/editor/assets and the Lightmap/preview fixes. Reproducible ignored build/export caches are not source deliverables. User builds the matching engine export and SDK on the next machine; no SDK product build/export/install/launch was performed here.
+- Read docs/LIGHTMAP_REGEN_AND_LINKS.md in the engine for the new feature workflow and tested limits. Older no-push or pending-Regen entries describe earlier checkpoints and are superseded by this entry.
 ## 2026-11-30 Lightmap Regen, linked-instance bake persistence and full workspace checkpoint
 
 - Implemented the requested manual Apply / Regen Lightmaps action in the SDK. It reads existing embedded/streamed Probe data and current Volume intensities, queues each rigid receiver once and reuses the original composited Lightmap baker. Mobility is unchanged; missing UV2 is generated, skeleton/Morph/particles are excluded, direct/shadow data is retained, and cancellation/input changes keep previous bindings. Undo/redo is scoped to published receivers. This supersedes the earlier pending-button rollback note. No layered Lightmap data, runtime gains or new shader sampling was reintroduced.
