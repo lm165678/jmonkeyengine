@@ -201,6 +201,30 @@ class AnimationLayersTest {
     }
 
     @Test
+    void emptyLayerCanBeSavedLoadedAndLeavesBasePoseUntouched() throws Exception {
+        Fixture f = new Fixture();
+        Layer layer = new Layer("UpperBody", "Empty", List.of(State.empty("Empty", 0, 0)),
+                List.of(), List.of(AnimationGraph.jointPath(f.chest)), LayerMode.OVERRIDE, 1);
+        AnimationGraph graph = f.graph(layer);
+        graph.validate(f.composer);
+        f.actor.setUserData(AnimationGraph.USER_DATA, graph.encode());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        new BinaryExporter().save(f.actor, bytes);
+        Node loaded = (Node) new BinaryImporter().load(bytes.toByteArray());
+        loaded.updateLogicalState(.1f);
+        try (AnimationGraphPlayer player = AnimationGraphPlayer.attach(loaded)) {
+            assertEquals("Empty", player.getLayerStateName("UpperBody"));
+            Armature rig = loaded.getControl(SkinningControl.class).getArmature();
+            assertEquals(2, rig.getJoint("Arm").getLocalTranslation().x, .0001f);
+            assertEquals(4, rig.getJoint("Leg").getLocalTranslation().x, .0001f);
+            loaded.updateLogicalState(2);
+            assertEquals(2, rig.getJoint("Arm").getLocalTranslation().x, .0001f);
+        }
+        Layer invalid = new Layer("Bad", "Empty", layer.states, List.of(), List.of("Missing"), LayerMode.OVERRIDE, 1);
+        assertThrows(IllegalArgumentException.class, () -> f.graph(invalid).validate(f.composer));
+    }
+
+    @Test
     void rejectDuplicateNamesAndInvalidMasks() {
         Fixture f = new Fixture();
         assertThrows(IllegalArgumentException.class, () -> f.graph(f.layer(0), f.layer(0)));

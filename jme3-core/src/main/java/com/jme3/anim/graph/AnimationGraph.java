@@ -161,7 +161,12 @@ public final class AnimationGraph {
         OVERRIDE, ADDITIVE
     }
 
-    /** An ordered, masked state machine using the graph's shared parameters. */
+    /**
+     * An ordered, masked state machine using the graph's shared parameters.
+     * A machine containing only empty states is valid and contributes no pose.
+     * Its mask is checked against available composer joint tracks until clips
+     * are assigned; populated layers must animate at least one masked joint.
+     */
     public static final class Layer {
         public final String name;
         public final String entry;
@@ -414,12 +419,17 @@ public final class AnimationGraph {
                     "Invalid layer mode, weight or mask: " + layer.name);
             new AnimationGraph(layer.entry, parameters, layer.states, layer.transitions).validate(composer);
             if (composer != null) {
-                require(layer.states.stream().flatMap(state -> state.clips.stream())
+                boolean empty = layer.states.stream().allMatch(state -> state.clips.isEmpty());
+                java.util.stream.Stream<String> clips = empty
+                        ? composer.getAnimClipsNames().stream()
+                        : layer.states.stream().flatMap(state -> state.clips.stream());
+                require(clips
                         .flatMap(clip -> java.util.Arrays.stream(composer.getAnimClip(clip).getTracks()))
                         .anyMatch(track -> track instanceof com.jme3.anim.TransformTrack
                                 && ((com.jme3.anim.TransformTrack) track).getTarget() instanceof com.jme3.anim.Joint
                                 && layer.includes((com.jme3.anim.Joint) ((com.jme3.anim.TransformTrack) track).getTarget())),
-                        "Layer mask has no animated joints: " + layer.name);
+                        empty ? "Layer mask does not match any available joint: " + layer.name
+                                : "Layer clips do not animate any joint inside the selected mask: " + layer.name);
             }
         }
     }
