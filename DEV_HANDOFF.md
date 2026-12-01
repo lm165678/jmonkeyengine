@@ -1,3 +1,8 @@
+## 2026-12-01 SDK Android and editor handoff
+
+- The compatible source pair is engine implementation `e96e74e0cdb357eb7a5742c0460ad30472be8b36` on `dev_feature_rgi` and SDK `5a9849d01883e1ecf89c29511ce30eda2a54d989` on `master`. Engine commits after that implementation are documentation only.
+- This SDK checkpoint includes Android Gradle APK builds, scene sky presets and Spawn, plus ShaderNode authoring fixes. Targeted verification is recorded in the SDK handoff. The test APK and other local build products are outside the source handoff. The user owns the SDK build.
+
 ## 2026-12-01 IntelliJ IDEA editor integration backlog
 
 - User requested a future IntelliJ IDEA version of the SDK's various editor features. Root 代办.md now records the unimplemented plan, feature/platform-dependency inventory, reusable editor logic versus IDE adapters, native preview/thread/lifecycle concerns and staged functional/asset compatibility checks while retaining the existing SDK.
