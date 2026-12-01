@@ -1452,7 +1452,7 @@ public final class FrameGraph implements AutoCloseable {
             }
         }
         if (barriers != 0) {
-            context.manager.getRenderer().memoryBarrier(barriers);
+            context.manager.getRenderer().resourceBarrier(barriers);
             final int emitted = barriers;
             shaderWrites.replaceAll((object, published) -> published | emitted);
         }
@@ -1470,7 +1470,7 @@ public final class FrameGraph implements AutoCloseable {
             // Flush writes here so the pool can reuse them safely even after a failed pass.
             boolean unpublished = shaderWrites.values().stream().anyMatch(mask -> mask != -1);
             if (unpublished) {
-                manager.getRenderer().memoryBarrier(-1);
+                manager.getRenderer().resourceBarrier(-1);
             }
             shaderWrites.clear();
         }

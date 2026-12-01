@@ -1042,7 +1042,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             }
             finalRenderState.flipFaceCull();
         }
-        renderer.applyRenderState(finalRenderState);
+        renderer.prepareRenderState(finalRenderState);
     }
 
     /**
@@ -1111,6 +1111,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         clearUniformsSetByCurrent(shader);
         updateShaderMaterialParameters(renderer, shader, overrides, forcedOverrides);
         resetUniformsNotSetByCurrent(shader);
+        // Preload has no subsequent draw to consume deferred shader preparation.
         renderManager.getRenderer().setShader(shader);
     }
 
@@ -1184,7 +1185,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         renderManager.updateUniformBindings(shader);
         updateShaderMaterialParameters(renderer, shader, null, renderManager.getForcedMatParams());
         resetUniformsNotSetByCurrent(shader);
-        renderer.setShader(shader);
+        renderer.prepareShader(shader);
         renderer.dispatchCompute(groupsX, groupsY, groupsZ);
     }
 

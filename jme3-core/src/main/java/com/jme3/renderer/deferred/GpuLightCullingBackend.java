@@ -83,7 +83,7 @@ final class GpuLightCullingBackend implements LightCullingBackend {
             conservative |= GBufferPass.parameter(geometry, "EnvMap") != null;
         }
         uniform(computeShader, "ConservativeBounds", VarType.Boolean, conservative);
-        renderer.setShader(computeShader);
+        renderer.prepareShader(computeShader);
         renderer.dispatchCompute(columns, rows, 1);
         return true;
     }

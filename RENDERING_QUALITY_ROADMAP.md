@@ -1,5 +1,25 @@
 # 渲染质量升级路线与跨机器开发交接
 
+## 2026-12-01：RGI 显式绘制与兼容迁移
+
+普通 Material / Geometry 的提交已进入 Pipeline / Bindings / VertexInput /
+Draw/Dispatch，OpenGLDrv 使用 PendingState 和原有应用状态缓存。
+旧立即设置 shader/render state 的入口加 `@Deprecated`，材质、延迟 pass、
+阴影复制、计算剔除迁移到准备后提交；shader preload 保留立即编译。
+同一 GLSL 已通过 OpenGL/Vulkan 离屏原生输出对照，Vulkan 创建 program 时编译 SPIR-V。
+
+两个场景各四条路径的 2K 全屏旧/新/新/旧对照逐字节一致，FPS 差值
+−3.39～+0.76，满足本机 ±5 帧标准。完整数据、失败测试的旧版复现及范围见
+[显式 RGI 迁移与验收](docs/RGI_EXPLICIT_COMMANDS.md)。
+完整 Vulkan 旧材质/FrameGraph/窗口/SDK 仍待实现；所有平台和所有交互示例并未验收。
+下面第一阶段记录保留历史意义，不能替代本轮显式主路径的结果。
+
+## 2026-11-30：RGI 第一阶段状态
+
+已将当前 OpenGL 实现收进 `OpenGLDrv`，保留 `Renderer`、J3MD/J3M/J3O、FrameGraph 与 `GLRenderer` 兼容入口；公共接口和新增资源使用 RGI 前缀。`VulkanDrv` 已在本机验证独立离屏资源命令子集，尚未实现完整材质、FrameGraph、窗口交换链和 SDK 预览。使用、像素对照及分项性能记录见 [RGI 迁移记录](docs/RGI_MIGRATION.md) 和 [资源后端验证](docs/RGI_RESOURCE_BACKENDS.md)。
+
+后续继续按阶段推进 Vulkan 材质 shader 契约、逐资源访问/布局与队列同步、窗口呈现和 SDK 嵌入；不能将本轮的最小 Vulkan 验证视作完整后端交付。每个阶段保持旧 OpenGL 的画面和性能回归，Windows 呈现基线仍按下方 P0 执行。
+
 更新日期：2026-11-27。本文是开发方案，不是已完成功能列表。
 
 2026-11-20：本地 TAA 新增静态边缘连续帧回归，修正重建坐标、深度量化拒绝和退化颜色裁剪。128×96 单位对比度测试的最坏通道变化从 1.0 降至约 0.189；仍有残余波动，新增采样开销待测。详见 DEV_HANDOFF.md。
@@ -659,3 +679,9 @@ UE 的 Game Thread、Render Thread、RHI Thread 分别可概括为游戏状态�
 - [ ] 接入 GPU Scene 的 Pass 分组与命令生成、顶点外扩后的剔除／阴影包围体、各层位移与风动的运动历史。FrameGraph 按阶段消费绘制记录，不为每个物体／壳层创建独立图节点。补齐 Forward／Deferred、SinglePass／MultiPass、同阶段多 GBuffer、跨队列、阴影、运动向量、骨骼／Morph 共享姿态及旧材质的正确性验证和成本测量。
 
 提醒约定：下次读取 Markdown 刷新上下文并列出待办，或继续 ShaderNode、声明式物体多 Pass、Fur／Shell、GBuffer 材质与相关管线开发时，主动提醒本项并引用 [multpass.md](multpass.md)，以便与用户确认并推进。当前为计划，未获实施指令前不自动开发；这是接续工作提醒，不是定时通知。
+
+## 已实现：ShaderNode 默认纹理保存（2026-11-30）
+
+- [ ] 修复材质图中用户给 Texture2D 参数选择的纹理没有成为材质默认值的问题。复现：在 `TestMatDef.j3md` 的 FragmentShader 图中给 `NoiseF` 选择纹理并连接到 `TextureFetch.textureMap`。节点缩略图和输出预览显示了所选纹理，但切到 Text 页，`MaterialParameters` 仍只有 `Texture2D NoiseF`，另有自动生成的 `ShaderNodeFallbackTexture2D` 引用白色 `white.dds`。
+- [ ] 期望与验收：给 Texture2D 节点明确赋值并保存后，J3MD 应把所选资源路径写为对应参数的默认值，例如 `Texture2D NoiseF : "Textures/…/Noise.dds"`。重开材质图、切换到 Text 页及运行时加载一个没有覆盖该参数的材质，都应看到同一张纹理。检查替换、清除、撤销重做及 flip/repeat 的保存；已有 J3M 的显式纹理覆盖继续优先。自动生成的白图仅作为没有用户纹理时的回退。排查时对照现有的 Use Preview as Material Default 操作，确认节点赋值与默认值写入的衔接。
+  - 当前进度：SDK 已将节点纹理和 Flip/Repeat 持久化为 J3MD 参数默认值。已验证写入、保存后重新创建节点、材质实例继承和实际 OpenGL 预览。整包 SDK 由用户构建后验收。新增 Texture3D 和 TextureArray 赋值，运行时加载依赖同一轮引擎 KTX 更新。详见两仓库 DEV_HANDOFF.md。

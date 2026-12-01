@@ -9,17 +9,38 @@ uniform vec2 m_ProjectionScale;
 uniform float m_Radius;
 uniform float m_Bias;
 uniform bool m_Orthographic;
+
+// Half-resolution AO queries can land between full-resolution depth texels.
+// Use the center of the chosen texel for both the read and the view ray.
+vec2 depthTexelCenter(vec2 uv, vec2 size, vec2 texelSize) {
+    vec2 pixel = clamp(floor(uv * size + 0.0001), vec2(0.0), size - 1.0);
+    return (pixel + 0.5) * texelSize;
+}
+
+vec3 aoViewPosition(vec2 center, float depth) {
+    vec4 p = m_InverseProjection * vec4(center * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+}
+
 void main() {
-    if (sceneDepth(texCoord) >= 0.999999) {
+    vec2 depthSize = vec2(getTextureSize(m_DepthTexture));
+    vec2 depthTexelSize = 1.0 / depthSize;
+    vec2 center = depthTexelCenter(texCoord, depthSize, depthTexelSize);
+    float centerDepth = sceneDepth(center);
+    if (centerDepth >= 0.999999) {
         gl_FragColor = vec4(1.0, 65504.0, 0.0, 1.0);
         return;
     }
-    vec3 p = viewPosition(texCoord);
+    vec3 p = aoViewPosition(center, centerDepth);
     vec2 uv = clamp(texCoord, m_PixelSize, 1.0 - m_PixelSize);
-    vec3 left = p - viewPosition(uv - vec2(m_PixelSize.x, 0.0));
-    vec3 right = viewPosition(uv + vec2(m_PixelSize.x, 0.0)) - p;
-    vec3 down = p - viewPosition(uv - vec2(0.0, m_PixelSize.y));
-    vec3 up = viewPosition(uv + vec2(0.0, m_PixelSize.y)) - p;
+    vec2 leftUV = depthTexelCenter(uv - vec2(m_PixelSize.x, 0.0), depthSize, depthTexelSize);
+    vec2 rightUV = depthTexelCenter(uv + vec2(m_PixelSize.x, 0.0), depthSize, depthTexelSize);
+    vec2 downUV = depthTexelCenter(uv - vec2(0.0, m_PixelSize.y), depthSize, depthTexelSize);
+    vec2 upUV = depthTexelCenter(uv + vec2(0.0, m_PixelSize.y), depthSize, depthTexelSize);
+    vec3 left = p - aoViewPosition(leftUV, sceneDepth(leftUV));
+    vec3 right = aoViewPosition(rightUV, sceneDepth(rightUV)) - p;
+    vec3 down = p - aoViewPosition(downUV, sceneDepth(downUV));
+    vec3 up = aoViewPosition(upUV, sceneDepth(upUV)) - p;
     vec3 dx = abs(left.z) < abs(right.z) ? left : right;
     vec3 dy = abs(down.z) < abs(up.z) ? down : up;
     vec3 n = cross(dx, dy);
@@ -44,10 +65,12 @@ void main() {
             if (any(lessThan(q, m_PixelSize * 0.5)) || any(greaterThan(q, 1.0 - m_PixelSize * 0.5))) {
                 continue;
             }
-            if (sceneDepth(q) >= 0.999999) {
+            vec2 sampleUV = depthTexelCenter(q, depthSize, depthTexelSize);
+            float sampleDepth = sceneDepth(sampleUV);
+            if (sampleDepth >= 0.999999) {
                 continue;
             }
-            vec3 delta = viewPosition(q) - p;
+            vec3 delta = aoViewPosition(sampleUV, sampleDepth) - p;
             float distanceSquared = dot(delta, delta);
             float attenuation = max(0.0, 1.0 - distanceSquared / (m_Radius * m_Radius));
             float cosine = dot(n, delta) * inversesqrt(max(distanceSquared, 0.0000001));

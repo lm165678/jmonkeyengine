@@ -103,18 +103,10 @@ public final class GpuSceneGeometry extends Geometry {
 
     /** Called by ordinary technique logic after shader, lights and render states are bound. */
     public void draw(Renderer renderer) {
-        if (attribute.getId() != transforms.getId()) {
-            attribute.resetObject();
-            attribute.setId(transforms.getId());
-        }
-        attribute.clearUpdateNeeded();
+        renderer.shareVertexBufferStorage(attribute, transforms);
         VertexBuffer[] drawAttributes = attributes;
         if (previousTransforms != null) {
-            if (previousAttribute.getId() != previousTransforms.getId()) {
-                previousAttribute.resetObject();
-                previousAttribute.setId(previousTransforms.getId());
-            }
-            previousAttribute.clearUpdateNeeded();
+            renderer.shareVertexBufferStorage(previousAttribute, previousTransforms);
             drawAttributes = temporalAttributes;
         }
         if (compacted != null) {

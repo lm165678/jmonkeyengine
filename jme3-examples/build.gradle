@@ -12,6 +12,29 @@ plugins {
 
 ext.mainClassName = 'jme3test.TestChooser'
 
+// Vulkan is resolved only for its explicit diagnostic task, not default examples.
+configurations {
+    rgiVulkanRuntime
+}
+dependencies {
+    rgiVulkanRuntime project(':jme3-vulkan')
+}
+tasks.register('rgiOpenGLResourceSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.renderer.TestRGIResources'
+    workingDir rootProject.projectDir
+}
+tasks.register('rgiVulkanResourceSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn classes, ':jme3-vulkan:classes'
+    classpath = sourceSets.main.runtimeClasspath + configurations.rgiVulkanRuntime
+    mainClass = 'jme3test.renderer.TestRGIResources'
+    args '--vulkan'
+    workingDir rootProject.projectDir
+}
+
 ['generatedTextureMappingDemo', 'generatedTextureMappingSmoke'].each { taskName ->
     tasks.register(taskName, JavaExec) {
         group = taskName.endsWith('Smoke') ? 'verification' : 'application'
@@ -1309,6 +1332,15 @@ tasks.register('giEnvironmentSpecularSmoke', JavaExec) {
     dependsOn 'classes'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'jme3test.light.TestGiEnvironmentSpecular'
+    args '--verify'
+    enableAssertions = true
+}
+
+tasks.register('rgiRendererParitySmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.renderpath.TestRGIRendererParity'
     args '--verify'
     enableAssertions = true
 }

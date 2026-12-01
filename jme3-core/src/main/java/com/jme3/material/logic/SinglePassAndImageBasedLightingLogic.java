@@ -150,7 +150,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
         lightProbes.clear();
         if (startIndex != 0) {
             // apply additive blending for 2nd and future passes
-            rm.getRenderer().applyRenderState(ADDITIVE_LIGHT);
+            rm.getRenderer().prepareRenderState(ADDITIVE_LIGHT);
             ambientColor.setValue(VarType.Vector4, ColorRGBA.Black);
         } else {
             extractIndirectLights(lightList,true);
@@ -296,12 +296,12 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
         int batchSize = renderManager.getSinglePassLightBatchSize();
         if (lights.size() == 0) {
             updateLightListUniforms(shader, geometry, lights, batchSize, renderManager, 0, shadowUnits);
-            renderer.setShader(shader);
+            renderer.prepareShader(shader);
             renderMeshFromGeometry(renderer, geometry);
         } else {
             while (nbRenderedLights < lights.size()) {
                 nbRenderedLights = updateLightListUniforms(shader, geometry, lights, batchSize, renderManager, nbRenderedLights, shadowUnits);
-                renderer.setShader(shader);
+                renderer.prepareShader(shader);
                 renderMeshFromGeometry(renderer, geometry);
             }
         }

@@ -33,6 +33,7 @@ package com.jme3.texture;
 
 import com.jme3.renderer.opengl.GL2;
 import com.jme3.renderer.opengl.GL4;
+import com.jme3.renderer.opengl.OpenGLDrv;
 import com.jme3.renderer.opengl.TextureUtil;
 import java.util.Objects;
 
@@ -54,25 +55,22 @@ public class TextureImage {
         /**
          * The image can only be read from in a shader.
          */
-        ReadOnly(true, false, GL2.GL_READ_ONLY),
+        ReadOnly(true, false),
         
         /**
          * The image can only be written to in a shader.
          */
-        WriteOnly(false, true, GL2.GL_WRITE_ONLY),
+        WriteOnly(false, true),
         
         /**
          * The image can both be written to and read from in a shader.
          */
-        ReadWrite(true, true, GL2.GL_READ_WRITE);
+        ReadWrite(true, true);
         
         private final boolean read, write;
-        private final int glEnum;
-
-        private Access(boolean read, boolean write, int glEnum) {
+        private Access(boolean read, boolean write) {
             this.read = read;
             this.write = write;
-            this.glEnum = glEnum;
         }
         
         /**
@@ -94,12 +92,13 @@ public class TextureImage {
         }
         
         /**
-         * Corresponding OpenGL enum.
+         * Corresponding OpenGL enum for legacy backend extensions.
+         * New callers should use the read/write semantics and Renderer binding.
          * 
          * @return 
          */
         public int getGlEnum() {
-            return glEnum;
+            return OpenGLDrv.RGIGetImageAccess(this);
         }
         
     }
@@ -143,9 +142,7 @@ public class TextureImage {
      * @param unit texture unit to bind to
      */
     public void bindImage(GL4 gl4, TextureUtil texUtil, int unit) {
-        Image img = texture.getImage();
-        gl4.glBindImageTexture(unit, img.getId(), level, isLayered(), Math.max(layer, 0),
-                access.getGlEnum(), texUtil.getImageFormat(img.getFormat(), false).internalFormat);
+        OpenGLDrv.RGIBindTextureImage(gl4, texUtil, this, unit);
     }
     
     /**

@@ -1,0 +1,9 @@
+{
+    "lwjgl-shaderc-3.4.3.jar": "82c7b5270d2c78458f5720c639459710c8f086ca050eea9ab0c44256fee7a626",
+    "lwjgl-shaderc-3.4.3-natives-windows.jar": "e8e631d007b36edf1440cb4d42654a9b5c03bcb91b9c333c6a81ec6a3911f8bc",
+    "lwjgl-shaderc-3.4.3-natives-windows-arm64.jar": "2413e18fa5a76be7a3ec43318cdb8652113a4e3b686a36490c0d73f349646522",
+    "lwjgl-shaderc-3.4.3-natives-linux.jar": "0dced6d3362cbcd68d8ac9a07f2ce045c604a9abce371e1f66c77cfb837f7fd7",
+    "lwjgl-shaderc-3.4.3-natives-linux-arm64.jar": "a90595c02032464514662fae2f1590ea07db4af09745be8a0cb50fb6aeeae2fc",
+    "lwjgl-shaderc-3.4.3-natives-macos.jar": "e435c941dd2520584c4ea4c982e6fbd66b1ea0e8799b4703fe43659e28b03e7e",
+    "lwjgl-shaderc-3.4.3-natives-macos-arm64.jar": "e72b613dd7fa43410469ae10833f386feb1a5d203694ac1e4b8c64f482938b8d"
+}

@@ -1,5 +1,7 @@
 package com.jme3.renderer.gpuscene;
 
+import com.jme3.renderer.rgi.RGIBarrier;
+
 import com.jme3.asset.AssetManager;
 import com.jme3.bounding.BoundingBox;
 import com.jme3.bounding.BoundingSphere;
@@ -1058,7 +1060,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 batch.temporalCommit.dispatchCompute(manager, (batch.instances.size() + 63) / 64, 1, 1);
             }
         }
-        manager.getRenderer().memoryBarrier(0x2000);
+        manager.getRenderer().resourceBarrier(RGIBarrier.STORAGE_BUFFER);
     }
 
     private void prepareQueue(RenderQueue queue) {
@@ -1814,7 +1816,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 compact.dispatchCompute(manager, (proxies.size() + 63) / 64, 1, 1);
             }
             // SSBO output is consumed both as indirect commands and vertex attributes.
-            manager.getRenderer().memoryBarrier(0x2041);
+            manager.getRenderer().resourceBarrier(RGIBarrier.STORAGE_BUFFER | RGIBarrier.INDIRECT_COMMAND | RGIBarrier.VERTEX_BUFFER);
         }
     }
 

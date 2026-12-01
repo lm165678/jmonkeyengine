@@ -32,6 +32,7 @@
 package com.jme3.renderer.opengl;
 
 import com.jme3.renderer.Renderer;
+import com.jme3.renderer.rgi.RGIFence;
 import com.jme3.util.NativeObject;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,7 +51,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @see GL4#glClientWaitSync(GLFence, int, long)
  * @see GL4#glDeleteSync(GLFence)
  */
-public class GLFence extends NativeObject {
+public class GLFence extends RGIFence {
     private final static AtomicInteger nextUniqueId = new AtomicInteger(1);
     private Object nativeSync;
 

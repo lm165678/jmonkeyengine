@@ -59,12 +59,12 @@ final class DeferredProbeGiPass {
             } else if (phase == 2) {
                 texture(renderer, shader, "GiReconstructionMask", 11, source.getColorTexture(2));
             }
-            renderer.applyRenderState(state);
+            renderer.prepareRenderState(state);
             if (phase == 2) {
                 renderer.setBackgroundColor(com.jme3.math.ColorRGBA.BlackNoAlpha);
                 renderer.clearBuffers(true, false, false);
             }
-            renderer.setShader(shader);
+            renderer.prepareShader(shader);
             renderer.renderMesh(frame.resources.quad, 0, 1, null);
         } finally {
             renderer.setFrameBuffer(frame.viewport.getOutputFrameBuffer());

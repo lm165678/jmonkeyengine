@@ -108,6 +108,7 @@ include 'jme3-terrain'
 include 'jme3-desktop'
 include 'jme3-lwjgl'
 include 'jme3-lwjgl3'
+include 'jme3-vulkan'
 include 'jme3-saferallocator'
 
 // Other external dependencies

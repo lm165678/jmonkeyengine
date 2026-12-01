@@ -75,9 +75,9 @@ public class GlRendererFrameBufferLifecycleEdgeTest extends FrameBufferTestSuppo
         Texture2D old = texture();
         renderer.setTexture(0, old);
         final int id = old.getImage().getId();
-        Field managerField = GLRenderer.class.getDeclaredField("objManager");
+        Field managerField = OpenGLDrv.class.getDeclaredField("objManager");
         managerField.setAccessible(true);
-        NativeObjectManager manager = (NativeObjectManager) managerField.get(renderer);
+        NativeObjectManager manager = (NativeObjectManager) managerField.get(renderer.getRGI());
         Field mapField = NativeObjectManager.class.getDeclaredField("refMap");
         mapField.setAccessible(true);
         Reference<?> ref = (Reference<?>) ((Map<?, ?>) mapField.get(manager))

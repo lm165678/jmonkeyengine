@@ -57,6 +57,8 @@ public class TextureProcessor implements AssetProcessor {
             tex = new TextureCubeMap();
         } else if (texKey.getTextureTypeHint() == Texture.Type.ThreeDimensional) {
             tex = new Texture3D();
+        } else if (texKey.getTextureTypeHint() == Texture.Type.TwoDimensionalArray) {
+            tex = new TextureArray();
         } else {
             tex = new Texture2D();
         }

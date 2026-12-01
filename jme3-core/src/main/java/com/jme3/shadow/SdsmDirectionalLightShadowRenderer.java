@@ -43,8 +43,6 @@ import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.Renderer;
-import com.jme3.renderer.opengl.GL4;
-import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.renderer.queue.GeometryList;
 import com.jme3.renderer.queue.RenderQueue.ShadowMode;
 import com.jme3.scene.Geometry;
@@ -123,7 +121,7 @@ public class SdsmDirectionalLightShadowRenderer extends AbstractShadowRenderer {
     }
 
     /**
-     * Initializes the GL interfaces for compute shader operations.
+     * Initializes the backend service for compute shader operations.
      * Called on first frame when RenderManager is available.
      */
     private void initGL() {
@@ -132,20 +130,7 @@ public class SdsmDirectionalLightShadowRenderer extends AbstractShadowRenderer {
         }
 
         Renderer renderer = renderManager.getRenderer();
-        if (!(renderer instanceof GLRenderer)) {
-            throw new UnsupportedOperationException("SdsmDirectionalLightShadowRenderer requires GLRenderer");
-        }
-
-        GLRenderer glRenderer = (GLRenderer) renderer;
-
-
-        GL4 gl4 = glRenderer.getGl4();
-
-        if (gl4 == null) {
-            throw new UnsupportedOperationException("SDSM shadows require OpenGL 4.3 or higher");
-        }
-
-        sdsmFitter = new SdsmFitter(gl4, renderer, assetManager);
+        sdsmFitter = new SdsmFitter(renderer, assetManager);
         glInitialized = true;
     }
 

@@ -123,7 +123,7 @@ final class DeferredLightingPass implements DeferredPass {
             uniform(shader, "AmbientColor", VarType.Vector3, ambient);
             resolution.set(camera.getWidth(), camera.getHeight());
             uniform(shader, "Resolution", VarType.Vector2, resolution);
-            renderer.applyRenderState(lightingState);
+            renderer.prepareRenderState(lightingState);
             int temporalUnit = rm.bindManagedShadows(shader, 9);
             uniform(shader, "TemporalOutput", VarType.Boolean, temporal);
             uniform(shader, "TemporalVelocity", VarType.Int, temporal ? temporalUnit : 0);
@@ -139,7 +139,7 @@ final class DeferredLightingPass implements DeferredPass {
                     probeGi.bind(renderer, shader, frame.resources.giReceivers, giUnit);
                 }
             }
-            renderer.setShader(shader);
+            renderer.prepareShader(shader);
             renderer.renderMesh(frame.resources.quad, 0, 1, null);
             return true;
         } finally {

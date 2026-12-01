@@ -1,5 +1,7 @@
 package com.jme3.renderer.fog;
 
+import com.jme3.renderer.rgi.RGIBarrier;
+
 import com.jme3.asset.AssetManager;
 import com.jme3.light.DirectionalLight;
 import com.jme3.light.Light;
@@ -44,7 +46,7 @@ import java.util.Arrays;
 public final class VolumetricFogRenderer implements AutoCloseable {
     private static final int TILE = 8;
     private static final int SLICES = 48;
-    private static final int IMAGE_AND_TEXTURE_BARRIER = 0x28;
+    private static final int IMAGE_AND_TEXTURE_BARRIER = RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE;
     private static final String MATERIAL_PATH = "Common/MatDefs/VolumetricFog/";
 
     private final Material injection;
@@ -240,12 +242,12 @@ public final class VolumetricFogRenderer implements AutoCloseable {
         Renderer renderer = manager.getRenderer();
         renderDevice = renderer;
         injection.dispatchCompute(manager, divide(width, 4), divide(heightPixels, 4), SLICES / 4);
-        renderer.memoryBarrier(IMAGE_AND_TEXTURE_BARRIER);
+        renderer.resourceBarrier(IMAGE_AND_TEXTURE_BARRIER);
         integratedImage.setUpdateNeeded();
         integration.setParam("IntegratedImage", VarType.Image3D, integratedImage);
         integration.setTexture("InjectionVolume", injected[writeIndex]);
         integration.dispatchCompute(manager, columns, rows, 1);
-        renderer.memoryBarrier(IMAGE_AND_TEXTURE_BARRIER);
+        renderer.resourceBarrier(IMAGE_AND_TEXTURE_BARRIER);
 
         previousProjection.set(projection);
         previousDepthRow.set(depthRow);

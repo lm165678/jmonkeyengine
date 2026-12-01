@@ -286,15 +286,15 @@ class NativeResourceDeletionTest {
     }
 
     private static NativeObjectManager manager(GLRenderer renderer) throws Exception {
-        Field field = GLRenderer.class.getDeclaredField("objManager");
+        Field field = OpenGLDrv.class.getDeclaredField("objManager");
         field.setAccessible(true);
-        return (NativeObjectManager) field.get(renderer);
+        return (NativeObjectManager) field.get(renderer.getRGI());
     }
 
     private static RenderContext context(GLRenderer renderer) throws Exception {
-        Field field = GLRenderer.class.getDeclaredField("context");
+        Field field = OpenGLDrv.class.getDeclaredField("context");
         field.setAccessible(true);
-        return (RenderContext) field.get(renderer);
+        return (RenderContext) field.get(renderer.getRGI());
     }
 
     private static final class RecordingGl implements InvocationHandler {

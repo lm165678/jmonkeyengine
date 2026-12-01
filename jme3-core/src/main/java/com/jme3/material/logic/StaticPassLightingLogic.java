@@ -176,7 +176,7 @@ public final class StaticPassLightingLogic extends DefaultTechniqueDefLogic {
         Renderer renderer = renderManager.getRenderer();
         Matrix4f viewMatrix = renderManager.getCurrentCamera().getViewMatrix();
         updateLightListUniforms(viewMatrix, shader, lights);
-        renderer.setShader(shader);
+        renderer.prepareShader(shader);
         renderMeshFromGeometry(renderer, geometry);
     }
 

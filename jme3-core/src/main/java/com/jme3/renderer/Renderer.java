@@ -58,6 +58,18 @@ import java.util.EnumSet;
  */
 public interface Renderer {
     /**
+     * Publishes shader writes for the specified backend-neutral consumer domains.
+     * Use {@link com.jme3.renderer.rgi.RGIBarrier} flags; its example documents
+     * dispatch, publication and consumption. This call stays on the render thread
+     * and does not wait for CPU completion. The default retains legacy Renderer
+     * implementations; RGI adapters dispatch directly to their backend.
+     * @param domains bitwise combination of RGIBarrier flags, or ALL
+     */
+    default void resourceBarrier(int domains) {
+        memoryBarrier(com.jme3.renderer.opengl.OpenGLBarrierMapping.toNative(domains));
+    }
+
+    /**
      * Begins a named GPU capture group. Unsupported backends safely do nothing.
      * FrameGraph calls this automatically for each pass; pair manual calls in
      * try/finally with popDebugGroup, on the render thread.
@@ -154,8 +166,31 @@ public interface Renderer {
      * GL calls so that the state is applied.
      *
      * @param state the RenderState to apply
+     * @deprecated Use {@link #prepareRenderState(RenderState)} for drawing.
+     * This compatibility entry point immediately commits native state.
      */
+    @Deprecated
     public void applyRenderState(RenderState state);
+
+    /**
+     * Stages fixed-function state for the next graphics pipeline. RGI adapters
+     * consume it at draw time; other renderers retain their established behavior.
+     * Use on the render thread and keep the description stable until the draw.
+     * No resources or pipeline objects are allocated by this staging call.
+     * <pre>{@code
+     * // 第一步：普通应用使用 Material；自定义渲染先准备管线状态。
+     * renderer.prepareRenderState(RenderState.DEFAULT);
+     * // 第二步：设置 shader 参数，再准备管线 shader。
+     * renderer.prepareShader(shader);
+     * // 第三步：Mesh 在适配层拆为 RGI 资源和 Draw；绘制时状态生效。
+     * renderer.renderMesh(mesh, 0, 1, null);
+     * // 第四步：下一次绘制显式准备自己的状态，不依赖原生 GL 状态。
+     * }</pre>
+     * @param state graphics state description
+     */
+    default void prepareRenderState(RenderState state) {
+        applyRenderState(state);
+    }
 
     /**
      * Sets the range of the depth values for objects. All rendered
@@ -209,8 +244,30 @@ public interface Renderer {
      * uniform data is updated and the shader is set.
      *
      * @param shader The shader to use for rendering.
+     * @deprecated Use {@link #prepareShader(Shader)} for draw/dispatch. This
+     * compatibility method immediately compiles, uploads parameters and binds.
      */
+    @Deprecated
     public void setShader(Shader shader);
+
+    /**
+     * Stages the program and its current bindings for the next draw or dispatch.
+     * Uniform/buffer values are consumed at that command, so callers must not
+     * change them concurrently. This is not a preload operation. Materials keep
+     * their normal shader declarations in J3MD files.
+     * <pre>{@code
+     * // 第一步：在渲染线程写入这一批次的参数。
+     * shader.getUniform("m_Count").setValue(VarType.Int, count);
+     * // 第二步：准备 program；不会假定此时原生 API 已绑定。
+     * renderer.prepareShader(shader);
+     * // 第三步：dispatch 或 renderMesh 消费参数，随后可准备下一批次。
+     * renderer.dispatchCompute(1, 1, 1);
+     * }</pre>
+     * @param shader program and bindings to consume at draw/dispatch
+     */
+    default void prepareShader(Shader shader) {
+        setShader(shader);
+    }
 
     /**
      * Returns a bindless handle for an uploaded texture. Requires BindlessTextures.
@@ -1038,5 +1095,25 @@ public interface Renderer {
             com.jme3.shader.bufferobject.BufferObject commands, long byteOffset, int drawCount,
             com.jme3.scene.VertexBuffer[] instanceData, int[] sourceVertexCounts) {
         renderMeshMultiDrawIndirect(mesh, commands, byteOffset, drawCount, instanceData);
+    }
+
+    /**
+     * Rebinds a non-owning vertex view to storage already uploaded for a buffer.
+     * The source owns allocation and disposal; do not upload or dispose the view
+     * independently. Call again after source recreation on the rendering thread.
+     * This operation does not upload, copy or wait for GPU work.
+     * <pre>{@code
+     * // 第一步：由原有资源路径上传实例缓冲，并保留其所有权。
+     * renderer.updateShaderStorageBufferObjectData(transforms);
+     * // 第二步：把预先创建的顶点视图关联到该存储，不复制 GPU 数据。
+     * renderer.shareVertexBufferStorage(instanceView, transforms);
+     * // 第三步：绘制使用该视图；源缓冲重建后再次关联，视图不能单独释放。
+     * renderer.renderMesh(mesh, 0, instanceCount, instanceViews);
+     * }</pre>
+     * @param view preconfigured vertex attribute view without independent ownership
+     * @param source uploaded GPU buffer supplying the view's storage
+     */
+    default void shareVertexBufferStorage(VertexBuffer view, BufferObject source) {
+        throw new UnsupportedOperationException("Shared vertex storage is unavailable");
     }
 }

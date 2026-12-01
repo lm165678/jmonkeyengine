@@ -96,7 +96,7 @@ public final class MultiPassLightingLogic extends DefaultTechniqueDefLogic {
                 shader.getUniform("g_IsFirstLightPass").setValue(VarType.Boolean, false);
                 ambientColor.setValue(VarType.Vector4, ColorRGBA.Black);
                 // apply additive blending for 2nd and future lights
-                r.applyRenderState(ADDITIVE_LIGHT);
+                r.prepareRenderState(ADDITIVE_LIGHT);
                 isSecondLight = false;
             }
 
@@ -160,7 +160,7 @@ public final class MultiPassLightingLogic extends DefaultTechniqueDefLogic {
                     throw new UnsupportedOperationException("Unknown type of light: " + l.getType());
             }
             vars.release();
-            r.setShader(shader);
+            r.prepareShader(shader);
             renderMeshFromGeometry(r, geometry);
         }
 
@@ -171,7 +171,7 @@ public final class MultiPassLightingLogic extends DefaultTechniqueDefLogic {
             ambientColor.setValue(VarType.Vector4, getAmbientColor(lights, false, ambientLightColor));
             lightColor.setValue(VarType.Vector4, ColorRGBA.BlackNoAlpha);
             lightPos.setValue(VarType.Vector4, NULL_DIR_LIGHT);
-            r.setShader(shader);
+            r.prepareShader(shader);
             renderMeshFromGeometry(r, geometry);
         }
     }

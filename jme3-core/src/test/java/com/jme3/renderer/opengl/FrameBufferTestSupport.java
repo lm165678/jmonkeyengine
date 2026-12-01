@@ -92,9 +92,9 @@ abstract class FrameBufferTestSupport {
     }
 
     Reference<?> registeredReference(FrameBuffer framebuffer) throws ReflectiveOperationException {
-        Field managerField = GLRenderer.class.getDeclaredField("objManager");
+        Field managerField = OpenGLDrv.class.getDeclaredField("objManager");
         managerField.setAccessible(true);
-        NativeObjectManager manager = (NativeObjectManager) managerField.get(renderer);
+        NativeObjectManager manager = (NativeObjectManager) managerField.get(renderer.getRGI());
         Field mapField = NativeObjectManager.class.getDeclaredField("refMap");
         mapField.setAccessible(true);
         Map<?, ?> map = (Map<?, ?>) mapField.get(manager);

@@ -40,6 +40,7 @@ import com.jme3.texture.Texture2D;
 import com.jme3.texture.Texture3D;
 import com.jme3.texture.TextureArray;
 import com.jme3.texture.TextureCubeMap;
+import com.jme3.texture.image.ColorSpace;
 import java.io.DataOutput;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -110,7 +111,8 @@ public class KTXWriter {
             out.write(fileIdentifier);
             //endianness
             out.writeInt(0x04030201);
-            GLImageFormat format = getGlFormat(image.getFormat());
+            boolean array = textureType == TextureArray.class;
+            GLImageFormat format = getGlFormat(image.getFormat(), array && image.getColorSpace() == ColorSpace.sRGB);
             //glType
             out.writeInt(format.dataType);
             //glTypeSize
@@ -126,9 +128,12 @@ public class KTXWriter {
             //pixelHeight
             out.writeInt(image.getHeight());
 
-            int pixelDepth = 1;
+            int pixelDepth = array ? 0 : 1;
             int numberOfArrayElements = 1;
             int numberOfFaces = 1;
+            if (array) {
+                numberOfArrayElements = image.getData().size();
+            }
             if (image.getDepth() > 1) {
                 //pixelDepth
                 if (textureType == Texture3D.class) {
@@ -136,10 +141,6 @@ public class KTXWriter {
                 }
             }
             if(image.getData().size()>1){
-                //numberOfArrayElements
-                if (textureType == TextureArray.class) {
-                    numberOfArrayElements = image.getData().size();
-                }
                 //numberOfFaces                
                 if (textureType == TextureCubeMap.class) {
                     numberOfFaces = image.getData().size();
@@ -182,6 +183,23 @@ public class KTXWriter {
                     imageSize = image.getMipMapSizes()[mipLevel];
                 } else {
                     imageSize = width * height * image.getFormat().getBitsPerPixel() / 8;
+                }
+                if (array) {
+                    int rowSize = imageSize / height;
+                    int rowPadding = (4 - rowSize % 4) % 4;
+                    out.writeInt((rowSize + rowPadding) * height * numberOfArrayElements);
+                    for (ByteBuffer layer : image.getData()) {
+                        ByteBuffer buffer = layer.duplicate();
+                        buffer.position(offset);
+                        byte[] row = new byte[rowSize];
+                        for (int y = 0; y < height; y++) {
+                            buffer.get(row);
+                            out.write(row);
+                            pad(rowPadding, out);
+                        }
+                    }
+                    offset += imageSize;
+                    continue;
                 }
                 out.writeInt(imageSize);
 
@@ -263,10 +281,11 @@ public class KTXWriter {
      * @param format
      * @return 
      */
-    private GLImageFormat getGlFormat(Image.Format format) {
+    private GLImageFormat getGlFormat(Image.Format format, boolean srgb) {
         EnumSet<Caps> caps = EnumSet.allOf(Caps.class);
         GLImageFormat[][] formats = GLImageFormats.getFormatsForCaps(caps);
-        return formats[0][format.ordinal()];
+        GLImageFormat srgbFormat = formats[1][format.ordinal()];
+        return srgb && srgbFormat != null ? srgbFormat : formats[0][format.ordinal()];
     }
 
     /**

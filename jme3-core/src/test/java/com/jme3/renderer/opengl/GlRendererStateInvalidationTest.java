@@ -682,6 +682,15 @@ public class GlRendererStateInvalidationTest {
         @Override
         public Object invoke(Object proxy, Method method, Object[] arguments) {
             String name = method.getName();
+            if (name.equals("glIsEnabled")) {
+                return enables.getOrDefault((Integer) arguments[0], false);
+            }
+            if (name.equals("glGetFloat")) {
+                java.nio.FloatBuffer range = (java.nio.FloatBuffer) arguments[1];
+                range.put(0, 1f);
+                range.put(1, 8f);
+                return null;
+            }
             // Production GLES/WebGL adapters expose GL2 for compatibility,
             // but glPolygonMode is a no-op rather than a native GL call.
             if (name.equals("glPolygonMode") && !surface.desktop) {

@@ -734,7 +734,7 @@ public final class ShadowManager implements AutoCloseable {
         try {
             renderer.setFrameBuffer(target);
             renderer.clearClipRect();
-            renderer.applyRenderState(copyState);
+            renderer.prepareRenderState(copyState);
             for (int index = 0; index < active.size(); index++) {
                 Slot slot = active.get(index);
                 int row = index * RECORD_WIDTH * 16;
@@ -786,7 +786,7 @@ public final class ShadowManager implements AutoCloseable {
                     bindTexture(renderer, 0, slot.renderer.shadowMaps[map]);
                     // Raw shaders must also follow Shader's m_/g_ uniform naming contract.
                     copyShader.getUniform("m_Depth").setValue(VarType.Int, 0);
-                    renderer.setShader(copyShader);
+                    renderer.prepareShader(copyShader);
                     renderer.renderMesh(quad, 0, 1, null);
                 }
             }

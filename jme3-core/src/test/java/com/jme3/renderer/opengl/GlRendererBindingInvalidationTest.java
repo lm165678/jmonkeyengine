@@ -359,7 +359,7 @@ public class GlRendererBindingInvalidationTest {
         assertEquals(defaultId, driver.readFramebuffer);
         assertEquals(defaultId, driver.context.boundFBO);
         assertNull(driver.context.boundFB);
-        assertSame(override, driver.renderer.getCurrentFrameBuffer());
+        assertNull(driver.renderer.getCurrentFrameBuffer());
         assertEquals(-1, override.getId());
         assertEquals(0, driver.countCalls("glGenFramebuffersEXT"));
         assertEquals(0, driver.countCalls("glGenRenderbuffersEXT"));
@@ -392,7 +392,7 @@ public class GlRendererBindingInvalidationTest {
         assertEquals(77, driver.readFramebuffer);
         assertEquals(77, driver.context.boundFBO);
         assertNull(driver.context.boundFB);
-        assertSame(override, driver.renderer.getCurrentFrameBuffer());
+        assertNull(driver.renderer.getCurrentFrameBuffer());
         assertEquals(0, driver.countCalls("glGenFramebuffersEXT"));
         assertEquals(0, driver.countCalls("glGenRenderbuffersEXT"));
     }
@@ -649,19 +649,19 @@ public class GlRendererBindingInvalidationTest {
             renderer.getLimits().put(Limits.RenderBufferSize, 1024);
             renderer.getLimits().put(Limits.FrameBufferAttachments, 16);
             renderer.getLimits().put(Limits.TextureSize, 1024);
-            Field contextField = GLRenderer.class.getDeclaredField("context");
+            Field contextField = OpenGLDrv.class.getDeclaredField("context");
             contextField.setAccessible(true);
-            context = (RenderContext) contextField.get(renderer);
-            Field textureUtilField = GLRenderer.class.getDeclaredField("texUtil");
+            context = (RenderContext) contextField.get(renderer.getRGI());
+            Field textureUtilField = OpenGLDrv.class.getDeclaredField("texUtil");
             textureUtilField.setAccessible(true);
-            TextureUtil textureUtil = (TextureUtil) textureUtilField.get(renderer);
+            TextureUtil textureUtil = (TextureUtil) textureUtilField.get(renderer.getRGI());
             textureUtil.initialize(renderer.getCaps());
         }
 
         private void setDefaultFramebuffer(int value) throws ReflectiveOperationException {
-            Field field = GLRenderer.class.getDeclaredField("defaultFBO");
+            Field field = OpenGLDrv.class.getDeclaredField("defaultFBO");
             field.setAccessible(true);
-            field.setInt(renderer, value);
+            field.setInt(renderer.getRGI(), value);
         }
 
         private void setNativeFramebuffer(int value) {

@@ -1,0 +1,57 @@
+dependencies {
+    api project(':jme3-core')
+    implementation libs.lwjgl3.base
+    implementation libs.lwjgl3.vulkan
+    implementation libs.lwjgl3.shaderc
+    runtimeOnly variantOf(libs.lwjgl3.shaderc) { classifier('natives-windows') }
+    runtimeOnly variantOf(libs.lwjgl3.shaderc) { classifier('natives-windows-arm64') }
+    runtimeOnly variantOf(libs.lwjgl3.shaderc) { classifier('natives-linux') }
+    runtimeOnly variantOf(libs.lwjgl3.shaderc) { classifier('natives-linux-arm64') }
+    runtimeOnly variantOf(libs.lwjgl3.shaderc) { classifier('natives-macos') }
+    runtimeOnly variantOf(libs.lwjgl3.shaderc) { classifier('natives-macos-arm64') }
+    runtimeOnly variantOf(libs.lwjgl3.base) { classifier('natives-windows') }
+    runtimeOnly variantOf(libs.lwjgl3.base) { classifier('natives-windows-arm64') }
+    runtimeOnly variantOf(libs.lwjgl3.base) { classifier('natives-linux') }
+    runtimeOnly variantOf(libs.lwjgl3.base) { classifier('natives-linux-arm64') }
+    runtimeOnly variantOf(libs.lwjgl3.base) { classifier('natives-macos') }
+    runtimeOnly variantOf(libs.lwjgl3.base) { classifier('natives-macos-arm64') }
+}
+
+// The optional compiler uses the same precompiled LWJGL native distribution as
+// the renderer. Verify every supported platform before packaging this module.
+tasks.register('verifyShaderCompilerArtifacts') {
+    inputs.file('shaderc-checksums.json')
+    inputs.dir(rootProject.file('native-bundles/shaderc/3.4.3'))
+    inputs.files(configurations.runtimeClasspath)
+    doLast {
+        def expected = new groovy.json.JsonSlurper().parse(file('shaderc-checksums.json'))
+        def artifacts = configurations.runtimeClasspath.files.findAll {
+            it.name.startsWith('lwjgl-shaderc-')
+        }.collectEntries { [(it.name): it] }
+        if (artifacts.keySet() != expected.keySet()) {
+            throw new GradleException("Incomplete shaderc distribution: ${artifacts.keySet()}")
+        }
+        expected.each { name, checksum ->
+            def bundled = rootProject.file("native-bundles/shaderc/3.4.3/${name}")
+            if (!bundled.isFile() || java.security.MessageDigest.getInstance('SHA-256')
+                    .digest(bundled.bytes).encodeHex().toString() != checksum) {
+                throw new GradleException("Missing or invalid tracked shaderc bundle: ${name}")
+            }
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            artifacts[name].withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = stream.read(buffer)) != -1) {
+                    digest.update(buffer, 0, count)
+                }
+            }
+            if (digest.digest().encodeHex().toString() != checksum) {
+                throw new GradleException("Unexpected shaderc artifact checksum: ${name}")
+            }
+        }
+    }
+}
+
+tasks.named('jar') {
+    dependsOn tasks.named('verifyShaderCompilerArtifacts')
+}

@@ -103,7 +103,7 @@ public class DefaultTechniqueDefLogic implements TechniqueDefLogic {
     @Override
     public void render(RenderManager renderManager, Shader shader, Geometry geometry, LightList lights, BindUnits lastBindUnits) {
         Renderer renderer = renderManager.getRenderer();
-        renderer.setShader(shader);
+        renderer.prepareShader(shader);
         renderMeshFromGeometry(renderer, geometry);
     }
 }

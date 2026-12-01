@@ -22,7 +22,7 @@ final class BindlessTextureCache {
     private static final int MAX_TEXTURES = 256;
     private static final long MAX_BYTES = 256L * 1024 * 1024;
     private static final Pattern SAMPLER = Pattern.compile("\\buniform\\s+((?:(?:lowp|mediump|highp)\\s+)?[iu]?sampler\\w+\\s+)([A-Za-z_][A-Za-z_0-9]*)");
-    private final GLRenderer renderer;
+    private final OpenGLDrv renderer;
     private final Map<Texture, Entry> textures = new java.util.IdentityHashMap<>();
     private final Map<Shader, Shader> variants = new WeakHashMap<>();
     // Image.hashCode hashes pixel contents. Never use content-keyed maps on the draw path.
@@ -40,12 +40,12 @@ final class BindlessTextureCache {
         int anisotropy;
     }
 
-    BindlessTextureCache(GLRenderer renderer) {
+    BindlessTextureCache(OpenGLDrv renderer) {
         this.renderer = renderer;
     }
 
     Shader variant(Shader original) {
-        if (!renderer.getCaps().contains(Caps.BindlessTextures)) {
+        if (!renderer.RGIGetCaps().contains(Caps.BindlessTextures)) {
             return original;
         }
         Shader cached = variants.get(original);
@@ -133,11 +133,11 @@ final class BindlessTextureCache {
             entry.revision = image.getContentRevision();
             entry.snapshot = texture.clone();
             entry.snapshot.setImage(image.clone());
-            entry.anisotropy = renderer.getDefaultAnisotropicFilter();
+            entry.anisotropy = renderer.RGIGetDefaultAnisotropicFilter();
             entry.bytes = size;
             // Upload and configure once, before handle extraction makes storage/state immutable.
-            entry.handle = renderer.getTextureHandle(entry.snapshot);
-            renderer.setTextureHandleResident(entry.handle, true);
+            entry.handle = renderer.RGIGetTextureHandle(entry.snapshot);
+            renderer.RGISetTextureHandleResident(entry.handle, true);
             bytes += size;
             textures.put(texture, entry);
         }
@@ -151,7 +151,7 @@ final class BindlessTextureCache {
                 || frozen.getType() != texture.getType() || frozen.getMinFilter() != texture.getMinFilter()
                 || frozen.getMagFilter() != texture.getMagFilter()
                 || frozen.getAnisotropicFilter() != texture.getAnisotropicFilter()
-                || entry.anisotropy != renderer.getDefaultAnisotropicFilter()
+                || entry.anisotropy != renderer.RGIGetDefaultAnisotropicFilter()
                 || frozen.getShadowCompareMode() != texture.getShadowCompareMode()
                 || frozen.getImage().getColorSpace() != texture.getImage().getColorSpace()) {
             return false;
@@ -191,7 +191,7 @@ final class BindlessTextureCache {
     private void retire(Entry entry, boolean contextLost) {
         bytes -= entry.bytes;
         if (!contextLost) {
-            renderer.setTextureHandleResident(entry.handle, false);
+            renderer.RGISetTextureHandleResident(entry.handle, false);
             // The clone shares CPU buffers with the source image.
             entry.snapshot.getImage().setData(new ArrayList<ByteBuffer>());
             entry.snapshot.getImage().dispose();
