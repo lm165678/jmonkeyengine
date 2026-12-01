@@ -1,3 +1,13 @@
+## 2026-12-02 Foliage system discussion archive and follow-up
+
+- User requested this side conversation preserved verbatim in root `folaige.md` (filename intentionally follows the request). It includes all three formal assistant replies and five user messages through the archive request, retaining Markdown, source links and the annotation directive. Role headings and scope notes are archive metadata; inherited parent history, environment/tool output and progress messages are excluded.
+- When resuming foliage systems, `jme3-foliage-materials.jar`, grass/tree materials, foliage ShaderNodes, wind animation, vegetation painting or outdoor forest lighting, proactively remind the user to read [folaige.md](folaige.md). Pending design includes optional J3MD/GLSL/J3SN materials and nodes, leaf transmission, wind, shared instance parameters and consistent color/shadow/depth/velocity behavior; distribution/culling/LOD/streaming and world-space occlusion/GI remain separate responsibilities. These are plans, not implemented features or authorization to start development. This is a contextual reminder, not a scheduled notification.
+- Documentation only; runtime code and compatible engine/SDK implementation revisions unchanged. No SDK build, commit or push performed for this archive.
+
+## 2026-12-01 Legacy RHI / GAL discussion archive
+
+- User requested the exact conversation range from the GAL naming recommendation through the Java JNI DX11/DX12 response be archived in root 旧版RHI构建.md. It preserves four complete assistant replies and three intervening user questions, including code, tables and links. Role headings and scope are archive metadata; progress/tool/UI metadata is excluded. Historical discussion only, not current RGI implementation status or authorization for new backend work. Documentation only; no build or runtime verification was needed.
+
 ## 2026-12-01 SDK Android and editor handoff
 
 - The compatible source pair is engine implementation `e96e74e0cdb357eb7a5742c0460ad30472be8b36` on `dev_feature_rgi` and SDK `5a9849d01883e1ecf89c29511ce30eda2a54d989` on `master`. Engine commits after that implementation are documentation only.
