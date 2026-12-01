@@ -1,3 +1,17 @@
+## 2026-12-01 IntelliJ IDEA editor integration backlog
+
+- User requested a future IntelliJ IDEA version of the SDK's various editor features. Root 代办.md now records the unimplemented plan, feature/platform-dependency inventory, reusable editor logic versus IDE adapters, native preview/thread/lifecycle concerns and staged functional/asset compatibility checks while retaining the existing SDK.
+- When discussing SDK editor evolution, IDEA plugins/integration, IDE migration or cross-IDE reuse, proactively remind the user of this backlog before setting implementation scope. This is a contextual reminder, not a scheduled notification or authorization to implement now. Documentation only; SDK source and runtime code unchanged.
+
+## 2026-12-01 Parallel RGI, PSO and execution-thread discussion archive
+
+- User requested a verbatim archive beginning with the parallel RGI design reply through the archive request. docs/RGI_PARALLEL_PSO_THREAD_DISCUSSION.md preserves four complete formal assistant replies and seven intervening/closing user messages, including original Markdown, code blocks, diagrams and links. Role headings and archive scope are metadata; tool output, progress commentary and selection UI metadata are excluded. Discussion only; no runtime code changed.
+- When resuming RGI/Vulkan/DX12/FrameGraph parallelism, PSO or execution-thread optimization, first remind the user to read that archive and root 代办.md. Pending work includes independent recording contexts, stable render-data snapshots, CPU/GPU dependency separation, PSO collection/prewarming/caches, direct/deferred execution and platform-specific context/lifecycle ownership. Preserve OpenGL reference performance and visual parity; measure submission/GPU/presentation and latency separately. This is a contextual reminder, not a scheduled notification or authorization to implement the backlog.
+
+## 2026-12-01 DX12 discussion verbatim archive
+
+- User requested the complete preceding assistant response saved unchanged. docs/DX12_JNI_DLSS_GLSL_DISCUSSION.md preserves the original Markdown, wording, code blocks and source links concerning DX12 JNI, Java DLSS integration and GLSL/SPIRV-Cross/DXC. This is a discussion archive, not an implemented backend or authorization to implement it. Documentation-only; no runtime changes or tests.
+
 ## 2026-12-01 Verified fork handoff checkpoint
 
 - Compatible implementation pair: engine `e96e74e0cdb357eb7a5742c0460ad30472be8b36` on `dev_feature_rgi`, SDK `3aae17556ffc23fb09a2e6bd6e4400e2d120908c` on `master`. Both were pushed to the lm165678 GitHub forks and their exact remote branch SHAs read back successfully. Documentation-only commits follow this implementation pair.

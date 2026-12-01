@@ -1,5 +1,13 @@
 # 渲染质量升级路线与跨机器开发交接
 
+## 2026-12-01：后续 RGI 并行、PSO 与执行线程优化提醒
+
+用户要求将从并行方案起的后续讨论原文归档，见
+[RGI 并行、PSO、Bypass 与 RGIThread 讨论](docs/RGI_PARALLEL_PSO_THREAD_DISCUSSION.md)。
+以后恢复相关优化时先提醒用户阅读，并核对根目录 `代办.md` 的对应清单。
+涉及命令录制/执行分离、FrameGraph 依赖、PSO 收集/预热和平台上下文线程契约；
+这些是方案，不是已实现功能。本轮仅归档，没有改动运行时代码。
+
 ## 2026-12-01：RGI 显式绘制与兼容迁移
 
 普通 Material / Geometry 的提交已进入 Pipeline / Bindings / VertexInput /
