@@ -4,6 +4,191 @@ MaterialDef PBR Terrain {
     ShadingModelId 2
 
     MaterialParameters {
+        // Optional terrain surface construction. False preserves existing materials and shader cost.
+        Boolean TerrainSurfaceFeatures : false
+        Boolean TerrainWorldMapping : false
+        // 0 ordered alpha (legacy), 1 normalized weights, 2 height-adjusted normalized weights.
+        Int TerrainBlendMode : 0
+        Float TerrainHeightTransition : 0.2
+        Boolean TerrainMacroVariation : false
+        Float TerrainMacroScale : 0.005
+        Float TerrainMacroStrength : 0.25
+        Color TerrainMacroColorA : 0.8 0.88 0.75 1.0
+        Color TerrainMacroColorB : 1.05 1.0 0.92 1.0
+        Boolean TerrainDualScale : false
+        Float TerrainNearDistance : 60.0
+        Float TerrainFarDistance : 180.0
+        Float TerrainFarScale : 0.25
+        Float TerrainFarNormalStrength : 0.65
+        Boolean TerrainDetile : false
+        // Requires TerrainDetile; randomizes near and far scales at all distances.
+        Boolean TerrainDetileFar : false
+        Float TerrainDetileDistance : 64.0
+        Boolean TerrainDetailNormals : false
+        // Parallax is a bounded, near-only optional height march. It does not alter geometry or shadows.
+        Boolean TerrainParallax : false
+        Int TerrainParallaxSteps : 16
+        Float TerrainParallaxDistance : 25.0
+        Texture2D HeightMap_0 -LINEAR
+        Float WorldTileSize_0 : 4.0
+        Float NormalStrength_0 : 1.0
+        Float DetailNormalStrength_0 : 0.0
+        Float DetailNormalTiling_0 : 4.0
+        Float RoughnessContrast_0 : 1.0
+        Float RoughnessBias_0 : 0.0
+        Float AoStrength_0 : 1.0
+        Float HeightScale_0 : 1.0
+        Float HeightBias_0 : 0.0
+        Float ParallaxDepth_0 : 0.035
+        Texture2D HeightMap_1 -LINEAR
+        Float WorldTileSize_1 : 4.0
+        Float NormalStrength_1 : 1.0
+        Float DetailNormalStrength_1 : 0.0
+        Float DetailNormalTiling_1 : 4.0
+        Float RoughnessContrast_1 : 1.0
+        Float RoughnessBias_1 : 0.0
+        Float AoStrength_1 : 1.0
+        Float HeightScale_1 : 1.0
+        Float HeightBias_1 : 0.0
+        Float ParallaxDepth_1 : 0.035
+        Texture2D HeightMap_2 -LINEAR
+        Float WorldTileSize_2 : 4.0
+        Float NormalStrength_2 : 1.0
+        Float DetailNormalStrength_2 : 0.0
+        Float DetailNormalTiling_2 : 4.0
+        Float RoughnessContrast_2 : 1.0
+        Float RoughnessBias_2 : 0.0
+        Float AoStrength_2 : 1.0
+        Float HeightScale_2 : 1.0
+        Float HeightBias_2 : 0.0
+        Float ParallaxDepth_2 : 0.035
+        Texture2D HeightMap_3 -LINEAR
+        Float WorldTileSize_3 : 4.0
+        Float NormalStrength_3 : 1.0
+        Float DetailNormalStrength_3 : 0.0
+        Float DetailNormalTiling_3 : 4.0
+        Float RoughnessContrast_3 : 1.0
+        Float RoughnessBias_3 : 0.0
+        Float AoStrength_3 : 1.0
+        Float HeightScale_3 : 1.0
+        Float HeightBias_3 : 0.0
+        Float ParallaxDepth_3 : 0.035
+        Texture2D HeightMap_4 -LINEAR
+        Float WorldTileSize_4 : 4.0
+        Float NormalStrength_4 : 1.0
+        Float DetailNormalStrength_4 : 0.0
+        Float DetailNormalTiling_4 : 4.0
+        Float RoughnessContrast_4 : 1.0
+        Float RoughnessBias_4 : 0.0
+        Float AoStrength_4 : 1.0
+        Float HeightScale_4 : 1.0
+        Float HeightBias_4 : 0.0
+        Float ParallaxDepth_4 : 0.035
+        Texture2D HeightMap_5 -LINEAR
+        Float WorldTileSize_5 : 4.0
+        Float NormalStrength_5 : 1.0
+        Float DetailNormalStrength_5 : 0.0
+        Float DetailNormalTiling_5 : 4.0
+        Float RoughnessContrast_5 : 1.0
+        Float RoughnessBias_5 : 0.0
+        Float AoStrength_5 : 1.0
+        Float HeightScale_5 : 1.0
+        Float HeightBias_5 : 0.0
+        Float ParallaxDepth_5 : 0.035
+        Texture2D HeightMap_6 -LINEAR
+        Float WorldTileSize_6 : 4.0
+        Float NormalStrength_6 : 1.0
+        Float DetailNormalStrength_6 : 0.0
+        Float DetailNormalTiling_6 : 4.0
+        Float RoughnessContrast_6 : 1.0
+        Float RoughnessBias_6 : 0.0
+        Float AoStrength_6 : 1.0
+        Float HeightScale_6 : 1.0
+        Float HeightBias_6 : 0.0
+        Float ParallaxDepth_6 : 0.035
+        Texture2D HeightMap_7 -LINEAR
+        Float WorldTileSize_7 : 4.0
+        Float NormalStrength_7 : 1.0
+        Float DetailNormalStrength_7 : 0.0
+        Float DetailNormalTiling_7 : 4.0
+        Float RoughnessContrast_7 : 1.0
+        Float RoughnessBias_7 : 0.0
+        Float AoStrength_7 : 1.0
+        Float HeightScale_7 : 1.0
+        Float HeightBias_7 : 0.0
+        Float ParallaxDepth_7 : 0.035
+        Texture2D HeightMap_8 -LINEAR
+        Float WorldTileSize_8 : 4.0
+        Float NormalStrength_8 : 1.0
+        Float DetailNormalStrength_8 : 0.0
+        Float DetailNormalTiling_8 : 4.0
+        Float RoughnessContrast_8 : 1.0
+        Float RoughnessBias_8 : 0.0
+        Float AoStrength_8 : 1.0
+        Float HeightScale_8 : 1.0
+        Float HeightBias_8 : 0.0
+        Float ParallaxDepth_8 : 0.035
+        Texture2D HeightMap_9 -LINEAR
+        Float WorldTileSize_9 : 4.0
+        Float NormalStrength_9 : 1.0
+        Float DetailNormalStrength_9 : 0.0
+        Float DetailNormalTiling_9 : 4.0
+        Float RoughnessContrast_9 : 1.0
+        Float RoughnessBias_9 : 0.0
+        Float AoStrength_9 : 1.0
+        Float HeightScale_9 : 1.0
+        Float HeightBias_9 : 0.0
+        Float ParallaxDepth_9 : 0.035
+        Texture2D HeightMap_10 -LINEAR
+        Float WorldTileSize_10 : 4.0
+        Float NormalStrength_10 : 1.0
+        Float DetailNormalStrength_10 : 0.0
+        Float DetailNormalTiling_10 : 4.0
+        Float RoughnessContrast_10 : 1.0
+        Float RoughnessBias_10 : 0.0
+        Float AoStrength_10 : 1.0
+        Float HeightScale_10 : 1.0
+        Float HeightBias_10 : 0.0
+        Float ParallaxDepth_10 : 0.035
+        Texture2D HeightMap_11 -LINEAR
+        Float WorldTileSize_11 : 4.0
+        Float NormalStrength_11 : 1.0
+        Float DetailNormalStrength_11 : 0.0
+        Float DetailNormalTiling_11 : 4.0
+        Float RoughnessContrast_11 : 1.0
+        Float RoughnessBias_11 : 0.0
+        Float AoStrength_11 : 1.0
+        Float HeightScale_11 : 1.0
+        Float HeightBias_11 : 0.0
+        Float ParallaxDepth_11 : 0.035
+
+        // Receive diffuse sky irradiance and roughness-filtered sky reflections.
+        Boolean EnvironmentLighting : true
+        // Scene GI supplies probes to dynamic terrain and resident UV2 lightmaps to static patches.
+        Texture2D GiStaticLightmap -LINEAR
+        Texture2D GiDirectionalLightmap -LINEAR
+        Float GiLightmapAtlasInset : 0.0
+        Texture2D GiIrradiance -LINEAR
+        Texture2D GiMoments -LINEAR
+        Texture2D GiSkyVisibility -LINEAR
+        Texture2D GiVolumeData -LINEAR
+        Vector3 GiOrigin
+        Vector3 GiSpacing
+        Vector3 GiCounts
+        Vector4 GiAtlas
+        Int GiVolumeCount : 0
+        Int GiVolumeDataHeight : 0
+        Vector4 GiTextureSize
+        Vector2 GiEncoding : 1.0 1.0
+        Float GiBias : 0.05
+        Float GiFadeDistance : 1.0
+        Float GiEnvironmentMix : 0.0
+        Boolean GiEnabled : false
+        Boolean GiBakeBounce : false
+        Texture2D GiCaptureSkyDepth -LINEAR
+        Matrix4Array GiCaptureSkyMatrices
+        Vector4Array GiCaptureSkyRays
+        Vector2 GiCaptureSkyTexelScale
         Texture2D DeferredLightData
         Int DeferredLightCount
         Int DeferredShadingId
@@ -191,6 +376,20 @@ MaterialDef PBR Terrain {
         Texture2D NormalMap_11 -LINEAR
 
         // Texture that specifies alpha values
+        // Linear packed surface texture: R AO, G roughness, B metallic, A emissive mask.
+        Texture2D MetallicRoughnessMap_0 -LINEAR
+        Texture2D MetallicRoughnessMap_1 -LINEAR
+        Texture2D MetallicRoughnessMap_2 -LINEAR
+        Texture2D MetallicRoughnessMap_3 -LINEAR
+        Texture2D MetallicRoughnessMap_4 -LINEAR
+        Texture2D MetallicRoughnessMap_5 -LINEAR
+        Texture2D MetallicRoughnessMap_6 -LINEAR
+        Texture2D MetallicRoughnessMap_7 -LINEAR
+        Texture2D MetallicRoughnessMap_8 -LINEAR
+        Texture2D MetallicRoughnessMap_9 -LINEAR
+        Texture2D MetallicRoughnessMap_10 -LINEAR
+        Texture2D MetallicRoughnessMap_11 -LINEAR
+
         Texture2D AlphaMap -LINEAR
         Texture2D AlphaMap_1 -LINEAR
         Texture2D AlphaMap_2 -LINEAR
@@ -289,6 +488,11 @@ MaterialDef PBR Terrain {
             USE_SPLAT_NOISE : SplatNoiseVar
 
             SPECULAR_AA : UseSpecularAA
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
+            GI_CAPTURE_SKY : GiCaptureSkyDepth
             SPECULAR_AA_SCREEN_SPACE_VARIANCE : SpecularAASigma
             SPECULAR_AA_THRESHOLD : SpecularAAKappa
 
@@ -336,6 +540,18 @@ MaterialDef PBR Terrain {
             NORMALMAP_10 : NormalMap_10
             NORMALMAP_11 : NormalMap_11
 
+            METALLICROUGHNESSMAP_0 : MetallicRoughnessMap_0
+            METALLICROUGHNESSMAP_1 : MetallicRoughnessMap_1
+            METALLICROUGHNESSMAP_2 : MetallicRoughnessMap_2
+            METALLICROUGHNESSMAP_3 : MetallicRoughnessMap_3
+            METALLICROUGHNESSMAP_4 : MetallicRoughnessMap_4
+            METALLICROUGHNESSMAP_5 : MetallicRoughnessMap_5
+            METALLICROUGHNESSMAP_6 : MetallicRoughnessMap_6
+            METALLICROUGHNESSMAP_7 : MetallicRoughnessMap_7
+            METALLICROUGHNESSMAP_8 : MetallicRoughnessMap_8
+            METALLICROUGHNESSMAP_9 : MetallicRoughnessMap_9
+            METALLICROUGHNESSMAP_10 : MetallicRoughnessMap_10
+            METALLICROUGHNESSMAP_11 : MetallicRoughnessMap_11
             ALPHAMAP : AlphaMap
             ALPHAMAP_1 : AlphaMap_1
             ALPHAMAP_2 : AlphaMap_2
@@ -366,6 +582,28 @@ MaterialDef PBR Terrain {
             TRI_PLANAR_MAPPING_11 : UseTriPlanarMapping_11
 
             DEBUG_VALUES_MODE : DebugValuesMode
+            TERRAIN_SURFACE_FEATURES : TerrainSurfaceFeatures
+            TERRAIN_WORLD_MAPPING : TerrainWorldMapping
+            TERRAIN_BLEND_MODE : TerrainBlendMode
+            TERRAIN_MACRO_VARIATION : TerrainMacroVariation
+            TERRAIN_DUAL_SCALE : TerrainDualScale
+            TERRAIN_DETILE : TerrainDetile
+            TERRAIN_DETILE_FAR : TerrainDetileFar
+            TERRAIN_DETAIL_NORMALS : TerrainDetailNormals
+            TERRAIN_PARALLAX : TerrainParallax
+            TERRAIN_HEIGHT_0 : HeightMap_0
+            TERRAIN_HEIGHT_1 : HeightMap_1
+            TERRAIN_HEIGHT_2 : HeightMap_2
+            TERRAIN_HEIGHT_3 : HeightMap_3
+            TERRAIN_HEIGHT_4 : HeightMap_4
+            TERRAIN_HEIGHT_5 : HeightMap_5
+            TERRAIN_HEIGHT_6 : HeightMap_6
+            TERRAIN_HEIGHT_7 : HeightMap_7
+            TERRAIN_HEIGHT_8 : HeightMap_8
+            TERRAIN_HEIGHT_9 : HeightMap_9
+            TERRAIN_HEIGHT_10 : HeightMap_10
+            TERRAIN_HEIGHT_11 : HeightMap_11
+
 
         }
     }
@@ -467,6 +705,10 @@ MaterialDef PBR Terrain {
             USE_SPLAT_NOISE : SplatNoiseVar
 
             SPECULAR_AA : UseSpecularAA
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             SPECULAR_AA_SCREEN_SPACE_VARIANCE : SpecularAASigma
             SPECULAR_AA_THRESHOLD : SpecularAAKappa
 
@@ -514,6 +756,18 @@ MaterialDef PBR Terrain {
             NORMALMAP_10 : NormalMap_10
             NORMALMAP_11 : NormalMap_11
 
+            METALLICROUGHNESSMAP_0 : MetallicRoughnessMap_0
+            METALLICROUGHNESSMAP_1 : MetallicRoughnessMap_1
+            METALLICROUGHNESSMAP_2 : MetallicRoughnessMap_2
+            METALLICROUGHNESSMAP_3 : MetallicRoughnessMap_3
+            METALLICROUGHNESSMAP_4 : MetallicRoughnessMap_4
+            METALLICROUGHNESSMAP_5 : MetallicRoughnessMap_5
+            METALLICROUGHNESSMAP_6 : MetallicRoughnessMap_6
+            METALLICROUGHNESSMAP_7 : MetallicRoughnessMap_7
+            METALLICROUGHNESSMAP_8 : MetallicRoughnessMap_8
+            METALLICROUGHNESSMAP_9 : MetallicRoughnessMap_9
+            METALLICROUGHNESSMAP_10 : MetallicRoughnessMap_10
+            METALLICROUGHNESSMAP_11 : MetallicRoughnessMap_11
             ALPHAMAP : AlphaMap
             ALPHAMAP_1 : AlphaMap_1
             ALPHAMAP_2 : AlphaMap_2
@@ -544,6 +798,28 @@ MaterialDef PBR Terrain {
             TRI_PLANAR_MAPPING_11 : UseTriPlanarMapping_11
 
             DEBUG_VALUES_MODE : DebugValuesMode
+            TERRAIN_SURFACE_FEATURES : TerrainSurfaceFeatures
+            TERRAIN_WORLD_MAPPING : TerrainWorldMapping
+            TERRAIN_BLEND_MODE : TerrainBlendMode
+            TERRAIN_MACRO_VARIATION : TerrainMacroVariation
+            TERRAIN_DUAL_SCALE : TerrainDualScale
+            TERRAIN_DETILE : TerrainDetile
+            TERRAIN_DETILE_FAR : TerrainDetileFar
+            TERRAIN_DETAIL_NORMALS : TerrainDetailNormals
+            TERRAIN_PARALLAX : TerrainParallax
+            TERRAIN_HEIGHT_0 : HeightMap_0
+            TERRAIN_HEIGHT_1 : HeightMap_1
+            TERRAIN_HEIGHT_2 : HeightMap_2
+            TERRAIN_HEIGHT_3 : HeightMap_3
+            TERRAIN_HEIGHT_4 : HeightMap_4
+            TERRAIN_HEIGHT_5 : HeightMap_5
+            TERRAIN_HEIGHT_6 : HeightMap_6
+            TERRAIN_HEIGHT_7 : HeightMap_7
+            TERRAIN_HEIGHT_8 : HeightMap_8
+            TERRAIN_HEIGHT_9 : HeightMap_9
+            TERRAIN_HEIGHT_10 : HeightMap_10
+            TERRAIN_HEIGHT_11 : HeightMap_11
+
 
         }
     }

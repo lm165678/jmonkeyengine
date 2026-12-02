@@ -41,6 +41,7 @@ import com.jme3.export.InputCapsule;
 import com.jme3.export.JmeExporter;
 import com.jme3.export.JmeImporter;
 import com.jme3.export.OutputCapsule;
+import com.jme3.material.Material;
 import com.jme3.math.*;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
@@ -908,6 +909,13 @@ public class TerrainPatch extends Geometry {
         //oc.write(lodCalculatorFactory, "lodCalculatorFactory", null);
         oc.write(lodEntropy, "lodEntropy", null);
         oc.write(geomap, "geomap", null);
+        // The regular grid is rebuilt on load. Keep optional lightmap UVs separately.
+        var lightmapUv = temp.getBuffer(Type.TexCoord2);
+        if (lightmapUv != null && lightmapUv.getNumComponents() == 2
+                && lightmapUv.getData() instanceof FloatBuffer) {
+            oc.write(BufferUtils.getFloatArray(((FloatBuffer) lightmapUv.getData()).duplicate()),
+                    "lightmapUv", null);
+        }
 
         setMesh(temp);
     }
@@ -929,9 +937,36 @@ public class TerrainPatch extends Geometry {
         geomap = (LODGeomap) ic.readSavable("geomap", null);
 
         Mesh regen = geomap.createMesh(stepScale, new Vector2f(1,1), offset, offsetAmount, totalSize, false);
+        float[] lightmapUv = ic.readFloatArray("lightmapUv", null);
+        if (lightmapUv != null && lightmapUv.length == regen.getVertexCount() * 2) {
+            regen.setBuffer(Type.TexCoord2, 2, lightmapUv);
+        }
         setMesh(regen);
+        restorePbrLightingDefaults();
         //TangentBinormalGenerator.generate(this); // note that this will be removed
         ensurePositiveVolumeBBox();
+    }
+
+    private void restorePbrLightingDefaults() {
+        Material current = getMaterial();
+        if (current == null) {
+            return;
+        }
+        String definition = current.getMaterialDef().getAssetName();
+        boolean advanced = "Common/MatDefs/Terrain/AdvancedPBRTerrain.j3md".equals(definition);
+        if (!advanced && !"Common/MatDefs/Terrain/PBRTerrain.j3md".equals(definition)) {
+            return;
+        }
+        // Older J3O materials do not automatically inherit newly declared defaults.
+        if (current.getParam("EnvironmentLighting") == null
+                && current.getMaterialDef().getMaterialParam("EnvironmentLighting") != null) {
+            current.setBoolean("EnvironmentLighting", true);
+        }
+        var metadata = current.getMaterialDef().getMaterialParam("GiVolumeData");
+        if (advanced && current.getParam("GiVolumeData") == null
+                && metadata != null && metadata.getValue() instanceof com.jme3.texture.Texture) {
+            current.setTexture("GiVolumeData", (com.jme3.texture.Texture) metadata.getValue());
+        }
     }
 
     @Override

@@ -4,6 +4,10 @@
 attribute vec3 inPosition;
 attribute vec3 inNormal;
 attribute vec2 inTexCoord;
+#ifdef STATIC_PROBE_LIGHTMAP
+    attribute vec2 inTexCoord2;
+    varying vec2 probeLightmapUv;
+#endif
 
 varying vec2 texCoord;
 varying vec3 wPosition;
@@ -23,6 +27,9 @@ void main(){
     gl_Position = TransformWorldViewProjection(modelSpacePos);
 
     texCoord = inTexCoord;
+    #ifdef STATIC_PROBE_LIGHTMAP
+        probeLightmapUv = inTexCoord2;
+    #endif
 
     wPosition = (g_WorldMatrix * vec4(inPosition, 1.0)).xyz;    
     

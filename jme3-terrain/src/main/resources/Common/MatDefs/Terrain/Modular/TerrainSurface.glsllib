@@ -1,0 +1,347 @@
+#ifndef TERRAIN_SURFACE_GLSLLIB
+#define TERRAIN_SURFACE_GLSLLIB
+#ifdef TERRAIN_SURFACE_FEATURES
+
+// Optional terrain-only surface construction. Legacy variants omit this library.
+uniform float m_TerrainHeightTransition;
+uniform float m_TerrainNearDistance;
+uniform float m_TerrainFarDistance;
+uniform float m_TerrainFarScale;
+uniform float m_TerrainFarNormalStrength;
+uniform float m_TerrainDetileDistance;
+uniform float m_TerrainMacroScale;
+uniform float m_TerrainMacroStrength;
+uniform vec4 m_TerrainMacroColorA;
+uniform vec4 m_TerrainMacroColorB;
+uniform int m_TerrainParallaxSteps;
+uniform float m_TerrainParallaxDistance;
+
+#ifdef USE_TEXTURE_ARRAYS
+    #define TERRAIN_SURFACE_SAMPLER sampler2DArray
+    #define TERRAIN_SURFACE_INDEX(value) value
+    uniform sampler2DArray m_HeightTextureArray;
+#else
+    #define TERRAIN_SURFACE_SAMPLER sampler2D
+    #define TERRAIN_SURFACE_INDEX(value) 0
+#endif
+
+struct TerrainSurfaceSample {
+    vec4 color;
+    vec3 normal;
+    vec4 surfaceMap;
+    float height;
+};
+
+vec2 terrainSurfaceHash(vec2 cell) {
+    return fract(sin(vec2(dot(cell, vec2(127.1, 311.7)),
+            dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
+}
+
+vec2 terrainSurfaceRotate(vec2 value, float quarter) {
+    if (quarter < 0.5) {
+        return value;
+    }
+    if (quarter < 1.5) {
+        return vec2(-value.y, value.x);
+    }
+    if (quarter < 2.5) {
+        return -value;
+    }
+    return vec2(value.y, -value.x);
+}
+
+vec4 terrainSurfaceRaw(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv, vec2 dx, vec2 dy) {
+    #ifdef USE_TEXTURE_ARRAYS
+        return textureGrad(map, vec3(uv, float(index)), dx, dy);
+    #elif __VERSION__ >= 130
+        return textureGrad(map, uv, dx, dy);
+    #else
+        return texture2D(map, uv);
+    #endif
+}
+
+vec4 terrainSurfaceTile(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv,
+        vec2 dx, vec2 dy, vec2 vertex, bool normalData) {
+    vec2 hash = terrainSurfaceHash(vertex);
+    float quarter = floor(hash.x * 4.0);
+    vec2 pivot = vec2(vertex.x + 0.5 * vertex.y, 0.8660254 * vertex.y);
+    vec2 rotatedUv = terrainSurfaceRotate(uv - pivot, quarter) + pivot + hash * 5.0;
+    vec4 value = terrainSurfaceRaw(map, index, rotatedUv,
+            terrainSurfaceRotate(dx, quarter), terrainSurfaceRotate(dy, quarter));
+    if (normalData) {
+        vec3 normal = terrainDecodeNormal(value.xyz);
+        normal.xy = terrainSurfaceRotate(normal.xy, mod(4.0 - quarter, 4.0));
+        value.xyz = normal * vec3(0.5, NORMAL_TYPE * 0.5, 0.5) + vec3(0.5);
+    }
+    return value;
+}
+
+vec4 terrainSurfaceRead(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv,
+        vec2 dx, vec2 dy, bool normalData, bool nearSample) {
+    #ifdef TERRAIN_DETILE
+        float end = max(m_TerrainDetileDistance, 0.001);
+        float fade = nearSample ? 1.0 - smoothstep(end * 0.5, end,
+                distance(g_CameraPosition, wPosition)) : 0.0;
+        #ifdef TERRAIN_DETILE_FAR
+            // Keep both distance scales stochastic; fading to regular far tiles
+            // otherwise restores the visible repeating grid on distant slopes.
+            fade = 1.0;
+        #endif
+        if (fade > 0.001) {
+            // Triangular stochastic tiling. Barycentric weights make cell borders continuous.
+            vec2 grid = vec2(uv.x - uv.y * 0.5773503, uv.y * 1.1547005);
+            vec2 cell = floor(grid);
+            vec2 f = fract(grid);
+            vec3 weights;
+            vec2 a;
+            if (f.x + f.y < 1.0) {
+                a = cell;
+                weights = vec3(1.0 - f.x - f.y, f.x, f.y);
+            } else {
+                a = cell + vec2(1.0);
+                weights = vec3(f.x + f.y - 1.0, 1.0 - f.y, 1.0 - f.x);
+            }
+            vec4 value = terrainSurfaceTile(map, index, uv, dx, dy, a, normalData) * weights.x
+                    + terrainSurfaceTile(map, index, uv, dx, dy, cell + vec2(1.0, 0.0), normalData) * weights.y
+                    + terrainSurfaceTile(map, index, uv, dx, dy, cell + vec2(0.0, 1.0), normalData) * weights.z;
+            if (fade < 0.999) {
+                value = mix(terrainSurfaceRaw(map, index, uv, dx, dy), value, fade);
+            }
+            return value;
+        }
+    #endif
+    return terrainSurfaceRaw(map, index, uv, dx, dy);
+}
+
+float terrainSurfaceFarFactor() {
+    #ifdef TERRAIN_DUAL_SCALE
+        return smoothstep(m_TerrainNearDistance, max(m_TerrainFarDistance,
+                m_TerrainNearDistance + 0.001), distance(g_CameraPosition, wPosition));
+    #else
+        return 0.0;
+    #endif
+}
+
+#for i=0..12 (#ifdef ALBEDOMAP_$i $0 #endif)
+    uniform float m_WorldTileSize_$i;
+    uniform float m_NormalStrength_$i;
+    uniform float m_DetailNormalStrength_$i;
+    uniform float m_DetailNormalTiling_$i;
+    uniform float m_RoughnessContrast_$i;
+    uniform float m_RoughnessBias_$i;
+    uniform float m_AoStrength_$i;
+    uniform float m_HeightScale_$i;
+    uniform float m_HeightBias_$i;
+    uniform float m_ParallaxDepth_$i;
+    #ifdef TERRAIN_HEIGHT_$i
+        #ifdef USE_TEXTURE_ARRAYS
+            uniform int m_HeightMap_$i;
+        #else
+            uniform sampler2D m_HeightMap_$i;
+        #endif
+    #endif
+
+    float terrainSurfaceHeight_$i(vec2 uv, vec2 dx, vec2 dy, bool nearSample) {
+        #ifdef TERRAIN_HEIGHT_$i
+            #ifdef USE_TEXTURE_ARRAYS
+                float value = terrainSurfaceRead(m_HeightTextureArray, m_HeightMap_$i,
+                        uv, dx, dy, false, nearSample).r;
+            #else
+                float value = terrainSurfaceRead(m_HeightMap_$i, 0, uv, dx, dy, false, nearSample).r;
+            #endif
+            return clamp(value * m_HeightScale_$i + m_HeightBias_$i, 0.0, 1.0);
+        #else
+            return 0.5;
+        #endif
+    }
+
+    vec2 terrainSurfaceParallax_$i(vec2 uv, vec2 dx, vec2 dy, vec3 view, float depthUv, bool nearSample) {
+        #if defined(TERRAIN_PARALLAX) && defined(TERRAIN_HEIGHT_$i)
+            float range = max(m_TerrainParallaxDistance, 0.001);
+            float fade = nearSample ? 1.0 - smoothstep(range * 0.5, range,
+                    distance(g_CameraPosition, wPosition)) : 0.0;
+            fade *= smoothstep(0.05, 0.2, abs(view.z));
+            if (fade > 0.001 && depthUv > 0.0) {
+                float steps = clamp(float(m_TerrainParallaxSteps), 8.0, 32.0);
+                vec2 ray = view.xy / max(abs(view.z), 0.15) * depthUv * fade;
+                vec2 delta = ray / steps;
+                vec2 current = uv + ray * 0.5;
+                float layerDepth = 0.0;
+                float surfaceDepth = 1.0 - terrainSurfaceHeight_$i(current, dx, dy, nearSample);
+                vec2 previous = current;
+                float previousDifference = -surfaceDepth;
+                for (int step = 0; step < 32; step++) {
+                    if (float(step) >= steps || layerDepth >= surfaceDepth) {
+                        break;
+                    }
+                    previous = current;
+                    previousDifference = layerDepth - surfaceDepth;
+                    current -= delta;
+                    layerDepth += 1.0 / steps;
+                    surfaceDepth = 1.0 - terrainSurfaceHeight_$i(current, dx, dy, nearSample);
+                }
+                float difference = layerDepth - surfaceDepth;
+                float t = clamp(difference / max(difference - previousDifference, 1e-5), 0.0, 1.0);
+                return mix(current, previous, t);
+            }
+        #endif
+        return uv;
+    }
+
+    TerrainSurfaceSample terrainSurfaceAt_$i(vec2 uv, vec2 dx, vec2 dy, vec3 view,
+            float depthUv, bool nearSample) {
+        uv = terrainSurfaceParallax_$i(uv, dx, dy, view, depthUv, nearSample);
+        TerrainSurfaceSample surfaceValue;
+        #ifdef USE_TEXTURE_ARRAYS
+            surfaceValue.color = terrainSurfaceRead(m_AlbedoTextureArray, m_AlbedoMap_$i,
+                    uv, dx, dy, false, nearSample);
+        #else
+            surfaceValue.color = terrainSurfaceRead(m_AlbedoMap_$i, 0, uv, dx, dy, false, nearSample);
+        #endif
+        surfaceValue.normal = vec3(0.0, 0.0, 1.0);
+        #ifdef NORMALMAP_$i
+            #ifdef USE_TEXTURE_ARRAYS
+                vec4 encoded = terrainSurfaceRead(m_NormalParallaxTextureArray, m_NormalMap_$i,
+                        uv, dx, dy, true, nearSample);
+            #else
+                vec4 encoded = terrainSurfaceRead(m_NormalMap_$i, 0, uv, dx, dy, true, nearSample);
+            #endif
+            surfaceValue.normal = terrainDecodeNormal(encoded.xyz);
+            surfaceValue.normal.xy *= m_NormalStrength_$i;
+            #ifdef TERRAIN_DETAIL_NORMALS
+                if (nearSample && m_DetailNormalStrength_$i > 0.0) {
+                    float detailScale = max(m_DetailNormalTiling_$i, 0.001);
+                    #ifdef USE_TEXTURE_ARRAYS
+                        vec4 detail = terrainSurfaceRead(m_NormalParallaxTextureArray, m_NormalMap_$i,
+                                uv * detailScale, dx * detailScale, dy * detailScale, true, true);
+                    #else
+                        vec4 detail = terrainSurfaceRead(m_NormalMap_$i, 0,
+                                uv * detailScale, dx * detailScale, dy * detailScale, true, true);
+                    #endif
+                    vec3 detailNormal = terrainDecodeNormal(detail.xyz);
+                    surfaceValue.normal.xy += detailNormal.xy * m_DetailNormalStrength_$i * m_NormalStrength_$i;
+                    surfaceValue.normal.z *= max(detailNormal.z, 0.001);
+                }
+            #endif
+            surfaceValue.normal = terrainSafeNormal(surfaceValue.normal, vec3(0.0, 0.0, 1.0));
+        #endif
+        surfaceValue.surfaceMap = vec4(1.0);
+        #ifdef METALLICROUGHNESSMAP_$i
+            #ifdef USE_TEXTURE_ARRAYS
+                surfaceValue.surfaceMap = terrainSurfaceRead(m_MetallicRoughnessAoEiTextureArray, m_MetallicRoughnessMap_$i,
+                        uv, dx, dy, false, nearSample);
+            #else
+                surfaceValue.surfaceMap = terrainSurfaceRead(m_MetallicRoughnessMap_$i, 0,
+                        uv, dx, dy, false, nearSample);
+            #endif
+        #endif
+        #if defined(TERRAIN_BLEND_MODE) && TERRAIN_BLEND_MODE == 2
+            surfaceValue.height = terrainSurfaceHeight_$i(uv, dx, dy, nearSample);
+        #else
+            surfaceValue.height = 0.5;
+        #endif
+        return surfaceValue;
+    }
+
+    TerrainSurfaceSample terrainSurfaceDistance_$i(vec2 uv, vec2 dx, vec2 dy, vec3 view, float depthUv) {
+        float farFactor = terrainSurfaceFarFactor();
+        TerrainSurfaceSample surfaceValue;
+        if (farFactor < 0.999) {
+            surfaceValue = terrainSurfaceAt_$i(uv, dx, dy, view, depthUv, true);
+        }
+        #ifdef TERRAIN_DUAL_SCALE
+            if (farFactor > 0.001) {
+                float farScale = max(m_TerrainFarScale, 0.001);
+                TerrainSurfaceSample distant = terrainSurfaceAt_$i(uv * farScale,
+                        dx * farScale, dy * farScale, view, 0.0, false);
+                distant.normal.xy *= m_TerrainFarNormalStrength;
+                distant.normal = terrainSafeNormal(distant.normal, vec3(0.0, 0.0, 1.0));
+                if (farFactor >= 0.999) {
+                    return distant;
+                }
+                surfaceValue.color = mix(surfaceValue.color, distant.color, farFactor);
+                surfaceValue.normal = terrainSafeNormal(mix(surfaceValue.normal, distant.normal, farFactor), vec3(0.0, 0.0, 1.0));
+                surfaceValue.surfaceMap = mix(surfaceValue.surfaceMap, distant.surfaceMap, farFactor);
+                surfaceValue.height = mix(surfaceValue.height, distant.height, farFactor);
+            }
+        #endif
+        return surfaceValue;
+    }
+
+    void terrainReadSurface_$i(inout PBRTerrainTextureLayer layer) {
+        vec3 view = normalize(g_CameraPosition - wPosition);
+        vec3 signs = terrainProjectionSigns();
+        #ifdef TERRAIN_WORLD_MAPPING
+            float scale = 1.0 / max(m_WorldTileSize_$i, 0.001);
+        #else
+            float scale = m_AlbedoMap_$i_scale;
+        #endif
+        float depthUv = max(m_ParallaxDepth_$i, 0.0) * scale;
+        TerrainSurfaceSample surfaceValue;
+        #if defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
+            vec2 xUv = terrainProjectionX(wPosition, signs) * scale;
+            vec2 yUv = terrainProjectionY(wPosition, signs) * scale;
+            vec2 zUv = terrainProjectionZ(wPosition, signs) * scale;
+            TerrainSurfaceSample x = terrainSurfaceDistance_$i(xUv, dFdx(xUv), dFdy(xUv),
+                    vec3(view.y, view.z * signs.x, view.x * signs.x), depthUv);
+            TerrainSurfaceSample y = terrainSurfaceDistance_$i(yUv, dFdx(yUv), dFdy(yUv),
+                    vec3(view.x, -view.z * signs.y, view.y * signs.y), depthUv);
+            TerrainSurfaceSample z = terrainSurfaceDistance_$i(zUv, dFdx(zUv), dFdy(zUv),
+                    vec3(view.x, view.y * signs.z, view.z * signs.z), depthUv);
+            surfaceValue.color = x.color * triBlending.x + y.color * triBlending.y + z.color * triBlending.z;
+            surfaceValue.surfaceMap = x.surfaceMap * triBlending.x + y.surfaceMap * triBlending.y + z.surfaceMap * triBlending.z;
+            surfaceValue.height = dot(vec3(x.height, y.height, z.height), triBlending);
+            layer.normal = terrainTriPlanarNormal(x.normal, y.normal, z.normal);
+        #else
+            #ifdef TERRAIN_WORLD_MAPPING
+                vec2 uv = terrainProjectionY(wPosition, signs) * scale;
+                vec3 tangent = vec3(1.0, 0.0, 0.0);
+                vec3 bitangent = vec3(0.0, 0.0, -signs.y);
+            #else
+                vec2 uv = texCoord * scale;
+                vec3 tangent = terrainNormalFromCoordinates(vec3(1.0, 0.0, 0.0), normalize(wNormal), uv);
+                vec3 bitangent = terrainNormalFromCoordinates(vec3(0.0, 1.0, 0.0), normalize(wNormal), uv);
+                // Mesh UV frequency is independent of the terrain's world dimensions.
+                vec3 positionDx = dFdx(wPosition);
+                vec3 positionDy = dFdy(wPosition);
+                vec2 uvDx = dFdx(uv);
+                vec2 uvDy = dFdy(uv);
+                float frequency = sqrt((dot(uvDx, uvDx) + dot(uvDy, uvDy))
+                        / max(dot(positionDx, positionDx) + dot(positionDy, positionDy), 1e-8));
+                depthUv = max(m_ParallaxDepth_$i, 0.0) * frequency;
+            #endif
+            surfaceValue = terrainSurfaceDistance_$i(uv, dFdx(uv), dFdy(uv),
+                    vec3(dot(view, tangent), dot(view, bitangent), dot(view, normalize(wNormal))), depthUv);
+            layer.normal = terrainNormalFromCoordinates(surfaceValue.normal, normalize(wNormal), uv);
+        #endif
+        layer.albedo = surfaceValue.color;
+        layer.alpha = surfaceValue.color.a;
+        layer.height = surfaceValue.height;
+        layer.roughness = clamp((layer.roughness * surfaceValue.surfaceMap.g - 0.5)
+                * m_RoughnessContrast_$i + 0.5 + m_RoughnessBias_$i, 0.0, 1.0);
+        layer.metallic *= surfaceValue.surfaceMap.b;
+        layer.ao = mix(1.0, clamp(surfaceValue.surfaceMap.r, 0.0, 1.0), clamp(m_AoStrength_$i, 0.0, 1.0));
+        layer.emission *= surfaceValue.surfaceMap.a * layer.emission.a;
+    }
+#endfor
+
+float terrainMacroNoise(vec2 position) {
+    vec2 cell = floor(position);
+    vec2 t = fract(position);
+    t = t * t * (3.0 - 2.0 * t);
+    return mix(mix(terrainSurfaceHash(cell).x, terrainSurfaceHash(cell + vec2(1.0, 0.0)).x, t.x),
+            mix(terrainSurfaceHash(cell + vec2(0.0, 1.0)).x,
+            terrainSurfaceHash(cell + vec2(1.0)).x, t.x), t.y);
+}
+
+void terrainApplyMacro(inout PBRSurface surface) {
+    #ifdef TERRAIN_MACRO_VARIATION
+        vec2 position = (wPosition.xz + wPosition.y * vec2(0.31, 0.17)) * max(m_TerrainMacroScale, 1e-6);
+        float noise = terrainMacroNoise(position) * 0.65 + terrainMacroNoise(position * 2.13 + 19.0) * 0.35;
+        vec3 tint = mix(m_TerrainMacroColorA.rgb, m_TerrainMacroColorB.rgb, noise);
+        surface.albedo *= mix(vec3(1.0), tint, clamp(m_TerrainMacroStrength, 0.0, 1.0));
+    #endif
+}
+
+#endif
+#endif

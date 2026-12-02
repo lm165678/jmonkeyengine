@@ -1,6 +1,10 @@
 #extension GL_EXT_texture_array : enable
 #import "Common/ShaderLib/GLSLCompat.glsllib"
+#import "Common/ShaderLib/GI/ProbeSampling.glsllib"
+#import "Common/ShaderLib/EnvironmentLighting.glsllib"
 #import "Common/ShaderLib/DeferredSurface.glsllib"
+
+uniform vec3 g_CameraPosition;
 
 #define ENABLE_PBRLightingUtils_getWorldPosition 1
 #define ENABLE_PBRLightingUtils_getLocalPosition 1
@@ -21,7 +25,10 @@
 //declare PBR Lighting vars
 uniform vec4 g_LightData[NB_LIGHTS];
 uniform int g_LightCount;
-uniform vec3 g_CameraPosition;
+
+#if !defined(DEFERRED_GBUFFER) && (defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP))
+    uniform bool g_IsFirstLightPass;
+#endif
 
 #ifdef DEBUG_VALUES_MODE
     uniform int m_DebugValuesMode;
@@ -49,6 +56,12 @@ void main(){
         AfflictionLib_readAfflictionVector();
     #endif
 
+    #if defined(TERRAIN_SURFACE_FEATURES) && defined(TERRAIN_BLEND_MODE) && TERRAIN_BLEND_MODE > 0
+        float terrainRawWeight = 0.0;
+        float terrainMaxHeight = -1e20;
+        int terrainFirstLayer = -1;
+    #endif
+
     // read and blend up to 12 texture layers
     #for i=0..12 (#ifdef ALBEDOMAP_$i $0 #endif)
     
@@ -66,6 +79,9 @@ void main(){
         terrainTextureLayer_$i.metallic = m_Metallic_$i;
         terrainTextureLayer_$i.emission = m_EmissiveColor_$i;
 
+        #ifdef TERRAIN_SURFACE_FEATURES
+            terrainReadSurface_$i(terrainTextureLayer_$i);
+        #else
         #ifdef USE_TEXTURE_ARRAYS
             #if defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
               //triplanar for texture arrays:            
@@ -108,6 +124,8 @@ void main(){
             #endif            
         #endif
         
+        #endif
+
         //CUSTOM LIB EXAMPLE: uses a custom alpha map to desaturate albedo color for a color-removal effect
         #ifdef AFFLICTIONTEXTURE
             afflictionMode = m_AfflictionMode_$i;     
@@ -115,9 +133,58 @@ void main(){
         #endif
 
         //blends this layer
-        PBRTerrainUtils_blendPBRTerrainLayer(surface, terrainTextureLayer_$i);
+        #if defined(TERRAIN_SURFACE_FEATURES) && defined(TERRAIN_BLEND_MODE) && TERRAIN_BLEND_MODE > 0
+            float terrainWeight_$i = max(terrainTextureLayer_$i.blendValue, 0.0);
+            terrainRawWeight += terrainWeight_$i;
+            if (terrainFirstLayer < 0) {
+                terrainFirstLayer = $i;
+            }
+            if (terrainWeight_$i > 1e-6) {
+                terrainMaxHeight = max(terrainMaxHeight, terrainTextureLayer_$i.height * terrainWeight_$i);
+            }
+        #else
+            PBRTerrainUtils_blendPBRTerrainLayer(surface, terrainTextureLayer_$i);
+        #endif
     #endfor                     
     
+    #if defined(TERRAIN_SURFACE_FEATURES) && defined(TERRAIN_BLEND_MODE) && TERRAIN_BLEND_MODE > 0
+        surface.albedo = vec3(0.0);
+        surface.normal = vec3(0.0);
+        surface.roughness = 0.0;
+        surface.metallic = 0.0;
+        surface.ao = vec3(0.0);
+        surface.emission = vec3(0.0);
+        float terrainWeightSum = 0.0;
+        #for i=0..12 (#ifdef ALBEDOMAP_$i $0 #endif)
+            if (terrainRawWeight <= 1e-6) {
+                terrainWeight_$i = terrainFirstLayer == $i ? 1.0 : 0.0;
+            } else {
+                #if TERRAIN_BLEND_MODE == 2
+                    float transition = max(m_TerrainHeightTransition, 1e-4);
+                    terrainWeight_$i *= max(terrainTextureLayer_$i.height * terrainWeight_$i
+                            - terrainMaxHeight + transition, 1e-6);
+                #endif
+            }
+            terrainWeightSum += terrainWeight_$i;
+            surface.albedo += terrainTextureLayer_$i.albedo.rgb * terrainWeight_$i;
+            surface.normal += terrainTextureLayer_$i.normal * terrainWeight_$i;
+            surface.roughness += terrainTextureLayer_$i.roughness * terrainWeight_$i;
+            surface.metallic += terrainTextureLayer_$i.metallic * terrainWeight_$i;
+            surface.ao += vec3(terrainTextureLayer_$i.ao) * terrainWeight_$i;
+            surface.emission += terrainTextureLayer_$i.emission.rgb * terrainWeight_$i;
+        #endfor
+        float terrainInverseWeight = 1.0 / max(terrainWeightSum, 1e-6);
+        surface.albedo *= terrainInverseWeight;
+        surface.normal = terrainSafeNormal(surface.normal, surface.geometryNormal);
+        surface.roughness *= terrainInverseWeight;
+        surface.metallic *= terrainInverseWeight;
+        surface.ao *= terrainInverseWeight;
+        surface.emission *= terrainInverseWeight;
+    #endif
+    #ifdef TERRAIN_SURFACE_FEATURES
+        terrainApplyMacro(surface);
+    #endif
+
     #ifdef DISCARD_ALPHA
         if(surface.alpha < m_AlphaDiscardThreshold){
             discard;
@@ -157,6 +224,44 @@ void main(){
 
     // Calculate env probes
     PBRLightingUtils_computeProbesContribution(surface);
+    #if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+    // Evaluate once in Forward. Deferred terrain stores indirect light in its existing payload.
+    #ifndef DEFERRED_GBUFFER
+    if (g_IsFirstLightPass) {
+    #endif
+        #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+            vec3 irradiance = giSampleIrradiance(wpos, surface.normal, surface.geometryNormal);
+            surface.bakedLightContribution += shLambertResponse(irradiance, surface.diffuseColor, surface.ao.r);
+        #endif
+        #ifdef ENVIRONMENT_LIGHTING
+            if (g_EnvironmentData.z > 0.5) {
+                #ifdef GI_CAPTURE_SKY
+                    float skyHemisphere;
+                    vec3 skyMask = giCaptureSkyMask(wpos, surface.geometryNormal, surface.normal, skyHemisphere);
+                #endif
+                surface.envLightContribution += shLambertResponse(shNativeIrradiance(g_SkySh,
+                        giSkyDirection(surface.normal)), surface.diffuseColor, surface.ao.r)
+                        * giSkyDiffuseWeight * g_SkyIntensity
+                        #ifdef GI_CAPTURE_SKY
+                            * skyMask
+                        #endif
+                        ;
+                vec3 reflected = getSpecularDominantDir(surface.normal,
+                        reflect(-surface.viewDir, surface.normal), surface.roughness * surface.roughness);
+                surface.envLightContribution += ApproximateSpecularIBLPolynomial(g_SkyMap,
+                        surface.specularColor, surface.roughness, surface.NdotV, reflected,
+                        g_SkyMipCount) * g_SkyIntensity * (1.0 - environmentReflectionCoverage)
+                        * computeSpecularAO(clamp(surface.ao.r, 0.0, 1.0), surface.roughness, surface.NdotV)
+                        #ifdef GI_CAPTURE_SKY
+                            * skyHemisphere
+                        #endif
+                        ;
+            }
+        #endif
+    #ifndef DEFERRED_GBUFFER
+    }
+    #endif
+    #endif
 
     // Put it all together
     gl_FragColor.rgb = vec3(0.0);

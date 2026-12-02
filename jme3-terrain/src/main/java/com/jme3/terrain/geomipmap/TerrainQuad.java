@@ -127,6 +127,7 @@ public class TerrainQuad extends Node implements Terrain {
 
     private TerrainPicker picker = new BresenhamTerrainPicker(this);
     private Vector3f lastScale = Vector3f.UNIT_XYZ.clone();
+    private transient boolean restoreNormalsAfterRebuild;
 
     protected NeighbourFinder neighbourFinder;
 
@@ -1745,6 +1746,30 @@ public class TerrainQuad extends Node implements Terrain {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     * Restores regenerated patch normals after the loaded or cloned hierarchy and world
+     * bounds become available, before the first rendered frame.
+     * <pre>{@code
+     * // 第一步：在场景所属线程加载并挂接地形。
+     * parent.attachChild(assetManager.loadModel("Scenes/Terrain.j3o"));
+     * // 第二步：正常应用更新会自动执行；手动渲染时先更新几何状态。
+     * parent.updateGeometricState();
+     * }</pre>
+     */
+    @Override
+    public void updateGeometricState() {
+        super.updateGeometricState();
+        if (restoreNormalsAfterRebuild) {
+            restoreNormalsAfterRebuild = false;
+            if (!(getParent() instanceof TerrainQuad)) {
+                resetCachedNeighbours();
+                setNeedToRecalculateNormals();
+                updateNormals();
+            }
+        }
+    }
+
     @Override
     public void read(JmeImporter importer) throws IOException {
         super.read(importer);
@@ -1759,11 +1784,9 @@ public class TerrainQuad extends Node implements Terrain {
         //lodCalculator = (LodCalculator) c.readSavable("lodCalculator", createDefaultLodCalculator());
         //lodCalculatorFactory = (LodCalculatorFactory) c.readSavable("lodCalculatorFactory", null);
 
-        if ( !(getParent() instanceof TerrainQuad) ) {
-            BoundingBox all = new BoundingBox(getWorldTranslation(), totalSize, totalSize, totalSize);
-            affectedAreaBBox = all;
-            updateNormals();
-        }
+        // Parent links, final transforms and sibling bounds are not ready while
+        // nested quads are being read. Repair their common edges after attachment.
+        restoreNormalsAfterRebuild = true;
     }
 
     @Override
@@ -1828,6 +1851,8 @@ public class TerrainQuad extends Node implements Terrain {
 
         // This was not cloned before... I think that's a mistake.
         this.affectedAreaBBox = cloner.clone(affectedAreaBBox);
+        // TerrainPatch cloning regenerates its mesh, discarding repaired edge normals.
+        this.restoreNormalsAfterRebuild = true;
 
         // Otherwise, picker would be cloned by reference and thus "this" would be wrong
         this.picker = new BresenhamTerrainPicker(this);

@@ -3,8 +3,9 @@
 
     #import "Common/MatDefs/Terrain/Modular/PBRTerrainTextureLayer.glsl"    
 
-    #import "Common/ShaderLib/TangentUtils.glsllib"
+    // Terrain normal frames are deliberately isolated from shared PBR shaders.
     #import "Common/ShaderLib/TriPlanarUtils.glsllib"
+    #import "Common/MatDefs/Terrain/Modular/TerrainNormal.glsllib"
 
     #ifdef ENABLE_PBRTerrainUtils_readPBRTerrainLayers   
     
@@ -129,7 +130,7 @@
             layer.alpha = packedAlbedoVec.a;
         }
         void updateLayerFromPackedNormalParallaxVec(inout vec4 packedNormalParallaxVec, inout PBRTerrainTextureLayer layer){
-            layer.normal = normalize(calculateTangentsAndApplyToNormals(packedNormalParallaxVec.rgb, PBRLightingUtils_getWorldNormal()));
+            layer.normal = terrainNormalFromUv(packedNormalParallaxVec.rgb, PBRLightingUtils_getWorldNormal());
             layer.height = packedNormalParallaxVec.a;   
         }
         void updateLayerFromPackedMRAoEiVec(inout vec4 packedMRAoEiVec, inout PBRTerrainTextureLayer layer){
@@ -162,17 +163,22 @@
            
         //  Triplanar Albedo:
         void PBRTerrainUtils_readTriPlanarAlbedoTexture(in sampler2D tex, in float scale, inout PBRTerrainTextureLayer layer){         
-            vec4 packedAlbedoVec = getTriPlanarBlend(lPosition, tex, scale);
+            vec4 packedAlbedoVec = terrainTriPlanarSample(tex, scale);
             updateLayerFromPackedAlbedoMap(packedAlbedoVec, layer);
         }    
         //  Triplanar normal:
         void PBRTerrainUtils_readTriPlanarNormalTexture(in sampler2D tex, in float scale, inout PBRTerrainTextureLayer layer){
-            vec4 packedNormalParallaxVec = getTriPlanarNormalBlend(lPosition, tex, scale);
-            updateLayerFromPackedNormalParallaxVec(packedNormalParallaxVec, layer);
+            vec3 signs = terrainProjectionSigns();
+            vec4 x = texture2D(tex, terrainProjectionX(wPosition, signs) * scale);
+            vec4 y = texture2D(tex, terrainProjectionY(wPosition, signs) * scale);
+            vec4 z = texture2D(tex, terrainProjectionZ(wPosition, signs) * scale);
+            layer.normal = terrainTriPlanarNormal(terrainDecodeNormal(x.xyz),
+                    terrainDecodeNormal(y.xyz), terrainDecodeNormal(z.xyz));
+            layer.height = dot(vec3(x.a, y.a, z.a), triBlending);
         } 
         //  TriPlanar metallicRoughnessAoEi:
         void PBRTerrainUtils_readTriPlanarMetallicRoughnessAoEiTexture(in sampler2D tex, in float scale, inout PBRTerrainTextureLayer layer){
-            vec4 packedMRAoEi = getTriPlanarBlend(lPosition, tex, scale);
+            vec4 packedMRAoEi = terrainTriPlanarSample(tex, scale);
             updateLayerFromPackedMRAoEiVec(packedMRAoEi, layer);
         }            
    //________________________________    
@@ -199,17 +205,22 @@
      
        // Triplana Albedo TextureArray:
         void PBRTerrainUtils_readTriPlanarAlbedoTexArray(in int indexInTexArray, in float scale, in sampler2DArray texArray, inout PBRTerrainTextureLayer layer){         
-            vec4 packedAlbedoVec = getTriPlanarBlendFromTexArray(lPosition, indexInTexArray, scale, texArray);
+            vec4 packedAlbedoVec = terrainTriPlanarArraySample(texArray, indexInTexArray, scale);
             updateLayerFromPackedAlbedoMap(packedAlbedoVec, layer);
         }    
        // Triplanar normal TextureArray:
         void PBRTerrainUtils_readTriPlanarNormalTexArray(in int indexInTexArray, in float scale, in sampler2DArray texArray, inout PBRTerrainTextureLayer layer){
-            vec4 packedNormalParallaxVec = getTriPlanarNormalBlendFromTexArray(lPosition, indexInTexArray, scale, texArray);
-            updateLayerFromPackedNormalParallaxVec(packedNormalParallaxVec, layer);
+            vec3 signs = terrainProjectionSigns();
+            vec4 x = texture2DArray(texArray, vec3(terrainProjectionX(wPosition, signs) * scale, indexInTexArray));
+            vec4 y = texture2DArray(texArray, vec3(terrainProjectionY(wPosition, signs) * scale, indexInTexArray));
+            vec4 z = texture2DArray(texArray, vec3(terrainProjectionZ(wPosition, signs) * scale, indexInTexArray));
+            layer.normal = terrainTriPlanarNormal(terrainDecodeNormal(x.xyz),
+                    terrainDecodeNormal(y.xyz), terrainDecodeNormal(z.xyz));
+            layer.height = dot(vec3(x.a, y.a, z.a), triBlending);
         } 
        //  TriPlanar metallicRoughnessAoEi TextureArray:
         void PBRTerrainUtils_readTriPlanarMetallicRoughnessAoEiTexArray(in int indexInTexArray, in float scale, in sampler2DArray texArray, inout PBRTerrainTextureLayer layer){
-            vec4 packedMRAoEi = getTriPlanarBlendFromTexArray(lPosition, indexInTexArray, scale, texArray);
+            vec4 packedMRAoEi = terrainTriPlanarArraySample(texArray, indexInTexArray, scale);
             updateLayerFromPackedMRAoEiVec(packedMRAoEi, layer);
         }         
    //_______________________________      
@@ -226,5 +237,6 @@
             surface.emission = mix(surface.emission, layer.emission.rgb, layer.blendValue);
         }  
 
+    #import "Common/MatDefs/Terrain/Modular/TerrainSurface.glsllib"
     #endif
 #endif

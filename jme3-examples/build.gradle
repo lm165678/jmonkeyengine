@@ -1104,6 +1104,12 @@ tasks.register('skyLightSmoke', JavaExec) {
     enableAssertions = true
 }
 
+tasks.register('terrainIndirectLightingSmoke', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.terrain.TestTerrainIndirectLighting'
+    enableAssertions = true
+}
+
 tasks.register('skyVolumeCompositionSmoke', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'jme3test.light.TestSkyVolumeComposition'
@@ -1343,4 +1349,36 @@ tasks.register('rgiRendererParitySmoke', JavaExec) {
     mainClass = 'jme3test.renderpath.TestRGIRendererParity'
     args '--verify'
     enableAssertions = true
+}
+
+tasks.register('terrainMaterialParitySmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.terrain.TestTerrainMaterialParity'
+    enableAssertions = true
+}
+
+tasks.register('terrainSurfaceFeaturesSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.terrain.TestTerrainSurfaceFeatures'
+    enableAssertions = true
+}
+
+tasks.register('terrainTexturedParitySmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.terrain.TestTerrainTexturedParity'
+    enableAssertions = true
+    systemProperty 'terrain.textureFolder', project.findProperty('terrainTextureFolder') ?: ''
+    systemProperty 'terrain.texturePrefix', project.findProperty('terrainTexturePrefix') ?: 'poliigon_forest003_var1'
+    systemProperty 'terrain.quality', 'true'
+    doFirst {
+        if (!project.findProperty('terrainTextureFolder')) {
+            throw new GradleException('Set -PterrainTextureFolder to a folder containing color/normal/surface DDS files.')
+        }
+    }
 }

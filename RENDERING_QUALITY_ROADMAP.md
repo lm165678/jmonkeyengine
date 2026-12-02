@@ -693,3 +693,34 @@ UE 的 Game Thread、Render Thread、RHI Thread 分别可概括为游戏状态�
 - [ ] 修复材质图中用户给 Texture2D 参数选择的纹理没有成为材质默认值的问题。复现：在 `TestMatDef.j3md` 的 FragmentShader 图中给 `NoiseF` 选择纹理并连接到 `TextureFetch.textureMap`。节点缩略图和输出预览显示了所选纹理，但切到 Text 页，`MaterialParameters` 仍只有 `Texture2D NoiseF`，另有自动生成的 `ShaderNodeFallbackTexture2D` 引用白色 `white.dds`。
 - [ ] 期望与验收：给 Texture2D 节点明确赋值并保存后，J3MD 应把所选资源路径写为对应参数的默认值，例如 `Texture2D NoiseF : "Textures/…/Noise.dds"`。重开材质图、切换到 Text 页及运行时加载一个没有覆盖该参数的材质，都应看到同一张纹理。检查替换、清除、撤销重做及 flip/repeat 的保存；已有 J3M 的显式纹理覆盖继续优先。自动生成的白图仅作为没有用户纹理时的回退。排查时对照现有的 Use Preview as Material Default 操作，确认节点赋值与默认值写入的衔接。
   - 当前进度：SDK 已将节点纹理和 Flip/Repeat 持久化为 J3MD 参数默认值。已验证写入、保存后重新创建节点、材质实例继承和实际 OpenGL 预览。整包 SDK 由用户构建后验收。新增 Texture3D 和 TextureArray 赋值，运行时加载依赖同一轮引擎 KTX 更新。详见两仓库 DEV_HANDOFF.md。
+
+## 2026-12-02 开发参考：写实头发与可分离皮肤散射
+
+**头发先做写实 Hair Cards，主角特写再加 Strand Hair。皮肤保留现有预积分方案，再加可切换的屏幕空间 SSS。** 这两条路线都能给普通角色保留较低的渲染成本，同时给近景角色更好的表现。
+
+## 头发渲染参考
+
+| 项目 | 最值得参考的部分 |
+|---|---|
+| [Unity HDRP Hair 材质源码](https://github.com/Unity-Technologies/Graphics/tree/master/Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Hair) | **适合先做 Hair Cards**。看发丝切线、各向异性高光和透射。卡片可以用现有蒙皮网格流程，重点解决发梢边缘、重叠绘制和运动闪烁。 |
+| [TressFX-OpenGL](https://github.com/Scthe/TressFX-OpenGL) | **最贴近 JME 当前的 OpenGL 后端**。可以直接看 GLSL 怎样组织发丝渲染和模拟，适合拿来验证独立发丝管线。 |
+| [AMD TressFX](https://github.com/GPUOpen-Effects/TressFX) | **完整发丝系统参考**。适合研究 GPU 模拟、引导发丝与跟随发丝、透明合成和阴影。官方库面向 DX12/Vulkan，移植到 JME 的工作量比做 Hair Cards 大。 |
+| [Unity Demo Team Hair](https://github.com/Unity-Technologies/com.unity.demoteam.hair) | **适合参考资产链路**。看如何导入 Alembic Groom、将发根绑定到蒙皮网格，再进行模拟和渲染。 |
+
+性能上，我会参照 **近景发丝、中景卡片、远景简化网格** 的分档。卡片也可能被大量透明层拖慢，验收时要看屏幕覆盖和重叠绘制。发丝还要分别测模拟、阴影和合成的 GPU 毫秒，沿用路线图的 Windows 呈现基线，把窗口呈现等待拆开。 [UE Groom 性能与分档](https://dev.epicgames.com/documentation/unreal-engine/groom-scalability-and-performance-with-unreal-engine)
+
+## 皮肤升级
+
+**可分离 SSS（Separable Subsurface Scattering）值得做，尤其是面部近景。** 当前 JME 的预积分皮肤用 LUT 根据入射角和曲率近似散射，每个着色点独立求值。屏幕空间 SSS 会让相邻皮肤像素之间交换漫反射能量，所以鼻翼、脸颊和阴影边缘的过渡更自然。可分离版本把二维扩散近似成横向和纵向两遍，第一版可以直接参考论文作者的实现。 [Separable SSS 源码](https://github.com/iryoku/separable-sss)
+
+接到 JME 时，我会优先做三件事：
+
+1. **把皮肤漫反射与高光分开。** 在线性 HDR、Tone Mapping 之前扩散皮肤漫反射，保留原始高光和毛孔法线。
+2. **用散射 Profile 控制扩散距离。** 结合深度、法线和皮肤标记限制采样，避免脸颊的亮度串到眼球、头发或背景。耳朵逆光透射再用厚度数据单独处理。 [Unity HDRP Diffusion Profile](https://github.com/Unity-Technologies/Graphics/blob/master/Packages/com.unity.render-pipelines.high-definition/Documentation~/skin-and-diffusive-surfaces-subsurface-scattering.md)
+3. **预积分和屏幕空间 SSS 做成质量档切换。** 同一份漫反射只走一套扩散。先用两遍可分离实现验证画质和开销，特写还需要更准确的衰减轮廓时，再参考 UE 的 Burley Subsurface Profile。 [UE Subsurface Profile](https://dev.epicgames.com/documentation/unreal-engine/subsurface-profile-shading-model-in-unreal-engine)
+
+JME 路线图里已经有**可分离 SSS** 和 **毛发分级** 的待办。现阶段最实用的组合是 **Hair Cards + 预积分皮肤作为常规档，近景角色启用屏幕空间 SSS，只有特写角色再上发丝**。 [JME 渲染路线图](D:/MyWorks/Jme3/Sources/jmonkeyengine/RENDERING_QUALITY_ROADMAP.md)
+
+---
+
+开发提醒：下次读取文档梳理待办，或继续角色渲染、头发、皮肤材质与 SSS 时，主动提醒上述 Hair Cards、特写 Strand Hair 和可切换的屏幕空间 SSS。以上为开发参考与待办。
