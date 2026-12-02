@@ -1,3 +1,9 @@
+## 2026-12-02 Fork submission source checkpoint
+
+- Compatible implementation revisions: engine eecaea481e24c7620b9f44157383a87aceb664f0; SDK 5cf909dfdc8d54e250e2a8f783719517fe93294e. Documentation-only commits may follow these revisions.
+- Terrain reopen/cache-clone normal restoration is verified by the full terrain test suite (9 tests, zero failures), examples compilation, read-only inspection of TestTerrain2.j3o and native before/after captures. Existing scenes can be reopened after updating the engine binaries; no recreation or rebake is required for this fix.
+- SDK product build/export/install/launch was not performed. The user must refresh the engine export and rebuild SDK. Proprietary local Poliigon pixels and generated diagnostics are excluded from both commits.
+- These source revisions are committed. Remote publication is pending verification; do not infer successful publication from this checkpoint alone.
 ## 2026-12-02 Terrain reopen/cache-clone seam repair and requested fork submission
 
 - Fixed TerrainQuad only: read and cloneFields now schedule one-time normal restoration after the complete hierarchy/world bounds update. TerrainPatch mesh regeneration lost repaired border normals; the previous eager read repair ran before final hierarchy and did not repair the later model-cache clone. Elevated terrain could also be excluded by the old finite restoration box. Root restoration resets neighbour caches and updates every patch/edge before rendering. No serialization-format, height, UV, texture, collision, PBRLighting, shared renderer or GI/Lightmap change for this fix.
