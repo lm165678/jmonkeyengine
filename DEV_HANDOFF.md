@@ -1,3 +1,11 @@
+## 2026-12-03 Solstice GI discussion reference
+
+- Saved the user's selected GI explanation verbatim in `docs/SOLSTICE_GI_REFERENCE.md`
+  for later SDF DDGI work. This is a discussion snapshot, not a new implementation,
+  a dependency import, or a current-version verification of the external project.
+- Documentation only; no runtime changes, compilation, SDK build or push.
+  Existing implementation revisions and validation limits remain unchanged.
+
 ## 2026-12-03 Core Markdown publication follow-up
 
 - User requested uploading HAIR_AND_SKIN_DEVELOPMENT_NOTES.md and all core Markdown documentation. The Hair/Skin planning note is included in this documentation commit; it records proposals, not implemented Hair/SSS features.
