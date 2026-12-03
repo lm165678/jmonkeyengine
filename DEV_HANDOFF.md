@@ -1,3 +1,11 @@
+## Compatible implementation snapshot — 2026-12-03 consolidated upload
+
+- Engine implementation: `ecd65b950af0067e7d9e072b66d83be559cfc20a` (`dev_feature_rgi`).
+- SDK implementation: `05f98a6d1f080f587a76be09960cfdfe306aa685` (`master`). Use these source implementations together; documentation-only commits follow.
+- User explicitly authorized the consolidated commit/push on 2026-12-03, superseding the earlier wait-for-upload instruction. This checkpoint includes world services/editor/deletion and vegetation collision/clean-model fixes, plus12 Forest meadow DDS (41,944,776 bytes, all manifest checksums verified).
+- Existing validation and remaining acceptance limits below still apply. This upload is not a claim of full installed-SDK/world workflow acceptance. No SDK product build/export/install/start was performed. Excluded and preserved locally: SDK generated nbproject/project.properties revision/timestamp and unrelated engine HAIR_AND_SKIN_DEVELOPMENT_NOTES.md. Ignored build products, original downloaded images and local Mars pixels are not included.
+- Remote push verification is performed separately after these commits; do not infer successful publication from this document alone.
+
 ## 2026-12-03 Vegetation WorldSettings exception and baked-lighting rejection
 
 - Fixed an overly strict SDK validation rule exposed by Models/Chair/SheenChair.j3o: SDK saves attach WorldSettings to otherwise ordinary model roots. Only this known configuration control is now ignored by validation and removed from detached instance prototypes, with or without collisions. Original model controls remain unchanged. No changes to WorldSettings itself or scene saving.
