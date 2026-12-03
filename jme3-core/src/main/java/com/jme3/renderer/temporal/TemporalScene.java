@@ -457,6 +457,12 @@ public final class TemporalScene implements AutoCloseable {
     }
 
     private void renderVelocity(Geometry geometry, Pose pose, boolean transparent) {
+        // Optional material-owned GPU deformation. Ordinary materials retain the
+        // existing velocity material and its exact bindings below.
+        if (geometry.getMaterial().getMaterialDef().hasDeformationVelocity()) {
+            renderDeformationVelocity(geometry, pose);
+            return;
+        }
         Mesh mesh = geometry.getMesh();
         VertexBuffer original = mesh.getBuffer(VertexBuffer.Type.Position);
         VertexBuffer originalPrevious = mesh.getBuffer(VertexBuffer.Type.PreviousPosition);
@@ -513,6 +519,44 @@ public final class TemporalScene implements AutoCloseable {
                 mesh.setBuffer(originalPrevious);
             }
 
+        }
+    }
+
+
+    /** Uses the same current/previous pose inputs for a material-owned velocity shader. */
+    private void renderDeformationVelocity(Geometry geometry, Pose pose) {
+        Material material = geometry.getMaterial();
+        String oldTechnique = material.getActiveTechnique() == null ? "Default"
+                : material.getActiveTechnique().getDef().getName();
+        Mesh mesh = geometry.getMesh();
+        VertexBuffer position = mesh.getBuffer(VertexBuffer.Type.Position);
+        VertexBuffer previous = mesh.getBuffer(VertexBuffer.Type.PreviousPosition);
+        boolean gpu = geometry instanceof com.jme3.renderer.gpuscene.GpuSceneGeometry;
+        int firstOverride = overrides.size();
+        manager.setWorldMatrix(pose.world);
+        try {
+            if (!gpu) {
+                mesh.clearBuffer(VertexBuffer.Type.Position);
+                mesh.setBuffer(pose.current);
+                mesh.setBuffer(pose.previous);
+            }
+            bind(pose, gpu);
+            override(VarType.Boolean, "UseInstancing", gpu);
+            material.selectTechnique("DeformationVelocity", manager);
+            material.render(geometry, geometry.getWorldLightList(), manager);
+        } finally {
+            for (int i = overrides.size() - 1; i >= firstOverride; i--) {
+                manager.removeForcedMatParam(overrides.remove(i));
+            }
+            if (!gpu) {
+                mesh.clearBuffer(VertexBuffer.Type.Position);
+                mesh.setBuffer(position);
+                mesh.clearBuffer(VertexBuffer.Type.PreviousPosition);
+                if (previous != null) {
+                    mesh.setBuffer(previous);
+                }
+            }
+            material.selectTechnique(oldTechnique, manager);
         }
     }
 

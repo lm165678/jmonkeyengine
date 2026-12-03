@@ -57,6 +57,7 @@ public class MaterialDef{
 
     private Map<String, List<TechniqueDef>> techniques;
     private Map<String, MatParam> matParams;
+    private boolean deformationVelocity;
 
     /**
      * Serialization only. Do not use.
@@ -248,12 +249,29 @@ public class MaterialDef{
      * @param technique The technique definition to add.
      */
     public void addTechniqueDef(TechniqueDef technique) {
+        if ("DeformationVelocity".equals(technique.getName())) {
+            deformationVelocity = true;
+        }
         List<TechniqueDef> list = techniques.get(technique.getName());
         if (list == null) {
             list = new ArrayList<>();
             techniques.put(technique.getName(), list);
         }
         list.add(technique);
+    }
+
+    /**
+     * Whether this definition owns an independent vertex-deformation velocity pass.
+     * Ordinary materials take the cached false path without a technique-map lookup.
+     * 第一步：在独立 J3MD 中声明 DeformationVelocity 技术，复用颜色绘制的顶点变形。
+     * 第二步：输出当前减上一帧的未抖动 UV、上一帧设备深度及历史有效标记。
+     * 第三步：正常启用 TemporalAAFilter；时序管线自动绑定当前/前帧矩阵。
+     * The optional technique must honor the same alpha coverage and deformation
+     * clock as the main pass. Existing definitions require no changes.
+     * @return true if the optional technique is declared and has not been removed
+     */
+    public boolean hasDeformationVelocity() {
+        return deformationVelocity && techniques.containsKey("DeformationVelocity");
     }
 
     /**

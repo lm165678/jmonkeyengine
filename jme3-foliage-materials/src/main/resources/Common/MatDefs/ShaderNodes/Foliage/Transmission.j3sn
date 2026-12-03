@@ -1,0 +1,19 @@
+ShaderNodeDefinitions {
+    ShaderNodeDefinition FoliageTransmission {
+        Type: Fragment
+        Shader GLSL150: Common/MatDefs/ShaderNodes/Foliage/Transmission.frag
+        Documentation {
+            Foliage Transmission building block. Inputs are explicit, not a complete lighting model.
+        }
+        Input {
+            vec3 normal
+            vec3 lightDirection
+            vec3 lightColor
+            vec3 albedo
+            float strength
+        }
+        Output {
+            vec3 result
+        }
+    }
+}

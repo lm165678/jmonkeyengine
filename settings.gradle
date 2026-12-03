@@ -97,6 +97,7 @@ if (isJmhTaskRequested()) {
     include 'jme3-benchmark'
 }
 include 'jme3-effects'
+include 'jme3-foliage-materials'
 include 'jme3-networking'
 include 'jme3-plugins'
 include 'jme3-plugins-json'

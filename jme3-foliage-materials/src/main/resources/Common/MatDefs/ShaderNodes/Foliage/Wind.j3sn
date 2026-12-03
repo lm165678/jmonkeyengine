@@ -1,0 +1,20 @@
+ShaderNodeDefinitions {
+    ShaderNodeDefinition FoliageWind {
+        Type: Vertex
+        Shader GLSL150: Common/MatDefs/ShaderNodes/Foliage/Wind.vert
+        Documentation {
+            Foliage Wind building block. Inputs are explicit, not a complete lighting model.
+        }
+        Input {
+            vec3 position
+            vec2 uv
+            vec3 direction
+            float strength
+            float time
+            float seed
+        }
+        Output {
+            vec3 result
+        }
+    }
+}

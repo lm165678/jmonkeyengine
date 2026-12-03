@@ -1,0 +1,17 @@
+ShaderNodeDefinitions {
+    ShaderNodeDefinition FoliageLeafNormal {
+        Type: Fragment
+        Shader GLSL150: Common/MatDefs/ShaderNodes/Foliage/LeafNormal.frag
+        Documentation {
+            Foliage LeafNormal building block. Inputs are explicit, not a complete lighting model.
+        }
+        Input {
+            vec3 normal
+            vec3 geometryNormal
+            float blend
+        }
+        Output {
+            vec3 result
+        }
+    }
+}

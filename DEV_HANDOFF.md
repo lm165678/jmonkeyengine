@@ -27,6 +27,91 @@
 - Preserve unrelated pending World/Cinematics/foliage/shadow work below. Lemur/dual-GUI
   and Agent backlog remain plans and are not authorized by this terrain change.
 
+## 2026-12-04 Independent foliage materials — native checks passed, one FPS gate unresolved
+
+- Added optional `jme3-foliage-materials`, independent FoliagePBRLighting J3MD,
+  lowercase foliagePBRLighting.vert/frag and private auxiliary shaders. Leaf,
+  grass and bark factories, global-clock shared wind, cutout, transmission,
+  normal handling, variation/fade and six J3SN building blocks. Existing PBR,
+  Probe GI and Lightmap implementations were not changed; nine protected hashes
+  match the pre-work snapshot. All 22 new shader sources are ASCII-compatible.
+- MaterialDef/TemporalScene add only the optional material-owned
+  DeformationVelocity entry; ordinary materials retain the old binding path.
+  Global Time/Tpf avoids per-frame wind material mutations/GPU Scene rebuilds.
+  Optional camera-driven material fade can still invalidate batches; default off.
+- Engine module tests3 and examples compilation pass. Native OpenGL checks:
+  18 auxiliary preloads,4 render paths,20 zero-delta PBR/LightMap/live Probe GI/
+  static Lightmap/alpha comparisons; transmission, wind and restoration pass.
+  Actual base/separate velocity passes on normal geometry/GPU Scene/legacy PBR
+  produce motion and zero frozen velocity.15 front/back shadow/normal/glow masks
+  agree, including full/partial fade and wind. Found/fixed a private normal-pass
+  alpha macro collision and private auxiliary two-sided render-state gaps.
+- Read-only TestScene6 audit:104 geometries,103 Lightmap controls,205 references,
+  none missing. TestScene8 has7 geometries and no Lightmap controls. Fullscreen
+  actual2560x1440 old/new/new/old images match byte-for-byte on all4 paths.
+  Pooled FPS deltas: Forward+0.23, Deferred+1.17, GPU tiled-0.08. CPU tiled has
+  large same-version CPU/presentation variance even after the user closed other
+  graphics apps and after longer warmup; its ±5 FPS acceptance remains UNPROVEN.
+  Offscreen data also fluctuates and its first Forward capture differed; not a
+  passing acceptance group. All raw failures and successful runs are preserved.
+- SDK only adds optional export/corelibs and catalog entries; targeted javac and
+  absent/present catalog checks pass (0/6 nodes). No SDK export/build/install/start,
+  user asset save/rebake, commit or push. User owns SDK rebuild. Detailed usage,
+  commands, measured results, logs and limits: `docs/FOLIAGE_MATERIALS.md`.
+  Durable diagnostics: `tools/verify-foliage.ps1`, `tools/foliage/`.
+- Compatible source bases: engine39b97778647cb146b8cfdd7381fa6ac9f3013e75 and
+  SDK2b480a634895b571f8c621154af21aa26deb2ded plus this uncommitted feature.
+  Preserve unrelated concurrent World/terrain/Cinematics changes. Other GPUs,
+  operating systems, complex artistic shadows and full SDK workflows untested.
+
+## 2026-12-03 Missing managed shadows investigation — reopen check pending
+
+- User reports missing terrain/vegetation shadows in TestTerrain2 after an error
+  or possible undo/redo. Read-only saved-scene inspection confirms root
+  CastAndReceive, both lights enabled, directional castShadow/independent shadow
+  enabled and strength1;1448 geometry entries inherit CastAndReceive and only Sky
+  has explicit Off. No user asset, light/GI implementation or shader was changed.
+- Actual SDK log build/testuserdir/var/log/messages.log records a SEVERE
+  ShadowAndPostQueue/ManagedShadows failure caused by IllegalStateException:
+  Managed shadows exceed the configured byte budget (ShadowManager.java:459).
+  Default managed viewport budget is128MiB. This proves the budget error occurred;
+  it does not yet prove undo caused it or explain the current live missing shadow.
+- Asked user to close/reopen the scene to distinguish live viewport state from
+  saved settings. User replied they will check; result pending. Do not claim a
+  fix, recovery, or native shadow regression pass. No SDK build/start was performed.
+
+## 2026-12-03 World map gestures, inline models and repeated terrain adds
+
+- SDK fixes: map right-click now opens save/load and save/unload actions, preserving
+  a rectangle selection. Middle drag or left+right chord pans; a chord cancels the
+  provisional left selection and never opens a release popup. Double-click moves
+  the camera to the cell center while preserving local altitude/orientation. Busy
+  saves disable map actions. Initial NxN extent is documented as extensible by
+  explicitly adding terrain cells; it is not a fixed world boundary.
+- Compatibility migration now externalizes ordinary inline render models as well
+  as terrain. Sky-bucket objects stay global. Root attachment notifications trigger
+  migration; unchanged frames do not rediscover the graph. New regression verifies
+  model placement, index-only disk save, actual scene detachment on unload and
+  joint model/terrain reload. Existing content must be saved before unload.
+- Repeated add/remove of occupied/absent cells now produces an empty plan and no
+  undo edit instead of an operation error. Other validation failures are preserved,
+  including per-operation area/memory limits and incompatible neighbour grids.
+  The user's unspecified Add Tile Terrain exception is not fully diagnosed without
+  its message; this fix covers the reproduced occupied-selection case.
+- Targeted javac and four isolated suites pass: ui (including actual native Swing
+  popup visibility and transformed-world camera coordinates), terrain-ownership,
+  edit (75 vegetation placements and 16-region bounded save), world-regions
+  (negative expansion, independent coverage, undo/redo, disk reopen and limits).
+  SDK product build/install/launch remains user-owned and was not performed.
+- Read-only inspection of local TestGame Scenes/TestTerrain2.j3o finds two
+  VegetationInstancedNode collections, both named SheenChair, with118 and238
+  placements;8 generated InstancedGeometry groups (four parts per collection).
+  Names in Scene Explorer are not Java class labels. This is saved-scene group
+  inspection, not a live SDK draw-call capture or a whole-scene draw-count promise.
+- No protected lighting or engine runtime implementation was changed. No feature
+  commit/push in this follow-up. Preserve concurrent Cinematics changes and local
+  generated SDK files. Earlier full-workflow acceptance limits still apply.
+
 ## 2026-12-03 Solstice GI discussion reference
 
 - Saved the user's selected GI explanation verbatim in `docs/SOLSTICE_GI_REFERENCE.md`

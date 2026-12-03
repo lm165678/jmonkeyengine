@@ -1,0 +1,18 @@
+ShaderNodeDefinitions {
+    ShaderNodeDefinition FoliageDistanceFade {
+        Type: Vertex
+        Shader GLSL150: Common/MatDefs/ShaderNodes/Foliage/DistanceFade.vert
+        Documentation {
+            Foliage DistanceFade building block. Inputs are explicit, not a complete lighting model.
+        }
+        Input {
+            vec3 worldPosition
+            vec3 cameraPosition
+            float start
+            float end
+        }
+        Output {
+            float result
+        }
+    }
+}

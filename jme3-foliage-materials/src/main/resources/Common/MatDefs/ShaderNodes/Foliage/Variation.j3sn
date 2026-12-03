@@ -1,0 +1,18 @@
+ShaderNodeDefinitions {
+    ShaderNodeDefinition FoliageVariation {
+        Type: Fragment
+        Shader GLSL150: Common/MatDefs/ShaderNodes/Foliage/Variation.frag
+        Documentation {
+            Foliage Variation building block. Inputs are explicit, not a complete lighting model.
+        }
+        Input {
+            vec3 color
+            vec3 tint
+            float seed
+            float strength
+        }
+        Output {
+            vec3 result
+        }
+    }
+}

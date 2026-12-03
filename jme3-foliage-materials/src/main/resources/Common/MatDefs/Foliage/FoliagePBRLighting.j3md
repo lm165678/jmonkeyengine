@@ -1,0 +1,696 @@
+MaterialDef Foliage PBR Lighting {
+    DeferredLightingShader Common/MatDefs/Foliage/foliageDeferred.frag
+
+    MaterialParameters {
+        // Global Time/Tpf drive animation; manual clocks are for controlled captures.
+        Float FoliageTime : 0.0
+        Float FoliagePreviousTime : 0.0
+        Boolean FoliageManualTime : false
+        Float FoliageTimeOffset : 0.0
+        Vector3 WindDirection : 1.0 0.0 0.0
+        Float WindStrength : 0.0
+        Float WindSpeed : 1.0
+        Float WindGust : 0.35
+        Float WindFlutter : 0.02
+        Float WindRootHeight : 0.0
+        Float WindHeight : 1.0
+        Float FoliageSeed : 0.0
+        Boolean FoliageRootFromUV : false
+        Float FoliageTransmission : 0.4
+        Float FoliageNormalBlend : 0.0
+        Float FoliageFadeStart : 100000.0
+        Vector3 FoliageFadeCamera : 0.0 0.0 0.0
+        Float FoliageFadeEnd : 100001.0
+        Color FoliageVariation : 1.0 1.0 1.0 1.0
+
+        Boolean BakedDirectionalShadows
+        // Internal per-view motion inputs; populated by TemporalAAFilter.
+        Boolean TemporalGpuInstances
+        Boolean TemporalVelocity
+        Matrix4 TemporalCurrentVP
+        Matrix4 TemporalPreviousVP
+        Matrix4 TemporalPreviousWorld
+        Boolean TemporalValid
+
+        // Bind these parameters to enable baked diffuse GI.
+        // Use GiProbeData.bind() and close the binding to restore the previous values.
+        Texture2D GiIrradiance -LINEAR
+        Texture2D GiStaticLightmap -LINEAR
+        Texture2D GiCaptureSkyDepth -LINEAR
+        Matrix4Array GiCaptureSkyMatrices
+        Vector4Array GiCaptureSkyRays
+        Vector2 GiCaptureSkyTexelScale
+        Texture2D GiDirectionalLightmap -LINEAR
+        Texture2D GiBakedDirect -LINEAR
+        Float GiLightmapAtlasInset : 0.0
+        Texture2D GiMoments -LINEAR
+        Texture2D GiSkyVisibility -LINEAR
+        // Single-volume boundary transition in world units; 0 disables fading.
+        Float GiFadeDistance : 1.0
+        Vector3 GiOrigin
+        Vector3 GiSpacing
+        Vector3 GiCounts
+        Vector4 GiAtlas
+        Float GiBias : 0.05
+        Boolean GiEnabled : false
+        // Runtime macro hook controlled by WorldSettings / ViewPort, default off.
+        // Technique selects it without changing material parameters or GPU batches.
+        // See TestGiSpecularOcclusion for scene save/load and viewport ownership.
+        Boolean GiSpecularOcclusion
+        // Shader default 1; 0 disables attenuation but retains the sampling fixes.
+        Float GiSpecularOcclusionStrength
+        // Linear white-Lambert response (irradiance / pi) at which attenuation ends.
+        // Evaluated before albedo, metallic, AO and display exposure.
+        // Shader default 0.125, including materials loaded from older scenes.
+        Float GiSpecularOcclusionLuminance
+        // Runtime uniform hook supplied by WorldSettings / ViewPort, default (0.1, 0.3).
+        // The scene policy overrides legacy per-material values without material edits.
+        Vector2 GiSpecularOcclusionRoughness
+        // Internal render-thread bake override; leave false in applications.
+        Boolean GiBakeBounce : false
+        // 0 replaces environment diffuse inside GI coverage; 1 explicitly adds it.
+        Float GiEnvironmentMix : 0.0
+        Boolean EnvironmentLighting : true
+        Vector2 GiEncoding : 1.0 1.0
+        Texture2D GiVolumeData -LINEAR
+        Int GiVolumeCount : 0
+        Int GiVolumeDataHeight : 0
+        Vector4 GiTextureSize
+
+        Int BoundDrawBuffer
+        Texture2D DeferredLightData
+        Int DeferredLightCount
+        Int DeferredShadingId
+
+
+
+        // Alpha threshold for fragment discarding
+        Float AlphaDiscardThreshold (AlphaTestFallOff)
+
+        //metallicity of the material
+        Float Metallic : 0.0
+        //Roughness of the material
+        Float Roughness : 1.0
+        // Base material color
+        Color BaseColor : 1.0 1.0 1.0 1.0
+        // The emissive color of the object
+        Color Emissive
+        // the emissive power
+        Float EmissivePower : 3.0
+        // the emissive intensity
+        Float EmissiveIntensity : 2.0
+
+        //Optional vec3 for adjusting the final BaseColor in HSV color space
+        Vector3 HSVOffset
+
+        // BaseColor map
+        Texture2D BaseColorMap
+
+        // Metallic map
+        Texture2D MetallicMap -LINEAR
+
+        // Roughness Map
+        Texture2D RoughnessMap -LINEAR
+
+        //Metallic and Roughness are packed respectively in the b and g channel of a single map
+        // r: AO (if AoPackedInMRMap is true)
+        // g: Roughness
+        // b: Metallic
+        Texture2D MetallicRoughnessMap -LINEAR
+
+        // Texture of the emissive parts of the material
+        Texture2D EmissiveMap
+
+        // Normal map
+        Texture2D NormalMap -LINEAR
+        // The scalar parameter applied to each normal vector of the normal map
+        Float NormalScale
+
+        //The type of normal map: -1.0 (DirectX), 1.0 (OpenGl)
+        Float NormalType : -1.0
+
+        // For Spec gloss pipeline
+        Boolean UseSpecGloss
+        Texture2D SpecularMap
+        Texture2D GlossinessMap
+        Texture2D SpecularGlossinessMap
+        Color Specular : 1.0 1.0 1.0 1.0
+        Float Glossiness : 1.0
+
+        // Parallax/height map
+        Texture2D ParallaxMap -LINEAR
+
+        // Specular-AA
+        Boolean UseSpecularAA : true
+        // screen space variance,Use the slider to set the strength of the geometric specular anti-aliasing effect between 0 and 1. Higher values produce a blurrier result with less aliasing.
+        Float SpecularAASigma
+        // clamping threshold,Use the slider to set a maximum value for the offset that HDRP subtracts from the smoothness value to reduce artifacts.
+        Float SpecularAAKappa
+
+        //Set to true if parallax map is stored in the alpha channel of the normal map
+        Boolean PackedNormalParallax
+
+        //Sets the relief height for parallax mapping
+        Float ParallaxHeight : 0.05
+
+        //Set to true to activate Steep Parallax mapping
+        Boolean SteepParallax
+
+        //Horizon fade
+        Boolean HorizonFade
+
+        // Linear irradiance/AO data. glTF occlusion textures (including shared
+        // metallic/roughness images) must not undergo sRGB decoding.
+        Texture2D LightMap -LINEAR
+
+        // A scalar multiplier controlling the amount of occlusion applied.
+        // A value of `0.0` means no occlusion. A value of `1.0` means full occlusion.
+        Float AoStrength
+
+        // Set to use TexCoord2 for the lightmap sampling
+        Boolean SeparateTexCoord
+        // the light map is a grayscale ao map, only the r channel will be read.
+        Boolean LightMapAsAOMap
+        Boolean AoPackedInMRMap
+        //shadows
+        Int FilterMode
+        Boolean HardwareShadows
+
+        Texture2D ShadowMap0
+        Texture2D ShadowMap1
+        Texture2D ShadowMap2
+        Texture2D ShadowMap3
+        //pointLights
+        Texture2D ShadowMap4
+        Texture2D ShadowMap5
+
+        Float ShadowIntensity
+        Vector4 Splits
+        Vector2 FadeInfo
+
+        Matrix4 LightViewProjectionMatrix0
+        Matrix4 LightViewProjectionMatrix1
+        Matrix4 LightViewProjectionMatrix2
+        Matrix4 LightViewProjectionMatrix3
+        //pointLight
+        Matrix4 LightViewProjectionMatrix4
+        Matrix4 LightViewProjectionMatrix5
+        Vector3 LightPos
+        Vector3 LightDir
+
+        Float PCFEdge
+        Float ShadowMapSize
+
+        // For hardware skinning
+        Int NumberOfBones
+        Matrix4Array BoneMatrices
+
+        // For Morph animation
+        FloatArray MorphWeights
+        Int NumberOfMorphTargets
+        Int NumberOfTargetsBuffers
+
+        // For instancing
+        Boolean UseInstancing
+
+        // For Vertex Color
+        Boolean UseVertexColor
+
+        Boolean BackfaceShadows : false
+
+        Boolean UseFog
+        Color FogColor
+        Vector2 LinearFog
+        Float ExpFog
+        Float ExpSqFog
+
+        // Optional sunlight/probe exposure adjustment, disabled when all three inputs are unset.
+        // A false UseVertexColorsAsSunIntensity does not enable the adjustment.
+        Texture2D SunLightExposureMap
+        Boolean UseVertexColorsAsSunIntensity
+        Float StaticSunIntensity
+        // Only affects the minimum probe brightness when a sunlight exposure input is enabled.
+        Boolean BrightenIndoorShadows
+
+         // debug the final value of the selected layer as a color output
+        Int DebugValuesMode
+            // Layers:
+            //   0 - albedo (unshaded)
+            //   1 - normals
+            //   2 - roughness
+            //   3 - metallic
+            //   4 - ao
+            //   5 - emissive
+            //   6 - exposure
+            //   7 - alpha
+            //   8 - geometryNormals
+        // Internal scene-owned macro; never set on application materials.
+        Boolean GiEnvironmentSpecular
+        Int VolumetricFogBlend
+    }
+
+    Technique {
+        RenderState {
+            FaceCull Off
+        }
+        LightModel SinglePassAndImageBased
+
+        VertexShader GLSL330 GLSL300 GLSL150 GLSL110:   Common/MatDefs/Foliage/foliagePBRLighting.vert
+        FragmentShader GLSL330 GLSL300 GLSL150 GLSL110: Common/MatDefs/Foliage/foliagePBRLighting.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            WorldNormalMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+
+        }
+
+        Defines {
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_VELOCITY : TemporalVelocity
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
+            BAKED_DIRECT_LIGHTMAP : GiBakedDirect
+            BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            GI_CAPTURE_SKY : GiCaptureSkyDepth
+            BOUND_DRAW_BUFFER: BoundDrawBuffer
+            BASECOLORMAP : BaseColorMap
+            NORMALMAP : NormalMap
+            NORMALSCALE : NormalScale
+            METALLICMAP : MetallicMap
+            ROUGHNESSMAP : RoughnessMap
+            EMISSIVEMAP : EmissiveMap
+            EMISSIVE : Emissive
+            SPECGLOSSPIPELINE : UseSpecGloss
+            PARALLAXMAP : ParallaxMap
+            NORMALMAP_PARALLAX : PackedNormalParallax
+            STEEP_PARALLAX : SteepParallax
+            LIGHTMAP : LightMap
+            SEPARATE_TEXCOORD : SeparateTexCoord
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            USE_PACKED_MR: MetallicRoughnessMap
+            USE_PACKED_SG: SpecularGlossinessMap
+            SPECULARMAP : SpecularMap
+            SPECULAR_AA : UseSpecularAA
+            SPECULAR_AA_SCREEN_SPACE_VARIANCE : SpecularAASigma
+            SPECULAR_AA_THRESHOLD : SpecularAAKappa
+            GLOSSINESSMAP : GlossinessMap
+            NORMAL_TYPE: NormalType
+            AO_MAP: LightMapAsAOMap
+            AO_PACKED_IN_MR_MAP : AoPackedInMRMap
+            AO_STRENGTH : AoStrength
+            NUM_MORPH_TARGETS: NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            HORIZON_FADE: HorizonFade
+            EXPOSUREMAP : SunLightExposureMap
+            USE_VERTEX_COLORS_AS_SUN_INTENSITY : UseVertexColorsAsSunIntensity
+            STATIC_SUN_INTENSITY : StaticSunIntensity
+            BRIGHTEN_INDOOR_SHADOWS : BrightenIndoorShadows
+            DEBUG_VALUES_MODE : DebugValuesMode
+            USE_FOG : UseFog
+            FOG_LINEAR : LinearFog
+            FOG_EXP : ExpFog
+            FOG_EXPSQ : ExpSqFog
+            HSV_OFFSET : HSVOffset
+            // Preserve existing define IDs and disabled material sorting.
+            GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
+            GI_SPECULAR_OCCLUSION_STRENGTH : GiSpecularOcclusionStrength
+            GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
+            GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+            VOLUMETRIC_FOG_BLEND : VolumetricFogBlend
+
+        }
+    }
+
+
+    Technique PreShadow {
+
+        VertexShader GLSL330 GLSL300 GLSL150 GLSL100:   Common/MatDefs/Foliage/foliagePreShadow.vert
+        FragmentShader GLSL330 GLSL300 GLSL150 GLSL100: Common/MatDefs/Foliage/foliagePreShadow.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            WorldViewMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+
+        }
+
+        Defines {
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_VELOCITY : TemporalVelocity
+            BOUND_DRAW_BUFFER: BoundDrawBuffer
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            NUM_MORPH_TARGETS: NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+        }
+
+        ForcedRenderState {
+            FaceCull Off
+            DepthTest On
+            DepthWrite On
+            PolyOffset 5 3
+            ColorWrite Off
+        }
+
+    }
+
+
+    Technique PostShadow {
+        VertexShader GLSL330 GLSL310 GLSL300 GLSL150 GLSL100:   Common/MatDefs/Foliage/foliagePostShadow.vert
+        FragmentShader GLSL330 GLSL310 GLSL300 GLSL150 GLSL100: Common/MatDefs/Foliage/foliagePostShadow.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+
+        }
+
+        Defines {
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_VELOCITY : TemporalVelocity
+            BOUND_DRAW_BUFFER: BoundDrawBuffer
+            HARDWARE_SHADOWS : HardwareShadows
+            FILTER_MODE : FilterMode
+            PCFEDGE : PCFEdge
+            SHADOWMAP_SIZE : ShadowMapSize
+            FADE : FadeInfo
+            PSSM : Splits
+            POINTLIGHT : LightViewProjectionMatrix5
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            BACKFACE_SHADOWS: BackfaceShadows
+            NUM_MORPH_TARGETS: NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+        }
+
+        ForcedRenderState {
+            FaceCull Off
+            Blend Modulate
+            DepthWrite Off
+            PolyOffset -0.1 0
+        }
+    }
+
+    Technique PreNormalPass {
+        RenderState {
+            FaceCull Off
+        }
+
+        VertexShader GLSL330 GLSL300 GLSL150 GLSL100 :   Common/MatDefs/Foliage/foliageNormal.vert
+        FragmentShader GLSL330 GLSL300 GLSL150 GLSL100 : Common/MatDefs/Foliage/foliageNormal.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            WorldViewMatrix
+            NormalMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+
+        }
+
+        Defines {
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_VELOCITY : TemporalVelocity
+            BOUND_DRAW_BUFFER: BoundDrawBuffer
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            NUM_MORPH_TARGETS: NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+        }
+
+    }
+
+    Technique Glow {
+        RenderState {
+            FaceCull Off
+        }
+
+        VertexShader GLSL330 GLSL300 GLSL150 GLSL100:   Common/MatDefs/Foliage/foliageGlow.vert
+        FragmentShader GLSL330 GLSL300 GLSL150 GLSL100: Common/MatDefs/Foliage/foliageGlow.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+
+        }
+
+        Defines {
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_VELOCITY : TemporalVelocity
+            HAS_EMISSIVEMAP : EmissiveMap
+            HAS_EMISSIVECOLOR : Emissive
+            BOUND_DRAW_BUFFER: BoundDrawBuffer
+            NEED_TEXCOORD1
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            NUM_MORPH_TARGETS: NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+        }
+    }
+
+
+    // Deferred path: this technique renders mesh geometry into the GBuffer.
+    // VS: Common/MatDefs/Foliage/foliagePBRLighting.vert
+    // FS: Common/MatDefs/Foliage/foliagePBRLighting.frag, compiled with DEFERRED_GBUFFER below.
+    // Its custom DeferredLightingShader owns an automatically assigned shading ID.
+    // GI, Lightmap and IBL use the unchanged shared libraries in the surface pass.
+    // The foliage decoder adds direct lighting and thin-sheet transmission.
+    Technique GBuffer {
+        RenderState {
+            FaceCull Off
+        }
+        LightModel DeferredSurface
+
+        VertexShader GLSL330:   Common/MatDefs/Foliage/foliagePBRLighting.vert
+        FragmentShader GLSL330: Common/MatDefs/Foliage/foliagePBRLighting.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            WorldNormalMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+
+        }
+
+        Defines {
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_VELOCITY : TemporalVelocity
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
+            BAKED_DIRECT_LIGHTMAP : GiBakedDirect
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            DEFERRED_GBUFFER
+
+
+            BOUND_DRAW_BUFFER: BoundDrawBuffer
+            BASECOLORMAP : BaseColorMap
+            NORMALMAP : NormalMap
+            NORMALSCALE : NormalScale
+            METALLICMAP : MetallicMap
+            ROUGHNESSMAP : RoughnessMap
+            EMISSIVEMAP : EmissiveMap
+            EMISSIVE : Emissive
+            SPECGLOSSPIPELINE : UseSpecGloss
+            PARALLAXMAP : ParallaxMap
+            NORMALMAP_PARALLAX : PackedNormalParallax
+            STEEP_PARALLAX : SteepParallax
+            LIGHTMAP : LightMap
+            SEPARATE_TEXCOORD : SeparateTexCoord
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            USE_PACKED_MR: MetallicRoughnessMap
+            USE_PACKED_SG: SpecularGlossinessMap
+            SPECULARMAP : SpecularMap
+            SPECULAR_AA : UseSpecularAA
+            SPECULAR_AA_SCREEN_SPACE_VARIANCE : SpecularAASigma
+            SPECULAR_AA_THRESHOLD : SpecularAAKappa
+            GLOSSINESSMAP : GlossinessMap
+            NORMAL_TYPE: NormalType
+            AO_MAP: LightMapAsAOMap
+            AO_PACKED_IN_MR_MAP : AoPackedInMRMap
+            AO_STRENGTH : AoStrength
+            NUM_MORPH_TARGETS: NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            HORIZON_FADE: HorizonFade
+            EXPOSUREMAP : SunLightExposureMap
+            USE_VERTEX_COLORS_AS_SUN_INTENSITY : UseVertexColorsAsSunIntensity
+            STATIC_SUN_INTENSITY : StaticSunIntensity
+            BRIGHTEN_INDOOR_SHADOWS : BrightenIndoorShadows
+            DEBUG_VALUES_MODE : DebugValuesMode
+            USE_FOG : UseFog
+            FOG_LINEAR : LinearFog
+            FOG_EXP : ExpFog
+            FOG_EXPSQ : ExpSqFog
+            HSV_OFFSET : HSVOffset
+            // Append to preserve existing material-mapped define IDs and sort keys.
+            GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
+            GI_SPECULAR_OCCLUSION_STRENGTH : GiSpecularOcclusionStrength
+            GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
+            GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+        }
+    }
+    // Static surface attributes only; no scene lighting or fog is captured.
+    Technique SurfaceCapture {
+        RenderState {
+            FaceCull Off
+        }
+        LightModel DeferredSurface
+
+        VertexShader GLSL330:   Common/MatDefs/Foliage/foliagePBRLighting.vert
+        FragmentShader GLSL330: Common/MatDefs/Foliage/foliagePBRLighting.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            WorldNormalMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+
+        }
+
+        Defines {
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_VELOCITY : TemporalVelocity
+            DEFERRED_GBUFFER
+
+
+            SURFACE_CAPTURE
+            BOUND_DRAW_BUFFER: BoundDrawBuffer
+            BASECOLORMAP : BaseColorMap
+            NORMALMAP : NormalMap
+            NORMALSCALE : NormalScale
+            METALLICMAP : MetallicMap
+            ROUGHNESSMAP : RoughnessMap
+            EMISSIVEMAP : EmissiveMap
+            EMISSIVE : Emissive
+            SPECGLOSSPIPELINE : UseSpecGloss
+            PARALLAXMAP : ParallaxMap
+            NORMALMAP_PARALLAX : PackedNormalParallax
+            STEEP_PARALLAX : SteepParallax
+            LIGHTMAP : LightMap
+            SEPARATE_TEXCOORD : SeparateTexCoord
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            USE_PACKED_MR: MetallicRoughnessMap
+            USE_PACKED_SG: SpecularGlossinessMap
+            SPECULARMAP : SpecularMap
+            SPECULAR_AA : UseSpecularAA
+            SPECULAR_AA_SCREEN_SPACE_VARIANCE : SpecularAASigma
+            SPECULAR_AA_THRESHOLD : SpecularAAKappa
+            GLOSSINESSMAP : GlossinessMap
+            NORMAL_TYPE: NormalType
+            AO_MAP: LightMapAsAOMap
+            AO_PACKED_IN_MR_MAP : AoPackedInMRMap
+            AO_STRENGTH : AoStrength
+            NUM_MORPH_TARGETS: NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            HORIZON_FADE: HorizonFade
+            EXPOSUREMAP : SunLightExposureMap
+            USE_VERTEX_COLORS_AS_SUN_INTENSITY : UseVertexColorsAsSunIntensity
+            STATIC_SUN_INTENSITY : StaticSunIntensity
+            BRIGHTEN_INDOOR_SHADOWS : BrightenIndoorShadows
+            DEBUG_VALUES_MODE : DebugValuesMode
+            USE_FOG : UseFog
+            FOG_LINEAR : LinearFog
+            FOG_EXP : ExpFog
+            FOG_EXPSQ : ExpSqFog
+            HSV_OFFSET : HSVOffset
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+        }
+    }
+    Technique DeformationVelocity {
+        VertexShader GLSL330: Common/MatDefs/Foliage/foliageVelocity.vert
+        FragmentShader GLSL330: Common/MatDefs/Foliage/foliageVelocity.frag
+        WorldParameters {
+            Time
+            Tpf
+            ViewProjectionMatrix
+            WorldViewProjectionMatrix
+            WorldMatrix
+            CameraPosition
+        }
+        Defines {
+            TEMPORAL_VELOCITY
+            INSTANCING : UseInstancing
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            VERTEX_COLOR : UseVertexColor
+            FOLIAGE_BASE_MAP : BaseColorMap
+            DISCARD_ALPHA : AlphaDiscardThreshold
+        }
+        RenderState {
+            FaceCull Off
+            DepthTest On
+            DepthWrite On
+            Blend Off
+        }
+    }
+}

@@ -1,0 +1,16 @@
+ShaderNodeDefinitions {
+    ShaderNodeDefinition FoliageAlphaClip {
+        Type: Fragment
+        Shader GLSL150: Common/MatDefs/ShaderNodes/Foliage/AlphaClip.frag
+        Documentation {
+            Foliage AlphaClip building block. Inputs are explicit, not a complete lighting model.
+        }
+        Input {
+            vec4 color
+            float threshold
+        }
+        Output {
+            vec4 result
+        }
+    }
+}

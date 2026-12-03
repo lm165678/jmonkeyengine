@@ -1,0 +1,36 @@
+
+#ifdef TEMPORAL_VELOCITY
+#ifdef TEMPORAL_GPU_INSTANCES
+attribute mat4 inPreviousInstanceData;
+varying float temporalInstanceValid;
+#else
+attribute vec3 inPreviousPosition;
+#endif
+uniform mat4 m_TemporalCurrentVP;
+uniform mat4 m_TemporalPreviousVP;
+uniform mat4 m_TemporalPreviousWorld;
+varying vec4 temporalCurrent;
+varying vec4 temporalPrevious;
+vec3 foliageWind(vec3 position, vec2 uv, float time);
+vec3 foliageWindSeed(vec3 position, vec2 uv, float time, vec3 instanceOrigin);
+vec3 foliageWindFrame(vec3 position, vec2 uv, float time, vec3 instanceOrigin, vec3 a, vec3 b, vec3 c);
+uniform float m_FoliageTime;
+uniform float m_FoliagePreviousTime;
+float foliageNow();
+float foliageBefore();
+void foliageTemporalPosition(vec4 position, vec2 uv) {
+    temporalCurrent = m_TemporalCurrentVP * TransformWorld(vec4(foliageWind(position.xyz, uv, foliageNow()), 1.0));
+    #ifdef TEMPORAL_GPU_INSTANCES
+        mat4 previousWorld = inPreviousInstanceData;
+        temporalInstanceValid = previousWorld[3].w;
+        previousWorld[3].w = 1.0;
+        temporalPrevious = m_TemporalPreviousVP * previousWorld
+                * vec4(foliageWindFrame(position.xyz, uv, foliageBefore(), previousWorld[3].xyz,
+                        previousWorld[0].xyz, previousWorld[1].xyz, previousWorld[2].xyz), 1.0);
+    #else
+        temporalPrevious = m_TemporalPreviousVP * m_TemporalPreviousWorld
+                * vec4(foliageWindFrame(inPreviousPosition, uv, foliageBefore(), m_TemporalPreviousWorld[3].xyz,
+                        m_TemporalPreviousWorld[0].xyz, m_TemporalPreviousWorld[1].xyz, m_TemporalPreviousWorld[2].xyz), 1.0);
+    #endif
+}
+#endif
