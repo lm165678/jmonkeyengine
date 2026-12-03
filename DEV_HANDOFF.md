@@ -1,3 +1,11 @@
+## Compatible source revisions — 2026-12-03
+
+- Engine implementation: `2a3eddfe37720f7b3014ae5e9a4c0bc04e2d6704` (`dev_feature_rgi`).
+- SDK implementation: `4078dbb165aa25508d5ab5815713fa12e90c504e` (`master`).
+- Use these implementations together. Documentation-only commits may follow.
+- Acceptance remains incomplete as detailed below; a remote push does not change
+  that status. Local generated SDK revisions/assets are not part of this pair.
+
 ## 2026-12-03 Fork source snapshot — acceptance remains incomplete
 
 - This is a source checkpoint requested by the user, not final acceptance of the
@@ -27,9 +35,8 @@
 - This snapshot also includes previously present terrain macro-map/Mars-support
   sources and fog sampling edits. No new validation claim is made for those edits.
   Proprietary Mars/material pixels and generated assets stay local. SDK generated
-  nbproject/project.properties changes stay local. Matching implementation commit
-  IDs will be recorded after the two source commits; remote push is verified only
-  after querying the fork refs.
+  nbproject/project.properties changes stay local. Matching implementation revisions are recorded above. Remote publication is
+  checked separately by querying the fork refs.
 
 ## 2026-12-03 World service readiness, bounded saves and distant tier — acceptance active
 
