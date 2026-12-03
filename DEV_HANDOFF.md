@@ -1,3 +1,15 @@
+## 2026-12-04 Fork publication checkpoint
+
+- Compatible complete source pair: engine `6f933c376` / SDK `1d98ae420`.
+  This includes terrain detail authoring, independent foliage and the pending
+  world-editor/cinematics fixes documented below. Documentation commits follow.
+- Publication targets: lm165678/jmonkeyengine `dev_feature_rgi` and lm165678/jmesdk
+  `master`. Push verification is pending at this checkpoint; do not infer success.
+- This publication performs no SDK build/export/install/start and adds no new test
+  claims. Keep the existing foliage CPU-tiled FPS acceptance limitation below.
+- SDK root Textures/TerrainTemplates/v3/gravelly_sand-color.dds is an untracked
+  diagnostic copy with the same SHA256 as the tracked template; excluded from Git.
+
 ## 2026-12-04 Terrain detail authoring and global policy
 
 - Compatible implementation pair: engine `e76434972224a11152db1e9a0230fa8f34a3ba7f` / SDK `7e460b883ec35381b93d384665f24e651cd72b29`.
