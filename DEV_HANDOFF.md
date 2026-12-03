@@ -1,3 +1,32 @@
+## 2026-12-04 Terrain detail authoring and global policy
+
+- Compatible implementation pair: engine `e76434972224a11152db1e9a0230fa8f34a3ba7f` / SDK `7e460b883ec35381b93d384665f24e651cd72b29`.
+  Documentation-only commits may follow. No push performed.
+- Added default-off WorldSettings / ViewPort terrain detail policy, selected by
+  compile-time shader defines without traversing materials. Sharper stochastic
+  crossfade, RNM/slope normal blending, roughness floor, independent near-only
+  packed microdetail and optional independently tiled height/POM. Disabled and
+  auxiliary techniques skip new detail texture bindings; no new pass/framebuffer.
+- SDK Terrain editor > Surface layers > Generate detail maps creates deterministic
+  Soil/Gravel/Rock/Sand normal+roughness-variation, standalone roughness and PNG16
+  height in new UUID folders. Worker generation/IO, scene-thread atomic material
+  edit, undo/redo/removal and stale-scene checks. Preview captions fixed to separate
+  labels. Global World Settings / Terrain surface applies without per-material setup.
+- Core tests4 pass. Native30 cases x ordinary/array x Forward/Deferred pass.
+  SDK targeted compile and durable tools/verify-terrain-detail.ps1 pass CPU/image/
+  persistence/undo/incompatible-array and isolated Swing checks. TestScene11 original
+  hash unchanged; old/new-disabled final FPP PNGs match exactly in both paths,
+  including attached generated detail maps. Experimental frame-loop numbers and
+  scope are in engine docs/TERRAIN_DETAIL_AUTHORING.md; no GPU-only or universal FPS
+  claim. Some child JVM starts failed with0xC0000005; rerun/direct checks pass.
+- User owns SDK export/build/install/start; none performed here. Full SDK workflow
+  and other platforms remain user acceptance. Optional POM replacement may reject
+  incompatible existing compressed height arrays atomically, retaining output files.
+  Synthetic texture generation is not scan reconstruction or real vertex displacement.
+  Global detail off does not undo an explicitly replaced original HeightMap; use Undo.
+- Preserve unrelated pending World/Cinematics/foliage/shadow work below. Lemur/dual-GUI
+  and Agent backlog remain plans and are not authorized by this terrain change.
+
 ## 2026-12-03 Solstice GI discussion reference
 
 - Saved the user's selected GI explanation verbatim in `docs/SOLSTICE_GI_REFERENCE.md`
