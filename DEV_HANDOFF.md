@@ -1,3 +1,9 @@
+## 2026-12-03 Core Markdown publication follow-up
+
+- User requested uploading HAIR_AND_SKIN_DEVELOPMENT_NOTES.md and all core Markdown documentation. The Hair/Skin planning note is included in this documentation commit; it records proposals, not implemented Hair/SSS features.
+- Audited both repositories: AGENTS.md, DEV_HANDOFF.md, engine RENDERING_QUALITY_ROADMAP.md, the engine todo/discussion documents and SDK core Markdown files are tracked and were already synchronized with the forks. No other pending core Markdown file was found. Generated/ignored build reports remain excluded.
+- This is documentation-only. Compatible engine implementation ecd65b950af0067e7d9e072b66d83be559cfc20a and SDK implementation05f98a6d1f080f587a76be09960cfdfe306aa685 remain unchanged. Prior validation/acceptance limits still apply. Remote publication is checked after pushing; local generated SDK project.properties remains untouched.
+
 ## Compatible implementation snapshot — 2026-12-03 consolidated upload
 
 - Engine implementation: `ecd65b950af0067e7d9e072b66d83be559cfc20a` (`dev_feature_rgi`).
