@@ -735,8 +735,13 @@ public class PhysicsRigidBody extends PhysicsCollisionObject {
 
         setPhysicsLocation((Vector3f) capsule.readSavable("physicsLocation", new Vector3f()));
         setPhysicsRotation((Matrix3f) capsule.readSavable("physicsRotation", new Matrix3f()));
-        setLinearVelocity((Vector3f) capsule.readSavable("linearVelocity", new Vector3f()));
-        setAngularVelocity((Vector3f) capsule.readSavable("angularVelocity", new Vector3f()));
+        Vector3f linearVelocity = (Vector3f) capsule.readSavable("linearVelocity", new Vector3f());
+        Vector3f angularVelocity = (Vector3f) capsule.readSavable("angularVelocity", new Vector3f());
+        // JBullet forbids velocity assignment on static bodies, including zero values.
+        if (!rBody.isStaticObject()) {
+            setLinearVelocity(linearVelocity);
+            setAngularVelocity(angularVelocity);
+        }
 
         joints = capsule.readSavableArrayList("joints", null);
     }

@@ -12,6 +12,8 @@ import com.jme3.renderer.*;
 import com.jme3.renderer.pipeline.OpaquePipeline;
 import com.jme3.renderer.queue.*;
 import com.jme3.scene.*;
+import com.jme3.scene.instancing.InstancedGeometry;
+import com.jme3.scene.instancing.InstancedNode;
 import com.jme3.shader.bufferobject.BufferObject;
 import com.jme3.shader.VarType;
 import java.util.*;
@@ -27,6 +29,20 @@ import java.util.*;
  * Skeletal meshes (including hardware bone buffers), morph meshes and transparent
  * or blended geometry deliberately stay on the traditional path, even before
  * animation controls have installed their shader parameters.
+ * InstancedNode groups are adopted atomically from their authored source geometry.
+ * Their legacy packets are removed only after every source has been registered;
+ * custom instance attributes, custom CPU predicates and incompatible groups retain
+ * the original instanced draw. Main-view adoption never replaces shadow visibility.
+ * <pre>{@code
+ * // 第一步：照常创建 InstancedNode，挂载模型并调用 instance()。
+ * plants.instance();
+ * // 第二步：启用本管线，兼容组自动进入 GPU 逐实例剔除。
+ * pipeline.setEnabled(true);
+ * // 第三步：使用原场景 API 编辑实例；无需解散或重新创建 InstancedNode。
+ * plant.move(1, 0, 0);
+ * // 第四步：关闭本管线恢复 CPU 过滤及原实例化提交，源模型保持不变。
+ * pipeline.setEnabled(false);
+ * }</pre>
  * All methods are scene/render-thread only. Hierarchy and transform setters are
  * tracked incrementally in batches of at most 65,536 geometries. Unaffected
  * batches remain GPU-resident during attach/detach/reparent. Material setters and
@@ -104,6 +120,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
     private final List<Material> materialRepresentatives = new ArrayList<>();
     private final Map<Material, MaterialWatch> materialWatches = new IdentityHashMap<>();
     private final Map<Geometry, Material> watchedGeometries = new IdentityHashMap<>();
+    private final Map<InstancedGeometry, List<Geometry>> instanceGroups = new IdentityHashMap<>();
+    private final Map<Geometry, InstancedGeometry> instanceSources = new IdentityHashMap<>();
+    private final Set<InstancedGeometry> adoptedGroups = Collections.newSetFromMap(new IdentityHashMap<>());
+    private java.util.function.BiFunction<Camera, Geometry, Boolean> instancePredicate =
+            InstancedGeometry.getInstanceCullingFunction();
 
     static final class MaterialWatch {
         long revision;
@@ -181,6 +202,12 @@ public final class GpuScenePipeline implements OpaquePipeline {
     @Override
     public void prepareSceneQueue() {
         shading.prepareSceneQueue();
+        if (instancePredicate != InstancedGeometry.getInstanceCullingFunction()) {
+            instancePredicate = InstancedGeometry.getInstanceCullingFunction();
+            for (InstancedGeometry group : instanceGroups.keySet()) {
+                refreshSubtree(group);
+            }
+        }
         for (Map.Entry<Material, MaterialWatch> entry : materialWatches.entrySet()) {
             Material material = entry.getKey();
             MaterialWatch watch = entry.getValue();
@@ -195,7 +222,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
     private void watch(Geometry geometry) {
         Material material = geometry.getMaterial();
         if (material != null && !watchedGeometries.containsKey(geometry)
-                && !geometry.isGrouped()
+                && (!geometry.isGrouped() || instanceSources.containsKey(geometry))
                 && !(geometry instanceof com.jme3.scene.instancing.InstancedGeometry)
                 && geometry.getMesh() != null && !geometry.getMesh().isAnimated()
                 && geometry.getMesh().getMorphTargets().length == 0
@@ -208,12 +235,8 @@ public final class GpuScenePipeline implements OpaquePipeline {
     private final SceneChangeListener sceneListener = (spatial, change) -> {
         if (change == SceneChangeListener.Change.ATTACHED || change == SceneChangeListener.Change.DETACHING
                 || change == SceneChangeListener.Change.RENDERING) {
-            structuralChanges.add(spatial);
+            refreshSubtree(spatial);
             worldLodDirty = true;
-            for (Spatial ancestor = spatial; ancestor != null; ancestor = ancestor.getParent()) {
-                ownedSubtrees.remove(ancestor);
-                ownershipChanges.add(ancestor);
-            }
         } else if (change == SceneChangeListener.Change.TRANSFORM || change == SceneChangeListener.Change.BOUNDS) {
             enqueueDirty(spatial);
         }
@@ -979,6 +1002,25 @@ public final class GpuScenePipeline implements OpaquePipeline {
     public void refreshSubtree(Spatial subtree) {
         Objects.requireNonNull(subtree, "subtree");
         structuralChanges.add(subtree);
+        if (subtree instanceof Geometry && !(subtree instanceof InstancedGeometry)) {
+            Geometry source = (Geometry) subtree;
+            InstancedGeometry group = instanceSources.get(source);
+            if (group == null) {
+                for (Spatial parent = source.getParent(); parent != null; parent = parent.getParent()) {
+                    if (parent instanceof InstancedNode) {
+                        group = ((InstancedNode) parent).getInstanceBatch(source);
+                        if (group != null) {
+                            break;
+                        }
+                    }
+                }
+            }
+            if (group != null) {
+                structuralChanges.add(group);
+                ownedSubtrees.remove(group);
+                ownershipChanges.add(group);
+            }
+        }
         for (Spatial ancestor = subtree; ancestor != null; ancestor = ancestor.getParent()) {
             ownedSubtrees.remove(ancestor);
             ownershipChanges.add(ancestor);
@@ -1033,6 +1075,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
     @Override
     public boolean handlesSceneQueue(Spatial subtree) {
+        if (subtree instanceof InstancedGeometry && isActive() && !rebuild
+                && viewport.getProcessors().isEmpty() && adoptedGroups.contains(subtree)
+                && !structuralChanges.contains(subtree)) {
+            return true;
+        }
         return isActive() && !rebuild && viewport.getProcessors().isEmpty()
                 && (ownedSubtrees.contains(subtree) || shading.handlesSceneQueue(subtree));
     }
@@ -1228,6 +1275,21 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
     private void unregister(Spatial spatial) {
         ownedSubtrees.remove(spatial);
+        if (spatial instanceof InstancedGeometry) {
+            InstancedGeometry group = (InstancedGeometry) spatial;
+            adoptedGroups.remove(group);
+            List<Geometry> sources = instanceGroups.remove(group);
+            if (sources != null) {
+                for (Geometry source : sources) {
+                    instanceSources.remove(source, group);
+                    unregister(source);
+                    for (Spatial ancestor = source.getParent(); ancestor != null; ancestor = ancestor.getParent()) {
+                        ownedSubtrees.remove(ancestor);
+                        ownershipChanges.add(ancestor);
+                    }
+                }
+            }
+        }
         if (spatial instanceof Geometry) {
             Geometry geometry = (Geometry) spatial;
             Material oldMaterial = watchedGeometries.remove(geometry);
@@ -1300,7 +1362,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             if (!belongsToRoot(ancestor)) {
                 continue;
             }
-            boolean owned = ancestor.getNumControls() == 0;
+            boolean owned = canSkipRenderControls(ancestor);
             if (ancestor instanceof Node) {
                 for (Spatial child : ((Node) ancestor).getChildren()) {
                     if (!ownedSubtrees.contains(child)) {
@@ -1309,7 +1371,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
                     }
                 }
             } else {
-                owned &= handled.contains(ancestor);
+                owned &= handled.contains(ancestor) || adoptedGroups.contains(ancestor);
             }
             if (owned) {
                 ownedSubtrees.add(ancestor);
@@ -1327,7 +1389,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
         GeometryList opaque = queue.getOpaqueQueue();
         List<Geometry> fallback = new ArrayList<>();
         for (int i = 0; i < opaque.size(); i++) {
-            if (!handled.contains(opaque.get(i))) {
+            if (!handled.contains(opaque.get(i)) && !adoptedGroups.contains(opaque.get(i))) {
                 fallback.add(opaque.get(i));
             }
         }
@@ -1431,9 +1493,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
     }
 
     private boolean indexOwnedSubtrees(Spatial spatial) {
-        boolean owned = spatial.getNumControls() == 0;
+        boolean owned = canSkipRenderControls(spatial);
         if (spatial instanceof Geometry) {
-            owned &= handled.contains(spatial);
+            owned &= handled.contains(spatial) || adoptedGroups.contains(spatial);
         } else if (spatial instanceof Node) {
             for (Spatial child : ((Node) spatial).getChildren()) {
                 // A fallback branch can still have eligible siblings.
@@ -1449,16 +1511,26 @@ public final class GpuScenePipeline implements OpaquePipeline {
         return owned;
     }
 
+    private static boolean canSkipRenderControls(Spatial spatial) {
+        return spatial.getNumControls() == 0 || (spatial instanceof InstancedNode
+                && ((InstancedNode) spatial).hasOnlyInstanceRenderControl());
+    }
+
     // The mesh can carry skinning data before its material receives animation uniforms.
     // Leave skinned, morphed and transparent geometry on the regular draw path.
     static boolean supportsGeometry(Geometry geometry) {
-        return !(geometry.isGrouped()
+        return supportsGeometry(geometry, false);
+    }
+
+    private static boolean supportsGeometry(Geometry geometry, boolean instanceSource) {
+        return !((geometry.isGrouped() && !instanceSource)
                     || geometry instanceof com.jme3.scene.instancing.InstancedGeometry
                     || geometry.getMaterial() == null || geometry.getMaterial().isTransparent()
                     || geometry.getQueueBucket() != RenderQueue.Bucket.Opaque
                     || geometry.getCullHint() == Spatial.CullHint.Always
                     || geometry.getBatchHint() == Spatial.BatchHint.Never
                     || geometry.getWorldBound() == null
+                    || geometry.getMesh() == null
                     || geometry.getMesh().isAnimated()
                     || geometry.getMesh().getMorphTargets().length > 0
                     || geometry.getMaterial().getAdditionalRenderState().getBlendMode() != com.jme3.material.RenderState.BlendMode.Off
@@ -1470,59 +1542,132 @@ public final class GpuScenePipeline implements OpaquePipeline {
                     || !geometry.getWorldMatParamOverrides().isEmpty());
     }
 
-    private void collect(Spatial spatial) {
-        if (spatial instanceof Geometry) {
-            Geometry geometry = (Geometry) spatial;
-            if (owners.containsKey(geometry)) {
-                return;
+    // All-or-nothing adoption prevents a legacy packet drawing the GPU subset twice.
+    static boolean supportsInstanceGroup(InstancedGeometry group) {
+        java.util.function.BiFunction<Camera, Geometry, Boolean> predicate =
+                InstancedGeometry.getInstanceCullingFunction();
+        if (group.getClass() != InstancedGeometry.class || group.hasCustomInstanceData()
+                || (predicate != null && predicate.getClass() != InstancedGeometry.DefaultInstanceCullingFunction.class)
+                || group.getQueueBucket() != RenderQueue.Bucket.Opaque
+                || group.getCullHint() == Spatial.CullHint.Always
+                || group.getNumControls() != 0 || !group.getWorldMatParamOverrides().isEmpty()) {
+            return false;
+        }
+        boolean found = false;
+        for (Geometry source : group.getGeometries()) {
+            if (source == null) {
+                continue;
             }
-            watch(geometry);
-            if (!supportsGeometry(geometry)) {
-                return;
+            if (!source.isGrouped() || !supportsGeometry(source, true) || source.getNumControls() != 0
+                    || source.getMaterial() != group.getMaterial() || source.getMesh() != group.getMesh()
+                    || source.getLodLevel() != group.getLodLevel()) {
+                return false;
             }
-            boolean staticGiReceiver = geometry.getMobility() == com.jme3.scene.Mobility.Static;
-            boolean writesOcclusion = occluderFilter.test(geometry);
-            boolean queriesOcclusion = occlusionQueryFilter.test(geometry);
-            Batch found = null;
-            for (Batch batch : batches) {
-                if (batch.instances.isEmpty()) {
-                    continue;
-                }
-                // The original source can have changed its mesh and left this
-                // batch. Compare against a surviving instance, not that source.
-                Geometry representative = batch.instances.get(0);
-                if (canonical(representative.getMaterial()) == canonical(geometry.getMaterial())
-                        && batch.instances.size() < 65536
-                        && (representative.getMesh() == geometry.getMesh()
-                            || (multiDrawIndirect && meshMerging && MeshDrawPlan.compatible(representative.getMesh(), geometry.getMesh())))
-                        && batch.occluder == writesOcclusion
-                        && batch.staticGiReceiver == staticGiReceiver
-                        && batch.queryOcclusion == queriesOcclusion
-                        && representative.getShadowMode() == geometry.getShadowMode()
-                        && sameLights(representative, geometry)) {
-                    found = batch;
+            boolean owned = false;
+            for (Spatial parent = source.getParent(); parent != null; parent = parent.getParent()) {
+                if (parent instanceof InstancedNode && ((InstancedNode) parent).getInstanceBatch(source) == group) {
+                    owned = true;
                     break;
                 }
             }
-            if (found == null) {
-                found = new Batch(geometry, writesOcclusion, queriesOcclusion);
-                batches.add(found);
+            if (!owned) {
+                return false;
             }
-            if (owners.containsKey(geometry)) {
+            found = true;
+        }
+        return found;
+    }
+
+    private void collectInstanceGroup(InstancedGeometry group) {
+        List<Geometry> sources = new ArrayList<>();
+        for (Geometry source : group.getGeometries()) {
+            if (source != null) {
+                sources.add(source);
+                instanceSources.put(source, group);
+            }
+        }
+        instanceGroups.put(group, sources);
+        for (Geometry source : sources) {
+            watch(source);
+        }
+        if (!supportsInstanceGroup(group)) {
+            return;
+        }
+        for (Geometry source : sources) {
+            if (!belongsToRoot(source)) {
                 return;
             }
-            if (found.plan != null) {
-                changedBatches.add(found);
+        }
+        for (Geometry source : sources) {
+            collectGeometry(source, true);
+            indexOwnedSubtrees(source);
+            if (!rebuild) {
+                for (Spatial ancestor = source.getParent(); ancestor != null; ancestor = ancestor.getParent()) {
+                    ownershipChanges.add(ancestor);
+                }
             }
-            found.indices.put(geometry, found.instances.size());
-            found.instances.add(geometry);
-            owners.put(geometry, found);
-            handled.add(geometry);
+        }
+        adoptedGroups.add(group);
+    }
+
+    private void collect(Spatial spatial) {
+        if (spatial instanceof InstancedGeometry) {
+            collectInstanceGroup((InstancedGeometry) spatial);
+        } else if (spatial instanceof Geometry) {
+            collectGeometry((Geometry) spatial, false);
         } else if (spatial instanceof Node) {
             for (Spatial child : ((Node) spatial).getChildren()) {
                 collect(child);
             }
         }
+    }
+
+    private void collectGeometry(Geometry geometry, boolean instanceSource) {
+        if (owners.containsKey(geometry)) {
+            return;
+        }
+        watch(geometry);
+        if (!supportsGeometry(geometry, instanceSource)) {
+            return;
+        }
+        boolean staticGiReceiver = geometry.getMobility() == com.jme3.scene.Mobility.Static;
+        boolean writesOcclusion = occluderFilter.test(geometry);
+        boolean queriesOcclusion = occlusionQueryFilter.test(geometry);
+        Batch found = null;
+        for (Batch batch : batches) {
+            if (batch.instances.isEmpty()) {
+                continue;
+            }
+            // The original source can have changed its mesh and left this
+            // batch. Compare against a surviving instance, not that source.
+            Geometry representative = batch.instances.get(0);
+            if (canonical(representative.getMaterial()) == canonical(geometry.getMaterial())
+                    && batch.instances.size() < 65536
+                    && (representative.getMesh() == geometry.getMesh()
+                        || (multiDrawIndirect && meshMerging && MeshDrawPlan.compatible(representative.getMesh(), geometry.getMesh())))
+                    && batch.occluder == writesOcclusion
+                    && batch.staticGiReceiver == staticGiReceiver
+                    && batch.queryOcclusion == queriesOcclusion
+                    && representative.getShadowMode() == geometry.getShadowMode()
+                    && sameLights(representative, geometry)) {
+                found = batch;
+                break;
+            }
+        }
+        if (found == null) {
+            found = new Batch(geometry, writesOcclusion, queriesOcclusion);
+            batches.add(found);
+        }
+        if (owners.containsKey(geometry)) {
+            return;
+        }
+        if (found.plan != null) {
+            changedBatches.add(found);
+        }
+        found.indices.put(geometry, found.instances.size());
+        found.instances.add(geometry);
+        owners.put(geometry, found);
+        handled.add(geometry);
     }
 
     private void clear() {
@@ -1548,6 +1693,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
         materialRepresentatives.clear();
         materialWatches.clear();
         watchedGeometries.clear();
+        instanceGroups.clear();
+        instanceSources.clear();
+        adoptedGroups.clear();
         handled.clear();
         owners.clear();
         ownedSubtrees.clear();

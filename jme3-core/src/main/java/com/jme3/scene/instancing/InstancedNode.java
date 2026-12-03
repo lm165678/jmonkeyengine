@@ -35,9 +35,9 @@ import com.jme3.export.JmeExporter;
 import com.jme3.export.JmeImporter;
 import com.jme3.material.MatParam;
 import com.jme3.material.Material;
-import com.jme3.renderer.Camera;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.pipeline.OpaquePipeline;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.*;
 import com.jme3.scene.control.Control;
@@ -47,6 +47,28 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Groups compatible geometry for instanced drawing. GPU Scene can consume the
+ * same source instances without changing their scene ownership or persistence.
+ * Unsupported groups and viewports retain CPU instance filtering. All mutations
+ * belong to the scene thread; GPU ownership is viewport-local and never saved.
+ * <pre>{@code
+ * // 第一步：使用普通材质和模型；为传统实例化路径开启材质声明。
+ * material.setBoolean("UseInstancing", true);
+ * InstancedNode plants = new InstancedNode("Plants");
+ * rootNode.attachChild(plants);
+ * plants.attachChild(firstPlant);
+ * plants.attachChild(secondPlant);
+ * plants.instance();
+ * // 第二步：开启 GPU Scene；兼容组自动以源实例注册，无需解散节点。
+ * renderManager.setGpuSceneEnabled(true);
+ * // 第三步：关闭后自动恢复传统实例化。阴影视口不沿用主视图可见集。
+ * renderManager.setGpuSceneEnabled(false);
+ * // 第四步：增删实例后调用 instance()；变换继续使用普通 Spatial setter。
+ * plants.attachChild(thirdPlant);
+ * plants.instance();
+ * }</pre>
+ */
 public class InstancedNode extends GeometryGroupNode {
 
     static int getGeometryStartIndex2(Geometry geom) {
@@ -162,7 +184,7 @@ public class InstancedNode extends GeometryGroupNode {
 
         @Override
         public void render(RenderManager rm, ViewPort vp) {
-            node.renderFromControl(vp.getCamera());
+            node.renderFromControl(rm, vp);
         }
 
         @Override
@@ -199,10 +221,51 @@ public class InstancedNode extends GeometryGroupNode {
         addControl(control);
     }
 
-    private void renderFromControl(Camera cam) {
+    private void renderFromControl(RenderManager manager, ViewPort viewport) {
+        OpaquePipeline pipeline = manager.getPipeline(viewport);
         for (InstancedGeometry ig : instancesMap.values()) {
-            ig.updateInstances(cam);
+            if (pipeline == null || !pipeline.handlesSceneQueue(ig)) {
+                prepareInstances(ig, viewport.getCamera());
+            }
         }
+    }
+
+    /**
+     * Prepares a legacy packet for this viewport. Adopted GPU Scene packets skip
+     * this hook entirely; processor/shadow and unsupported viewports still use it.
+     * Subclasses may conservatively reduce candidates but must preserve custom
+     * instance data and the configured instance predicate. Scene-thread only.
+     * @param group borrowed generated packet
+     * @param camera current viewport camera
+     */
+    protected void prepareInstances(InstancedGeometry group, com.jme3.renderer.Camera camera) {
+        group.updateInstances(camera);
+    }
+
+    /**
+     * Returns the generated group containing a source geometry, or null. The
+     * result is borrowed, may change after edits, and must not be attached,
+     * detached or modified by the caller. Scene-thread only. GPU Scene uses this
+     * lookup to invalidate a complete group when one source becomes incompatible;
+     * application code continues to edit sources as in the class example.
+     * @param source authored source geometry
+     * @return current generated group, or null when not managed by this node
+     */
+    public InstancedGeometry getInstanceBatch(Geometry source) {
+        return igByGeom.get(source);
+    }
+
+    /**
+     * Whether this node has only its built-in instance-buffer render control.
+     * GPU Scene may skip that control and the complete child traversal when all
+     * descendants are independently submitted. Extra application controls always
+     * prevent this optimization. This is a read-only scene-thread integration
+     * query, not a switch; use the GPU Scene enable/disable API in the class
+     * example to select the rendering path.
+     * @return true if skipping render controls cannot suppress application callbacks
+     */
+    public boolean hasOnlyInstanceRenderControl() {
+        return getNumControls() == 1 && getControl(0) == control;
     }
 
     private InstancedGeometry lookUpByGeometry(Geometry geom) {
@@ -306,7 +369,7 @@ public class InstancedNode extends GeometryGroupNode {
         return s;
     }
 
-    private void instance(Spatial n) {
+    private void instanceSubtree(Spatial n) {
         if (n instanceof Geometry) {
             Geometry g = (Geometry) n;
             if (!g.isGrouped() && g.getBatchHint() != BatchHint.Never) {
@@ -317,13 +380,32 @@ public class InstancedNode extends GeometryGroupNode {
                 if (child instanceof GeometryGroupNode) {
                     continue;
                 }
-                instance(child);
+                instanceSubtree(child);
             }
         }
     }
 
     public void instance() {
-        instance(this);
+        instanceSubtree(this);
+    }
+
+    /**
+     * Groups only a newly added subtree, retaining existing packets. This avoids
+     * walking the full collection for each vegetation brush dab. The subtree must
+     * already belong to this node; nested GeometryGroupNodes remain independent.
+     * Use on the scene thread after attaching and enabling UseInstancing on its
+     * materials, as in the class example: {@code plants.instance(thirdPlant);}.
+     * @param subtree authored child/subtree (not null)
+     */
+    public void instance(Spatial subtree) {
+        Spatial owner = subtree;
+        while (owner != null && owner != this) {
+            owner = owner.getParent();
+        }
+        if (owner != this || subtree instanceof InstancedGeometry) {
+            throw new IllegalArgumentException("The subtree must belong to this instance node");
+        }
+        instanceSubtree(subtree);
     }
 
     @Override
@@ -333,36 +415,9 @@ public class InstancedNode extends GeometryGroupNode {
 
     @Override
     public InstancedNode clone(boolean cloneMaterials) {
-        InstancedNode clone = (InstancedNode)super.clone(cloneMaterials);
-
-        if (instancesMap.size() > 0) {
-            // Remove all instanced geometries from the clone
-            for (int i = 0; i < clone.children.size(); i++) {
-                if (clone.children.get(i) instanceof InstancedGeometry) {
-                    clone.children.remove(i);
-                } else if (clone.children.get(i) instanceof Geometry) {
-                    Geometry geom = (Geometry) clone.children.get(i);
-                    if (geom.isGrouped()) {
-                        throw new AssertionError();
-                    }
-                }
-            }
-        }
-
-        // remove original control from the clone
-        clone.controls.remove(this.control);
-
-        // put clone's control in
-        clone.control = new InstancedNodeControl(clone);
-        clone.controls.add(clone.control);
-
-        clone.lookUp = new InstanceTypeKey();
-        clone.igByGeom = new HashMap<Geometry, InstancedGeometry>();
-        clone.instancesMap = new HashMap<InstanceTypeKey, InstancedGeometry>();
-
-        clone.instance();
-
-        return clone;
+        // cloneFields remaps the controls, sources, packets and lookup tables as
+        // one graph. Rebuilding here would discard those valid associations.
+        return (InstancedNode) super.clone(cloneMaterials);
     }
 
     /**
@@ -427,5 +482,19 @@ public class InstancedNode extends GeometryGroupNode {
     public void read(JmeImporter im) throws IOException {
         super.read(im);
         control = (InstancedNodeControl) im.getCapsule(this).readSavable("control", null);
+        if (control == null) {
+            control = new InstancedNodeControl(this);
+            addControl(control);
+        } else {
+            control.node = this;
+        }
+        // Group associations, lookup maps and visible counts are runtime state.
+        // Rebuild from authored children after Node has restored the hierarchy.
+        for (int i = children.size() - 1; i >= 0; i--) {
+            if (children.get(i) instanceof InstancedGeometry) {
+                detachChildAt(i);
+            }
+        }
+        instance();
     }
 }

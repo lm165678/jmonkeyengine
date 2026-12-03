@@ -698,6 +698,23 @@ task gpuStreamingCheck(type: JavaExec, dependsOn: 'classes') {
     maxHeapSize = '8g'
 }
 
+task gpuInstancedNodeCheck(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    mainClass = 'jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode'
+    classpath = sourceSets.main.runtimeClasspath
+    maxHeapSize = '4g'
+    systemProperty 'jme.instanceCheckCount', project.findProperty('gpuInstances') ?: '8192'
+}
+
+task gpuInstancedNodePbrCheck(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    mainClass = 'jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode'
+    classpath = sourceSets.main.runtimeClasspath
+    maxHeapSize = '4g'
+    systemProperty 'jme.instanceCheckCount', project.findProperty('gpuInstances') ?: '8192'
+    args '--pbr'
+}
+
 task gpuHiZMergedSmoke(type: JavaExec, dependsOn: 'classes') {
     group = 'verification'
     mainClass = 'jme3test.gpuDrivenRendering.TestHiZOcclusion'
@@ -1367,6 +1384,27 @@ tasks.register('terrainSurfaceFeaturesSmoke', JavaExec) {
     enableAssertions = true
 }
 
+tasks.register('streamedTerrainWorldCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.terrain.TestStreamedTerrainWorld'
+    args '--check'
+    enableAssertions = true
+    maxHeapSize = '2g'
+}
+
+tasks.register('gpuVegetationNodeCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode'
+    args '--pbr', '--vegetation'
+    systemProperty 'jme.instanceCheckCount', project.findProperty('gpuInstances') ?: '8192'
+    enableAssertions = true
+    maxHeapSize = '2g'
+}
+
 tasks.register('terrainTexturedParitySmoke', JavaExec) {
     group = 'verification'
     dependsOn 'classes'
@@ -1381,4 +1419,36 @@ tasks.register('terrainTexturedParitySmoke', JavaExec) {
             throw new GradleException('Set -PterrainTextureFolder to a folder containing color/normal/surface DDS files.')
         }
     }
+}
+
+tasks.register('distantWorldCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.terrain.TestDistantWorld'
+    args '--check'
+    enableAssertions = true
+    maxHeapSize = '2g'
+}
+
+tasks.register('gpuVegetationLightingCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode'
+    args '--pbr', '--vegetation', '--lighting-bindings'
+    systemProperty 'jme.instanceCheckCount', project.findProperty('gpuInstances') ?: '8192'
+    enableAssertions = true
+    maxHeapSize = '4g'
+}
+
+tasks.register('gpuVegetationProbeCheck', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode'
+    args '--pbr', '--vegetation', '--probe-volume'
+    systemProperty 'jme.instanceCheckCount', project.findProperty('gpuInstances') ?: '8192'
+    enableAssertions = true
+    maxHeapSize = '4g'
 }

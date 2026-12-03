@@ -985,7 +985,7 @@ public class TerrainPatch extends Geometry {
         //clone.lodCalculator = lodCalculator.clone();
         //clone.lodCalculator.setTerrainPatch(clone);
         //clone.setLodCalculator(lodCalculatorFactory.clone());
-        clone.geomap = new LODGeomap(size, geomap.getHeightArray());
+        clone.geomap = new LODGeomap(size, geomap.getHeightArray().clone());
         clone.setLocalTranslation(getLocalTranslation().clone());
         Mesh m = clone.geomap.createMesh(clone.stepScale, Vector2f.UNIT_XY, clone.offset, clone.offsetAmount, clone.totalSize, false);
         clone.setMesh(m);
@@ -1008,11 +1008,13 @@ public class TerrainPatch extends Geometry {
         this.rightNeighbour = null;
         this.bottomNeighbour = null;
 
-        // Don't feel like making geomap cloneable tonight,
-        // so I'll copy the old logic.
-        this.geomap = new LODGeomap(size, geomap.getHeightArray());
-        Mesh m = geomap.createMesh(stepScale, Vector2f.UNIT_XY, offset, offsetAmount, totalSize, false);
-        this.setMesh(m);
+        // Save snapshots and terrain copies must own their editable height samples.
+        this.geomap = new LODGeomap(size, geomap.getHeightArray().clone());
+        // Geometry already deep-copies the mesh for deepClone. Ordinary clones
+        // still need private buffers; preserve existing UVs and custom attributes
+        // instead of regenerating them and calculating tangents a second time.
+        Mesh sourceMesh = ((TerrainPatch) original).getMesh();
+        this.setMesh(getMesh() == sourceMesh ? sourceMesh.deepClone() : getMesh());
 
         // In this case, we always clone material even if the cloner is set up
         // not to clone it.  Terrain uses mutable textures and stuff, so it's important

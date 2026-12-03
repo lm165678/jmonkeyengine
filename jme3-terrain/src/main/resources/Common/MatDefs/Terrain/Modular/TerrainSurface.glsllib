@@ -16,6 +16,16 @@ uniform vec4 m_TerrainMacroColorB;
 uniform int m_TerrainParallaxSteps;
 uniform float m_TerrainParallaxDistance;
 
+// Unique whole-tile maps use mesh UVs, independent of repeated layer mapping.
+#ifdef TERRAIN_COLOR_MAP
+uniform sampler2D m_TerrainColorMap;
+uniform float m_TerrainColorMapStrength;
+#endif
+#ifdef TERRAIN_NORMAL_MAP
+uniform sampler2D m_TerrainNormalMap;
+uniform float m_TerrainNormalMapStrength;
+#endif
+
 #ifdef USE_TEXTURE_ARRAYS
     #define TERRAIN_SURFACE_SAMPLER sampler2DArray
     #define TERRAIN_SURFACE_INDEX(value) value
@@ -335,6 +345,19 @@ float terrainMacroNoise(vec2 position) {
 }
 
 void terrainApplyMacro(inout PBRSurface surface) {
+    #ifdef TERRAIN_COLOR_MAP
+        vec3 tint = texture2D(m_TerrainColorMap, texCoord).rgb;
+        surface.albedo *= mix(vec3(1.0), tint, clamp(m_TerrainColorMapStrength, 0.0, 1.0));
+    #endif
+    #ifdef TERRAIN_NORMAL_MAP
+        vec3 mapped = terrainDecodeNormal(texture2D(m_TerrainNormalMap, texCoord).rgb);
+        mapped.xy *= max(m_TerrainNormalMapStrength, 0.0);
+        mapped = terrainSafeNormal(mapped, vec3(0.0, 0.0, 1.0));
+        vec3 macroNormal = terrainNormalFromUv(mapped, surface.geometryNormal);
+        // Add the macro perturbation without applying the geometry normal twice.
+        surface.normal = terrainSafeNormal(surface.normal + macroNormal
+                - surface.geometryNormal, surface.geometryNormal);
+    #endif
     #ifdef TERRAIN_MACRO_VARIATION
         vec2 position = (wPosition.xz + wPosition.y * vec2(0.31, 0.17)) * max(m_TerrainMacroScale, 1e-6);
         float noise = terrainMacroNoise(position) * 0.65 + terrainMacroNoise(position * 2.13 + 19.0) * 0.35;

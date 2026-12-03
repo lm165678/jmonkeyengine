@@ -7,6 +7,11 @@ MaterialDef PBR Terrain {
         // Optional terrain surface construction. False preserves existing materials and shader cost.
         Boolean TerrainSurfaceFeatures : false
         Boolean TerrainWorldMapping : false
+        // Whole-tile UV maps require TerrainSurfaceFeatures; absent maps add no samples.
+        Texture2D TerrainColorMap
+        Float TerrainColorMapStrength : 1.0
+        Texture2D TerrainNormalMap -LINEAR
+        Float TerrainNormalMapStrength : 1.0
         // 0 ordered alpha (legacy), 1 normalized weights, 2 height-adjusted normalized weights.
         Int TerrainBlendMode : 0
         Float TerrainHeightTransition : 0.2
@@ -583,6 +588,8 @@ MaterialDef PBR Terrain {
 
             DEBUG_VALUES_MODE : DebugValuesMode
             TERRAIN_SURFACE_FEATURES : TerrainSurfaceFeatures
+            TERRAIN_COLOR_MAP : TerrainColorMap
+            TERRAIN_NORMAL_MAP : TerrainNormalMap
             TERRAIN_WORLD_MAPPING : TerrainWorldMapping
             TERRAIN_BLEND_MODE : TerrainBlendMode
             TERRAIN_MACRO_VARIATION : TerrainMacroVariation
@@ -799,6 +806,8 @@ MaterialDef PBR Terrain {
 
             DEBUG_VALUES_MODE : DebugValuesMode
             TERRAIN_SURFACE_FEATURES : TerrainSurfaceFeatures
+            TERRAIN_COLOR_MAP : TerrainColorMap
+            TERRAIN_NORMAL_MAP : TerrainNormalMap
             TERRAIN_WORLD_MAPPING : TerrainWorldMapping
             TERRAIN_BLEND_MODE : TerrainBlendMode
             TERRAIN_MACRO_VARIATION : TerrainMacroVariation

@@ -51,3 +51,20 @@ dependencies {
     testImplementation libs.junit4
     testRuntimeOnly 'org.junit.vintage:junit-vintage-engine'
 }
+
+// Java-only acceptance suite for the world/instance lifecycle. Upstream full test remains unchanged.
+tasks.register('worldStreamingRegression', Test) {
+    group = 'verification'
+    description = 'Runs world, instance and scene-cache acceptance with assertions enabled.'
+    dependsOn 'compileTestJava', 'processTestResources'
+    testClassesDirs = files(tasks.named('compileTestJava').flatMap { it.destinationDirectory })
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    enableAssertions = true
+    include 'com/jme3/scene/world/**'
+    include 'com/jme3/scene/NodeUpdateIndexTest*'
+    include 'com/jme3/renderer/gpuscene/GpuSceneInstancedNodeTest*'
+    include 'com/jme3/scene/instancing/ClusteredInstancedNodeTest*'
+    include 'com/jme3/scene/instancing/VegetationInstancedNodeTest*'
+    maxHeapSize = '2g'
+}

@@ -102,4 +102,30 @@ public class NodeUpdateIndexTest {
         indexed.detachAllChildren();
         compare(expected, indexed);
     }
+
+    @Test
+    public void detachingControlledPayloadReleasesDerivedLogicalCache() throws Exception {
+        Node root = new Node();
+        Node payload = new Node("streamed content");
+        payload.addControl(new com.jme3.scene.control.AbstractControl() {
+            @Override
+            protected void controlUpdate(float tpf) {
+            }
+
+            @Override
+            protected void controlRender(com.jme3.renderer.RenderManager manager,
+                    com.jme3.renderer.ViewPort view) {
+            }
+        });
+        root.attachChild(payload);
+        root.updateLogicalState(0);
+        java.lang.reflect.Field cache = Node.class.getDeclaredField("updateList");
+        cache.setAccessible(true);
+        assertNotNull(cache.get(root));
+        payload.removeFromParent();
+        // Closing an editor need not submit another frame after detaching its contents.
+        assertNull(cache.get(root));
+        root.updateLogicalState(0);
+        assertNotNull(cache.get(root));
+    }
 }

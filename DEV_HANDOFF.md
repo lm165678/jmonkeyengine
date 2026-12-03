@@ -1,3 +1,180 @@
+## 2026-12-03 Fork source snapshot — acceptance remains incomplete
+
+- This is a source checkpoint requested by the user, not final acceptance of the
+  five-stage world/editor task. CDLOD remains excluded. No SDK product build,
+  export, installation or launch was performed.
+- World terrain creation now records a reusable surface/grid profile. Sparse
+  region add/remove and its optional editor service are implemented and pass
+  targeted compilation, but their dedicated atomicity, persistence and seam
+  regression is still pending. Do not treat these new region actions as accepted.
+- World-wide terrain rebuild, cached edge-normal topology, vegetation type asset
+  opening and real controller input/close diagnostics were added. Latest targeted
+  SDK compilation, rebuild and world-edit/session tests pass; the session test
+  includes 75 mixed vegetation placements and a 16-region bounded-save case
+  (maximum 3 captured payloads / 50,331,648 estimated reserved bytes).
+- Recorded engine checks: assertion-enabled core/world tests (45, followed by a
+  separate 46-test run including budget stress), terrain 14 tests, JBullet 20
+  tests; native 64-tile world lifecycle/seams; 100k clustered/vegetation rendering;
+  100k existing lightmap/environment bindings; 8192 baked probe-volume instances.
+  The latter verifies probe residency. These are scoped checks, not full-suite or
+  production-world performance acceptance. Latest complete feature-suite rerun,
+  full SDK interaction, regional authoring regression and real content resource/
+  frame-time measurements remain open. Shared palette authoring and automatic
+  distant-proxy cooking are not delivered; auto material strokes bake weights.
+- Full-core baseline issues remain documented below: 33 failures reproduced in
+  independently compiled HEAD baseline. Do not alter protected lighting to mask
+  them. Current SHA-256 audit: all 115 protected lighting files unchanged.
+- This snapshot also includes previously present terrain macro-map/Mars-support
+  sources and fog sampling edits. No new validation claim is made for those edits.
+  Proprietary Mars/material pixels and generated assets stay local. SDK generated
+  nbproject/project.properties changes stay local. Matching implementation commit
+  IDs will be recorded after the two source commits; remote push is verified only
+  after querying the fork refs.
+
+## 2026-12-03 World service readiness, bounded saves and distant tier — acceptance active
+
+- Continue the same five-stage task; CDLOD remains excluded. Do not claim full SDK
+  workspace or production-world performance acceptance from isolated diagnostics.
+- Added WorldContentLifecycle: worker preparation, detached staging, bounded scene
+  activation and service readiness before resolution/logical updates/rendering.
+  WorldPhysicsLifecycle integrates SEQUENTIAL JBullet, authored controls plus cooked
+  terrain heightfields; enqueue completion gates admission. Parallel Bullet is
+  explicitly rejected. Cancellation, unload/reload and whole-application shutdown
+  are tested. Fixed PhysicsSpace double-poll task loss and destruction cancellation.
+- WorldDistantState streams optional static proxies with independent budgets,
+  retains proxies while near services wait, then removes them without duplicate
+  drawing. Proxies cannot own controls/lights; existing world lighting is inherited.
+  Content saves invalidate stale proxies. Authoring/cooking proxies remains manual.
+  Runnable TestDistantWorld and distantWorldCheck are available; no CDLOD or VT.
+- SDK saves now use a bounded producer/consumer queue and commitStreaming. Captured
+  geometry/image payloads are released after serialization; key publication retains
+  only weak originals. Actual16region test retained at most3 payload snapshots,
+  and capture cancellation left the entry unchanged. A single large tile capture
+  still has a soft, nonpreemptible frame cost (observed small fixture ~18ms); no
+  hard2ms promise or production-sized upload-memory benchmark.
+- Actual world vegetation integration passes75mixed placements: local collections,
+  cross-region insertion, persistence, unload, undo-save and redo after saved deletion.
+  Fixed TerrainPatch ray-query bypass by picking through TerrainQuad. Reprojection
+  preserves nonuniform scales. Intentional SDK copies renew vegetation namespaces.
+- Fixed stale terrain selection after unload; Node invalidation releases logical
+  update cache immediately. Fixed world activation ancestor ordering found by full
+  Gradle assertions; all isolated/runtime diagnostic argument files now enable -ea.
+  New SceneGraphUpdates refreshes actual ancestors before immediate SDK queries.
+- Validation:45assertion-enabled core/world/GPU-instance/cluster/vegetation/cache/
+  distant tests pass; isolated SDK compile, brush/diagnostic/instance/vegetation/UI/
+  selection/save tests pass. Native64tile world + unique bridge, seams, nonblank
+  framebuffer, teleport/unload/reload and native near/far proxy checks pass with -ea.
+ 18isolated Jupiter/JBullet tests passed before the final assertion strengthening;
+  full Gradle core/terrain/JBullet rerun and strict100k GPU cases are being checked.
+- Full core suite initially1655tests/45failures/1skip. Twelve world assertion failures
+  were fixed. The other33failures reproduce against independently compiled HEAD
+  baseline781core sources:29Jupiter failures plus4JUnit4 failures (material default
+  GI uniforms/sort, Environment/Sky defaults, GI define count, headless ViewPort).
+  Do not modify protected GI code to hide this existing baseline. Raw evidence:
+  engine build/world-{complete-regression,baseline-core-comparison,
+  baseline-junit4-comparison,core-assertions-check,strict-sdk-native-check}.log.
+-115protected rendering hashes remain unchanged. SDK product build/export/install/
+  launch remains user-owned and was not performed. No world implementation commit
+  or verified push yet; compatible bases remain engine fd1d4a8feeefa79e06f79980fbbdc8b6ccb3aae0
+  and SDK3ba118a9691c4858b07bb24cfb21829f41b17d4c plus matching working trees.
+- Pending: full workspace input/close lifecycle and annotation-layer registration;
+  world-wide terrain rebuild and shared palette authoring (single-tile world resize
+  is guarded); bounded cached normal repair; dedicated vegetation type asset opening;
+  performance/resource measurements. Preserve unrelated fog/Mars/SDK configuration.
+  exec shells intermittently crash0xC0000005; persistent Node fs/child_process works
+  for workspace diagnostics. Global Gradle cache needs approved exec escalation;
+  do not bypass sandbox writes or change OS/security settings.
+
+## 2026-12-03 Clustered instances and independent vegetation — acceptance still active
+
+- Continue the user's five-stage task until acceptance. CDLOD remains excluded.
+  World/terrain workspace acceptance, collision/far scheduling and measured resource
+  budgets remain unfinished; do not present isolated passes as full delivery.
+- New ClusteredInstancedNode uses a derived CPU bounding hierarchy on legacy views.
+  GPU Scene-adopted groups bypass preparation. Custom attributes/predicates fall back;
+  cloning/read rebuild derived state; invalidation releases removed source references
+  even if GPU-only operation never rebuilds. InstancedNode.instance(subtree) groups
+  new additions without scanning the full collection. No protected lighting changes.
+- New VegetationType and VegetationInstancedNode provide immutable type snapshots,
+  stable placements and independent local collections. SDK scene-tree merge/ordinary/
+  clustered actions and independent vegetation workspace sources are implemented.
+  Dedicated .j3v assets, mixed paint, surface filters, spacing, erase, reprojection,
+  conversion and exact undo have isolated passes; workspace input/close still needs
+  further lifecycle validation. World-specific vegetation integration remains pending.
+- Completed: real Gradle Java11 core/tests/examples compilation and terrain14tests;
+  JUnit core/world/instance/cluster/vegetation32tests; native100k PBR clustered and
+  vegetation parity (counts/toggles/clone/J3O/two cameras/shadows, zero pixel delta).
+  Cluster check asserts CPU hierarchy does not rebuild during GPU ownership. Native
+ 64tile world/bridge check passes after strict worker entry loading, with nonblank
+  frame checks, equal seam frames, partial unload and reload. Raw build/*-direct.log,
+  build/world-{java-validation,vegetation-test,native}.log. ReflectionAllocator buffer
+  destruction warnings are baseline and not a proven memory/performance pass.
+- SDK isolated compilation and numeric brush/diagnostic/merge/vegetation tests pass.
+  Adaptive vegetation EDT360/720/1280/short-dock/multi-check/model-transfer tests pass.
+  Actual installed SDK/product build/export/install/launch remains user-owned and
+  was not performed. No world commits or verified pushes. Compatible bases remain
+  engine fd1d4a8feeefa79e06f79980fbbdc8b6ccb3aae0 and SDK
+  3ba118a9691c4858b07bb24cfb21829f41b17d4c plus matching working trees.
+- Next: finish world/terrain lifecycle, per-object save budgets, tile rebuild/palette
+  management and normal-repair budgets; exercise world vegetation save/undo/unload;
+  implement collision readiness and distant tiers; measure resource/frame budgets.
+  Preserve115protected rendering files, unrelated fog/Mars/SDK configuration changes.
+  PowerShell frequently crashes before execution; cmd+ignored build/world_continue_checks.py
+  runs equivalent commands and records startup AV retries. Do not alter OS settings.
+
+## 2026-12-03 Earlier world/editor checkpoint — superseded by the entry above
+
+- Continue all five user-authorized stages; CDLOD excluded. Stage1/2 sources and
+  tests exist, but full workspace/terrain acceptance remains active. Clustered tools,
+  independent vegetation, collision/far and memory/upload budgets are not delivered.
+  See docs/WORLD_EDITOR_IMPLEMENTATION.md latest checkpoint; it supersedes old counts.
+- Runtime content is now a filtered WorldNode child for normal light inheritance.
+  Strict world entry/payload reads reject partial graphs; ordinary importer defaults
+  remain tolerant. WorldTerrainState coordinates tiled LOD and normal boundaries;
+  new tiles wait for readiness before displaying. Native64tile/bridge lifecycle test
+  passes with light inheritance and equal coincident normals after an actual failed
+  native seam case was fixed. Java11/examples compile and terrain14tests pass with
+  unchanged Groovy test compilation excluded because of Windows worker startupAV.
+- SDK world creation/region/save/close/undo routes and cross-tile brush/diagnostic
+  sources are implemented. Numeric brush, diagnostics, adaptive region UI, async
+  snapshots and immutable history have isolated passes. Latest private weight-path,
+  watcher and strict-entry changes need rerun. No installed SDK test/build/launch.
+- Protected115hash audit unchanged. Do not modify existing Lightmap, Light Probe
+  Volume, PBRLighting or EnvironmentLight implementations/shaders in any stage.
+  Preserve unrelated fog/Mars/config changes. SDK builds remain user-owned.
+- Bases engine fd1d4a8feeefa79e06f79980fbbdc8b6ccb3aae0 / SDK
+  3ba118a9691c4858b07bb24cfb21829f41b17d4c plus matching uncommitted work.
+  No world commit or verified push; no65km frame-time claim or five-stage acceptance.
+
+## 2026-12-03 World/editor implementation in progress and protected rendering scope
+
+- Active user scope: complete and accept, in order, world J3O; terrain editing (regions/masks/falloff/stamps/height/slope filters/auto-manual materials/diagnostics); merge and ordinary/clustered instancing (persistence/picking/undo); independent multi-type vegetation editor (surface filters/local groups/reprojection/interaction conversion); joint terrain/object streaming, collision and distant levels. NOT complete. CDLOD is explicitly deferred. No WorldPartition naming. Use WorldNode/WorldStreamingState and InstancedNode/ClusteredInstancedNode/VegetationInstancedNode; SDK strings must follow installed SDK language.
+- Strict user boundary covers ALL FIVE stages and GPU instance integration: do not modify existing Lightmap, Light Probe Volume, PBRLighting, EnvironmentLight code or shaders. Use existing APIs; split or fall back for incompatible bindings. Seek a separate user decision only if modifying protected systems proves necessary. At this checkpoint, SHA-256 comparison of 115 existing environment/light/PBR source/resource files reports zero modifications; no protected source changed. Preserve unrelated fog and Mars terrain work below.
+- New engine prototype in com.jme3.scene.world: lazy WorldNode index, unique WorldObject bounds, guarded WorldContent payload, conservative WorldSpatialIndex, bounded async WorldStreamingState, copy-on-write WorldFileStore. Runtime content lives outside the entry. Default active3x3/prefetch5x5/retain7x7; exact manual rectangle selection; editor pins preserve prepared objects. Two workers/max8 in-flight, count/time soft activation budgets, late cancelled results cannot activate. Copy-on-write writes payloads first, entry last with ATOMIC_MOVE; stale saves fail; older generations retained. Publishing a save preserves newer live additions/deletions/bounds. No floating origin, GPU preload/byte budget, collision readiness, distant representation or complete SDK world workspace yet.
+- Actual engine world test run: eight JUnit tests pass in build/world-core-test.log, including real J3O/filesystem persistence, wrong-owner rejection/retry, cross-cell dedup/unload/reload, bounded count activation, pins, blocked reads ignoring interruption followed by teleport, failed serialization preserving committed bytes and publication preserving newer edits. These do not establish full world/editor acceptance or 65km production performance.
+- InstancedNode GPU adapter now atomically registers standard generated groups from their source instances and suppresses the legacy packet only as a whole. Custom attributes/predicates, incompatible groups and unsupported devices retain legacy rendering. CPU instance preparation skips adopted groups only in processor-free owned viewports; shadow processors keep original data preparation. Source grouping, source ownership and material lighting are unchanged. InstancedNode clone now relies on cloneFields' existing graph remapping; J3O read reconstructs runtime group associations/maps/control owner. No protected rendering implementation edited.
+- Validation: expanded GPU Scene JUnit suite22tests/0failures and Java11 engine examples compilation pass. Native basic TestGpuSceneInstancedNode passes8192instances/two types, exact visible counts, same-frame toggles, edits/add/remove, custom-data/predicate fallback, simulated missing OpenGL43, unload, clone, J3O reload and zero changed pixels across all image comparisons. Initial clone assertion failure retained in build/instance-native-initial-clone-failure.log; successful basic run in build/instance-native-basic-pass.log. Extended dual-viewport/shadow-processor regression is RUNNING/PENDING in build/instance-native.log; do not claim that extension passed yet. Windows intermittently terminates powershell/java before test execution with0xC0000005; retries retain failures and only completed runs count as passes.
+- Existing gpuSettingsCheck and terrainIndirectLightingSmoke pass in build/instance-regression.log (Forward/Deferred sky, probes, Lightmap, layer material and restore checks). Protected-module regression is not a claim of every GI configuration or complete native editor acceptance. Performance still needs separated CPU/GPU/Windows-presentation measurement, not diagnostic readback frames.
+- SDK internal-file guard/localized messages started; see sibling handoff. Read docs/WORLD_EDITOR_IMPLEMENTATION.md for required acceptance gates. Next: finish extended instance regression, complete world creation/workspace/edit/save/undo ownership and async region UI; then terrain, instancing tools, vegetation and joint runtime acceptance. Do not stop at this checkpoint as if all five were delivered.
+- Compatible bases remain engine fd1d4a8feeefa79e06f79980fbbdc8b6ccb3aae0 / SDK3ba118a9691c4858b07bb24cfb21829f41b17d4c plus matching uncommitted work. No world implementation commit, verified push, SDK product build/export/package/install/launch or engine export performed. Engine compilation and isolated SDK compilation are authorized. User builds the matching SDK.
+
+## 2026-12-03 Local Mars terrain conversion and whole-tile surface maps
+
+- User supplied Mars Environment v1.5.unitypackage and requested a detailed terrain template without a usable Unity Editor. Read the package without running Unity or executing its scripts. Source TerrainData is Unity5.0.2f1, 4097x4097 samples, 1200x1200 horizontal units, height normalization100; three2K ground sets and4K coverage/color/normal maps. Original Blinn-Phong shading is approximated as nonmetallic PBR; no claim of identical Unity lighting, sky, particles or post effects.
+- Engine terrain-only optional TerrainColorMap/sRGB and TerrainNormalMap/linear use whole-tile mesh UV independently of repeated layer maps. Strength defaults1, absent maps compile out, requires TerrainSurfaceFeatures; zero strengths restore original layer values. Ordinary and array Forward/Deferred share the path. No geometry, shared PBR/GI/renderer or Vulkan changes. Full usage and restoration in TestTerrainSurfaceFeatures Javadoc and docs/TERRAIN_UNIQUE_SURFACE_MAPS.md.
+- SDK adds an optional Mars environment (local) template only when all resources exist. Three paintable layers preserve normalized source coverage; copies project-owned DDS and editable PNGs, retains original height proportions at width1200/gain1. Built-in template label no longer promises four layers. Macro maps follow tile UV and do not rebake on sculpting. Texture usage includes the extra maps. Asset root now resolves through FileUtil.toFile instead of relative FileObject paths. tools/terrain/prepare-mars.py and pinned requirements reproduce conversion; all original/derived Mars pixels, heights, previews and manifests live in Git-ignored templates/local-mars. No redistribution authorization established; do not push these pixels or distribute SDK builds containing them without asset rights.
+- Diagnosed original height X-major axis ordering and image/normal direction using height.bmp correlation0.99966 and unique normal slope correlations0.812/0.823 after axis/orientation correction. Converter transposes heights and reflects image rows/tangentY together for jME UVs. Independent check of all16,785,409 source heights: max reconstruction error0.00076294 world units; coverage RGB sums255 exactly;14 DDS hashes/sizes pass, total75,499,504 bytes. Normalized blending and triplanar cliff projection approximate the source custom blend/XY projection; roughness0.92-0.2*sourceAlpha is an explicit approximation, not measured PBR data.
+- Actual verification: final isolated SDK compilation, EDT choice/previews/resampling pass; all six available templates pass ordinary and array OpenGL4.3 DDS/mips/linear-data/J3O checks, including Mars at1025 samples across1200 units and preserved4K macro maps. Expanded runnable engine example compiles at Java11 source level;38 surface cases each Forward and Deferred pass, including known macro color/normal values and zero-strength restore. Native diagnostic PNGs now encode linear offscreen readbacks to sRGB. No full4097-mesh interactive/installed-SDK acceptance, cross-platform GPU or performance claim. Initial diagnostics lacked a real NetBeans filesystem; explicit LocalFileSystem now isolates writes in generated test projects, and template assetRoot rejects nonlocal roots. Stray assets from earlier diagnostic attempts moved from engine/Textures to ignored engine/build/mars-diagnostic-stray-textures.
+- Evidence: SDK build/mars-inspection/{prepare-oriented.log,conversion-validation.json,final-ui.log,final-ordinary.log,final-advanced.log}; SDK build/terrain-templates-9c8ea4537f074068a1d4224342268cd8 contains native images/classes/args. Existing native libraries reused with ExtractNativeLibraries=false because this Windows session rejects default extraction-directory ACLs. Sources and generated private resources remain local, uncommitted. Compatible bases: engine fd1d4a8feeefa79e06f79980fbbdc8b6ccb3aae0 / SDK3ba118a9691c4858b07bb24cfb21829f41b17d4c plus this matching work. User must refresh engine export then build SDK. No SDK build/export/package/install/launch or engine export; unrelated fog edits and SDK nbproject/project.properties preserved.
+- Large-world answer: existing TerrainGrid/TerrainGridTest demonstrate camera-driven tile loading/cache;64x64 tiles of1024 units span65.536km. That is not a complete SDK large-world authoring/save/collision/far-field system. No65km world generation or VT/Vulkan work implemented in this task. Do not obtain new world content merely by stretching the1200-unit Mars template.
+
+## 2026-12-03 Volumetric fog coherent sampling pulse
+
+- Inspected extracted frames of the user's 19.73s 2100x1262 TestTerrain1 video. The actual terrain scene was not loaded or modified. Injection uses one jitter vector across all froxels, repeating every eight frames; correlated shadow undersampling can produce coherent brightness pulses. Injection.comp now adds deterministic per-cell integer-hash offsets to decorrelate cells. Density stays at cell centers, history-disabled sampling remains centered, and the temporal sequence/history rejection, grid, formats, sample counts and passes are unchanged. Added integer ALU only; no additional texture lookups, buffers or CPU per-frame work. No public API/default changes.
+- Native OpenGL4.3 RTX5080/NVIDIA621.01 fixed-camera 1600x900 example: 60 post-warmup frame mean RGB brightness values (0..255 scale) stddev 0.157201 -> 0.010346 (93.4% lower), range 0.515195 -> 0.031935. This measures whole-image coherent brightness, not per-pixel stability or acceptance of the user's terrain scene. Moving-camera quality, spatial noise and actual terrain appearance still require verification. Existing Forward/Deferred/TiledCPU/TiledGPU shadow, empty-medium and disable GPU checks pass before/after; existing allocator warnings remain.
+- Performance ABBA order, same isolated example with baseline shader resource overlay, 600 frames/phase, first 200 discarded, six alternating off/on phases per run: 2400 fog-on samples/version. Median of six phase medians GPU 0.28665 -> 0.28775 ms (+0.00110 ms, 0.38%); median of phase GPU P95 values 0.99030 -> 0.97370 ms. CPU phase-median aggregate 0.74445 -> 0.65820 ms, with substantial host/driver variation; no CPU speedup claimed. Whole-main-viewport offscreen timings, not fog-only GPU or Windows presentation/FPS. Initial short tests had noisy tails. No claim of zero overhead on all hardware.
+- Local evidence/argument files/harness sources are in ignored build/fog-wave: baseline.log, fixed.log, bench-*.args, long-*.args/log, temporal-*.args/log, VolumetricFogLongBenchmark.java, VolumetricFogTemporalCheck.java and contact.png. Reused existing isolated classes/example/exported JARs with current GLSL resources first. No SDK build/export/install/launch, scene save, commit or push. User must export engine and rebuild SDK to inspect SceneComposer. Preserve P0 submission/GPU/presentation separation for real-window performance acceptance.
+
 ## 2026-12-02 Fork submission source checkpoint
 
 - Compatible implementation revisions: engine eecaea481e24c7620b9f44157383a87aceb664f0; SDK 5cf909dfdc8d54e250e2a8f783719517fe93294e. Documentation-only commits may follow these revisions.

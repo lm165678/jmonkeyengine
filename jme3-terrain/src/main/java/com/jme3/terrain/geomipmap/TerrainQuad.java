@@ -232,10 +232,11 @@ public class TerrainQuad extends Node implements Terrain {
     }
 
     /**
-     * Forces the recalculation of all normals on the terrain.
+     * Forces recalculation of all normals, including translated and scaled tiles.
+     * Call on the scene thread; the normal-update control performs the work on its next update.
      */
     public void recalculateAllNormals() {
-        affectedAreaBBox = new BoundingBox(new Vector3f(0,0,0), totalSize*2, Float.MAX_VALUE, totalSize*2);
+        setNeedToRecalculateNormals();
     }
 
     /**
@@ -1804,6 +1805,19 @@ public class TerrainQuad extends Node implements Terrain {
         //c.write(lodCalculator, "lodCalculator", null);
     }
 
+    /**
+     * Creates a terrain copy with independent editable height samples. Call on
+     * the owning scene thread; the result is detached and follows normal terrain
+     * attach/LOD setup. Editing either copy does not change the other's heights.
+     * <pre>{@code
+     * // 第一步：在场景线程复制地形，供独立编辑或保存快照使用。
+     * TerrainQuad copy = terrain.clone();
+     * // 第二步：修改副本的高度，不会修改原地形的高度数组。
+     * copy.adjustHeight(List.of(new Vector2f(0, 0)), List.of(1f));
+     * // 第三步：需要显示时再挂载；后台保存仅使用不再修改的分离快照。
+     * }</pre>
+     * @return detached terrain copy
+     */
     @Override
     public TerrainQuad clone() {
         return this.clone(true);

@@ -51,6 +51,8 @@ flowchart LR
 
 ### 2. 在格子里放介质和灯光
 
+光照采样在每个格子内加入固定的空间偏移，再与时序偏移组合，避免整个体积同步跨过阴影边缘而形成明暗脉动。此操作不增加采样次数或纹理访问。历史失效时仍使用格子中心；介质密度始终在中心计算。
+
 CPU 根据局部灯光和 FogVolume 的投影包围范围，为每个 8×8 froxel XY 分块生成候选列表。局部雾索引只在场景结构等变化后重新发现，移动雾体时读取当前变换。GPU 从分块列表读取候选，分别检查灯的距离和圆锥、局部雾的盒体或椭球边界。方向光覆盖视锥，直接遍历参与雾的方向光列表。重叠雾体积累加，空格写入零并跳过灯光。 [打包 FogVolume](../jme3-core/src/main/java/com/jme3/renderer/fog/VolumetricFogRenderer.java#L277) · [XY 分块候选列表](../jme3-core/src/main/java/com/jme3/renderer/fog/VolumetricFogRenderer.java#L360) · [密度计算](../jme3-core/src/main/resources/Common/MatDefs/VolumetricFog/Injection.comp#L89) · [逐灯散射](../jme3-core/src/main/resources/Common/MatDefs/VolumetricFog/Injection.comp#L116)
 
 体积阴影复用这盏灯的几何阴影图。方向光先选自己的级联，点光选自己的立方体面，聚光灯用自己的投影矩阵。把 froxel 投到该图，比较它和遮挡物到灯的深度。墙在前面时，格子少得到这盏灯的光，其他灯照常参与。图集覆盖范围、阴影距离及阴影预算决定哪些位置有可用遮挡，缺图时该灯按无遮挡散射。雾自身遮住更多雾需要沿朝向光源的路径再算介质透射，这版只将**几何遮挡**用于逐灯阴影。 [阴影图集和逐灯记录](../jme3-core/src/main/java/com/jme3/shadow/ShadowManager.java#L847) · [froxel 深度比较](../jme3-core/src/main/resources/Common/MatDefs/VolumetricFog/Injection.comp#L34)

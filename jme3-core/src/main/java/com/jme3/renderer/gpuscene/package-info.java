@@ -3,7 +3,10 @@
  * LegacyApplication requests GPU Scene and Bindless by default through AppSettings.
  * Compute requires OpenGL 4.3; Bindless and indirect-count submission have separate
  * capability checks. Unsupported features retain ordinary bindings/submissions.
- * Skeletal meshes, Morph, transparency, legacy InstancedGeometry/grouped geometry,
+ * Standard InstancedNode groups expose their source instances to GPU culling;
+ * the generated legacy packet is suppressed atomically, without ungrouping the scene.
+ * Custom instance attributes/predicates and incompatible packets retain legacy draws.
+ * Skeletal meshes, Morph, transparency, other grouped geometry,
  * explicit BatchHint.Never and materials without the UseInstancing contract stay
  * on their traditional paths. No asset-specific rendering logic exists here.
  *

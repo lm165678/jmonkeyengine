@@ -275,6 +275,9 @@ public class Node extends Spatial {
      */
     void invalidateUpdateList() {
         assert SceneGraphThreadWarden.assertOnCorrectThread(this);
+        // A detached world payload must not stay alive through this derived cache.
+        // Logical updates already hold an array snapshot, so invalidation is safe mid-frame.
+        updateList = null;
         updateListValid = false;
         if (parent != null) {
             parent.invalidateUpdateList();
@@ -876,10 +879,10 @@ public class Node extends Spatial {
 
         this.children = cloner.clone(children);
 
-        // Only the outer cloning thing knows whether this should be nulled
-        // or not... after all, we might be cloning a root node in which case
-        // cloning this list is fine.
-        this.updateList = cloner.clone(updateList);
+        // Rebuild this derived cache from the cloned authored hierarchy. A
+        // subclass may exclude runtime-only children from its cloned children.
+        this.updateList = null;
+        this.updateListValid = false;
     }
 
     @Override

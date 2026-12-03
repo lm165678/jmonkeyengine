@@ -178,6 +178,22 @@ vec4 fogHistory(vec4 current, vec3 centerPosition) {
     return vec4(mix(current.rgb, previous.rgb, m_HistoryWeight * validity), current.a);
 }
 
+vec3 fogSampleOffset(ivec3 cell) {
+    if (m_HistoryWeight <= 0.0) {
+        return vec3(0.5);
+    }
+    // Decorrelate cells: a shared temporal offset moves every shadow sample
+    // together and can turn undersampling into a coherent brightness pulse.
+    uvec3 seed = uvec3(cell) * uvec3(1597334677u, 3812015801u, 2798796415u);
+    uint hash = seed.x ^ seed.y ^ seed.z;
+    hash ^= hash >> 16u;
+    hash *= 2246822519u;
+    hash ^= hash >> 13u;
+    uvec3 bits = uvec3(hash, hash * 3266489917u, hash * 668265263u);
+    vec3 offset = vec3(bits & uvec3(0x00ffffffu)) / 16777216.0;
+    return fract(m_Jitter + offset);
+}
+
 void main() {
     ivec3 cell = ivec3(gl_GlobalInvocationID);
     ivec3 size = ivec3(m_Grid);
@@ -201,8 +217,9 @@ void main() {
         return;
     }
 
-    fogRay((vec2(cell.xy) + m_Jitter.xy) / m_Grid.xy, origin, ray);
-    float sampleDepth = sliceDepth((float(cell.z) + m_Jitter.z) / m_Grid.z);
+    vec3 sampleOffset = fogSampleOffset(cell);
+    fogRay((vec2(cell.xy) + sampleOffset.xy) / m_Grid.xy, origin, ray);
+    float sampleDepth = sliceDepth((float(cell.z) + sampleOffset.z) / m_Grid.z);
     vec3 position = origin + ray * sampleDepth;
     vec3 direction = normalize(ray);
     vec3 illumination = vec3(0.0);

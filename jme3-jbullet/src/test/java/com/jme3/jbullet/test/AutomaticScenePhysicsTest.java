@@ -16,6 +16,13 @@ import static org.junit.jupiter.api.Assertions.*;
 public class AutomaticScenePhysicsTest {
     private SimpleApplication app(AppState... states) {
         return new SimpleApplication(states) {
+            {
+                // Normal headless collaborators let scene services inspect capabilities without a graphics context.
+                renderer = new com.jme3.system.NullRenderer();
+                renderManager = new com.jme3.renderer.RenderManager(renderer);
+                viewPort = new com.jme3.renderer.ViewPort("Headless physics", new com.jme3.renderer.Camera(64, 64));
+            }
+
             @Override
             public void simpleInitApp() {
             }

@@ -54,6 +54,8 @@ public final class BinaryImporter implements JmeImporter {
 
     private AssetManager assetManager;
     private SavableClassFilter classFilter = SavableClassFilter.ACCEPT_ALL;
+    private boolean failOnReadError;
+    private IOException readFailure;
 
     //Key - alias, object - bco
     private final IntMap<BinaryClassObject> classes = new IntMap<>();
@@ -76,6 +78,26 @@ public final class BinaryImporter implements JmeImporter {
     private static final boolean fastRead = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
     
     public BinaryImporter() {
+    }
+
+    /**
+     * Rejects a complete load if any nested Savable reader failed. Default false
+     * preserves tolerant legacy loading. Configure a private importer before load;
+     * an importer is not thread-safe. Errors still log and load(InputStream) throws
+     * IOException instead of returning a partially initialized object graph.
+     * <pre>{@code
+     * // 第一步：为事务式场景加载创建独立 importer；普通旧资产保持默认配置。
+     * BinaryImporter importer = new BinaryImporter();
+     * importer.setAssetManager(assetManager);
+     * importer.setFailOnReadError(true);
+     * // 第二步：在工作线程完整读取；失败时不要把任何部分图挂到场景。
+     * Savable detached = importer.load(inputStream);
+     * // 第三步：成功后由场景线程激活；恢复宽容加载可设为 false。
+     * }</pre>
+     * @param enabled true to reject incomplete graphs
+     */
+    public void setFailOnReadError(boolean enabled) {
+        failOnReadError = enabled;
     }
     
     @Override
@@ -155,6 +177,7 @@ public final class BinaryImporter implements JmeImporter {
     }
 
     public Savable load(InputStream is, ReadListener listener, ByteArrayOutputStream baos) throws IOException {
+        readFailure = null;
         contentTable.clear();
         BufferedInputStream bis = new BufferedInputStream(is);
         
@@ -280,6 +303,10 @@ public final class BinaryImporter implements JmeImporter {
         baos = null;
 
         Savable rVal = readObject(id);
+        if (failOnReadError && readFailure != null) {
+            dataArray = null;
+            throw readFailure;
+        }
         if (debug) {
             logger.fine("Importer Stats: ");
             logger.log(Level.FINE, "Tags: {0}", numClasses);
@@ -411,8 +438,7 @@ public final class BinaryImporter implements JmeImporter {
             BinaryClassObject bco = classes.get(alias);
 
             if(bco == null) {
-                logger.logp(Level.SEVERE, this.getClass().toString(), "readObject(int id)", "NULL class object: " + alias);
-                return null;
+                throw new IOException("Missing J3O class object: " + alias);
             }
 
             if (loc + 4 > dataArray.length) {
@@ -439,6 +465,9 @@ public final class BinaryImporter implements JmeImporter {
             return out;
 
         } catch (Exception e) {
+            if (readFailure == null) {
+                readFailure = new IOException("Failed to read J3O object " + id, e);
+            }
             logger.logp(Level.SEVERE, this.getClass().toString(), "readObject(int id)", "Exception", e);
             return null;
         }

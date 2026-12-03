@@ -59,6 +59,20 @@ import java.util.List;
  * material.setFloat("TerrainDetileDistance", 64f);
  * // 远景也需要去平铺时开启此项；默认关闭，保持旧有近景限定的采样成本。
  * material.setBoolean("TerrainDetileFar", true);
+ * // 第五步：整块地形的颜色/法线贴图使用 0..1 网格 UV，不随各层平铺重复。
+ * // 颜色图由资产系统按 sRGB 读取，法线图由 .j3md 的 -LINEAR 声明读取。
+ * // 无需宏观贴图时不绑定，无额外采样；旧材质默认 TerrainSurfaceFeatures=false。
+ * Texture macroColor = assetManager.loadTexture("Textures/Terrain/terrain-color.dds");
+ * Texture macroNormal = assetManager.loadTexture("Textures/Terrain/terrain-normal.dds");
+ * macroColor.setWrap(Texture.WrapMode.EdgeClamp);
+ * macroNormal.setWrap(Texture.WrapMode.EdgeClamp);
+ * material.setTexture("TerrainColorMap", macroColor); // 乘到地表颜色，不是替代光照。
+ * material.setTexture("TerrainNormalMap", macroNormal); // RGB 切线法线，服从 NormalType。
+ * material.setFloat("TerrainColorMapStrength", 1f); // 0..1；0 恢复原颜色。
+ * material.setFloat("TerrainNormalMapStrength", 1f); // XY 扰动强度；0 恢复原法线。
+ * // 第六步：移除地图可恢复原表面并去掉对应 shader 采样；在渲染线程操作。
+ * material.clearParam("TerrainColorMap");
+ * material.clearParam("TerrainNormalMap");
  * // 第五步：恢复旧路径只需关闭 TerrainSurfaceFeatures；原网格 UV/顺序权重仍保留。
  * // 缺失高度图使用 0.5；总权重为零时使用首个已绑定层。
  * // AdvancedPBRTerrain 使用 HeightTextureArray + Int HeightMap_N，并保持各层格式/mip 一致。
@@ -67,7 +81,7 @@ import java.util.List;
  */
 public final class TestTerrainSurfaceFeatures extends SimpleApplication {
     private static final int SIZE = 64;
-    private static final int SCENARIOS = 15;
+    private static final int SCENARIOS = 19;
     private static final int FRAMES = 4;
     private final ByteBuffer pixels = BufferUtils.createByteBuffer(SIZE * SIZE * 4);
     private final int[][] reference = new int[SCENARIOS][];
@@ -148,8 +162,9 @@ public final class TestTerrainSurfaceFeatures extends SimpleApplication {
         material.setBoolean("UseSpecularAA", false);
         material.setFloat("NormalType", 1f);
         material.setInt("TerrainBlendMode", scenario == 1 || scenario == 3 ? 2 : 1);
-        material.setInt("DebugValuesMode", scenario == 5 ? 2 : scenario == 6 ? 4 : scenario == 10 || scenario == 11 ? 1 : 0);
-        List<Texture> colors = scenario >= 12 ? List.of(pattern(), pattern())
+        material.setInt("DebugValuesMode", scenario == 5 ? 2 : scenario == 6 ? 4
+                : scenario == 10 || scenario == 11 || scenario == 16 || scenario == 17 ? 1 : 0);
+        List<Texture> colors = scenario >= 12 && scenario <= 14 ? List.of(pattern(), pattern())
                 : List.of(pixel(1, 0, 0, 1), pixel(0, 1, 0, 1));
         bind(material, advanced, "AlbedoMap_", "AlbedoTextureArray", colors);
         bind(material, advanced, "NormalMap_", "NormalParallaxTextureArray",
@@ -198,6 +213,14 @@ public final class TestTerrainSurfaceFeatures extends SimpleApplication {
         material.setBoolean("TerrainParallax", scenario == 8 || scenario == 13);
         material.setBoolean("TerrainDualScale", scenario == 9);
         material.setBoolean("TerrainDetailNormals", scenario == 10);
+        if (scenario == 15 || scenario == 18) {
+            material.setTexture("TerrainColorMap", pixel(0.4f, 0.8f, 1f, 1f));
+            material.setFloat("TerrainColorMapStrength", scenario == 18 ? 0f : 1f);
+        }
+        if (scenario == 16 || scenario == 17) {
+            material.setTexture("TerrainNormalMap", pixel(0.8f, 0.5f, 0.9f, 1f));
+            material.setFloat("TerrainNormalMapStrength", scenario == 16 ? 0f : 1f);
+        }
         if (scenario == 9) {
             material.setFloat("TerrainNearDistance", 0f);
             material.setFloat("TerrainFarDistance", 1f);
@@ -246,13 +269,20 @@ public final class TestTerrainSurfaceFeatures extends SimpleApplication {
                     break;
                 case 10:
                 case 11:
+                case 16:
                     expected = new float[]{0, 1, 0};
+                    break;
+                case 15:
+                    expected = new float[]{0.2f, 0.4f, 0};
+                    break;
+                case 17:
+                    expected = new float[]{0.6f, 0.8f, 0};
                     break;
                 default:
                     expected = new float[]{0.5f, 0.5f, 0};
                     break;
             }
-            if (scenario < 12) {
+            if (scenario < 12 || scenario >= 15) {
                 int center = (SIZE / 2 * SIZE + SIZE / 2) * 3;
                 for (int c = 0; c < 3; c++) {
                     if (Math.abs(actual[center + c] - expected[c] * 255f) > 2f) {

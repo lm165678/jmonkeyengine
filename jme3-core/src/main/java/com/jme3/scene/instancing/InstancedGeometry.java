@@ -47,6 +47,7 @@ import com.jme3.renderer.Camera;
 import com.jme3.renderer.Camera.FrustumIntersect;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.SceneChangeListener;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.VertexBuffer.Format;
 import com.jme3.scene.VertexBuffer.Type;
@@ -76,6 +77,7 @@ public class InstancedGeometry extends Geometry {
     private int firstUnusedIndex = 0;
     private int numVisibleInstances = 0;
     private Camera cam;
+    private boolean customTransformData;
 
     public InstancedGeometry() {
         super();
@@ -141,6 +143,7 @@ public class InstancedGeometry extends Geometry {
     public void setGlobalUserInstanceData(VertexBuffer[] globalInstanceData) {
         this.globalInstanceData = globalInstanceData;
         updateAllInstanceData();
+        notifySceneChanged(SceneChangeListener.Change.RENDERING);
     }
 
     /**
@@ -150,7 +153,21 @@ public class InstancedGeometry extends Geometry {
      */
     public void setTransformUserInstanceData(VertexBuffer transformInstanceData) {
         this.transformInstanceData = transformInstanceData;
+        customTransformData = true;
         updateAllInstanceData();
+        notifySceneChanged(SceneChangeListener.Change.RENDERING);
+    }
+
+    /**
+     * Reports application-owned instance attributes that GPU Scene must preserve
+     * on the traditional path. Default false; assigning custom transforms or
+     * nonempty global attributes opts this group out of automatic GPU adoption.
+     * Read on the scene thread. Restore automatic transforms by recreating the
+     * group through its owning InstancedNode, not by mutating the returned buffer.
+     * @return true if this group requires the legacy attribute layout
+     */
+    public boolean hasCustomInstanceData() {
+        return customTransformData || (globalInstanceData != null && globalInstanceData.length != 0);
     }
 
     /**
@@ -336,6 +353,29 @@ public class InstancedGeometry extends Geometry {
         transformInstanceData.updateData(fb);
     }
 
+    /** Internal spatial-hierarchy path; candidates belong to this group and are unique. */
+    void updateCandidates(Camera camera, java.util.List<Geometry> candidates) {
+        FloatBuffer buffer = (FloatBuffer) transformInstanceData.getData();
+        buffer.clear();
+        TempVars vars = TempVars.get();
+        int visible = 0;
+        try {
+            for (Geometry geometry : candidates) {
+                if (camera != null && instanceCullingFunction != null && instanceCullingFunction.apply(camera, geometry)) {
+                    continue;
+                }
+                updateInstance(geometry.getWorldMatrix(), vars.matrixWrite, 0, vars.tempMat3, vars.quat1);
+                buffer.put(vars.matrixWrite);
+                visible++;
+            }
+        } finally {
+            vars.release();
+        }
+        buffer.flip();
+        numVisibleInstances = visible;
+        transformInstanceData.updateData(buffer);
+    }
+
     public void deleteInstance(Geometry geom) {
         int idx = InstancedNode.getGeometryStartIndex2(geom);
         InstancedNode.setGeometryStartIndex2(geom, -1);
@@ -357,6 +397,7 @@ public class InstancedGeometry extends Geometry {
             // Deleting element in the middle
         }
         setBoundRefresh();
+        notifySceneChanged(SceneChangeListener.Change.RENDERING);
     }
 
     public void addInstance(Geometry geometry) {
@@ -376,6 +417,7 @@ public class InstancedGeometry extends Geometry {
         geometries[freeIndex] = geometry;
         InstancedNode.setGeometryStartIndex2(geometry, freeIndex);
         setBoundRefresh();
+        notifySceneChanged(SceneChangeListener.Change.RENDERING);
     }
 
     @Override

@@ -128,6 +128,7 @@ public class PhysicsSpace {
                 }
             };
     private ConcurrentLinkedQueue<AppTask<?>> pQueue = new ConcurrentLinkedQueue<>();
+    private volatile boolean destroyed;
     private static ThreadLocal<PhysicsSpace> physicsSpaceTL = new ThreadLocal<PhysicsSpace>();
     private DiscreteDynamicsWorld dynamicsWorld = null;
     private BroadphaseInterface broadphase;
@@ -222,6 +223,7 @@ public class PhysicsSpace {
      * Has to be called from the (designated) physics thread
      */
     public void create() {
+        destroyed = false;
         pQueueTL.set(pQueue);
 
         collisionConfiguration = new DefaultCollisionConfiguration();
@@ -300,16 +302,14 @@ public class PhysicsSpace {
             @Override
             public void internalTick(DynamicsWorld dw, float f) {
                 //execute task list
-                AppTask task = pQueue.poll();
-                task = pQueue.poll();
+                AppTask<?> task = pQueue.poll();
                 while (task != null) {
-                    while (task.isCancelled()) {
-                        task = pQueue.poll();
-                    }
-                    try {
-                        task.invoke();
-                    } catch (Exception ex) {
-                        logger.log(Level.SEVERE, null, ex);
+                    if (!task.isCancelled()) {
+                        try {
+                            task.invoke();
+                        } catch (Exception ex) {
+                            logger.log(Level.SEVERE, null, ex);
+                        }
                     }
                     task = pQueue.poll();
                 }
@@ -415,14 +415,32 @@ public class PhysicsSpace {
 
     /**
      * calls the callable on the next physics tick (ensuring e.g. force applying)
+     * in queue order. A cancelled task is skipped without dropping other work.
+     * The physics space must continue stepping for the returned future to complete;
+     * do not block the physics/update thread waiting on its own queued work.
+     * <pre>{@code
+     * // 第一步：从场景线程或工作线程提交物理操作，不直接并发修改物理世界。
+     * Future<Boolean> ready = physicsSpace.enqueue(() -> {
+     *     physicsSpace.add(body);
+     *     return true;
+     * });
+     * // 第二步：继续正常物理 tick；下一帧检查 ready.isDone() 后才读取结果。
+     * // 第三步：卸载时同样排队 remove，并等待队列清空后再销毁物理空间。
+     * }</pre>
      *
      * @param <V> the return type of the Callable
      * @param callable the Callable to invoke
      * @return a new AppTask
      */
     public <V> Future<V> enqueue(Callable<V> callable) {
+        if (destroyed) {
+            throw new IllegalStateException("Cannot enqueue work into a destroyed physics space");
+        }
         AppTask<V> task = new AppTask<>(callable);
         pQueue.add(task);
+        if (destroyed && pQueue.remove(task)) {
+            task.cancel(false);
+        }
         return task;
     }
 
@@ -873,14 +891,33 @@ public class PhysicsSpace {
     }
 
     /**
-     * destroys the current PhysicsSpace so that a new one can be created
+     * Destroys the current physics world and cancels queued work that can no
+     * longer execute. Call on its designated physics thread after stepping has
+     * stopped, never from inside a simulation callback. Repeated calls are safe.
+     * Call create() and register objects again before reusing this space.
+     * 第一步：停止提交新工作并完成正在执行的物理帧；第二步：调用 destroy，尚未
+     * 执行的 Future 会取消；第三步：需要复用时 create 并重新添加碰撞对象。
      */
     public void destroy() {
+        destroyed = true;
+        AppTask<?> pending;
+        while ((pending = pQueue.poll()) != null) {
+            pending.cancel(false);
+        }
         physicsBodies.clear();
         physicsJoints.clear();
+        physicsGhostObjects.clear();
+        physicsCharacters.clear();
+        physicsVehicles.clear();
 
-        dynamicsWorld.destroy();
-        dynamicsWorld = null;
+        if (dynamicsWorld != null) {
+            dynamicsWorld.destroy();
+            dynamicsWorld = null;
+        }
+        if (physicsSpaceTL.get() == this) {
+            physicsSpaceTL.remove();
+            pQueueTL.remove();
+        }
     }
 
     /**

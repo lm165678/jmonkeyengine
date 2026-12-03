@@ -217,4 +217,23 @@ public class PreventBulletIssueRegressions {
 
         sinbad.addControl(new KinematicRagdollControl(0.5f)); // should not throw
     }
+
+    @Test
+    public void staticAndDynamicBodiesRestoreWithoutAssigningStaticVelocities() throws IOException {
+        for (float mass : new float[]{0, 1}) {
+            PhysicsRigidBody original = new PhysicsRigidBody(new BoxCollisionShape(new Vector3f(1, 2, 3)), mass);
+            original.setPhysicsLocation(new Vector3f(4, 5, 6));
+            if (mass > 0) {
+                original.setLinearVelocity(new Vector3f(1, 2, 3));
+                original.setAngularVelocity(new Vector3f(3, 2, 1));
+            }
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            new BinaryExporter().save(original, data);
+            PhysicsRigidBody restored = (PhysicsRigidBody) new BinaryImporter().load(data.toByteArray());
+            Assertions.assertEquals(original.getMass(), restored.getMass());
+            Assertions.assertEquals(original.getPhysicsLocation(), restored.getPhysicsLocation());
+            Assertions.assertEquals(original.getLinearVelocity(), restored.getLinearVelocity());
+            Assertions.assertEquals(original.getAngularVelocity(), restored.getAngularVelocity());
+        }
+    }
 }
