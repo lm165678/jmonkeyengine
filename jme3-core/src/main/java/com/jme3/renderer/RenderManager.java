@@ -110,6 +110,23 @@ public class RenderManager {
     private ViewPort currentViewPort;
     private final Vector2f giSpecularRoughness = new Vector2f();
 
+    /** Internal terrain variant policy; captures keep their material settings. */
+    public Boolean getTerrainDetailOverride() {
+        return currentViewPort == null || currentViewPort.isEnvironmentCapture()
+                || (forcedTechnique != null && !"GBuffer".equals(forcedTechnique)) || forcedMaterial != null
+                ? null : currentViewPort.getTerrainDetailOverride();
+    }
+
+    /** Internal compile-time terrain tile multiplier. */
+    public float getTerrainDetailTileScale() {
+        return currentViewPort == null ? 1f : currentViewPort.getTerrainDetailTileScale();
+    }
+
+    /** Internal compile-time terrain roughness floor. */
+    public float getTerrainDetailRoughnessFloor() {
+        return currentViewPort == null ? 0f : currentViewPort.getTerrainDetailRoughnessFloor();
+    }
+
     /**
      * Internal technique-selection hook for the active viewport's GI specular
      * macro in Forward and all deferred paths. Configure WorldSettings or ViewPort

@@ -62,6 +62,10 @@ public final class Technique {
     private final Material owner;
     private final DefineList paramDefines;
     private final DefineList dynamicDefines;
+    private final boolean terrainDetailMaterial;
+    private final Integer terrainDetailDefineId;
+    private final Integer terrainTileScaleDefineId;
+    private final Integer terrainRoughnessFloorDefineId;
     private final Integer giSpecularOcclusionDefineId;
     private final Integer giSpecularOcclusionStrengthDefineId;
     private final Integer giSpecularOcclusionLuminanceDefineId;
@@ -84,6 +88,10 @@ public final class Technique {
         this.def = def;
         this.paramDefines = def.createDefineList();
         this.dynamicDefines = def.createDefineList();
+        this.terrainDetailMaterial = owner.getMaterialDef().getMaterialParam("TerrainDetailPreservation") != null;
+        this.terrainDetailDefineId = def.getShaderParamDefineId("TerrainDetailPreservation");
+        this.terrainTileScaleDefineId = def.getShaderParamDefineId("TerrainSceneTileScale");
+        this.terrainRoughnessFloorDefineId = def.getShaderParamDefineId("TerrainSceneRoughnessFloor");
         this.giSpecularOcclusionDefineId = def.getShaderParamDefineId("GiSpecularOcclusion");
         this.giSpecularOcclusionStrengthDefineId = def.getShaderParamDefineId("GiSpecularOcclusionStrength");
         this.giSpecularOcclusionLuminanceDefineId = def.getShaderParamDefineId("GiSpecularOcclusionLuminance");
@@ -245,6 +253,20 @@ public final class Technique {
             }
         }
 
+        if (terrainDetailDefineId != null) {
+            Boolean terrainPolicy = renderManager.getTerrainDetailOverride();
+            if (terrainPolicy != null) {
+                dynamicDefines.set(terrainDetailDefineId, terrainPolicy.booleanValue());
+                if (terrainPolicy.booleanValue()) {
+                    if (terrainTileScaleDefineId != null) {
+                        dynamicDefines.set(terrainTileScaleDefineId, renderManager.getTerrainDetailTileScale());
+                    }
+                    if (terrainRoughnessFloorDefineId != null) {
+                        dynamicDefines.set(terrainRoughnessFloorDefineId, renderManager.getTerrainDetailRoughnessFloor());
+                    }
+                }
+            }
+        }
         Integer environmentDefine = def.getShaderParamDefineId("EnvironmentLighting");
         if (environmentDefine != null && !com.jme3.environment.EnvironmentLighting.available(lights)) {
             dynamicDefines.set(environmentDefine, false);
@@ -342,6 +364,12 @@ public final class Technique {
         logic.render(renderManager, shader, geometry, lights, lastBindUnits);
     }
     
+    // Optional terrain detail samplers must not consume bindings in disabled variants.
+    boolean omitsTerrainDetailTexture(String name) {
+        return terrainDetailMaterial && (terrainDetailDefineId == null || !dynamicDefines.isSet(terrainDetailDefineId))
+                && ("DetailTextureArray".equals(name) || name.startsWith("DetailMap_"));
+    }
+
     /**
      * Get the {@link DefineList} for dynamic defines.
      * 

@@ -186,6 +186,57 @@ public class ViewPort {
         return environmentBackground;
     }
 
+    private Boolean terrainDetailOverride;
+    private float terrainDetailTileScale = 1f;
+    private float terrainDetailRoughnessFloor;
+
+    /**
+     * Selects terrain shader variants without editing shared materials. Null uses
+     * material settings; false forces the old surface path; true applies scene
+     * settings. Defaults null/1/0. Set on the render thread; changes reset history.
+     * Ordinary scenes should configure WorldSettings.setTerrainDetailSettings().
+     * <pre>{@code
+     * // 第一步：手动管理视口时统一启用，无需遍历地形材质。
+     * viewPort.setTerrainDetailSettings(Boolean.TRUE, 0.5f, 0.55f);
+     * // 第二步：false 恢复旧路径；null 恢复各材质独立策略。
+     * viewPort.setTerrainDetailSettings(Boolean.FALSE, 1f, 0f);
+     * viewPort.setTerrainDetailSettings(null, 1f, 0f);
+     * }</pre>
+     * @param enabled nullable override
+     * @param tileScale positive tile multiplier, 0.05..20
+     * @param roughnessFloor minimum roughness, 0..1
+     */
+    public void setTerrainDetailSettings(Boolean enabled, float tileScale, float roughnessFloor) {
+        if (!Float.isFinite(tileScale) || tileScale < 0.05f || tileScale > 20f
+                || !Float.isFinite(roughnessFloor) || roughnessFloor < 0f || roughnessFloor > 1f) {
+            throw new IllegalArgumentException("Invalid terrain detail policy");
+        }
+        if (!java.util.Objects.equals(terrainDetailOverride, enabled)
+                || terrainDetailTileScale != tileScale || terrainDetailRoughnessFloor != roughnessFloor) {
+            terrainDetailOverride = enabled;
+            terrainDetailTileScale = tileScale;
+            terrainDetailRoughnessFloor = roughnessFloor;
+            if (temporalScene != null) {
+                temporalScene.resetHistory();
+            }
+        }
+    }
+
+    /** @return nullable terrain override, default null */
+    public Boolean getTerrainDetailOverride() {
+        return terrainDetailOverride;
+    }
+
+    /** @return terrain tile multiplier, default 1 */
+    public float getTerrainDetailTileScale() {
+        return terrainDetailTileScale;
+    }
+
+    /** @return terrain roughness floor, default 0 */
+    public float getTerrainDetailRoughnessFloor() {
+        return terrainDetailRoughnessFloor;
+    }
+
     private boolean giSpecularOcclusionEnabled;
     private float giSpecularOcclusionRoughnessStart = com.jme3.post.WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START;
     private float giSpecularOcclusionRoughnessEnd = com.jme3.post.WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END;

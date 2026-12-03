@@ -975,6 +975,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
                 return;
 
             if (type.isTextureType() || type.isImageType()) {
+                if (type.isTextureType() && technique.omitsTerrainDetailTexture(param.getName())) {
+                    return;
+                }
                 try {
                     if (type.isTextureType()) {
                         unit.textureUnit = renderer.setTextureParameter(unit.textureUnit,

@@ -5,6 +5,11 @@ MaterialDef AdvancedPBRTerrain {
     MaterialParameters {
         // Optional terrain surface construction. False preserves existing materials and shader cost.
         Boolean TerrainSurfaceFeatures : false
+        // Opt-in detail blending and roughness floors; false preserves legacy shading.
+        Boolean TerrainDetailPreservation : false
+        Float TerrainSceneTileScale : 1.0
+        Float TerrainSceneRoughnessFloor : 0.0
+        Float TerrainMicroDetailDistance : 12.0
         Boolean TerrainWorldMapping : false
         // Whole-tile UV maps require TerrainSurfaceFeatures; absent maps add no samples.
         Texture2D TerrainColorMap
@@ -34,15 +39,24 @@ MaterialDef AdvancedPBRTerrain {
         Int TerrainParallaxSteps : 16
         Float TerrainParallaxDistance : 25.0
         TextureArray HeightTextureArray -LINEAR
+        TextureArray DetailTextureArray -LINEAR
         Int HeightMap_0
         Float WorldTileSize_0 : 4.0
         Float NormalStrength_0 : 1.0
         Float DetailNormalStrength_0 : 0.0
         Float DetailNormalTiling_0 : 4.0
+        Int DetailMap_0
+        Float DetailRoughnessStrength_0 : 0.15
+        // Independent microdetail leaves the legacy DetailNormal settings untouched.
+        Float MicroNormalStrength_0 : 1.0
+        Float MicroDetailTiling_0 : 8.0
         Float RoughnessContrast_0 : 1.0
         Float RoughnessBias_0 : 0.0
+        Float RoughnessFloor_0 : 0.0
         Float AoStrength_0 : 1.0
         Float HeightScale_0 : 1.0
+        // Optional compile-time height UV multiplier; absent means 1.0.
+        Float HeightMapTiling_0
         Float HeightBias_0 : 0.0
         Float ParallaxDepth_0 : 0.035
         Int HeightMap_1
@@ -50,10 +64,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_1 : 1.0
         Float DetailNormalStrength_1 : 0.0
         Float DetailNormalTiling_1 : 4.0
+        Int DetailMap_1
+        Float DetailRoughnessStrength_1 : 0.15
+        Float MicroNormalStrength_1 : 1.0
+        Float MicroDetailTiling_1 : 8.0
         Float RoughnessContrast_1 : 1.0
         Float RoughnessBias_1 : 0.0
+        Float RoughnessFloor_1 : 0.0
         Float AoStrength_1 : 1.0
         Float HeightScale_1 : 1.0
+        Float HeightMapTiling_1
         Float HeightBias_1 : 0.0
         Float ParallaxDepth_1 : 0.035
         Int HeightMap_2
@@ -61,10 +81,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_2 : 1.0
         Float DetailNormalStrength_2 : 0.0
         Float DetailNormalTiling_2 : 4.0
+        Int DetailMap_2
+        Float DetailRoughnessStrength_2 : 0.15
+        Float MicroNormalStrength_2 : 1.0
+        Float MicroDetailTiling_2 : 8.0
         Float RoughnessContrast_2 : 1.0
         Float RoughnessBias_2 : 0.0
+        Float RoughnessFloor_2 : 0.0
         Float AoStrength_2 : 1.0
         Float HeightScale_2 : 1.0
+        Float HeightMapTiling_2
         Float HeightBias_2 : 0.0
         Float ParallaxDepth_2 : 0.035
         Int HeightMap_3
@@ -72,10 +98,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_3 : 1.0
         Float DetailNormalStrength_3 : 0.0
         Float DetailNormalTiling_3 : 4.0
+        Int DetailMap_3
+        Float DetailRoughnessStrength_3 : 0.15
+        Float MicroNormalStrength_3 : 1.0
+        Float MicroDetailTiling_3 : 8.0
         Float RoughnessContrast_3 : 1.0
         Float RoughnessBias_3 : 0.0
+        Float RoughnessFloor_3 : 0.0
         Float AoStrength_3 : 1.0
         Float HeightScale_3 : 1.0
+        Float HeightMapTiling_3
         Float HeightBias_3 : 0.0
         Float ParallaxDepth_3 : 0.035
         Int HeightMap_4
@@ -83,10 +115,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_4 : 1.0
         Float DetailNormalStrength_4 : 0.0
         Float DetailNormalTiling_4 : 4.0
+        Int DetailMap_4
+        Float DetailRoughnessStrength_4 : 0.15
+        Float MicroNormalStrength_4 : 1.0
+        Float MicroDetailTiling_4 : 8.0
         Float RoughnessContrast_4 : 1.0
         Float RoughnessBias_4 : 0.0
+        Float RoughnessFloor_4 : 0.0
         Float AoStrength_4 : 1.0
         Float HeightScale_4 : 1.0
+        Float HeightMapTiling_4
         Float HeightBias_4 : 0.0
         Float ParallaxDepth_4 : 0.035
         Int HeightMap_5
@@ -94,10 +132,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_5 : 1.0
         Float DetailNormalStrength_5 : 0.0
         Float DetailNormalTiling_5 : 4.0
+        Int DetailMap_5
+        Float DetailRoughnessStrength_5 : 0.15
+        Float MicroNormalStrength_5 : 1.0
+        Float MicroDetailTiling_5 : 8.0
         Float RoughnessContrast_5 : 1.0
         Float RoughnessBias_5 : 0.0
+        Float RoughnessFloor_5 : 0.0
         Float AoStrength_5 : 1.0
         Float HeightScale_5 : 1.0
+        Float HeightMapTiling_5
         Float HeightBias_5 : 0.0
         Float ParallaxDepth_5 : 0.035
         Int HeightMap_6
@@ -105,10 +149,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_6 : 1.0
         Float DetailNormalStrength_6 : 0.0
         Float DetailNormalTiling_6 : 4.0
+        Int DetailMap_6
+        Float DetailRoughnessStrength_6 : 0.15
+        Float MicroNormalStrength_6 : 1.0
+        Float MicroDetailTiling_6 : 8.0
         Float RoughnessContrast_6 : 1.0
         Float RoughnessBias_6 : 0.0
+        Float RoughnessFloor_6 : 0.0
         Float AoStrength_6 : 1.0
         Float HeightScale_6 : 1.0
+        Float HeightMapTiling_6
         Float HeightBias_6 : 0.0
         Float ParallaxDepth_6 : 0.035
         Int HeightMap_7
@@ -116,10 +166,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_7 : 1.0
         Float DetailNormalStrength_7 : 0.0
         Float DetailNormalTiling_7 : 4.0
+        Int DetailMap_7
+        Float DetailRoughnessStrength_7 : 0.15
+        Float MicroNormalStrength_7 : 1.0
+        Float MicroDetailTiling_7 : 8.0
         Float RoughnessContrast_7 : 1.0
         Float RoughnessBias_7 : 0.0
+        Float RoughnessFloor_7 : 0.0
         Float AoStrength_7 : 1.0
         Float HeightScale_7 : 1.0
+        Float HeightMapTiling_7
         Float HeightBias_7 : 0.0
         Float ParallaxDepth_7 : 0.035
         Int HeightMap_8
@@ -127,10 +183,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_8 : 1.0
         Float DetailNormalStrength_8 : 0.0
         Float DetailNormalTiling_8 : 4.0
+        Int DetailMap_8
+        Float DetailRoughnessStrength_8 : 0.15
+        Float MicroNormalStrength_8 : 1.0
+        Float MicroDetailTiling_8 : 8.0
         Float RoughnessContrast_8 : 1.0
         Float RoughnessBias_8 : 0.0
+        Float RoughnessFloor_8 : 0.0
         Float AoStrength_8 : 1.0
         Float HeightScale_8 : 1.0
+        Float HeightMapTiling_8
         Float HeightBias_8 : 0.0
         Float ParallaxDepth_8 : 0.035
         Int HeightMap_9
@@ -138,10 +200,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_9 : 1.0
         Float DetailNormalStrength_9 : 0.0
         Float DetailNormalTiling_9 : 4.0
+        Int DetailMap_9
+        Float DetailRoughnessStrength_9 : 0.15
+        Float MicroNormalStrength_9 : 1.0
+        Float MicroDetailTiling_9 : 8.0
         Float RoughnessContrast_9 : 1.0
         Float RoughnessBias_9 : 0.0
+        Float RoughnessFloor_9 : 0.0
         Float AoStrength_9 : 1.0
         Float HeightScale_9 : 1.0
+        Float HeightMapTiling_9
         Float HeightBias_9 : 0.0
         Float ParallaxDepth_9 : 0.035
         Int HeightMap_10
@@ -149,10 +217,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_10 : 1.0
         Float DetailNormalStrength_10 : 0.0
         Float DetailNormalTiling_10 : 4.0
+        Int DetailMap_10
+        Float DetailRoughnessStrength_10 : 0.15
+        Float MicroNormalStrength_10 : 1.0
+        Float MicroDetailTiling_10 : 8.0
         Float RoughnessContrast_10 : 1.0
         Float RoughnessBias_10 : 0.0
+        Float RoughnessFloor_10 : 0.0
         Float AoStrength_10 : 1.0
         Float HeightScale_10 : 1.0
+        Float HeightMapTiling_10
         Float HeightBias_10 : 0.0
         Float ParallaxDepth_10 : 0.035
         Int HeightMap_11
@@ -160,10 +234,16 @@ MaterialDef AdvancedPBRTerrain {
         Float NormalStrength_11 : 1.0
         Float DetailNormalStrength_11 : 0.0
         Float DetailNormalTiling_11 : 4.0
+        Int DetailMap_11
+        Float DetailRoughnessStrength_11 : 0.15
+        Float MicroNormalStrength_11 : 1.0
+        Float MicroDetailTiling_11 : 8.0
         Float RoughnessContrast_11 : 1.0
         Float RoughnessBias_11 : 0.0
+        Float RoughnessFloor_11 : 0.0
         Float AoStrength_11 : 1.0
         Float HeightScale_11 : 1.0
+        Float HeightMapTiling_11
         Float HeightBias_11 : 0.0
         Float ParallaxDepth_11 : 0.035
 
@@ -577,6 +657,9 @@ MaterialDef AdvancedPBRTerrain {
 
             DEBUG_VALUES_MODE : DebugValuesMode
             TERRAIN_SURFACE_FEATURES : TerrainSurfaceFeatures
+            TERRAIN_DETAIL_PRESERVATION : TerrainDetailPreservation
+            TERRAIN_SCENE_TILE_SCALE : TerrainSceneTileScale
+            TERRAIN_SCENE_ROUGHNESS_FLOOR : TerrainSceneRoughnessFloor
             TERRAIN_COLOR_MAP : TerrainColorMap
             TERRAIN_NORMAL_MAP : TerrainNormalMap
             TERRAIN_WORLD_MAPPING : TerrainWorldMapping
@@ -588,17 +671,41 @@ MaterialDef AdvancedPBRTerrain {
             TERRAIN_DETAIL_NORMALS : TerrainDetailNormals
             TERRAIN_PARALLAX : TerrainParallax
             TERRAIN_HEIGHT_0 : HeightMap_0
+            TERRAIN_HEIGHT_TILING_0 : HeightMapTiling_0
+            TERRAIN_DETAIL_MAP_0 : DetailMap_0
             TERRAIN_HEIGHT_1 : HeightMap_1
+            TERRAIN_HEIGHT_TILING_1 : HeightMapTiling_1
+            TERRAIN_DETAIL_MAP_1 : DetailMap_1
             TERRAIN_HEIGHT_2 : HeightMap_2
+            TERRAIN_HEIGHT_TILING_2 : HeightMapTiling_2
+            TERRAIN_DETAIL_MAP_2 : DetailMap_2
             TERRAIN_HEIGHT_3 : HeightMap_3
+            TERRAIN_HEIGHT_TILING_3 : HeightMapTiling_3
+            TERRAIN_DETAIL_MAP_3 : DetailMap_3
             TERRAIN_HEIGHT_4 : HeightMap_4
+            TERRAIN_HEIGHT_TILING_4 : HeightMapTiling_4
+            TERRAIN_DETAIL_MAP_4 : DetailMap_4
             TERRAIN_HEIGHT_5 : HeightMap_5
+            TERRAIN_HEIGHT_TILING_5 : HeightMapTiling_5
+            TERRAIN_DETAIL_MAP_5 : DetailMap_5
             TERRAIN_HEIGHT_6 : HeightMap_6
+            TERRAIN_HEIGHT_TILING_6 : HeightMapTiling_6
+            TERRAIN_DETAIL_MAP_6 : DetailMap_6
             TERRAIN_HEIGHT_7 : HeightMap_7
+            TERRAIN_HEIGHT_TILING_7 : HeightMapTiling_7
+            TERRAIN_DETAIL_MAP_7 : DetailMap_7
             TERRAIN_HEIGHT_8 : HeightMap_8
+            TERRAIN_HEIGHT_TILING_8 : HeightMapTiling_8
+            TERRAIN_DETAIL_MAP_8 : DetailMap_8
             TERRAIN_HEIGHT_9 : HeightMap_9
+            TERRAIN_HEIGHT_TILING_9 : HeightMapTiling_9
+            TERRAIN_DETAIL_MAP_9 : DetailMap_9
             TERRAIN_HEIGHT_10 : HeightMap_10
+            TERRAIN_HEIGHT_TILING_10 : HeightMapTiling_10
+            TERRAIN_DETAIL_MAP_10 : DetailMap_10
             TERRAIN_HEIGHT_11 : HeightMap_11
+            TERRAIN_HEIGHT_TILING_11 : HeightMapTiling_11
+            TERRAIN_DETAIL_MAP_11 : DetailMap_11
 
 
             USE_TEXTURE_ARRAYS : AlbedoTextureArray
@@ -784,6 +891,9 @@ MaterialDef AdvancedPBRTerrain {
 
             DEBUG_VALUES_MODE : DebugValuesMode
             TERRAIN_SURFACE_FEATURES : TerrainSurfaceFeatures
+            TERRAIN_DETAIL_PRESERVATION : TerrainDetailPreservation
+            TERRAIN_SCENE_TILE_SCALE : TerrainSceneTileScale
+            TERRAIN_SCENE_ROUGHNESS_FLOOR : TerrainSceneRoughnessFloor
             TERRAIN_COLOR_MAP : TerrainColorMap
             TERRAIN_NORMAL_MAP : TerrainNormalMap
             TERRAIN_WORLD_MAPPING : TerrainWorldMapping
@@ -795,17 +905,41 @@ MaterialDef AdvancedPBRTerrain {
             TERRAIN_DETAIL_NORMALS : TerrainDetailNormals
             TERRAIN_PARALLAX : TerrainParallax
             TERRAIN_HEIGHT_0 : HeightMap_0
+            TERRAIN_HEIGHT_TILING_0 : HeightMapTiling_0
+            TERRAIN_DETAIL_MAP_0 : DetailMap_0
             TERRAIN_HEIGHT_1 : HeightMap_1
+            TERRAIN_HEIGHT_TILING_1 : HeightMapTiling_1
+            TERRAIN_DETAIL_MAP_1 : DetailMap_1
             TERRAIN_HEIGHT_2 : HeightMap_2
+            TERRAIN_HEIGHT_TILING_2 : HeightMapTiling_2
+            TERRAIN_DETAIL_MAP_2 : DetailMap_2
             TERRAIN_HEIGHT_3 : HeightMap_3
+            TERRAIN_HEIGHT_TILING_3 : HeightMapTiling_3
+            TERRAIN_DETAIL_MAP_3 : DetailMap_3
             TERRAIN_HEIGHT_4 : HeightMap_4
+            TERRAIN_HEIGHT_TILING_4 : HeightMapTiling_4
+            TERRAIN_DETAIL_MAP_4 : DetailMap_4
             TERRAIN_HEIGHT_5 : HeightMap_5
+            TERRAIN_HEIGHT_TILING_5 : HeightMapTiling_5
+            TERRAIN_DETAIL_MAP_5 : DetailMap_5
             TERRAIN_HEIGHT_6 : HeightMap_6
+            TERRAIN_HEIGHT_TILING_6 : HeightMapTiling_6
+            TERRAIN_DETAIL_MAP_6 : DetailMap_6
             TERRAIN_HEIGHT_7 : HeightMap_7
+            TERRAIN_HEIGHT_TILING_7 : HeightMapTiling_7
+            TERRAIN_DETAIL_MAP_7 : DetailMap_7
             TERRAIN_HEIGHT_8 : HeightMap_8
+            TERRAIN_HEIGHT_TILING_8 : HeightMapTiling_8
+            TERRAIN_DETAIL_MAP_8 : DetailMap_8
             TERRAIN_HEIGHT_9 : HeightMap_9
+            TERRAIN_HEIGHT_TILING_9 : HeightMapTiling_9
+            TERRAIN_DETAIL_MAP_9 : DetailMap_9
             TERRAIN_HEIGHT_10 : HeightMap_10
+            TERRAIN_HEIGHT_TILING_10 : HeightMapTiling_10
+            TERRAIN_DETAIL_MAP_10 : DetailMap_10
             TERRAIN_HEIGHT_11 : HeightMap_11
+            TERRAIN_HEIGHT_TILING_11 : HeightMapTiling_11
+            TERRAIN_DETAIL_MAP_11 : DetailMap_11
 
 
             USE_TEXTURE_ARRAYS : AlbedoTextureArray

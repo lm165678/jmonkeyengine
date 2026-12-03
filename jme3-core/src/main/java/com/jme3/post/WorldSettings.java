@@ -65,6 +65,9 @@ public final class WorldSettings extends AbstractControl {
     private boolean lightmapMipEnabled = DEFAULT_LIGHTMAP_MIP_ENABLED;
     private boolean directionalLightmapEnabled = DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED;
     private boolean giSpecularOcclusionEnabled;
+    private boolean terrainDetailPreservationEnabled;
+    private float terrainDetailTileScale = 1f;
+    private float terrainDetailRoughnessFloor = 0.55f;
     /** Preserve environment reflections below this perceptual roughness by default. */
     public static final float DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START = 0.1f;
     /** Apply the full GI attenuation estimate above this roughness by default. */
@@ -588,6 +591,55 @@ public final class WorldSettings extends AbstractControl {
         volumetricFogColor = cloner.clone(volumetricFogColor);
     }
 
+    /**
+     * Configures terrain-only detail preservation for the selected scene. Defaults
+     * disabled, tile multiplier 1 and perceptual roughness floor 0.55. A multiplier
+     * below 1 makes texture features smaller. Only terrain surface-feature variants
+     * opt into this policy; no source material is edited and no resources are added.
+     * Modify on the scene thread. SceneServicesState applies it automatically after
+     * attachment; SDK preview applies the same policy. Captures retain material policy.
+     * <pre>{@code
+     * // 第一步：在场景根节点创建或取得 WorldSettings。
+     * WorldSettings world = scene.getControl(WorldSettings.class);
+     * if (world == null) {
+     *     world = new WorldSettings();
+     *     scene.addControl(world);
+     * }
+     * // 第二步：统一启用地形细节；0.5 表示原平铺尺寸的一半。
+     * world.setTerrainDetailSettings(true, 0.5f, 0.55f);
+     * // 第三步：保存 J3O。SimpleApplication 挂载场景后自动应用。
+     * // 第四步：关闭恢复原着色、平铺尺寸和粗糙度，不修改材质。
+     * world.setTerrainDetailSettings(false, 0.5f, 0.55f);
+     * }</pre>
+     * @param enabled use the improved terrain variant, default false
+     * @param tileScale positive world tile size multiplier, 0.05..20
+     * @param roughnessFloor minimum perceptual roughness, 0..1; 0 adds no floor
+     */
+    public void setTerrainDetailSettings(boolean enabled, float tileScale, float roughnessFloor) {
+        if (!Float.isFinite(tileScale) || tileScale < 0.05f || tileScale > 20f
+                || !Float.isFinite(roughnessFloor) || roughnessFloor < 0f || roughnessFloor > 1f) {
+            throw new IllegalArgumentException("Invalid terrain detail settings");
+        }
+        terrainDetailPreservationEnabled = enabled;
+        terrainDetailTileScale = tileScale;
+        terrainDetailRoughnessFloor = roughnessFloor;
+    }
+
+    /** @return scene terrain detail policy, default false */
+    public boolean isTerrainDetailPreservationEnabled() {
+        return terrainDetailPreservationEnabled;
+    }
+
+    /** @return world tile multiplier, default 1 */
+    public float getTerrainDetailTileScale() {
+        return terrainDetailTileScale;
+    }
+
+    /** @return perceptual roughness floor, default 0.55 */
+    public float getTerrainDetailRoughnessFloor() {
+        return terrainDetailRoughnessFloor;
+    }
+
     @Override
     public void write(JmeExporter exporter) throws IOException {
         super.write(exporter);
@@ -606,6 +658,9 @@ public final class WorldSettings extends AbstractControl {
         capsule.write(lightmapMipEnabled, "lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         capsule.write(directionalLightmapEnabled, "directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
         capsule.write(giSpecularOcclusionEnabled, "giSpecularOcclusionEnabled", false);
+        capsule.write(terrainDetailPreservationEnabled, "terrainDetailPreservationEnabled", false);
+        capsule.write(terrainDetailTileScale, "terrainDetailTileScale", 1f);
+        capsule.write(terrainDetailRoughnessFloor, "terrainDetailRoughnessFloor", 0.55f);
         capsule.write(volumetricFogEnabled, "volumetricFogEnabled", false);
         capsule.write(volumetricFogDensity, "volumetricFogDensity", 0.02f);
         capsule.write(volumetricFogHeightFalloff, "volumetricFogHeightFalloff", 0.08f);
@@ -635,6 +690,13 @@ public final class WorldSettings extends AbstractControl {
         lightmapMipEnabled = capsule.readBoolean("lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         directionalLightmapEnabled = capsule.readBoolean("directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
         giSpecularOcclusionEnabled = capsule.readBoolean("giSpecularOcclusionEnabled", false);
+        try {
+            setTerrainDetailSettings(capsule.readBoolean("terrainDetailPreservationEnabled", false),
+                    capsule.readFloat("terrainDetailTileScale", 1f),
+                    capsule.readFloat("terrainDetailRoughnessFloor", 0.55f));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid terrain detail settings", invalid);
+        }
         volumetricFogEnabled = capsule.readBoolean("volumetricFogEnabled", false);
         try {
             setVolumetricFogDensity(capsule.readFloat("volumetricFogDensity", 0.02f));

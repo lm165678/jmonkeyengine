@@ -15,6 +15,9 @@ uniform vec4 m_TerrainMacroColorA;
 uniform vec4 m_TerrainMacroColorB;
 uniform int m_TerrainParallaxSteps;
 uniform float m_TerrainParallaxDistance;
+#ifdef TERRAIN_DETAIL_PRESERVATION
+uniform float m_TerrainMicroDetailDistance;
+#endif
 
 // Unique whole-tile maps use mesh UVs, independent of repeated layer mapping.
 #ifdef TERRAIN_COLOR_MAP
@@ -30,6 +33,9 @@ uniform float m_TerrainNormalMapStrength;
     #define TERRAIN_SURFACE_SAMPLER sampler2DArray
     #define TERRAIN_SURFACE_INDEX(value) value
     uniform sampler2DArray m_HeightTextureArray;
+    #ifdef TERRAIN_DETAIL_PRESERVATION
+        uniform sampler2DArray m_DetailTextureArray;
+    #endif
 #else
     #define TERRAIN_SURFACE_SAMPLER sampler2D
     #define TERRAIN_SURFACE_INDEX(value) 0
@@ -111,6 +117,12 @@ vec4 terrainSurfaceRead(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv,
                 a = cell + vec2(1.0);
                 weights = vec3(f.x + f.y - 1.0, 1.0 - f.y, 1.0 - f.x);
             }
+            #ifdef TERRAIN_DETAIL_PRESERVATION
+                // Narrow the crossfade without extra samples or changing material means.
+                // This reduces overlap blur; it is not histogram-preserving synthesis.
+                weights *= weights;
+                weights /= max(dot(weights, vec3(1.0)), 1e-6);
+            #endif
             vec4 value = terrainSurfaceTile(map, index, uv, dx, dy, a, normalData) * weights.x
                     + terrainSurfaceTile(map, index, uv, dx, dy, cell + vec2(1.0, 0.0), normalData) * weights.y
                     + terrainSurfaceTile(map, index, uv, dx, dy, cell + vec2(0.0, 1.0), normalData) * weights.z;
@@ -137,8 +149,21 @@ float terrainSurfaceFarFactor() {
     uniform float m_NormalStrength_$i;
     uniform float m_DetailNormalStrength_$i;
     uniform float m_DetailNormalTiling_$i;
+    #if defined(TERRAIN_DETAIL_PRESERVATION) && defined(TERRAIN_DETAIL_MAP_$i)
+        uniform float m_DetailRoughnessStrength_$i;
+        uniform float m_MicroNormalStrength_$i;
+        uniform float m_MicroDetailTiling_$i;
+        #ifdef USE_TEXTURE_ARRAYS
+            uniform int m_DetailMap_$i;
+        #else
+            uniform sampler2D m_DetailMap_$i;
+        #endif
+    #endif
     uniform float m_RoughnessContrast_$i;
     uniform float m_RoughnessBias_$i;
+    #ifdef TERRAIN_DETAIL_PRESERVATION
+        uniform float m_RoughnessFloor_$i;
+    #endif
     uniform float m_AoStrength_$i;
     uniform float m_HeightScale_$i;
     uniform float m_HeightBias_$i;
@@ -153,6 +178,11 @@ float terrainSurfaceFarFactor() {
 
     float terrainSurfaceHeight_$i(vec2 uv, vec2 dx, vec2 dy, bool nearSample) {
         #ifdef TERRAIN_HEIGHT_$i
+            #ifdef TERRAIN_HEIGHT_TILING_$i
+                uv *= TERRAIN_HEIGHT_TILING_$i;
+                dx *= TERRAIN_HEIGHT_TILING_$i;
+                dy *= TERRAIN_HEIGHT_TILING_$i;
+            #endif
             #ifdef USE_TEXTURE_ARRAYS
                 float value = terrainSurfaceRead(m_HeightTextureArray, m_HeightMap_$i,
                         uv, dx, dy, false, nearSample).r;
@@ -218,7 +248,7 @@ float terrainSurfaceFarFactor() {
             #endif
             surfaceValue.normal = terrainDecodeNormal(encoded.xyz);
             surfaceValue.normal.xy *= m_NormalStrength_$i;
-            #ifdef TERRAIN_DETAIL_NORMALS
+            #if defined(TERRAIN_DETAIL_NORMALS) && (!defined(TERRAIN_DETAIL_PRESERVATION) || !defined(TERRAIN_DETAIL_MAP_$i))
                 if (nearSample && m_DetailNormalStrength_$i > 0.0) {
                     float detailScale = max(m_DetailNormalTiling_$i, 0.001);
                     #ifdef USE_TEXTURE_ARRAYS
@@ -229,8 +259,18 @@ float terrainSurfaceFarFactor() {
                                 uv * detailScale, dx * detailScale, dy * detailScale, true, true);
                     #endif
                     vec3 detailNormal = terrainDecodeNormal(detail.xyz);
-                    surfaceValue.normal.xy += detailNormal.xy * m_DetailNormalStrength_$i * m_NormalStrength_$i;
-                    surfaceValue.normal.z *= max(detailNormal.z, 0.001);
+                    #ifdef TERRAIN_DETAIL_PRESERVATION
+                        // Reoriented normal mapping keeps detail relative to the base slope.
+                        vec3 base = terrainSafeNormal(surfaceValue.normal, vec3(0.0, 0.0, 1.0));
+                        detailNormal.xy *= m_DetailNormalStrength_$i * m_NormalStrength_$i;
+                        detailNormal = terrainSafeNormal(detailNormal, vec3(0.0, 0.0, 1.0));
+                        vec3 t = base + vec3(0.0, 0.0, 1.0);
+                        vec3 u = detailNormal * vec3(-1.0, -1.0, 1.0);
+                        surfaceValue.normal = t * (dot(t, u) / max(t.z, 1e-4)) - u;
+                    #else
+                        surfaceValue.normal.xy += detailNormal.xy * m_DetailNormalStrength_$i * m_NormalStrength_$i;
+                        surfaceValue.normal.z *= max(detailNormal.z, 0.001);
+                    #endif
                 }
             #endif
             surfaceValue.normal = terrainSafeNormal(surfaceValue.normal, vec3(0.0, 0.0, 1.0));
@@ -244,6 +284,31 @@ float terrainSurfaceFarFactor() {
                 surfaceValue.surfaceMap = terrainSurfaceRead(m_MetallicRoughnessMap_$i, 0,
                         uv, dx, dy, false, nearSample);
             #endif
+        #endif
+        #if defined(TERRAIN_DETAIL_PRESERVATION) && defined(TERRAIN_DETAIL_MAP_$i)
+            // Independent RGB tangent normal + A roughness variation; near only.
+            float microRange = max(m_TerrainMicroDetailDistance, 0.001);
+            float microFade = nearSample ? 1.0 - smoothstep(microRange * 0.5, microRange,
+                    distance(g_CameraPosition, wPosition)) : 0.0;
+            if (microFade > 0.001) {
+                float detailScale = max(m_MicroDetailTiling_$i, 0.001);
+                #ifdef USE_TEXTURE_ARRAYS
+                    vec4 detail = terrainSurfaceRead(m_DetailTextureArray, m_DetailMap_$i,
+                            uv * detailScale, dx * detailScale, dy * detailScale, true, true);
+                #else
+                    vec4 detail = terrainSurfaceRead(m_DetailMap_$i, 0,
+                            uv * detailScale, dx * detailScale, dy * detailScale, true, true);
+                #endif
+                vec3 detailNormal = terrainDecodeNormal(detail.xyz);
+                detailNormal.xy *= m_MicroNormalStrength_$i * microFade;
+                detailNormal = terrainSafeNormal(detailNormal, vec3(0.0, 0.0, 1.0));
+                vec3 t = surfaceValue.normal + vec3(0.0, 0.0, 1.0);
+                vec3 u = detailNormal * vec3(-1.0, -1.0, 1.0);
+                surfaceValue.normal = terrainSafeNormal(t * (dot(t, u) / max(t.z, 1e-4)) - u,
+                        vec3(0.0, 0.0, 1.0));
+                surfaceValue.surfaceMap.g = clamp(surfaceValue.surfaceMap.g
+                        + (detail.a - 0.5) * m_DetailRoughnessStrength_$i * microFade, 0.0, 1.0);
+            }
         #endif
         #if defined(TERRAIN_BLEND_MODE) && TERRAIN_BLEND_MODE == 2
             surfaceValue.height = terrainSurfaceHeight_$i(uv, dx, dy, nearSample);
@@ -285,6 +350,9 @@ float terrainSurfaceFarFactor() {
             float scale = 1.0 / max(m_WorldTileSize_$i, 0.001);
         #else
             float scale = m_AlbedoMap_$i_scale;
+        #endif
+        #ifdef TERRAIN_DETAIL_PRESERVATION
+            scale /= max(TERRAIN_SCENE_TILE_SCALE, 0.001);
         #endif
         float depthUv = max(m_ParallaxDepth_$i, 0.0) * scale;
         TerrainSurfaceSample surfaceValue;
@@ -329,6 +397,10 @@ float terrainSurfaceFarFactor() {
         layer.height = surfaceValue.height;
         layer.roughness = clamp((layer.roughness * surfaceValue.surfaceMap.g - 0.5)
                 * m_RoughnessContrast_$i + 0.5 + m_RoughnessBias_$i, 0.0, 1.0);
+        #ifdef TERRAIN_DETAIL_PRESERVATION
+            layer.roughness = max(layer.roughness, max(clamp(m_RoughnessFloor_$i, 0.0, 1.0),
+                    TERRAIN_SCENE_ROUGHNESS_FLOOR));
+        #endif
         layer.metallic *= surfaceValue.surfaceMap.b;
         layer.ao = mix(1.0, clamp(surfaceValue.surfaceMap.r, 0.0, 1.0), clamp(m_AoStrength_$i, 0.0, 1.0));
         layer.emission *= surfaceValue.surfaceMap.a * layer.emission.a;

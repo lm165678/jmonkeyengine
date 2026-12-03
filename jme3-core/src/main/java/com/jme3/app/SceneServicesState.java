@@ -116,6 +116,10 @@ public final class SceneServicesState extends AbstractAppState {
                         : selected.getGiSpecularOcclusionRoughnessEnd());
         app.getViewPort().setGiSpecularOcclusionEnabled(selected != null && selected.isEnabled()
                 && selected.isGiSpecularOcclusionEnabled());
+        app.getViewPort().setTerrainDetailSettings(selected == null ? null
+                : Boolean.valueOf(selected.isEnabled() && selected.isTerrainDetailPreservationEnabled()),
+                selected == null ? 1f : selected.getTerrainDetailTileScale(),
+                selected == null ? 0f : selected.getTerrainDetailRoughnessFloor());
         app.getViewPort().setHalfResolutionProbeGi(selected != null && selected.isHalfResolutionProbeGi());
         app.getViewPort().setProbeGiFullFallback(selected == null || selected.isProbeGiFullFallback());
         worldSettings.sync(selected, app.getAssetManager(), app.getViewPort(), app.getRenderer().getCaps());
@@ -325,6 +329,7 @@ public final class SceneServicesState extends AbstractAppState {
         if (!enabled) {
             if (app != null) {
                 app.getViewPort().setGiSpecularOcclusionEnabled(false);
+            app.getViewPort().setTerrainDetailSettings(null, 1f, 0f);
                 app.getViewPort().setHalfResolutionProbeGi(false);
                 app.getViewPort().setProbeGiFullFallback(true);
             }
@@ -343,6 +348,7 @@ public final class SceneServicesState extends AbstractAppState {
     public void cleanup() {
         if (app != null) {
             app.getViewPort().setGiSpecularOcclusionEnabled(false);
+            app.getViewPort().setTerrainDetailSettings(null, 1f, 0f);
             app.getViewPort().setHalfResolutionProbeGi(false);
             app.getViewPort().setProbeGiFullFallback(true);
         }

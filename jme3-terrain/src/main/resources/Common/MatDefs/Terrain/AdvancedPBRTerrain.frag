@@ -167,7 +167,14 @@ void main(){
             }
             terrainWeightSum += terrainWeight_$i;
             surface.albedo += terrainTextureLayer_$i.albedo.rgb * terrainWeight_$i;
-            surface.normal += terrainTextureLayer_$i.normal * terrainWeight_$i;
+            #ifdef TERRAIN_DETAIL_PRESERVATION
+                // Blend slopes relative to the geometry, rather than unit vectors.
+                vec3 layerNormal_$i = terrainTextureLayer_$i.normal;
+                surface.normal += (layerNormal_$i / max(dot(layerNormal_$i, surface.geometryNormal), 0.1)
+                        - surface.geometryNormal) * terrainWeight_$i;
+            #else
+                surface.normal += terrainTextureLayer_$i.normal * terrainWeight_$i;
+            #endif
             surface.roughness += terrainTextureLayer_$i.roughness * terrainWeight_$i;
             surface.metallic += terrainTextureLayer_$i.metallic * terrainWeight_$i;
             surface.ao += vec3(terrainTextureLayer_$i.ao) * terrainWeight_$i;
@@ -175,6 +182,9 @@ void main(){
         #endfor
         float terrainInverseWeight = 1.0 / max(terrainWeightSum, 1e-6);
         surface.albedo *= terrainInverseWeight;
+        #ifdef TERRAIN_DETAIL_PRESERVATION
+            surface.normal += surface.geometryNormal * terrainWeightSum;
+        #endif
         surface.normal = terrainSafeNormal(surface.normal, surface.geometryNormal);
         surface.roughness *= terrainInverseWeight;
         surface.metallic *= terrainInverseWeight;
