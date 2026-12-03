@@ -34,7 +34,9 @@ import java.util.UUID;
  * }</pre>
  * Cloning is a snapshot operation and preserves IDs; a duplicated independent
  * collection must call regenerateIdentity before insertion into the same scene.
- * No physics/control is created automatically on vegetation sources.
+ * Collision-only branches are independent of render sources. Physics-space
+ * registration uses the existing scene-physics service or an explicitly owned
+ * Bullet space. GPU rendering itself has no physics side effects. See VegetationCollisionNode.
  */
 public final class VegetationInstancedNode extends ClusteredInstancedNode {
     public static final String INSTANCE_ID = "jme.vegetation.instanceId";
@@ -193,6 +195,10 @@ public final class VegetationInstancedNode extends ClusteredInstancedNode {
     }
 
     private static void validateSource(Spatial source) {
+        if (source instanceof VegetationCollisionNode) {
+            ((VegetationCollisionNode) source).validateCollisionTree();
+            return;
+        }
         if (source.getNumControls() != 0 || source.getLocalLightList().size() != 0 || !source.getLocalMatParamOverrides().isEmpty()) {
             throw new IllegalArgumentException("Vegetation sources must be static, without local lights or overrides");
         }

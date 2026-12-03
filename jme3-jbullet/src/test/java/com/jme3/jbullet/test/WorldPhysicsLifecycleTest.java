@@ -137,6 +137,39 @@ public class WorldPhysicsLifecycleTest {
         }
     }
 
+    @Test
+    public void authoredVegetationCollisionsActivateAndRetireWithTheirPayload() throws Exception {
+        try (Fixture fixture = new Fixture(true, false)) {
+            fixture.assets.registerLoader(com.jme3.material.plugins.J3MLoader.class, "j3m", "j3md");
+            fixture.assets.registerLocator("/", com.jme3.asset.plugins.ClasspathLocator.class);
+            var assets = new DesktopAssetManager(true);
+            var material = new com.jme3.material.Material(assets, "Common/MatDefs/Misc/Unshaded.j3md");
+            material.setBoolean("UseInstancing", true);
+            var geometry = new com.jme3.scene.Geometry("Tree", new com.jme3.scene.shape.Box(2, 2, 2));
+            geometry.setMaterial(material);
+            var type = com.jme3.scene.vegetation.VegetationType.defaults("Tree", "Models/Tree.j3o").withCollisionEnabled(true);
+            var trees = new com.jme3.scene.vegetation.VegetationInstancedNode(type, "Vegetation/Tree.j3v", 0, 0, 128);
+            var placement = new Node("Tree placement");
+            placement.attachChild(geometry);
+            var collision = new com.jme3.scene.vegetation.VegetationCollisionNode();
+            var body = new RigidBodyControl(new BoxCollisionShape(new Vector3f(2, 2, 2)), 0);
+            body.setKinematic(true);
+            collision.addControl(body);
+            placement.attachChild(collision);
+            placement.setLocalTranslation(96, 5, 32);
+            trees.addInstance(placement, "tree");
+            WorldContent payload = new WorldContent(fixture.world.getWorldId(), "house");
+            payload.attachChild(trees);
+            new BinaryExporter().save(payload, fixture.directory.resolve("house.j3o").toFile());
+            fixture.until(() -> fixture.streaming.getActiveCount() == 2, true);
+            assertEquals(2, fixture.physics.getPhysicsSpace().getRigidBodyList().size());
+            assertEquals(7, fixture.hitHeight(96, 32), .05f);
+            fixture.streaming.selectCell(100, 100);
+            fixture.until(fixture.collisions::isDrained, true);
+            assertEquals(0, fixture.physics.getPhysicsSpace().getRigidBodyList().size());
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
         final Path directory = Files.createTempDirectory("world-physics-");
         final DesktopAssetManager assets = new DesktopAssetManager(false);

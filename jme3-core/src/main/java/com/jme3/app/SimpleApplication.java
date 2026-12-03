@@ -101,6 +101,7 @@ public abstract class SimpleApplication extends LegacyApplication {
     protected FlyByCamera flyCam;
     protected boolean showSettings = true;
     private final SceneServicesState sceneServices = new SceneServicesState();
+    private final com.jme3.scene.world.WorldServicesState worldServices = new com.jme3.scene.world.WorldServicesState(rootNode, stateManager);
     private final AppActionListener actionListener = new AppActionListener();
 
     private class AppActionListener implements ActionListener {
@@ -146,6 +147,7 @@ public abstract class SimpleApplication extends LegacyApplication {
     public SimpleApplication(AppState... initialStates) {
         super(initialStates);
         stateManager.attach(sceneServices);
+        stateManager.attach(worldServices);
     }
 
     /**
@@ -159,10 +161,20 @@ public abstract class SimpleApplication extends LegacyApplication {
         return sceneServices;
     }
 
+    /**
+     * Automatic services for attached WorldNode assets; ordinary J3O scenes are unaffected.
+     * See WorldServicesState for complete configuration, lifecycle and restoration examples.
+     * @return application-owned discovery state; queries belong to the application thread
+     */
+    public com.jme3.scene.world.WorldServicesState getWorldServices() {
+        return worldServices;
+    }
+
     @Override
     public void destroy() {
         // Unregister controls before any Bullet state destroys its PhysicsSpace.
         sceneServices.setEnabled(false);
+        worldServices.setEnabled(false);
         super.destroy();
     }
 

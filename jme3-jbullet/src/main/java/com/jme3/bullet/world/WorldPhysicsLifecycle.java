@@ -16,7 +16,6 @@ import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
-import com.jme3.scene.vegetation.VegetationInstancedNode;
 import com.jme3.scene.world.WorldContent;
 import com.jme3.scene.world.WorldContentLifecycle;
 import com.jme3.scene.world.WorldObject;
@@ -57,8 +56,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * // 在后续更新中检查 collisions.isDrained()，不要阻塞物理线程。
  * }</pre>
  * Runtime-only heightfield bodies are not added as Spatial controls and are never
- * serialized into world payloads. Vegetation has no automatic per-instance bodies;
- * convert selected instances to ordinary objects and author their colliders.
+ * serialized into world payloads. VegetationCollisionNode branches contain authored per-instance bodies and use
+ * the same admission/unload lifecycle as ordinary model collision controls.
  */
 public final class WorldPhysicsLifecycle implements WorldContentLifecycle {
     private final BulletAppState physics;
@@ -115,9 +114,6 @@ public final class WorldPhysicsLifecycle implements WorldContentLifecycle {
     }
 
     private void collect(Spatial spatial, boolean ancestorPhysics, List<Binding> controls, List<TerrainBody> terrains) throws IOException {
-        if (spatial instanceof VegetationInstancedNode) {
-            return;
-        }
         boolean controlled = ancestorPhysics;
         for (int index = 0; index < spatial.getNumControls(); index++) {
             if (!(spatial.getControl(index) instanceof PhysicsControl)) {

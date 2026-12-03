@@ -33,6 +33,7 @@ import java.util.logging.Logger;
  * }</pre>
  */
 public final class WorldStreamingState extends BaseAppState {
+    private static final Map<WorldNode, String> SERVICE_IDS = new WeakHashMap<>();
     private static final Logger LOG = Logger.getLogger(WorldStreamingState.class.getName());
     private final WorldNode world;
     private final Node host;
@@ -82,11 +83,18 @@ public final class WorldStreamingState extends BaseAppState {
     }
 
     public WorldStreamingState(WorldNode world, Node host) {
+        super(idFor(world));
         this.world = Objects.requireNonNull(world, "world");
         this.host = Objects.requireNonNull(host, "host");
         if (host != world && world.hasChild(host)) {
             throw new IllegalArgumentException("Use the world itself or an external runtime host");
         }
+    }
+
+    /** Application-local identity used to reuse attached and pending manual services. */
+    public static synchronized String idFor(WorldNode world) {
+        return SERVICE_IDS.computeIfAbsent(Objects.requireNonNull(world, "world"),
+                key -> "world-streaming-" + UUID.randomUUID());
     }
 
     /**

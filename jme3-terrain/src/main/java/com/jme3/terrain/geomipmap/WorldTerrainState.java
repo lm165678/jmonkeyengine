@@ -61,6 +61,7 @@ public final class WorldTerrainState extends BaseAppState {
     };
 
     public WorldTerrainState(WorldStreamingState streaming) {
+        super("world-terrain-" + streaming.getId());
         this.streaming = java.util.Objects.requireNonNull(streaming, "streaming");
     }
 

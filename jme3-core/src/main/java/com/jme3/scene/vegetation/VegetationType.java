@@ -46,6 +46,7 @@ public final class VegetationType implements Savable {
     private boolean terrainSurfaces;
     private boolean meshSurfaces;
     private String surfaceTag;
+    private boolean collisionEnabled;
 
     /** Serialization only. */
     public VegetationType() {
@@ -81,14 +82,43 @@ public final class VegetationType implements Savable {
     public VegetationType withSettings(float density, float spacing, float minScale, float maxScale,
             float minSlope, float maxSlope, float minHeight, float maxHeight, boolean align,
             boolean terrain, boolean meshes, String tag) {
-        return new VegetationType(id, name, model, density, spacing, minScale, maxScale,
+        VegetationType result = new VegetationType(id, name, model, density, spacing, minScale, maxScale,
                 minSlope, maxSlope, minHeight, maxHeight, align, terrain, meshes, tag);
+        result.collisionEnabled = collisionEnabled;
+        return result;
     }
 
     /** Renames the display label while retaining stable identity, model and brush settings. */
     public VegetationType withName(String name) {
-        return new VegetationType(id, name, model, density, minimumSpacing, minimumScale, maximumScale,
+        VegetationType result = new VegetationType(id, name, model, density, minimumSpacing, minimumScale, maximumScale,
                 minimumSlope, maximumSlope, minimumHeight, maximumHeight, alignToNormal, terrainSurfaces, meshSurfaces, surfaceTag);
+        result.collisionEnabled = collisionEnabled;
+        return result;
+    }
+
+    /**
+     * Changes the collision policy for future brush strokes, not existing placements.
+     * Disabled by default, including legacy assets. Physics registration follows the
+     * ordinary Bullet scene lifecycle described in VegetationCollisionNode.
+     * <pre>{@code
+     * // 第一步：添加模型时，为之后刷出的实例启用独立静态碰撞。
+     * VegetationType trees = VegetationType.defaults("Trees", "Models/Tree.j3o")
+     *         .withCollisionEnabled(true);
+     * // 第二步：编辑器保存类型并刷实例，运行时注册整个场景到物理空间。
+     * // 第三步：关闭只影响后续笔画，不删除旧实例的碰撞数据。
+     * }</pre>
+     * @param enabled whether new placements include collision proxies
+     * @return revised immutable configuration
+     */
+    public VegetationType withCollisionEnabled(boolean enabled) {
+        VegetationType result = withName(name);
+        result.collisionEnabled = enabled;
+        return result;
+    }
+
+    /** @return whether newly painted instances include independent static collisions */
+    public boolean isCollisionEnabled() {
+        return collisionEnabled;
     }
 
     private void validate() {
@@ -184,6 +214,7 @@ public final class VegetationType implements Savable {
         capsule.write(terrainSurfaces, "terrain", true);
         capsule.write(meshSurfaces, "meshes", true);
         capsule.write(surfaceTag, "surfaceTag", "");
+        capsule.write(collisionEnabled, "collisionEnabled", false);
     }
 
     @Override
@@ -204,6 +235,7 @@ public final class VegetationType implements Savable {
         terrainSurfaces = capsule.readBoolean("terrain", true);
         meshSurfaces = capsule.readBoolean("meshes", true);
         surfaceTag = capsule.readString("surfaceTag", "");
+        collisionEnabled = capsule.readBoolean("collisionEnabled", false);
         try {
             validate();
         } catch (IllegalArgumentException failure) {
