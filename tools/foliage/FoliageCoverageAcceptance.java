@@ -71,6 +71,16 @@ public final class FoliageCoverageAcceptance extends SimpleApplication {
         image.flip();
         material.setTexture("BaseColorMap", new Texture2D(new Image(Image.Format.RGBA8, 4, 4, image, ColorSpace.sRGB)));
         Geometry geometry = new Geometry("cutout", new Quad(2, 2));
+        if (Boolean.getBoolean("foliage.coverage.small")) {
+            FloatBuffer positions = geometry.getMesh().getFloatBuffer(com.jme3.scene.VertexBuffer.Type.Position);
+            for (int i = 0; i < positions.limit(); i++) {
+                positions.put(i, positions.get(i) * 10000f);
+            }
+            geometry.getMesh().getBuffer(com.jme3.scene.VertexBuffer.Type.Position).setUpdateNeeded();
+            geometry.updateModelBound();
+            geometry.setLocalScale(0.0001f);
+            material.setFloat("WindHeight", 20000f);
+        }
         geometry.setLocalTranslation(-1, -1, 0);
         geometry.setMaterial(material);
         pivot = new Node("orientation");

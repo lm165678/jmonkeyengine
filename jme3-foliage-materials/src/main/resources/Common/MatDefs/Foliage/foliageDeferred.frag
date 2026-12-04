@@ -1,9 +1,18 @@
-// Foliage uses PBR records with gbuffer4.b = thin-sheet transmission strength.
-// gbuffer2.a = baked direct coverage, preserving Lightmap without modifying its implementation.
-// Indirect GI/IBL/Lightmap is evaluated by the material's fragment entry point.
+// Foliage uses PBR records with gbuffer4.b = thin-sheet transmission strength,
+// except the live-GI specular payload decoded below. gbuffer2.a retains the
+// existing curvature / baked direct coverage convention.
+// Eligible live GI is added by the existing deferred receiver pass. IBL,
+// Lightmap and unsupported GI policies remain in the material fragment.
 vec4 deferredSurfaceShading() {
     PbrSurface surface = decodePbrSurface();
     float transmission = getGBuffer4().b;
+    #if (defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)) && defined(DEFERRED_GI_LIGHT)
+        if (deferredPbrSpecularPayload) {
+            // Private foliage layout: normal direction stays unchanged while
+            // its magnitude stores transmission. Shared GI normalizes it too.
+            transmission = max(length(getGBuffer1().xyz) - 1.0, 0.0);
+        }
+    #endif
     vec3 position = getWorldPosition();
     vec3 viewDirection = getViewDirection(position);
     DeferredLightList lights = getLightList();

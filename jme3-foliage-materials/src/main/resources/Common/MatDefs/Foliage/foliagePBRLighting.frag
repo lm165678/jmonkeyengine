@@ -223,8 +223,7 @@ void main(){
     #endif
 
     #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
-        // Only the built-in PBR decoder owns this alternate receiver layout.
-        bool deferredSpecularReceiver = m_DeferredShadingId == 2;
+        bool deferredSpecularReceiver = true;
         vec3 deferredEnvironmentSpecular = surface.envLightContribution;
     #endif
 
@@ -316,14 +315,15 @@ void main(){
         #endif
         #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
             if (deferredSpecularReceiver) {
-                // PBR-only, enabled live-GI receiver layout: .b is diffuse AO,
-                // .a is negative unfiltered roughness (-2 encodes exact zero).
-                // The decoder restores flag 1 and zero baked coverage. Other
-                // surfaces retain their original modifier/coverage contract.
+                // Keep the existing specular receiver layout, including raw
+                // roughness for specular AA. GI readers normalize record1.xyz;
+                // its magnitude carries foliage transmission for our decoder.
                 outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
                 outGBuffer4.a = surface.roughness > 0.0 ? -surface.roughness : -2.0;
+                outGBuffer1.xyz = surface.normal * (1.0 + max(m_FoliageTransmission, 0.0));
             }
+        #else
+            outGBuffer4.b = max(m_FoliageTransmission, 0.0);
         #endif
-        outGBuffer4.b = max(m_FoliageTransmission, 0.0);
     #endif
 }

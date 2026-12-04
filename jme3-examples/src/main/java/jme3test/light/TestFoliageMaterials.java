@@ -22,6 +22,7 @@ import java.util.Arrays;
  * mode additionally requires compute/SSBO support (OpenGL 4.3).
  * 第一步：添加 jme3-foliage-materials 依赖，以 FoliageMaterials.create 创建叶片、草或树皮材质。
  * 第二步：设置 BaseColorMap、AlphaDiscardThreshold、WindHeight，给实际网格预留风动包围范围。
+ * Z-up 导入模型还需 WindHeightAxis=UNIT_Z；WindHeight/RootHeight 使用网格本地单位。
  * 第三步：向 FoliageWindState 注册共享材质，用全局渲染时钟驱动所有实例。
  * 第四步：可绑定普通 LightMap 或通过现有 GiProbeData API 绑定 GI，无需改动 PBRLighting。
  * Run: gradlew :jme3-examples:runExamples -Pexample=jme3test.light.TestFoliageMaterials
@@ -91,6 +92,28 @@ public final class TestFoliageMaterials extends SimpleApplication {
             material.setColor("BaseColor", new ColorRGBA(0.2f, 0.7f, 0.1f, 1));
             material.setFloat("WindHeight", 2f);
             Geometry geometry = new Geometry(kind.name(), new Quad(0.8f, 2));
+            if (kind == FoliageMaterials.Kind.LEAF) {
+                // Large source coordinates and a small Z-up import transform.
+                var positions = geometry.getMesh().getFloatBuffer(com.jme3.scene.VertexBuffer.Type.Position);
+                var normals = geometry.getMesh().getFloatBuffer(com.jme3.scene.VertexBuffer.Type.Normal);
+                for (int i = 0; i < positions.limit(); i += 3) {
+                    float height = positions.get(i + 1) * 10000f;
+                    positions.put(i, positions.get(i) * 10000f);
+                    positions.put(i + 1, 0f);
+                    positions.put(i + 2, height);
+                    normals.put(i, 0f);
+                    normals.put(i + 1, -1f);
+                    normals.put(i + 2, 0f);
+                }
+                geometry.getMesh().getBuffer(com.jme3.scene.VertexBuffer.Type.Position).setUpdateNeeded();
+                geometry.getMesh().getBuffer(com.jme3.scene.VertexBuffer.Type.Normal).setUpdateNeeded();
+                geometry.updateModelBound();
+                geometry.setLocalScale(0.0001f);
+                geometry.setLocalRotation(new com.jme3.math.Quaternion().fromAngleAxis(
+                        -com.jme3.math.FastMath.HALF_PI, Vector3f.UNIT_X));
+                material.setVector3("WindHeightAxis", Vector3f.UNIT_Z.clone());
+                material.setFloat("WindHeight", 20000f);
+            }
             geometry.setLocalTranslation(-1.3f + index++ * 0.9f, 0, 0);
             geometry.setMaterial(material);
             geometry.setCullHint(com.jme3.scene.Spatial.CullHint.Never);

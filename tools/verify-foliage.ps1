@@ -48,7 +48,12 @@ $cases = @(
     @{Name='coverage'; Main='com.jme3.foliage.FoliageCoverageAcceptance'; Options=@(); Arguments=@()},
     @{Name='motion-cpu'; Main='com.jme3.foliage.FoliageMotionAcceptance'; Options=@(); Arguments=@()},
     @{Name='motion-gpu'; Main='com.jme3.foliage.FoliageMotionAcceptance'; Options=@('-Dfoliage.motion.gpu=true'); Arguments=@()},
-    @{Name='motion-legacy'; Main='com.jme3.foliage.FoliageMotionAcceptance'; Options=@('-Dfoliage.motion.legacy=true'); Arguments=@()}
+    @{Name='motion-legacy'; Main='com.jme3.foliage.FoliageMotionAcceptance'; Options=@('-Dfoliage.motion.legacy=true'); Arguments=@()},
+    @{Name='motion-small-y'; Main='com.jme3.foliage.FoliageMotionAcceptance'; Options=@('-Dfoliage.motion.small=true'); Arguments=@()},
+    @{Name='motion-small-z'; Main='com.jme3.foliage.FoliageMotionAcceptance'; Options=@('-Dfoliage.motion.small=true', '-Dfoliage.motion.zUp=true'); Arguments=@()},
+    @{Name='motion-small-mirror'; Main='com.jme3.foliage.FoliageMotionAcceptance'; Options=@('-Dfoliage.motion.small=true', '-Dfoliage.motion.zUp=true', '-Dfoliage.motion.mirror=true'); Arguments=@()},
+    @{Name='motion-small-gpu'; Main='com.jme3.foliage.FoliageMotionAcceptance'; Options=@('-Dfoliage.motion.small=true', '-Dfoliage.motion.zUp=true', '-Dfoliage.motion.gpu=true'); Arguments=@()},
+    @{Name='coverage-small'; Main='com.jme3.foliage.FoliageCoverageAcceptance'; Options=@('-Dfoliage.coverage.small=true'); Arguments=@()}
 )
 foreach ($case in $cases) {
     $arguments = @('--enable-native-access=ALL-UNNAMED', '-Dcom.jme3.ExtractNativeLibraries=false',

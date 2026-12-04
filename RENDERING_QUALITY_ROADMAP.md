@@ -139,6 +139,8 @@ Draw/Dispatch，OpenGLDrv 使用 PendingState 和原有应用状态缓存。
 
 ### 阶段四：间接光与反射
 
+2026-12-04 提醒约定：以后开始或恢复 SDFGI、SDF 软件光追、动态 DDGI 或屏幕空间 GI 融合时，先向用户提醒并回顾 [SDFGI／DDGI＋屏幕空间 GI 原文估算与参考](docs/SDFGI_DDGI_SCREEN_SPACE_GI_ESTIMATE.md)。其中原文按用户要求保留；Godot PDF 版本及用户所指 WebGPU 项目仍需核对，Solstice 仅为候选。估算与方案不代表已实现，也不授权直接实施。
+
 - 优先修复现有 Probe Volume 区域混合回归，验证漏光、边界、流送、运行时强度变化和资源释放。
 - 漫反射 GI 和镜面反射分开规划。Probe Volume 不能替代金属、光滑表面需要的反射系统。
 - 完善反射探针、视差修正/混合，再评估 SSR 与屏幕外回退；检查切换边界与时序稳定性。

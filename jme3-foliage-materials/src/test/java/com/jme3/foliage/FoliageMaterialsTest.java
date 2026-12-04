@@ -17,12 +17,38 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FoliageMaterialsTest {
     @Test
+    void twoMeshTreeSharesBranchMotionButOnlyLeavesFlutter() {
+        DesktopAssetManager assets = new DesktopAssetManager(true);
+        Material leaves = FoliageMaterials.create(assets, FoliageMaterials.Kind.LEAF);
+        Material bark = FoliageMaterials.create(assets, FoliageMaterials.Kind.BARK);
+        leaves.setFloat("FoliageSeed", 17f);
+        FoliageMaterials.configureTreeWind(leaves, bark, Vector3f.UNIT_Z, -100f, 120000f);
+        for (String name : new String[]{"WindHeightAxis", "WindRootHeight", "WindHeight",
+            "WindBendStart", "WindBranchStrength", "WindSpatialFrequency", "FoliageSeed"}) {
+            assertEquals((Object) leaves.getParamValue(name), (Object) bark.getParamValue(name));
+        }
+        assertEquals(false, leaves.getParamValue("FoliageRootFromUV"));
+        assertEquals(false, bark.getParamValue("FoliageRootFromUV"));
+        assertEquals(0f, (Float) bark.getParamValue("WindFlutter"));
+        assertTrue((Float) leaves.getParamValue("WindFlutter") > 0f);
+        assertThrows(IllegalArgumentException.class, () ->
+                FoliageMaterials.configureTreeWind(leaves, leaves, Vector3f.UNIT_Y, 0f, 1f));
+        assertThrows(IllegalArgumentException.class, () ->
+                FoliageMaterials.configureTreeWind(leaves, bark, Vector3f.ZERO, 0f, 1f));
+        assertThrows(IllegalArgumentException.class, () ->
+                FoliageMaterials.configureTreeWind(leaves, bark, Vector3f.UNIT_Y, 0f, 0f));
+    }
+
+    @Test
     void materialsRetainGiAndLightmapBindingsAcrossSerialization() throws Exception {
         DesktopAssetManager assets = new DesktopAssetManager(true);
         for (FoliageMaterials.Kind kind : FoliageMaterials.Kind.values()) {
             Material material = FoliageMaterials.create(assets, kind);
             material.setFloat("WindStrength", 0.2f);
             material.setFloat("FoliageSeed", 13f);
+            assertEquals(Vector3f.UNIT_Y, material.getParamValue("WindHeightAxis"));
+            material.setVector3("WindHeightAxis", Vector3f.UNIT_Z.clone());
+            material.setFloat("WindHeight", 127221.68f);
             material.setTexture("LightMap", assets.loadTexture("Textures/Foliage/White.png"));
             for (String parameter : new String[]{"GiIrradiance", "GiMoments", "GiStaticLightmap",
                 "GiDirectionalLightmap", "GiBakedDirect"}) {
@@ -30,6 +56,10 @@ class FoliageMaterialsTest {
                 material.setTexture(parameter, assets.loadTexture("Textures/Foliage/White.png"));
             }
             material.setBoolean("GiEnabled", true);
+            assertNotNull(material.getMaterialDef().getMaterialParam("DeferredGiPayload"));
+            assertNotNull(material.getMaterialDef().getMaterialParam("DeferredGiInLighting"));
+            assertNull(material.getParam("DeferredGiPayload"));
+            assertNull(material.getParam("DeferredGiInLighting"));
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             BinaryExporter.getInstance().save(material, output);
             BinaryImporter importer = new BinaryImporter();
@@ -37,6 +67,8 @@ class FoliageMaterialsTest {
             Material loaded = (Material) importer.load(new ByteArrayInputStream(output.toByteArray()));
             assertEquals(0.2f, (Float) loaded.getParamValue("WindStrength"));
             assertEquals(13f, (Float) loaded.getParamValue("FoliageSeed"));
+            assertEquals(Vector3f.UNIT_Z, loaded.getParamValue("WindHeightAxis"));
+            assertEquals(127221.68f, (Float) loaded.getParamValue("WindHeight"));
             assertNotNull(loaded.getTextureParam("LightMap"));
             assertEquals(true, loaded.getParamValue("GiEnabled"));
             assertTrue(loaded.getMaterialDef().hasDeformationVelocity());

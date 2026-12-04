@@ -54,6 +54,7 @@ FoliageMaterials.DEFINITION)` 也有效；J3MD 是 shader 声明入口，不需�
 | WindDirection / WindStrength / WindSpeed / WindGust | 世界风向、位移幅度、频率、阵风比例 |
 | WindFlutter / FoliageSeed | 高频细节和附加随机种子 |
 | WindRootHeight / WindHeight / FoliageRootFromUV | 本地根部/高度，或改用 UV.y 权重 |
+| WindHeightAxis | 网格本地高度轴，默认 `(0,1,0)`；Z-up 模型设为 `(0,0,1)`。非零向量自动归一化，零向量回退 Y 轴 |
 | FoliageTransmission | 薄片背面直接光透射，0 关闭；不是体积散射模型 |
 | FoliageNormalBlend | 将着色法线向几何法线混合，0 保留原着色法线 |
 | FoliageVariation | 按实例种子在白色与该颜色间变化 |
@@ -63,6 +64,34 @@ FoliageMaterials.DEFINITION)` 也有效；J3MD 是 shader 声明入口，不需�
 | FoliageTimeOffset | 自动时钟的暂停/恢复偏移 |
 
 淡出使用同一世界位置散列裁剪，颜色、阴影、深度、运动 pass 共用。
+
+### 导入模型的缩放与高度轴
+
+风向的退化判断使用归一化基向量的夹角，不使用会随缩放立方变化的原始行列式。
+因此 `1e-4` 级累计缩放以及镜像、非均匀缩放仍能得到正确的世界风向和幅度。
+零缩放或接近线性相关的变换基仍返回零位移，避免无效逆变换。
+
+`WindRootHeight` 和 `WindHeight` 沿 `WindHeightAxis` 使用网格本地单位；
+`WindStrength` 使用世界单位。父节点旋转不会自动改写网格的高度轴。
+例如 Linden FBX 的本地 Z 是世界向上方向，叶片本地 Z 约为 20206..127222，
+累计缩放约为 0.000122857。其参数可设为：
+
+```java
+// 第一步：保留模型原有材质、父节点和缩放，只配置实际叶片材质。
+Material leaves = leaf.getMaterial();
+leaves.setBoolean("FoliageRootFromUV", false);
+leaves.setVector3("WindHeightAxis", Vector3f.UNIT_Z.clone());
+// 第二步：以树根本地 Z=0、树冠最高点约 127222 设置弯曲范围。
+leaves.setFloat("WindRootHeight", 0f);
+leaves.setFloat("WindHeight", 127221.68f);
+// 第三步：沿用原来的注册和 setWind 调用。
+wind.add(leaves);
+wind.setWind(Vector3f.UNIT_X, 0.1f, 1f, 0.35f);
+// 第四步：恢复旧模型的权重约定时，将高度轴设回 UNIT_Y。
+```
+
+草材质启用 `FoliageRootFromUV` 时仍使用 UV.y 权重，不受高度轴影响。
+本次不自动修改导入模型或保存的 J3M，也不把树皮自动替换为植被材质。
 把 FadeStart/End 设置到有效距离并注册 WindState 后，它会跟随主相机更新参考点。
 这个可选的材质相机参数更新可能触发 GPU Scene 批次重建；高实例量场景可保持默认关闭。
 实时风动应使用自动时钟；逐帧写入手动时间也可能使 GPU Scene 材质监测失效，

@@ -17,8 +17,12 @@ uniform float m_WindStrength;
 uniform float m_WindSpeed;
 uniform float m_WindGust;
 uniform float m_WindFlutter;
+uniform float m_WindBendStart;
+uniform float m_WindBranchStrength;
+uniform float m_WindSpatialFrequency;
 uniform float m_WindRootHeight;
 uniform float m_WindHeight;
+uniform vec3 m_WindHeightAxis;
 uniform float m_FoliageSeed;
 uniform bool m_FoliageRootFromUV;
 uniform vec3 m_FoliageFadeCamera;
@@ -32,20 +36,54 @@ float foliageBefore() {
     return m_FoliageManualTime ? m_FoliagePreviousTime : g_Time - g_Tpf - m_FoliageTimeOffset;
 }
 float foliageWeight(vec3 position, vec2 uv) {
-    return clamp(m_FoliageRootFromUV ? uv.y : (position.y - m_WindRootHeight) / max(m_WindHeight, 0.0001), 0.0, 1.0);
+    float axisLength = length(m_WindHeightAxis);
+    vec3 heightAxis = axisLength > 0.0 ? m_WindHeightAxis / axisLength : vec3(0.0, 1.0, 0.0);
+    float height = dot(position, heightAxis);
+    return clamp(m_FoliageRootFromUV ? uv.y : (height - m_WindRootHeight) / max(m_WindHeight, 0.0001), 0.0, 1.0);
 }
 vec3 foliageWindFrame(vec3 position, vec2 uv, float time, vec3 instanceOrigin, vec3 a, vec3 b, vec3 c) {
-    float weight = foliageWeight(position, uv);
+    if (m_WindStrength == 0.0) {
+        return position;
+    }
+    float weight = smoothstep(clamp(m_WindBendStart, 0.0, 0.9999), 1.0,
+            foliageWeight(position, uv));
+    weight *= weight;
     float instanceSeed = dot(instanceOrigin, vec3(0.173, 0.317, 0.113));
     float phase = time * m_WindSpeed + m_FoliageSeed + instanceSeed;
     float gust = sin(phase) + m_WindGust * sin(phase * 0.37 + 1.7);
-    float flutter = m_WindFlutter * sin(phase * 5.3 + uv.x * 17.0);
+    // Rest coordinates, not animated positions or UV islands, define a coherent
+    // spatial field. Nearby bark/leaves share branch motion without mesh splits.
+    vec3 rest = a * position.x + b * position.y + c * position.z;
+    float spatial = dot(rest, vec3(0.73, 1.17, 0.91)) * m_WindSpatialFrequency;
+    float branch = m_WindBranchStrength * (sin(phase * 1.73 + spatial)
+            + 0.35 * sin(phase * 2.31 - spatial * 0.61));
+    float flutter = m_WindFlutter * (sin(phase * 5.3 + spatial * 3.7 + uv.x * 17.0)
+            + 0.4 * sin(phase * 8.1 - spatial * 2.3 + uv.y * 11.0));
     vec3 worldDirection = m_WindDirection / max(length(m_WindDirection), 0.0001);
-    float determinant = dot(a, cross(b, c));
-    vec3 direction = abs(determinant) > 0.000001
-            ? vec3(dot(cross(b, c), worldDirection), dot(cross(c, a), worldDirection),
-                    dot(cross(a, b), worldDirection)) / determinant : vec3(0.0);
-    return position + direction * (m_WindStrength * weight * weight * (gust + flutter));
+    float axisLength = length(m_WindHeightAxis);
+    vec3 heightAxis = axisLength > 0.0 ? m_WindHeightAxis / axisLength : vec3(0.0, 1.0, 0.0);
+    vec3 worldUp = a * heightAxis.x + b * heightAxis.y + c * heightAxis.z;
+    worldUp /= max(length(worldUp), 0.0001);
+    vec3 side = cross(worldUp, worldDirection);
+    side /= max(length(side), 0.0001);
+    vec3 displacement = m_WindStrength * weight * (worldDirection * (gust + branch)
+            + (worldDirection * 0.35 + side * 0.65) * flutter);
+    // Test angular degeneracy, independently of model/instance scale. FBX assets
+    // can have valid accumulated scales near 1e-4 (raw determinants near 1e-12).
+    vec3 scale = vec3(length(a), length(b), length(c));
+    vec3 direction = vec3(0.0);
+    if (min(scale.x, min(scale.y, scale.z)) > 0.0) {
+        vec3 axisA = a / scale.x;
+        vec3 axisB = b / scale.y;
+        vec3 axisC = c / scale.z;
+        float determinant = dot(axisA, cross(axisB, axisC));
+        if (abs(determinant) > 0.000001) {
+            direction = vec3(dot(cross(axisB, axisC), displacement),
+                    dot(cross(axisC, axisA), displacement),
+                    dot(cross(axisA, axisB), displacement)) / determinant / scale;
+        }
+    }
+    return position + direction;
 }
 vec3 foliageWindSeed(vec3 position, vec2 uv, float time, vec3 instanceOrigin) {
     return foliageWindFrame(position, uv, time, instanceOrigin,

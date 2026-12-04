@@ -15,7 +15,12 @@ import com.jme3.texture.Image;
 import com.jme3.util.BufferUtils;
 import java.nio.ByteBuffer;
 
-/** Verifies actual wind velocity on both base-pass and independent velocity paths. */
+/**
+ * Verifies actual wind velocity on base/independent velocity paths. Optional
+ * foliage.motion.small reproduces a 1e-4 import scale with large mesh coordinates;
+ * foliage.motion.zUp tests local +Z height and foliage.motion.mirror tests a
+ * reflected/nonuniform basis. These are GPU checks, not a Java wind approximation.
+ */
 public final class FoliageMotionAcceptance extends SimpleApplication {
     private Material material;
     private TemporalAAFilter temporal;
@@ -58,6 +63,40 @@ public final class FoliageMotionAcceptance extends SimpleApplication {
         }
         Geometry geometry = new Geometry("card", new Quad(2, 2));
         geometry.setLocalTranslation(-1, -1, 0);
+        if (!legacy && Boolean.getBoolean("foliage.motion.small")) {
+            boolean zUp = Boolean.getBoolean("foliage.motion.zUp");
+            java.nio.FloatBuffer positions = geometry.getMesh().getFloatBuffer(com.jme3.scene.VertexBuffer.Type.Position);
+            java.nio.FloatBuffer normals = geometry.getMesh().getFloatBuffer(com.jme3.scene.VertexBuffer.Type.Normal);
+            for (int i = 0; i < positions.limit(); i += 3) {
+                float y = positions.get(i + 1) * 10000f;
+                positions.put(i, positions.get(i) * 10000f);
+                positions.put(i + 1, zUp ? 0f : y);
+                positions.put(i + 2, zUp ? y : 0f);
+                if (zUp) {
+                    normals.put(i, 0f);
+                    normals.put(i + 1, -1f);
+                    normals.put(i + 2, 0f);
+                }
+            }
+            geometry.getMesh().getBuffer(com.jme3.scene.VertexBuffer.Type.Position).setUpdateNeeded();
+            geometry.getMesh().getBuffer(com.jme3.scene.VertexBuffer.Type.Normal).setUpdateNeeded();
+            geometry.updateModelBound();
+            boolean mirror = Boolean.getBoolean("foliage.motion.mirror");
+            geometry.setLocalScale(mirror ? -0.0001f : 0.0001f, 0.0002f, zUp ? 0.0001f : 0.0003f);
+            if (!zUp) {
+                geometry.setLocalScale(mirror ? -0.0001f : 0.0001f, 0.0001f, 0.0003f);
+            }
+            if (mirror) {
+                geometry.setLocalTranslation(1, -1, 0);
+            }
+            if (zUp) {
+                geometry.setLocalRotation(new com.jme3.math.Quaternion().fromAngleAxis(
+                        -com.jme3.math.FastMath.HALF_PI, Vector3f.UNIT_X));
+            }
+            material.setBoolean("FoliageRootFromUV", false);
+            material.setVector3("WindHeightAxis", (zUp ? Vector3f.UNIT_Z : Vector3f.UNIT_Y).clone());
+            material.setFloat("WindHeight", 20000f);
+        }
         geometry.setMaterial(material);
         card = geometry;
         rootNode.attachChild(geometry);

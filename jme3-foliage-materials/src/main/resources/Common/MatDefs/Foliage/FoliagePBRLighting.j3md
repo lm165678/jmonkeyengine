@@ -12,8 +12,14 @@ MaterialDef Foliage PBR Lighting {
         Float WindSpeed : 1.0
         Float WindGust : 0.35
         Float WindFlutter : 0.02
+        // Root zone is a fraction of WindHeight; spatial frequency uses world units.
+        Float WindBendStart : 0.15
+        Float WindBranchStrength : 0.35
+        Float WindSpatialFrequency : 0.8
         Float WindRootHeight : 0.0
         Float WindHeight : 1.0
+        // Unit axis in mesh-local coordinates; root/height use those local units.
+        Vector3 WindHeightAxis : 0.0 1.0 0.0
         Float FoliageSeed : 0.0
         Boolean FoliageRootFromUV : false
         Float FoliageTransmission : 0.4
@@ -81,6 +87,9 @@ MaterialDef Foliage PBR Lighting {
         Texture2D DeferredLightData
         Int DeferredLightCount
         Int DeferredShadingId
+        // Internal renderer hooks. Applications leave these unset.
+        Boolean DeferredGiPayload
+        Boolean DeferredGiInLighting
 
 
 
@@ -540,6 +549,8 @@ MaterialDef Foliage PBR Lighting {
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             DEFERRED_GBUFFER
+            DEFERRED_GI_PAYLOAD : DeferredGiPayload
+            DEFERRED_GI_LIGHT : DeferredGiInLighting
 
 
             BOUND_DRAW_BUFFER: BoundDrawBuffer
