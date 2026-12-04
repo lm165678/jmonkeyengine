@@ -1,5 +1,6 @@
 ## 2026-12-04 Foliage repairs and reference archive publication
 
+- Compatible committed pair: engine implementation b718db1a9acacd3fd489bc6d8f508e18c6b538a2 / SDK f8436fdebf328bc5d501997f5378fc3a59a4a057. This engine handoff-only commit follows the implementation revision. Targets are lm165678/jmonkeyengine dev_feature_rgi and lm165678/jmesdk master; remote verification is still required before reporting publication success.
 - Current completed foliage status is recorded in jme3-foliage-materials/DEV_HANDOFF.md: scale-safe/Z-up wind, two-mesh spatial wind and deferred GI integration are implemented and verified. Investigation entries below are historical and must not override that module-local completion record.
 - Validation: module4 unit tests, existing11 native foliage cases,24 deferred GI parity cases and the new spatial-wind GPU regression pass. Actual Linden two-mesh motion/freeze checks pass. Deferred GI actual-scene old/new/new/old GPU medians8.099/3.130/3.132/8.114ms at1600x900 offscreen; this is not a Windows presentation/FPS guarantee. Details and usage, including configureTreeWind, are in the module handoff.
 - Includes docs/SDFGI_DDGI_SCREEN_SPACE_GI_ESTIMATE.md and roadmap reminder; these are archived estimates/reference candidates, not implementation authorization. No SDFGI code was added.
