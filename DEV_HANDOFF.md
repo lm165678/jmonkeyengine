@@ -1,3 +1,8 @@
+## 2026-12-11 NetBeans editor migration discussion archived
+
+- At the user's explicit request, archived both complete preceding responses verbatim in docs/NETBEANS_EDITOR_MIGRATION_DISCUSSION.md, including architecture/toolkit comparison and agent-led effort estimates. Introductory metadata and section labels are separate from the original responses.
+- This is documentation only: no editor migration, dependency audit implementation, code changes, SDK build/export/start or new feature authorization. Future editor-platform discussions should revisit this record and the existing unimplemented Lemur/dual-GUI/Agent backlog. Runtime compatibility revisions remain unchanged. User requested committing and pushing this archive to the engine fork; verify remote SHA before reporting success.
+
 ## 2026-12-04 Foliage repairs and reference archive publication
 
 - Compatible committed pair: engine implementation b718db1a9acacd3fd489bc6d8f508e18c6b538a2 / SDK f8436fdebf328bc5d501997f5378fc3a59a4a057. This engine handoff-only commit follows the implementation revision. Targets are lm165678/jmonkeyengine dev_feature_rgi and lm165678/jmesdk master; remote verification is still required before reporting publication success.
