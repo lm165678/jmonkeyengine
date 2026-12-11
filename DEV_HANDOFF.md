@@ -1,7 +1,7 @@
-## 2026-12-11 NetBeans editor migration discussion archived
+## 2026-12-11 SDK migration archive repository corrected
 
-- At the user's explicit request, archived both complete preceding responses verbatim in docs/NETBEANS_EDITOR_MIGRATION_DISCUSSION.md, including architecture/toolkit comparison and agent-led effort estimates. Introductory metadata and section labels are separate from the original responses.
-- This is documentation only: no editor migration, dependency audit implementation, code changes, SDK build/export/start or new feature authorization. Future editor-platform discussions should revisit this record and the existing unimplemented Lemur/dual-GUI/Agent backlog. Runtime compatibility revisions remain unchanged. User requested committing and pushing this archive to the engine fork; verify remote SHA before reporting success.
+- The editor migration archive belongs to the SDK repository. The previous engine commit08894abeb placed it here by mistake; user corrected the destination. Complete original text was copied byte-for-byte, SHA256 verified, and published in SDK commit1173df65ab4a7e57da625949a2e74ef5b107751f. Canonical file: ../jmesdk/docs/NETBEANS_EDITOR_MIGRATION_DISCUSSION.md. The misplaced engine copy is removed in this correction; existing published history is preserved.
+- Documentation only: no migration implementation, code changes, SDK build/export/start or new feature authorization. Future editor-platform discussions should read the SDK archive and SDK handoff, including the existing unimplemented Lemur/dual-GUI/Agent backlog. Runtime compatibility revisions remain unchanged.
 
 ## 2026-12-04 Foliage repairs and reference archive publication
 
