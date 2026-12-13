@@ -1,3 +1,38 @@
+## 2026-12-14 Local reflections with deferred probe GI
+
+Engine `6be6575ed` pairs with SDK `7d3e64d30`. Compatible dynamic opaque
+draws can now use Lighting GI with local probes, including local-only draws.
+This supersedes the two old exclusion assertions mentioned in the default
+render path notes. Local cubemaps are still sampled per draw. Their inherited
+Light intensity (default 1) scales radiance before blending. Dynamic GI with
+a ready EnvironmentLight applies the existing volume gain to the combined
+reflection. With no sky the local gain stands alone. Static lightmaps keep
+sky-only volume modulation. A local intensity of 20 compensates 0.05 only
+at full coverage. No rebake or J3O migration is needed. One vec3 uniform
+covers up to three selected local probes. No new type of target or pass.
+Previously excluded batches may now use the existing seven MRT layout
+and optional half-resolution reconstruction. The RenderManager lighting GI
+switch restores material sampling while retaining the shared gain rule.
+
+- 29 focused engine tests passed. OpenGL 4.3 isolated checks passed 168
+  environment cases, 63 forced material cases and 184 occlusion cases.
+  The standard Gradle launch logged a failed optional SaferAllocator native
+  load. Final isolated runs omitted that optional jar. No Vulkan or SDK run.
+- TestScene2 read-only A/B used the changed Java classes and shaders from
+  `e92035658` vs this change with the same remaining engine, OpenGL RTX 5080,
+  1920x1080 TiledDeferredGPU, fixed camera, scene FPP, occlusion on, no
+  presentation. Saved Static scene has no ready enabled local probe and
+  103 missing external lightmaps on both versions. Its GPU median stayed
+  near 1.18 ms. Dynamic in-memory copy added one 50-unit local probe using
+  the sky cube. Full GI changed 5 to 7 MRT, GPU ~3.60 to ~2.42 ms.
+  HalfEvaluate now runs when requested, GPU ~2.56 ms. Pre-change both
+  settings used material GI. New vs old full-path throughput was 199 vs
+  154 FPS then 152 vs 137 FPS with reversed order and longer warm-up.
+  CPU submission varied widely. No window FPS guarantee. A synthetic
+  single full-screen receiver instead cost 1.22 ms in material vs 1.49 ms
+  in full Lighting and 0.84 ms in half Lighting at gain 0.05. Local ignored
+  diagnostics in `build/gi-reflection-receiver-1213`. No project asset edits.
+
 ## 2026-12-13 Optional RGI pipeline lists and project settings
 
 - Matching implementation revisions are engine `656af0a3c1c62ed7320fe50eedbe11b9c920368d`
