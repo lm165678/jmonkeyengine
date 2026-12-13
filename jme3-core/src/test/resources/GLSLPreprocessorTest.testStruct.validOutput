@@ -1,7 +1,5 @@
 // nothing
-#define STRUCT_MyStruct \
-float x ; \
-float y;
+#define STRUCT_MyStruct float x ; float y;
 struct MyStruct { 
 STRUCT_MyStruct
 };

@@ -170,31 +170,24 @@ public class Preprocessor {
                             } else {
                                 extendedStructs = new String[0];
                             }
-                            String structBody = currentStruct.toString();
-                            if (structBody == null) structBody = "";
-                            else {
-                                // remove tail spaces
-                                structBody = structBody.replaceAll("\\s+$", "");
-                            }
-
-                            currentStruct = null;
-                            expandedCode.append("#define STRUCT_").append(structName).append(" \\\n");
+                            // Desktop GLSL before 4.20 cannot rely on backslash line continuations.
+                            expandedCode.append("#define STRUCT_").append(structName);
                             for (String extendedStruct : extendedStructs) {
-                                expandedCode.append("STRUCT_").append(extendedStruct).append(" \\\n");
+                                expandedCode.append(" STRUCT_").append(extendedStruct);
                             }
-                            String structBodyLines[] = structBody.split("\n");
-                            for (int i = 0; i < structBodyLines.length; i++) {
-                                String structBodyLine = structBodyLines[i];
-                                structBodyLine = structBodyLine.trim();
-                                if (structBodyLine == "") continue;
-                                // remove comments if any
-                                int commentIndex = structBodyLine.indexOf("//");
-                                if (commentIndex >= 0)
-                                    structBodyLine = structBodyLine.substring(0, commentIndex);
-                                expandedCode.append(structBodyLine);
-                                if (i < structBodyLines.length - 1) expandedCode.append(" \\");
-                                expandedCode.append("\n");
+                            for (String member : currentStruct.toString().split("\n")) {
+                                // Strip line comments before joining so they cannot hide later fields.
+                                int commentIndex = member.indexOf("//");
+                                if (commentIndex >= 0) {
+                                    member = member.substring(0, commentIndex);
+                                }
+                                member = member.trim();
+                                if (!member.isEmpty()) {
+                                    expandedCode.append(' ').append(member);
+                                }
                             }
+                            currentStruct = null;
+                            expandedCode.append('\n');
                             expandedCode.append("struct ").append(structName).append(" { \nSTRUCT_")
                                     .append(structName).append("\n};\n");
                             captured = true;

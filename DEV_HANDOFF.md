@@ -1,3 +1,15 @@
+## 2026-12-13 GLSL struct macros
+
+- Engine base `df5c7424c`, SDK `e1c9a590e` unchanged. Only
+  `Preprocessor.structMacro` changed at runtime. It emits single-line
+  definitions so GLSL 330 can compile without the 420pack extension.
+- All four GLSLPreprocessorTest cases passed. With glslang 11.7.0, the old
+  PBRLighting, PreintegratedSkin and isolated light and terrain-layer cases
+  reproduced both errors. The new GLSL 330 cases compiled without extensions.
+  With 420pack enabled on both sides, SPIR-V matched byte for byte per case.
+  RenderDoc stepping was not tested. The separate strict SPIR-V validation
+  issue with the PBR boolean uniform g_ManagedShadows remains open.
+
 ## 2026-12-13 RGI implementation pair
 
 - Engine `dev_feature_rgi` at `132fd9fc57cbf644c16be66f1ec13876415fda15`
