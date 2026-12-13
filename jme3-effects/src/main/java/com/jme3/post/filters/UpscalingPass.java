@@ -60,8 +60,9 @@ import java.util.ServiceLoader;
  * masks must match render size; applications should supply masks for alpha effects
  * not represented by the nearest-layer motion/depth. Initial shader compilation
  * and resize rebuilds run on the render thread; warm up before interactive use.
- * GPU history is viewport-local and never serialized. FSR2 requires the LWJGL3
- * OpenGL compute backend; unavailable backends fail rather than substitute TAA.
+ * GPU history is viewport-local and never serialized. FSR2 requires a compatible
+ * desktop compute provider (LWJGL3 OpenGL 4.3 or direct Vulkan with extended
+ * storage image formats). Missing providers fail explicitly without using TAA.
  * All setters/attachment belong to the render thread. Resize, mode/scale changes
  * and re-enable rebuild targets/history. Call resetHistory for camera cuts.
  * <pre>{@code

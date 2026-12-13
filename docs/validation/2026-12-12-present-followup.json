@@ -1,0 +1,512 @@
+{
+  "scope": "Windows scoped checks only. See the checkpoint for timings, scaling, feature fallbacks and exclusions.",
+  "vulkan_tests": {
+    "tests": 214,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "v67_recorder": "777f7f7fec90551c084700428588144e7427e9a2289445afc026ac91277831f6",
+  "original_main": {
+    "jme3test.app.TestApplication": {
+      "compile_exit": 0,
+      "source_sha256": "555160b9e71e77a7edde22f0cadf67cc4a0c925ebc70e3671cab611ad7b4adf0",
+      "runner_sha256": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+      "startup_only": false,
+      "opengl": {
+        "exit": 0,
+        "main_returned": true,
+        "context_events": [
+          "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.system.lwjgl.LwjglDisplay",
+          "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.system.lwjgl.LwjglDisplay",
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer"
+        ],
+        "unsupported_context_type": false,
+        "error_reported": false
+      },
+      "vulkan": {
+        "exit": 0,
+        "main_returned": true,
+        "context_events": [
+          "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.renderer.vulkan.VulkanWindowContext",
+          "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.renderer.vulkan.VulkanWindowContext",
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext"
+        ],
+        "unsupported_context_type": false,
+        "error_reported": false
+      }
+    }
+  },
+  "functional": {
+    "scope": "Example-specific functional assertions, not image/input/FPS acceptance.",
+    "sources": {
+      "tools\\rgi\\RgiFunctionalMain.java": "537c96573fdbc9d9cd4b70f16507e34c5beb46de6d0a36d839e2008d194d6e66",
+      "jme3-examples\\src\\main\\java\\jme3test\\awt\\TestCanvas.java": "da4c9aef07212e58f942488442ac3e90f961f5d2bc68cfacf07d4a2664d0dce1",
+      "jme3-examples\\src\\main\\java\\jme3test\\app\\TestMonitorApp.java": "3a57d5e4332d2e8e0c18a86460ed499993cdf87f9dd75ef9698609c1b34eff38",
+      "jme3-examples\\src\\main\\java\\jme3test\\app\\TestContextRestart.java": "4cbb661a09bca6c1d9b3aa7e3c8f9e4d76eaf6615ee64ee028ae5d5bf31b88f4"
+    },
+    "complete": true,
+    "runs": [
+      {
+        "name": "jme3test.awt.TestCanvas",
+        "backend": "opengl",
+        "scope": "canvas",
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "FUNCTIONAL_CONTEXT requested=Canvas selected=Canvas actual=Canvas",
+          "FUNCTIONAL_MAIN_RETURNED jme3test.awt.TestCanvas",
+          "FUNCTIONAL_CANVAS step=initial presents=4 generation=0",
+          "FUNCTIONAL_CANVAS step=show presents=3 generation=0",
+          "FUNCTIONAL_CANVAS step=reattach presents=4 generation=0",
+          "FUNCTIONAL_CANVAS step=second-tab presents=4 generation=0",
+          "FUNCTIONAL_CANVAS step=first-tab presents=4 generation=0",
+          "FUNCTIONAL_CONTEXT requested=Canvas selected=Canvas actual=Canvas",
+          "FUNCTIONAL_CANVAS step=restart presents=4 generation=0",
+          "CANVAS_FUNCTION_PASS jme3test.awt.TestCanvas backend=OPENGL"
+        ],
+        "error_reported": false,
+        "assertion_failed": false,
+        "canvas_pass": true
+      },
+      {
+        "name": "jme3test.awt.TestCanvas",
+        "backend": "vulkan",
+        "scope": "canvas",
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "FUNCTIONAL_CONTEXT requested=Canvas selected=Canvas actual=Canvas",
+          "FUNCTIONAL_MAIN_RETURNED jme3test.awt.TestCanvas",
+          "FUNCTIONAL_CANVAS step=initial presents=3 generation=0",
+          "FUNCTIONAL_CANVAS step=show presents=3 generation=0",
+          "FUNCTIONAL_CANVAS step=reattach presents=3 generation=1",
+          "FUNCTIONAL_CANVAS step=second-tab presents=3 generation=2",
+          "FUNCTIONAL_CANVAS step=first-tab presents=4 generation=3",
+          "FUNCTIONAL_CONTEXT requested=Canvas selected=Canvas actual=Canvas",
+          "FUNCTIONAL_CANVAS step=restart presents=4 generation=0",
+          "CANVAS_FUNCTION_PASS jme3test.awt.TestCanvas backend=VULKAN"
+        ],
+        "error_reported": false,
+        "assertion_failed": false,
+        "canvas_pass": true
+      },
+      {
+        "name": "jme3test.app.TestMonitorApp",
+        "backend": "opengl",
+        "scope": "window",
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+          "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestMonitorApp",
+          "FUNCTIONAL_DISPLAYS count=1 primary=0 savedIndex=0 savedFullscreen=false",
+          "WINDOW_FUNCTION_PASS jme3test.app.TestMonitorApp backend=OPENGL"
+        ],
+        "error_reported": false,
+        "assertion_failed": false,
+        "window_pass": true
+      },
+      {
+        "name": "jme3test.app.TestMonitorApp",
+        "backend": "vulkan",
+        "scope": "window",
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+          "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestMonitorApp",
+          "FUNCTIONAL_DISPLAYS count=1 primary=0 savedIndex=0 savedFullscreen=false",
+          "WINDOW_FUNCTION_PASS jme3test.app.TestMonitorApp backend=VULKAN"
+        ],
+        "error_reported": false,
+        "assertion_failed": false,
+        "window_pass": true
+      },
+      {
+        "name": "jme3test.app.TestContextRestart",
+        "backend": "opengl",
+        "scope": "window",
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+          "FUNCTIONAL_RESHAPE width=1440 height=900 fullscreen=false",
+          "FUNCTIONAL_RESHAPE width=2560 height=1440 fullscreen=true",
+          "FUNCTIONAL_RESHAPE width=500 height=400 fullscreen=false",
+          "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestContextRestart",
+          "WINDOW_FUNCTION_PASS jme3test.app.TestContextRestart backend=OPENGL"
+        ],
+        "error_reported": false,
+        "assertion_failed": false,
+        "window_pass": true
+      },
+      {
+        "name": "jme3test.app.TestContextRestart",
+        "backend": "vulkan",
+        "scope": "window",
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+          "FUNCTIONAL_RESHAPE width=1440 height=900 fullscreen=false",
+          "FUNCTIONAL_RESHAPE width=2560 height=1440 fullscreen=true",
+          "FUNCTIONAL_RESHAPE width=500 height=400 fullscreen=false",
+          "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestContextRestart",
+          "WINDOW_FUNCTION_PASS jme3test.app.TestContextRestart backend=VULKAN"
+        ],
+        "error_reported": false,
+        "assertion_failed": false,
+        "window_pass": true
+      }
+    ]
+  },
+  "tessellation": {
+    "jme3test.material.TestTessellationShader": {
+      "opengl": {
+        "exit": 0,
+        "smoke_pass": true
+      },
+      "vulkan": {
+        "exit": 0,
+        "smoke_pass": true
+      },
+      "captures": [
+        {
+          "frame": 60,
+          "exact": true,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 0,
+          "max_difference": 0,
+          "mean_difference": 0.0
+        },
+        {
+          "frame": 120,
+          "exact": true,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 0,
+          "max_difference": 0,
+          "mean_difference": 0.0
+        },
+        {
+          "frame": 180,
+          "exact": true,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 0,
+          "max_difference": 0,
+          "mean_difference": 0.0
+        }
+      ],
+      "pixel_pass": true
+    }
+  },
+  "present": {
+    "historical-gl-display": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [],
+      "client": {
+        "width": 640,
+        "height": 480,
+        "sha256": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+      }
+    },
+    "historical-gl-canvas": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [],
+      "client": {
+        "width": 799,
+        "height": 599,
+        "sha256": "fe2dc10fe7363cd08649c104bd5d03b03401c956679ffc888b347733fd814b63"
+      }
+    },
+    "gl-canvas": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [],
+      "client": {
+        "width": 799,
+        "height": 599,
+        "sha256": "fe2dc10fe7363cd08649c104bd5d03b03401c956679ffc888b347733fd814b63"
+      }
+    },
+    "vk-canvas": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [
+        "PRESENT_VULKAN_WSI count=158 generation=0"
+      ],
+      "client": {
+        "width": 799,
+        "height": 599,
+        "sha256": "d52765d1922689da9feae347d11d0caec0406ead7cb099f485e995a0d6c869b8"
+      }
+    },
+    "gl-display": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [],
+      "client": {
+        "width": 640,
+        "height": 480,
+        "sha256": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+      }
+    },
+    "vk-display": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [
+        "PRESENT_VULKAN_WSI count=158 generation=0"
+      ],
+      "client": {
+        "width": 640,
+        "height": 480,
+        "sha256": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+      }
+    },
+    "vk-ownership": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [
+        "PRESENT_VULKAN_WSI count=89 generation=2"
+      ],
+      "client": {
+        "width": 640,
+        "height": 480,
+        "sha256": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+      }
+    },
+    "vk-resize": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "e632588789d3cb7d5a7c9ed53d8c1d49b1935ce937ab59a816e436b3dcc577b4"
+      },
+      "native_vulkan_present": [
+        "PRESENT_VULKAN_WSI count=148 generation=2"
+      ],
+      "client": {
+        "width": 640,
+        "height": 480,
+        "sha256": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+      }
+    }
+  },
+  "scale1": {
+    "historical-gl-canvas": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [],
+      "client": {
+        "width": 640,
+        "height": 480,
+        "sha256": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+      }
+    },
+    "gl-canvas": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [],
+      "client": {
+        "width": 640,
+        "height": 480,
+        "sha256": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+      }
+    },
+    "vk-canvas": {
+      "fixture_class_sha256": "d675ac6d2cc61d725b5ef5f232cc84525f536b45caccee238ecfb4508a6e10c8",
+      "attempts": [
+        0
+      ],
+      "captures": {
+        "frame-150.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-30.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd",
+        "frame-90.rgba": "6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd"
+      },
+      "native_vulkan_present": [
+        "PRESENT_VULKAN_WSI count=158 generation=0"
+      ],
+      "client": {
+        "width": 640,
+        "height": 480,
+        "sha256": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+      }
+    }
+  },
+  "scene6_diagnostic": {
+    "gl-before": {
+      "attempts": [
+        0
+      ],
+      "images": {
+        "render.png": "ade28cdae7828384b146491846089b1cbf8fd78c15566005a1ba12f2879cb650"
+      },
+      "timings": [
+        "WINDOW_TIMING enabled; values include waits; HDR phases are nested",
+        "RESULT frame count=1200 median_ms=2.187900 p95_ms=3.556900 p99_ms=4.497900 fps=457.059",
+        "THROUGHPUT frames=1200 elapsed_ms=2844.785800 fps=421.824",
+        "RESULT cpu_submit count=1200 median_ms=1.639400 p95_ms=2.772600 p99_ms=3.613700 fps=609.979",
+        "RESULT platform_gap count=1200 median_ms=0.524500 p95_ms=0.825800 p99_ms=1.027400 fps=1906.578",
+        "RESULT gpu_render count=1200 median_ms=0.310848 p95_ms=0.313120 p99_ms=0.484544 fps=3217.006",
+        "RESULT window_total count=1200 median_ms=2.182000 p95_ms=3.538200 p99_ms=4.489700 fps=458.295",
+        "RESULT window_application count=1200 median_ms=1.640900 p95_ms=2.774100 p99_ms=3.615800 fps=609.422",
+        "WINDOW_PHASE APPLICATION calls=1200",
+        "RESULT window_final_resolve_blit count=1200 median_ms=0.047700 p95_ms=0.093500 p99_ms=0.118300 fps=20964.361",
+        "WINDOW_PHASE FINAL_RESOLVE_BLIT calls=1200",
+        "RESULT window_swap count=1200 median_ms=0.409100 p95_ms=0.634400 p99_ms=0.835500 fps=2444.390",
+        "WINDOW_PHASE SWAP calls=1200",
+        "RESULT window_post_frame count=1200 median_ms=0.002700 p95_ms=0.005400 p99_ms=0.009200 fps=370370.370",
+        "WINDOW_PHASE POST_FRAME calls=1200",
+        "RESULT window_frame_limit count=1200 median_ms=0.000300 p95_ms=0.000900 p99_ms=0.001100 fps=3333333.333",
+        "WINDOW_PHASE FRAME_LIMIT calls=1200",
+        "RESULT window_events count=1200 median_ms=0.016500 p95_ms=0.027900 p99_ms=0.043100 fps=60606.061",
+        "WINDOW_PHASE EVENTS calls=2400",
+        "RESULT window_hdr_lock count=1200 median_ms=0.000000 p95_ms=0.000000 p99_ms=0.000000 fps=Infinity",
+        "WINDOW_PHASE HDR_LOCK calls=0",
+        "RESULT window_hdr_unlock count=1200 median_ms=0.000000 p95_ms=0.000000 p99_ms=0.000000 fps=Infinity",
+        "WINDOW_PHASE HDR_UNLOCK calls=0",
+        "RESULT window_hdr_present count=1200 median_ms=0.000000 p95_ms=0.000000 p99_ms=0.000000 fps=Infinity",
+        "WINDOW_PHASE HDR_PRESENT calls=0"
+      ]
+    },
+    "gl-after": {
+      "attempts": [
+        0
+      ],
+      "images": {
+        "render.png": "ade28cdae7828384b146491846089b1cbf8fd78c15566005a1ba12f2879cb650"
+      },
+      "timings": [
+        "WINDOW_TIMING enabled; values include waits; HDR phases are nested",
+        "RESULT frame count=1200 median_ms=1.326900 p95_ms=2.095600 p99_ms=2.520100 fps=753.636",
+        "THROUGHPUT frames=1200 elapsed_ms=1673.438400 fps=717.086",
+        "RESULT cpu_submit count=1200 median_ms=0.998000 p95_ms=1.659900 p99_ms=2.188700 fps=1002.004",
+        "RESULT platform_gap count=1200 median_ms=0.184500 p95_ms=0.793400 p99_ms=1.101400 fps=5420.054",
+        "RESULT gpu_render count=1200 median_ms=0.307008 p95_ms=0.311104 p99_ms=0.485216 fps=3257.244",
+        "RESULT window_total count=1200 median_ms=1.320400 p95_ms=2.079200 p99_ms=2.513600 fps=757.346",
+        "RESULT window_application count=1200 median_ms=0.999300 p95_ms=1.661600 p99_ms=2.190300 fps=1000.700",
+        "WINDOW_PHASE APPLICATION calls=1200",
+        "RESULT window_final_resolve_blit count=1200 median_ms=0.017100 p95_ms=0.034900 p99_ms=0.050700 fps=58479.532",
+        "WINDOW_PHASE FINAL_RESOLVE_BLIT calls=1200",
+        "RESULT window_swap count=1200 median_ms=0.095900 p95_ms=0.699100 p99_ms=1.020800 fps=10427.529",
+        "WINDOW_PHASE SWAP calls=1200",
+        "RESULT window_post_frame count=1200 median_ms=0.002600 p95_ms=0.005500 p99_ms=0.010100 fps=384615.385",
+        "WINDOW_PHASE POST_FRAME calls=1200",
+        "RESULT window_frame_limit count=1200 median_ms=0.000400 p95_ms=0.000800 p99_ms=0.001100 fps=2500000.000",
+        "WINDOW_PHASE FRAME_LIMIT calls=1200",
+        "RESULT window_events count=1200 median_ms=0.016000 p95_ms=0.027100 p99_ms=0.034200 fps=62500.000",
+        "WINDOW_PHASE EVENTS calls=2400",
+        "RESULT window_hdr_lock count=1200 median_ms=0.000000 p95_ms=0.000000 p99_ms=0.000000 fps=Infinity",
+        "WINDOW_PHASE HDR_LOCK calls=0",
+        "RESULT window_hdr_unlock count=1200 median_ms=0.000000 p95_ms=0.000000 p99_ms=0.000000 fps=Infinity",
+        "WINDOW_PHASE HDR_UNLOCK calls=0",
+        "RESULT window_hdr_present count=1200 median_ms=0.000000 p95_ms=0.000000 p99_ms=0.000000 fps=Infinity",
+        "WINDOW_PHASE HDR_PRESENT calls=0"
+      ]
+    },
+    "vk-after": {
+      "attempts": [
+        0
+      ],
+      "images": {
+        "render.png": "b5387fb3f0d576ba06db1e5a907a7a6cffe74abba43e9eea9fff6c658fc6d7df"
+      },
+      "timings": [
+        "RESULT frame count=1200 median_ms=1.681300 p95_ms=2.594900 p99_ms=3.234000 fps=594.778",
+        "THROUGHPUT frames=1200 elapsed_ms=2145.855100 fps=559.218",
+        "RESULT cpu_submit count=1200 median_ms=1.049600 p95_ms=1.794600 p99_ms=2.392200 fps=952.744",
+        "RESULT platform_gap count=1200 median_ms=0.606500 p95_ms=0.866200 p99_ms=1.006100 fps=1648.805",
+        "RESULT gpu_render count=1200 median_ms=0.308768 p95_ms=0.313152 p99_ms=0.317984 fps=3238.678"
+      ]
+    }
+  },
+  "scene6_rgb_delta": {
+    "pixels": 230400,
+    "different_pixels": 279,
+    "max_channel": 7,
+    "mean_channel": 0.0017057291666666666
+  }
+}

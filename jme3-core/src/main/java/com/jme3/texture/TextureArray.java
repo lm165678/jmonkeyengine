@@ -133,6 +133,9 @@ public class TextureArray extends Texture {
 
     @Override
     public void setWrap(WrapAxis axis, WrapMode mode) {
+        if (axis != null && mode != null && getWrap(axis) == mode) {
+            return;
+        }
         if (mode == null) {
             throw new IllegalArgumentException("mode can not be null.");
         } else if (axis == null) {
@@ -148,15 +151,20 @@ public class TextureArray extends Texture {
             default:
                 throw new IllegalArgumentException("Not applicable for 2D textures");
         }
+        notifyChanged();
     }
 
     @Override
     public void setWrap(WrapMode mode) {
+        if (mode != null && wrapS == mode && wrapT == mode) {
+            return;
+        }
         if (mode == null) {
             throw new IllegalArgumentException("mode can not be null.");
         }
         this.wrapS = mode;
         this.wrapT = mode;
+        notifyChanged();
     }
 
     @Override
@@ -173,6 +181,7 @@ public class TextureArray extends Texture {
         InputCapsule capsule = importer.getCapsule(this);
         wrapS = capsule.readEnum("wrapS", WrapMode.class, WrapMode.EdgeClamp);
         wrapT = capsule.readEnum("wrapT", WrapMode.class, WrapMode.EdgeClamp);
+        notifyChanged();
     }
 
     @Override

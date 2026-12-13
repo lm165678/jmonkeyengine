@@ -1,0 +1,1032 @@
+{
+  "engineBase": "a9ad63029",
+  "sdkBase": "1173df65a",
+  "scope": "Uncommitted engine changes. No SDK build. Windows Display, 640x360, Forward, GPU Scene, 0.125 camera motion, TestScene6. Times in ms. Platform gap includes work outside application callbacks.",
+  "tests": {
+    "jme3-vulkan": {
+      "tests": 240,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "jme3-awt-dialogs": {
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "jme3-core": {
+      "tests": 19,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "jme3-foliage-materials": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "timedDiagnostic": {
+    "gl-before": {
+      "frame": {
+        "median": 8.3861,
+        "p95": 14.7248,
+        "p99": 15.9012
+      },
+      "frames": 1200,
+      "fps": 127.142,
+      "cpu_submit": {
+        "median": 0.9904,
+        "p95": 9.2699,
+        "p99": 10.5926
+      },
+      "platform_gap": {
+        "median": 0.1624,
+        "p95": 13.8264,
+        "p99": 14.9601
+      },
+      "gpu_render": {
+        "median": 0.309536,
+        "p95": 0.316672,
+        "p99": 0.488928
+      },
+      "window_total": {
+        "median": 8.3877,
+        "p95": 14.706,
+        "p99": 15.8834
+      },
+      "window_application": {
+        "median": 0.9919,
+        "p95": 9.2707,
+        "p99": 10.5939
+      },
+      "window_final_resolve_blit": {
+        "median": 0.0162,
+        "p95": 0.0314,
+        "p99": 0.0453
+      },
+      "window_swap": {
+        "median": 0.0892,
+        "p95": 13.7506,
+        "p99": 14.8907
+      },
+      "window_post_frame": {
+        "median": 0.0038,
+        "p95": 0.0108,
+        "p99": 0.0179
+      },
+      "window_frame_limit": {
+        "median": 0.0004,
+        "p95": 0.0008,
+        "p99": 0.0015
+      },
+      "window_events": {
+        "median": 0.0179,
+        "p95": 0.0359,
+        "p99": 0.0482
+      },
+      "window_hdr_lock": {
+        "median": 0.0,
+        "p95": 0.0,
+        "p99": 0.0
+      },
+      "window_hdr_unlock": {
+        "median": 0.0,
+        "p95": 0.0,
+        "p99": 0.0
+      },
+      "window_hdr_present": {
+        "median": 0.0,
+        "p95": 0.0,
+        "p99": 0.0
+      },
+      "rgbaSha256": "af5c694fc8b77729419fea39873e4b9f05561ac7842bcd464859da810291aa6e"
+    },
+    "gl-after": {
+      "frame": {
+        "median": 2.2227,
+        "p95": 3.4702,
+        "p99": 3.8969
+      },
+      "frames": 1200,
+      "fps": 424.725,
+      "cpu_submit": {
+        "median": 1.6551,
+        "p95": 2.73,
+        "p99": 3.2006
+      },
+      "platform_gap": {
+        "median": 0.5322,
+        "p95": 0.8287,
+        "p99": 1.0022
+      },
+      "gpu_render": {
+        "median": 0.308,
+        "p95": 0.313056,
+        "p99": 0.505184
+      },
+      "window_total": {
+        "median": 2.2149,
+        "p95": 3.471,
+        "p99": 3.8973
+      },
+      "window_application": {
+        "median": 1.6563,
+        "p95": 2.7312,
+        "p99": 3.2021
+      },
+      "window_final_resolve_blit": {
+        "median": 0.0479,
+        "p95": 0.0893,
+        "p99": 0.1117
+      },
+      "window_swap": {
+        "median": 0.413,
+        "p95": 0.6226,
+        "p99": 0.7844
+      },
+      "window_post_frame": {
+        "median": 0.0033,
+        "p95": 0.0067,
+        "p99": 0.0155
+      },
+      "window_frame_limit": {
+        "median": 0.0003,
+        "p95": 0.0007,
+        "p99": 0.001
+      },
+      "window_events": {
+        "median": 0.0169,
+        "p95": 0.0275,
+        "p99": 0.0377
+      },
+      "window_hdr_lock": {
+        "median": 0.0,
+        "p95": 0.0,
+        "p99": 0.0
+      },
+      "window_hdr_unlock": {
+        "median": 0.0,
+        "p95": 0.0,
+        "p99": 0.0
+      },
+      "window_hdr_present": {
+        "median": 0.0,
+        "p95": 0.0,
+        "p99": 0.0
+      },
+      "rgbaSha256": "af5c694fc8b77729419fea39873e4b9f05561ac7842bcd464859da810291aa6e"
+    },
+    "vk-before": {
+      "frame": {
+        "median": 2.0409,
+        "p95": 3.1673,
+        "p99": 3.6613
+      },
+      "frames": 1200,
+      "fps": 467.725,
+      "cpu_submit": {
+        "median": 1.3404,
+        "p95": 2.2513,
+        "p99": 2.7572
+      },
+      "platform_gap": {
+        "median": 0.6821,
+        "p95": 0.9738,
+        "p99": 1.1426
+      },
+      "gpu_render": {
+        "median": 0.316384,
+        "p95": 0.323584,
+        "p99": 0.508032
+      },
+      "rgbaSha256": "8b399bd2e934d58476d483e0d47b2d5cec51cb7f6448f9cd650459ea0b014f78"
+    },
+    "vk-after": {
+      "frame": {
+        "median": 2.0404,
+        "p95": 3.3197,
+        "p99": 3.8964
+      },
+      "frames": 1200,
+      "fps": 459.672,
+      "cpu_submit": {
+        "median": 1.375,
+        "p95": 2.4576,
+        "p99": 3.0482
+      },
+      "platform_gap": {
+        "median": 0.6432,
+        "p95": 0.9258,
+        "p99": 1.0485
+      },
+      "gpu_render": {
+        "median": 0.314816,
+        "p95": 0.480128,
+        "p99": 0.515136
+      },
+      "rgbaSha256": "8b399bd2e934d58476d483e0d47b2d5cec51cb7f6448f9cd650459ea0b014f78"
+    }
+  },
+  "timedPixelDiff": {
+    "gl-before vs gl-after": {
+      "differentRGBPixels": 0,
+      "maxChannelDelta": 0
+    },
+    "vk-before vs vk-after": {
+      "differentRGBPixels": 0,
+      "maxChannelDelta": 0
+    },
+    "gl-after vs vk-after": {
+      "differentRGBPixels": 279,
+      "maxChannelDelta": 7
+    }
+  },
+  "long": {
+    "0-gl-before": {
+      "warmupSeconds": 120.005,
+      "frame": {
+        "median": 7.3995,
+        "p95": 9.2052,
+        "p99": 10.5638
+      },
+      "frames": 10000,
+      "fps": 132.577,
+      "cpu_submit": {
+        "median": 0.5903,
+        "p95": 0.9807,
+        "p99": 1.1168
+      },
+      "platform_gap": {
+        "median": 6.7651,
+        "p95": 8.4442,
+        "p99": 9.6605
+      },
+      "rgbaSha256": "2591fae63c99e4e6d72c4fb94f93b28aa54fbb493ddddb1cd8339d2dbac7481e"
+    },
+    "1-gl-after": {
+      "warmupSeconds": 120.007,
+      "frame": {
+        "median": 7.5422,
+        "p95": 9.5189,
+        "p99": 11.1631
+      },
+      "frames": 10000,
+      "fps": 129.866,
+      "cpu_submit": {
+        "median": 0.5977,
+        "p95": 0.9999,
+        "p99": 1.1372
+      },
+      "platform_gap": {
+        "median": 6.8892,
+        "p95": 8.7149,
+        "p99": 10.2069
+      },
+      "rgbaSha256": "4f6bb2444f9c3b2d347655acfbcb86b1cc27b092c4b95eccbd7c0ca645c525d7"
+    },
+    "2-vk-before": {
+      "warmupSeconds": 120.001,
+      "frame": {
+        "median": 0.9988,
+        "p95": 1.6413,
+        "p99": 1.9271
+      },
+      "frames": 10000,
+      "fps": 913.747,
+      "cpu_submit": {
+        "median": 0.5654,
+        "p95": 0.9894,
+        "p99": 1.1787
+      },
+      "platform_gap": {
+        "median": 0.4185,
+        "p95": 0.7176,
+        "p99": 0.9057
+      },
+      "rgbaSha256": "4861191557372ded2ebfc57b1028f98f868642447e11742a643f7355b0ae6918"
+    },
+    "3-vk-after": {
+      "warmupSeconds": 120.001,
+      "frame": {
+        "median": 0.941,
+        "p95": 1.6597,
+        "p99": 1.9293
+      },
+      "frames": 10000,
+      "fps": 952.175,
+      "cpu_submit": {
+        "median": 0.5432,
+        "p95": 1.0316,
+        "p99": 1.2047
+      },
+      "platform_gap": {
+        "median": 0.3819,
+        "p95": 0.6946,
+        "p99": 0.8499
+      },
+      "rgbaSha256": "20db0e763a019cbaed9baca0ee910b0fff0eafa8033c1556ad05f02b500da649"
+    },
+    "4-vk-after": {
+      "warmupSeconds": 120.001,
+      "frame": {
+        "median": 1.0998,
+        "p95": 1.765,
+        "p99": 2.0436
+      },
+      "frames": 10000,
+      "fps": 855.028,
+      "cpu_submit": {
+        "median": 0.6393,
+        "p95": 1.1038,
+        "p99": 1.2706
+      },
+      "platform_gap": {
+        "median": 0.4421,
+        "p95": 0.7351,
+        "p99": 0.8659
+      },
+      "rgbaSha256": "a194d00eb0ac33e27cebee1c08b28f8239fd407883b0b391f5635a269a8459aa"
+    },
+    "5-vk-before": {
+      "warmupSeconds": 120.001,
+      "frame": {
+        "median": 1.9868,
+        "p95": 2.2927,
+        "p99": 2.4618
+      },
+      "frames": 10000,
+      "fps": 547.43,
+      "cpu_submit": {
+        "median": 1.1778,
+        "p95": 1.4051,
+        "p99": 1.5141
+      },
+      "platform_gap": {
+        "median": 0.7869,
+        "p95": 0.9581,
+        "p99": 1.1181
+      },
+      "rgbaSha256": "dbaddf5fd53374e448d4528e2de7f44cd872a5911c1839c0f24e87af33cd86bd"
+    },
+    "6-gl-after": {
+      "warmupSeconds": 120.002,
+      "frame": {
+        "median": 7.8209,
+        "p95": 10.0947,
+        "p99": 14.169
+      },
+      "frames": 10000,
+      "fps": 125.285,
+      "cpu_submit": {
+        "median": 0.6329,
+        "p95": 1.073,
+        "p99": 1.1996
+      },
+      "platform_gap": {
+        "median": 7.1279,
+        "p95": 9.2428,
+        "p99": 13.5006
+      },
+      "rgbaSha256": "2591fae63c99e4e6d72c4fb94f93b28aa54fbb493ddddb1cd8339d2dbac7481e"
+    },
+    "7-gl-before": {
+      "warmupSeconds": 120.002,
+      "frame": {
+        "median": 7.8533,
+        "p95": 10.3918,
+        "p99": 13.7037
+      },
+      "frames": 10000,
+      "fps": 123.879,
+      "cpu_submit": {
+        "median": 0.5992,
+        "p95": 1.0245,
+        "p99": 1.1643
+      },
+      "platform_gap": {
+        "median": 7.2178,
+        "p95": 9.508,
+        "p99": 12.7767
+      },
+      "rgbaSha256": "63c54d844dff31208096183facf40f3b4dd0426966b1e64ff15c947f4645dbb0"
+    }
+  },
+  "longPixelDiff": {
+    "0-gl-before vs 1-gl-after": {
+      "differentRGBPixels": 123,
+      "maxChannelDelta": 1
+    },
+    "0-gl-before vs 7-gl-before": {
+      "differentRGBPixels": 122,
+      "maxChannelDelta": 1
+    },
+    "2-vk-before vs 3-vk-after": {
+      "differentRGBPixels": 85,
+      "maxChannelDelta": 1
+    },
+    "4-vk-after vs 5-vk-before": {
+      "differentRGBPixels": 101,
+      "maxChannelDelta": 1
+    },
+    "2-vk-before vs 5-vk-before": {
+      "differentRGBPixels": 122,
+      "maxChannelDelta": 1
+    }
+  },
+  "longFps": {
+    "gl-before": 128.08,
+    "gl-after": 127.53,
+    "vk-before": 684.67,
+    "vk-after": 900.99
+  },
+  "longNote": "A before is the frozen working implementation before HDR and typed indexing. After is the current Gradle class output. Each throughput run warms up for >=120s plus 2000 frames and measures 10000 frames with GPU and window probes off. Weighted means use total samples divided by total elapsed time. Timing varies between repeats.",
+  "reuse": {
+    "0-record": {
+      "warmupSeconds": 120.001,
+      "frame": {
+        "median": 0.9381,
+        "p95": 1.5158,
+        "p99": 1.7894
+      },
+      "frames": 10000,
+      "fps": 976.028,
+      "cpu_submit": {
+        "median": 0.5272,
+        "p95": 0.9143,
+        "p99": 1.106
+      },
+      "platform_gap": {
+        "median": 0.4018,
+        "p95": 0.6565,
+        "p99": 0.7885
+      },
+      "rgbaSha256": "658210f3846084ab6e3029155c7ce1b4d1d179d54cb47bc1e4a797de4b33d5c5"
+    },
+    "1-reuse": {
+      "warmupSeconds": 120.0,
+      "frame": {
+        "median": 0.9985,
+        "p95": 1.5516,
+        "p99": 1.7868
+      },
+      "frames": 10000,
+      "fps": 924.287,
+      "cpu_submit": {
+        "median": 0.5845,
+        "p95": 0.968,
+        "p99": 1.1251
+      },
+      "platform_gap": {
+        "median": 0.4042,
+        "p95": 0.6545,
+        "p99": 0.7853
+      },
+      "rgbaSha256": "20db0e763a019cbaed9baca0ee910b0fff0eafa8033c1556ad05f02b500da649"
+    },
+    "2-reuse": {
+      "warmupSeconds": 120.001,
+      "frame": {
+        "median": 2.0314,
+        "p95": 2.3232,
+        "p99": 2.519
+      },
+      "frames": 10000,
+      "fps": 489.592,
+      "cpu_submit": {
+        "median": 1.234,
+        "p95": 1.4515,
+        "p99": 1.5692
+      },
+      "platform_gap": {
+        "median": 0.7878,
+        "p95": 0.95,
+        "p99": 1.1179
+      },
+      "rgbaSha256": "c7c7463119ebd4815554f474d42e1af0548c2381a1c26f00c8236b7b636a8d50"
+    },
+    "3-record": {
+      "warmupSeconds": 120.0,
+      "frame": {
+        "median": 2.0541,
+        "p95": 2.3483,
+        "p99": 2.5262
+      },
+      "frames": 10000,
+      "fps": 483.753,
+      "cpu_submit": {
+        "median": 1.2215,
+        "p95": 1.4318,
+        "p99": 1.5452
+      },
+      "platform_gap": {
+        "median": 0.8222,
+        "p95": 0.9958,
+        "p99": 1.1508
+      },
+      "rgbaSha256": "3dd1210d810e05677ac35a34a309734a5abfc18b2c0c8507c59d735c9b558555"
+    }
+  },
+  "reuseNote": "Same corrected WSI and current renderer, varying just the final transfer recording. The record control predates the transfer cache. Do not equate it with the earlier before snapshot.",
+  "reuseFps": {
+    "record": 646.89,
+    "reuse": 640.12
+  },
+  "device": "Windows 11, RTX 5080",
+  "diagnosticNote": "500 warmup frames, 1200 timed samples. CPU and GPU stages can overlap. GL window_swap is measured directly. Vulkan platform_gap is not an isolated vkQueuePresentKHR measurement.",
+  "modeP0": {
+    "0-shader": {
+      "frame": {
+        "median": 2.0548,
+        "p95": 3.2537,
+        "p99": 3.7641
+      },
+      "frames": 1200,
+      "fps": 468.431,
+      "cpu_submit": {
+        "median": 1.3945,
+        "p95": 2.3835,
+        "p99": 2.8185
+      },
+      "platform_gap": {
+        "median": 0.6306,
+        "p95": 0.938,
+        "p99": 1.0825
+      },
+      "gpu_render": {
+        "median": 0.314272,
+        "p95": 0.323072,
+        "p99": 0.502208
+      },
+      "rgbaSha256": "8b399bd2e934d58476d483e0d47b2d5cec51cb7f6448f9cd650459ea0b014f78",
+      "actual": "ACTUAL_HDR=false hardwareSrgb=false presents=1732"
+    },
+    "1-hardware": {
+      "frame": {
+        "median": 2.1055,
+        "p95": 3.3134,
+        "p99": 3.798
+      },
+      "frames": 1200,
+      "fps": 456.53,
+      "cpu_submit": {
+        "median": 1.439,
+        "p95": 2.4959,
+        "p99": 2.9072
+      },
+      "platform_gap": {
+        "median": 0.6303,
+        "p95": 0.9418,
+        "p99": 1.1681
+      },
+      "gpu_render": {
+        "median": 0.316672,
+        "p95": 0.323072,
+        "p99": 0.497856
+      },
+      "rgbaSha256": "8b399bd2e934d58476d483e0d47b2d5cec51cb7f6448f9cd650459ea0b014f78",
+      "actual": "ACTUAL_HDR=false hardwareSrgb=true presents=1732"
+    },
+    "2-hdr": {
+      "frame": {
+        "median": 1.7726,
+        "p95": 2.8737,
+        "p99": 3.3664
+      },
+      "frames": 1200,
+      "fps": 536.298,
+      "cpu_submit": {
+        "median": 1.4043,
+        "p95": 2.367,
+        "p99": 2.8067
+      },
+      "platform_gap": {
+        "median": 0.3637,
+        "p95": 0.5544,
+        "p99": 0.7422
+      },
+      "gpu_render": {
+        "median": 0.317312,
+        "p95": 0.324032,
+        "p99": 0.504256
+      },
+      "rgbaSha256": "8b399bd2e934d58476d483e0d47b2d5cec51cb7f6448f9cd650459ea0b014f78",
+      "actual": "ACTUAL_HDR=true hardwareSrgb=false presents=1732"
+    }
+  },
+  "modeLong": {
+    "0-shader": {
+      "warmupSeconds": 120.001,
+      "frame": {
+        "median": 0.9181,
+        "p95": 1.4665,
+        "p99": 1.7727
+      },
+      "frames": 10000,
+      "fps": 1006.603,
+      "cpu_submit": {
+        "median": 0.5298,
+        "p95": 0.8731,
+        "p99": 1.0439
+      },
+      "platform_gap": {
+        "median": 0.3809,
+        "p95": 0.6306,
+        "p99": 0.8412
+      },
+      "rgbaSha256": "20db0e763a019cbaed9baca0ee910b0fff0eafa8033c1556ad05f02b500da649",
+      "actual": "ACTUAL_HDR=false hardwareSrgb=false presents=111761"
+    },
+    "1-hardware": {
+      "warmupSeconds": 120.0,
+      "frame": {
+        "median": 0.9921,
+        "p95": 1.5987,
+        "p99": 1.9549
+      },
+      "frames": 10000,
+      "fps": 935.563,
+      "cpu_submit": {
+        "median": 0.5812,
+        "p95": 0.9764,
+        "p99": 1.1718
+      },
+      "platform_gap": {
+        "median": 0.3998,
+        "p95": 0.6741,
+        "p99": 0.8882
+      },
+      "rgbaSha256": "4861191557372ded2ebfc57b1028f98f868642447e11742a643f7355b0ae6918",
+      "actual": "ACTUAL_HDR=false hardwareSrgb=true presents=108319"
+    },
+    "2-hdr": {
+      "warmupSeconds": 120.0,
+      "frame": {
+        "median": 1.0742,
+        "p95": 2.782,
+        "p99": 4.4267
+      },
+      "frames": 10000,
+      "fps": 787.473,
+      "cpu_submit": {
+        "median": 0.7475,
+        "p95": 1.0839,
+        "p99": 1.2257
+      },
+      "platform_gap": {
+        "median": 0.2604,
+        "p95": 2.0009,
+        "p99": 3.6985
+      },
+      "rgbaSha256": "c7c7463119ebd4815554f474d42e1af0548c2381a1c26f00c8236b7b636a8d50",
+      "actual": "ACTUAL_HDR=true hardwareSrgb=false presents=94702"
+    },
+    "3-hdr": {
+      "warmupSeconds": 120.0,
+      "frame": {
+        "median": 0.872,
+        "p95": 1.3524,
+        "p99": 1.6512
+      },
+      "frames": 10000,
+      "fps": 1064.856,
+      "cpu_submit": {
+        "median": 0.648,
+        "p95": 1.0221,
+        "p99": 1.1804
+      },
+      "platform_gap": {
+        "median": 0.2182,
+        "p95": 0.3421,
+        "p99": 0.5899
+      },
+      "rgbaSha256": "20db0e763a019cbaed9baca0ee910b0fff0eafa8033c1556ad05f02b500da649",
+      "actual": "ACTUAL_HDR=true hardwareSrgb=false presents=117369"
+    },
+    "4-hardware": {
+      "warmupSeconds": 120.001,
+      "frame": {
+        "median": 0.9418,
+        "p95": 1.5809,
+        "p99": 1.8403
+      },
+      "frames": 10000,
+      "fps": 961.543,
+      "cpu_submit": {
+        "median": 0.5517,
+        "p95": 0.9875,
+        "p99": 1.1615
+      },
+      "platform_gap": {
+        "median": 0.379,
+        "p95": 0.6567,
+        "p99": 0.7991
+      },
+      "rgbaSha256": "dbaddf5fd53374e448d4528e2de7f44cd872a5911c1839c0f24e87af33cd86bd",
+      "actual": "ACTUAL_HDR=false hardwareSrgb=true presents=105244"
+    },
+    "5-shader": {
+      "warmupSeconds": 120.0,
+      "frame": {
+        "median": 0.9077,
+        "p95": 1.5102,
+        "p99": 1.7656
+      },
+      "frames": 10000,
+      "fps": 997.696,
+      "cpu_submit": {
+        "median": 0.5223,
+        "p95": 0.9339,
+        "p99": 1.1193
+      },
+      "platform_gap": {
+        "median": 0.3775,
+        "p95": 0.6285,
+        "p99": 0.767
+      },
+      "rgbaSha256": "20db0e763a019cbaed9baca0ee910b0fff0eafa8033c1556ad05f02b500da649",
+      "actual": "ACTUAL_HDR=false hardwareSrgb=false presents=106833"
+    }
+  },
+  "modeFps": {
+    "shader": 1002.13,
+    "hardware": 948.38,
+    "hdr": 905.4
+  },
+  "modeNote": "Isolated Scene6 harness with original WorldSettings.DisplayOutput Sdr changed to Application in memory. Otherwise same renderer settings. Active output asserted after sampling. Scene captures precede the output transfer.",
+  "modePixelDiff": {
+    "0-shader vs 1-hardware": {
+      "differentRGBPixels": 0,
+      "maxChannelDelta": 0
+    },
+    "0-shader vs 2-hdr": {
+      "differentRGBPixels": 0,
+      "maxChannelDelta": 0
+    }
+  },
+  "windowCheck": {
+    "live": {
+      "checks": [
+        "VULKAN_DISPLAY_OUTPUT step=shader encoding=SRGB hardwareSrgb=false white=1.0 headroom=1.0 generation=0 presents=11",
+        "VULKAN_DISPLAY_OUTPUT step=hardware encoding=SRGB hardwareSrgb=true white=1.0 headroom=1.0 generation=1 presents=23",
+        "VULKAN_DISPLAY_OUTPUT step=hdr-request encoding=SCRGB hardwareSrgb=false white=3.0 headroom=1.7785826 generation=2 presents=35",
+        "VULKAN_DISPLAY_OUTPUT step=sdr-restored encoding=SRGB hardwareSrgb=true white=1.0 headroom=1.0 generation=3 presents=47",
+        "VULKAN_DISPLAY_OUTPUT step=restart encoding=SRGB hardwareSrgb=false white=1.0 headroom=1.0 generation=4 presents=59",
+        "VULKAN_DISPLAY_OUTPUT_OK"
+      ],
+      "transferRecordings": 32
+    },
+    "reuse": {
+      "checks": [
+        "PRESENT_VULKAN_WSI count=159 generation=0",
+        "RGI_PRESENT_WINDOW_PASS baseline=false callbacks=0 detached=0 scenePixelParity=unchecked osPresentation=unchecked"
+      ],
+      "transferRecordings": 3
+    },
+    "owned": {
+      "checks": [
+        "PRESENT_VULKAN_WSI count=78 generation=4",
+        "RGI_PRESENT_WINDOW_PASS baseline=false callbacks=70 detached=1 scenePixelParity=unchecked osPresentation=unchecked"
+      ],
+      "transferRecordings": 6
+    },
+    "canvas": {
+      "checks": [
+        "PRESENT_VULKAN_WSI count=158 generation=0",
+        "RGI_PRESENT_WINDOW_PASS baseline=false callbacks=70 detached=1 scenePixelParity=unchecked osPresentation=unchecked"
+      ],
+      "transferRecordings": 3
+    },
+    "msaa": {
+      "checks": [
+        "PRESENT_VULKAN_WSI count=148 generation=2",
+        "RGI_PRESENT_WINDOW_PASS baseline=false callbacks=70 detached=1 scenePixelParity=unchecked osPresentation=unchecked"
+      ],
+      "transferRecordings": 9
+    },
+    "table": {
+      "checks": [
+        "INDEXED_MATERIAL_PASS enabled=true diagnostics=true writes=10"
+      ],
+      "transferRecordings": 0
+    }
+  },
+  "bindlessStress": [
+    "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=10.864 p50=10.550 p95=13.731 ms resident=0 MiB=0.0",
+    "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+    "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=12.477 p50=12.136 p95=17.243 ms resident=16 MiB=0.0",
+    "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=15.920 p50=15.631 p95=18.381 ms resident=16 MiB=0.0",
+    "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+    "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=16.859 p50=16.153 p95=20.816 ms resident=16 MiB=0.0",
+    "INDEXED_TEXTURES slots=16 writes=16 capacity=16384",
+    "PREPARED_DRAWS hits=871872 misses=8513 submissionBuilds=4865 parameterReuses=1216 retainedHits=723 retainedCaptures=1 materialHits=875520 materialCaptures=4864 sequenceHits=0 sequenceCaptures=0 bufferDraws=0"
+  ],
+  "clientArea": {
+    "client2/gl-old": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590",
+    "client2/vk-old": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590",
+    "client2/vk-now": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590",
+    "client3/gl-now0": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590",
+    "client3/vk-hw0": "57805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590"
+  },
+  "swapchainReadback": {
+    "19": {
+      "vkFormat": 50,
+      "width": 640,
+      "height": 360,
+      "rgb": [
+        118,
+        188,
+        255
+      ],
+      "ramp": [
+        0,
+        137,
+        188,
+        225,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255
+      ],
+      "hash": "64170beaa058baca86ada24e07cd725e1a2e479bac0f8cb453ceaa92cc9f10dc"
+    },
+    "31": {
+      "vkFormat": 97,
+      "width": 640,
+      "height": 360,
+      "rgb": [
+        0.46923828125,
+        1.3037109375,
+        3.912109375
+      ],
+      "ramp": [
+        0.0,
+        0.75,
+        1.5,
+        2.25,
+        3.0,
+        3.56640625,
+        3.912109375,
+        4.14453125,
+        4.3125,
+        4.4375,
+        4.53515625,
+        4.61328125,
+        4.6796875,
+        4.734375,
+        4.77734375,
+        4.8203125,
+        4.8515625
+      ],
+      "hash": "9b685c20fadf7f81d7e021868ccb6837e809a7c5383a36e822bf5e5ef9bddb1e"
+    },
+    "43": {
+      "vkFormat": 50,
+      "width": 640,
+      "height": 360,
+      "rgb": [
+        118,
+        188,
+        255
+      ],
+      "ramp": [
+        0,
+        137,
+        188,
+        225,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255
+      ],
+      "hash": "64170beaa058baca86ada24e07cd725e1a2e479bac0f8cb453ceaa92cc9f10dc"
+    },
+    "55": {
+      "vkFormat": 44,
+      "width": 704,
+      "height": 396,
+      "rgb": [
+        118,
+        188,
+        255
+      ],
+      "ramp": [
+        0,
+        137,
+        188,
+        225,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255
+      ],
+      "hash": "c340bf3b85b30dbf6a53ef10b74040ae116b8c486002bc99b64d29ccb86ddfad"
+    },
+    "7": {
+      "vkFormat": 44,
+      "width": 640,
+      "height": 360,
+      "rgb": [
+        118,
+        188,
+        255
+      ],
+      "ramp": [
+        0,
+        137,
+        188,
+        225,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255,
+        255
+      ],
+      "hash": "64170beaa058baca86ada24e07cd725e1a2e479bac0f8cb453ceaa92cc9f10dc"
+    }
+  },
+  "buildNote": "Gradle offline compile index81 and current Gradle class directories for primary performance and mode runs. The invalid snapshot/classpath experiment was excluded. Separate diagnostics counted command recordings and inspected images before presentation.",
+  "bindlessRepeats": {
+    "0-before": [
+      "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=10.798 p50=10.585 p95=12.914 ms resident=0 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=11.220 p50=10.630 p95=14.417 ms resident=16 MiB=0.0",
+      "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=21.224 p50=20.302 p95=28.922 ms resident=16 MiB=0.0",
+      "java.lang.AssertionError: Feature changed visible workload"
+    ],
+    "1-after": [
+      "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=12.150 p50=11.665 p95=16.903 ms resident=0 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=11.700 p50=11.254 p95=16.155 ms resident=16 MiB=0.0",
+      "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=16.373 p50=15.891 p95=18.968 ms resident=16 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=17.355 p50=16.762 p95=22.629 ms resident=16 MiB=0.0",
+      "FEATURE_300K_PASS Bindless models=100000"
+    ],
+    "2-after": [
+      "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=11.425 p50=10.942 p95=15.318 ms resident=0 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=11.293 p50=10.846 p95=15.098 ms resident=16 MiB=0.0",
+      "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=16.789 p50=16.380 p95=20.855 ms resident=16 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=16.883 p50=16.453 p95=21.076 ms resident=16 MiB=0.0",
+      "FEATURE_300K_PASS Bindless models=100000"
+    ],
+    "3-before": [
+      "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=11.185 p50=10.769 p95=14.464 ms resident=0 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=13.626 p50=13.079 p95=18.549 ms resident=16 MiB=0.0",
+      "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=18.324 p50=17.234 p95=24.179 ms resident=16 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=18.082 p50=17.493 p95=23.125 ms resident=16 MiB=0.0",
+      "FEATURE_300K_PASS Bindless models=100000"
+    ],
+    "4-repeat-before": [
+      "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=11.152 p50=10.749 p95=14.183 ms resident=0 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=11.722 p50=11.189 p95=16.261 ms resident=16 MiB=0.0",
+      "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=18.118 p50=16.755 p95=25.642 ms resident=16 MiB=0.0",
+      "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+      "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2335929 mean=17.813 p50=17.448 p95=21.544 ms resident=16 MiB=0.0",
+      "FEATURE_300K_PASS Bindless models=100000"
+    ]
+  },
+  "bindlessNote": "Separate feature fixture, 100000 models, 240 samples per phase, diagnostics off. Baseline 0 failed its moving workload check and the full run was repeated as 4. Both current runs passed without retries. These are short correctness/stress runs."
+}

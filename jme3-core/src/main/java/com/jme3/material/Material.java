@@ -99,6 +99,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     private HashMap<String, Technique> techniques = new HashMap<>();
     private RenderState additionalState = null;
     private long contentRevision;
+    private transient boolean trackedParameterValues;
+    private transient com.jme3.util.ChangeTracker inputChanges;
 
     /**
      * Runtime mutation counter for scene-resource caches; not serialized. Parameter,
@@ -271,6 +273,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     public Material clone() {
         try {
             Material mat = (Material) super.clone();
+            mat.trackedParameterValues = false;
+            mat.inputChanges = null;
 
             if (additionalState != null) {
                 mat.additionalState = additionalState.clone();
@@ -281,7 +285,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             mat.paramValues = new ListMap<String, MatParam>();
             for (int i = 0; i < paramValues.size(); i++) {
                 Map.Entry<String, MatParam> entry = paramValues.getEntry(i);
-                mat.paramValues.put(entry.getKey(), entry.getValue().clone());
+                MatParam parameter = entry.getValue().clone();
+                parameter.owner = mat;
+                mat.paramValues.put(entry.getKey(), parameter);
             }
 
             mat.sortingId = -1;
@@ -343,8 +349,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             }
         }
 
-        // Comparing parameters
-        for (String paramKey : paramValues.keySet()) {
+        // Read-only comparison must not expose a mutable map view to caches.
+        for (int i = 0; i < paramValues.size(); i++) {
+            String paramKey = paramValues.getKey(i);
             MatParam thisParam = this.getParam(paramKey);
             MatParam otherParam = other.getParam(paramKey);
 
@@ -495,6 +502,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
 
     /**
      * Returns the current parameter's value.
+     * The value is an alias. Silent edits of its fields or array elements are
+     * unsupported; publish changes through setParam/setColor or the parameter's
+     * markValueUpdated(). Reading and modifying a clone remain valid.
      *
      * @param <T> the expected type of the parameter value
      * @param name the parameter name to look up.
@@ -560,6 +570,86 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     }
 
     /**
+     * Returns a notification source for prepared material inputs on the owning
+     * thread. Parameters created by this material publish through their stable
+     * named binding, which survives temporary removal and equivalent replacement.
+     * Foreign parameters inserted through getParamsMap() use their own tracker;
+     * such consumers must additionally observe the map's binding notification.
+     * This does not update shader defines; use setParam() for define changes.
+     * No subscriptions are installed until this method is called. Clones start
+     * with independent tracking. Remove cache listeners when retiring a record.
+     * <pre>{@code
+     * // 第一步：准备缓存时订阅参数的稳定通知源，不在每次绘制时创建订阅。
+     * MatParam parameter = material.getParam("Color");
+     * var changes = material.getParamValueChangeTracker(parameter);
+     * java.util.concurrent.atomic.AtomicBoolean dirty = new java.util.concurrent.atomic.AtomicBoolean();
+     * Runnable invalidate = () -> dirty.set(true);
+     * changes.addListener(invalidate);
+     * // 第二步：setter 或显式发布会通知；只改颜色字段而不发布不受支持。
+     * parameter.setValue(ColorRGBA.Red);
+     * // 第三步：绑定替换后重新取得通知源；销毁缓存时解除订阅。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @param parameter parameter currently being captured
+     * @return owner-thread value notification source
+     */
+    public com.jme3.util.ChangeTracker getParamValueChangeTracker(MatParam parameter) {
+        if (parameter.owner != this) {
+            return parameter.getChangeTracker();
+        }
+        trackedParameterValues = true;
+        return paramValues.getMappingChangeTracker(parameter.getName());
+    }
+
+    /**
+     * Returns coalesced owner-thread notifications for material-owned parameters.
+     * Each edit advances the revision; callbacks coalesce until consumption.
+     * Mutable map views/foreign parameters need their own mapping/value checks.
+     * This is a CPU preparation signal, not a GPU fence or a shader-define update.
+     * Clones start with an independent tracker. Ordinary rendering does not
+     * allocate a tracker unless a prepared-input consumer requests one.
+     * <pre>{@code
+     * // 第一步：缓存准备时订阅材质；参数 setter 主动通知，不轮询可变值。
+     * var changes = material.getInputChangeTracker();
+     * java.util.concurrent.atomic.AtomicBoolean dirty = new java.util.concurrent.atomic.AtomicBoolean();
+     * Runnable invalidate = () -> dirty.set(true);
+     * changes.addListener(invalidate);
+     * material.setColor("Color", ColorRGBA.Red);
+     * // 第二步：完成本轮消费后记录版本；后续仍须比较版本以处理多个消费者。
+     * long consumed = changes.getRevision();
+     * changes.acknowledge();
+     * // 第三步：销毁缓存时解除订阅；同帧后续 setter 会再次通知。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @return material-owned parameter publication source
+     */
+    public com.jme3.util.ChangeTracker getInputChangeTracker() {
+        trackedParameterValues = true;
+        if (inputChanges == null) {
+            inputChanges = new com.jme3.util.ChangeTracker();
+        }
+        return inputChanges;
+    }
+
+    private void inputsChanged() {
+        if (inputChanges != null) {
+            inputChanges.invalidateCoalesced();
+        }
+    }
+
+    boolean hasTrackedParameterValues() {
+        return trackedParameterValues;
+    }
+
+    void parameterValueChanged(MatParam parameter) {
+        // A retained reference to a detached parameter must not affect its replacement.
+        if (paramValues.get(parameter.getName()) == parameter) {
+            inputsChanged();
+            paramValues.notifyValueChanged(parameter.getName());
+        }
+    }
+
+    /**
      * Pass a parameter to the material shader.
      *
      * @param name the name of the parameter defined in the material definition (.j3md)
@@ -575,7 +665,10 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         } else {
             MatParam val = getParam(name);
             if (val == null) {
-                paramValues.put(name, new MatParam(type, name, value));
+                val = new MatParam(type, name, value);
+                val.owner = this;
+                paramValues.put(name, val);
+                inputsChanged();
             } else {
                 val.setValue(value);
             }
@@ -614,6 +707,10 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         }
 
         paramValues.remove(name);
+        inputsChanged();
+        if (matParam.owner == this) {
+            matParam.owner = null;
+        }
         if (matParam instanceof MatParamTexture) {
             sortingTextures = null;
             sortingId = -1;
@@ -646,7 +743,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
 
         if (param == null) {
             param = new MatParamTexture(type, name, value, colorSpace);
+            param.owner = this;
             paramValues.put(name, param);
+            inputsChanged();
             sortingTextures = null;
         } else {
             param.setTextureValue(value);
@@ -903,7 +1002,17 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      * Requests renderer-managed bindless sampling for this material. Default false;
      * runtime only, not serialized in j3o. Shader declarations still belong to the
      * material definition. No manual texture handles or GLSL source loading is needed.
-     * Unsupported hardware/shaders and GPU-only render targets retain unit binding.
+     * Unsupported hardware and shader declarations keep conventional binding.
+     * Vulkan can index individual material sampler2D, samplerCube, sampler2DArray,
+     * sampler3D and sampler2DShadow uniforms in a shared device table. A shadow
+     * sampler requires a depth texture with shadow comparison enabled. A
+     * sampler2DArray reads layers of one texture. Arrays of sampler uniforms
+     * remain subject to the selected renderer's ordinary declaration rules.
+     * Custom technique logic keeps its own Shader and conventional bindings.
+     * Table entries reference existing images and samplers without a pixel copy.
+     * The context retires them with their backing resources after GPU completion.
+     * Set -Djme.vulkan.bindlessTextures=false before startup to disable the
+     * capability. New variants fall back when table capacity is insufficient.
      * The OpenGL cache owns immutable GPU snapshots of CPU-backed textures (up to
      * 256 snapshots / approximately 256 MiB), so enabling may add GPU memory use.
      * Source images/sampler state remain mutable; changes refresh snapshots.
@@ -915,6 +1024,11 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      * // 第一步：照常从 j3md 创建材质并设置贴图，无需自己加载 shader/句柄。
      * Material material = new Material(assetManager, "Common/MatDefs/Light/Lighting.j3md");
      * material.setTexture("DiffuseMap", assetManager.loadTexture("Textures/Terrain/BrickWall/BrickWall.jpg"));
+     * // 同一材质也可以使用立方体贴图。类型由 j3md 和纹理共同指定。
+     * TextureKey sky = new TextureKey("Textures/Sky/Bright/BrightSky.dds", true);
+     * sky.setTextureTypeHint(Texture.Type.CubeMap);
+     * material.setTexture("EnvMap", assetManager.loadTexture(sky));
+     * material.setVector3("FresnelParams", new Vector3f(0.05f, 0.18f, 0.11f));
      * // 第二步：请求无绑定采样，不支持时自动保留普通纹理绑定与原着色逻辑。
      * material.setBindlessTextures(true);
      * // 第三步：关闭后恢复纹理单元；GPU Scene 是否启用与此独立。
@@ -1148,7 +1262,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      * defines, textures and buffer blocks. No geometry, lights or raster state are
      * applied. Select a named compute technique first if it is not Default.
      * Uses Renderer.dispatchCompute; FG users must still declare ResourceAccess.
-     * Render-thread only with a current graphics context; requires OpenGL 4.3.
+     * Call on the renderer's owning thread. Requires Caps.ComputeShader (or the
+     * historical OpenGL43 capability); Vulkan does not require an OpenGL context.
+     * Dispatch does not wait for GPU completion or publish writes to later reads.
      * <pre>{@code
      * // 第一步：j3md 中声明 ComputeShader GLSL430: Shaders/MyCompute.comp。
      * // 参数声明 Boolean Increment、ShaderStorageBufferObject Values；GLSL 用 m_Increment/m_Values。
@@ -1159,6 +1275,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      * // 第三步：在 FG Pass 内提交工作组数；不是线程总数。
      * compute.dispatchCompute(renderManager, 1, 1, 1);
      * // Pass 声明 .write(handle, ResourceAccess.STORAGE_BUFFER) 供 FG 自动同步。
+     * // 第四步：在 FG 外使用时，显式发布到下一次存储缓冲读取。
+     * renderManager.getRenderer().resourceBarrier(RGIBarrier.STORAGE_BUFFER);
+     * // buffer 保持存活至 GPU 完成；CPU 读回使用 renderer.readBufferData。
      * }</pre>
      * @param renderManager current rendering context
      * @param groupsX workgroup count X
@@ -1167,8 +1286,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      */
     public void dispatchCompute(RenderManager renderManager, int groupsX, int groupsY, int groupsZ) {
         Renderer renderer = renderManager.getRenderer();
-        if (!renderer.getCaps().contains(Caps.OpenGL43)) {
-            throw new UnsupportedOperationException("Compute materials require OpenGL 4.3");
+        if (!renderer.getCaps().contains(Caps.ComputeShader) && !renderer.getCaps().contains(Caps.OpenGL43)) {
+            throw new UnsupportedOperationException("Compute materials require a compute-capable backend");
         }
         if (groupsX < 1 || groupsY < 1 || groupsZ < 1
                 || groupsX > 65535 || groupsY > 65535 || groupsZ > 65535) {
@@ -1178,8 +1297,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             selectTechnique(TechniqueDef.DEFAULT_TECHNIQUE_NAME, renderManager);
         }
         TechniqueDef definition = technique.getDef();
-        if (definition.getShaderProgramNames().size() != 1
-                || !definition.getShaderProgramNames().containsKey(Shader.ShaderType.Compute)) {
+        if (definition.getShaderProgramNamesView().size() != 1
+                || !definition.getShaderProgramNamesView().containsKey(Shader.ShaderType.Compute)) {
             throw new IllegalStateException("Select a compute-only technique before dispatch");
         }
         Shader shader = technique.makeCurrent(renderManager, null, renderManager.getForcedMatParams(),
@@ -1275,25 +1394,20 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         // Select shader to use
         Shader shader = technique.makeCurrent(renderManager, overrides, renderManager.getForcedMatParams(),
                 lights, rendererCaps, geometry, mergedRenderState.getBlendMode());
-        Shader ordinaryShader = shader;
+        boolean bindless = false;
         var direct = def.getMaterialParam("GiBakedDirect") == null ? null : geometry.getResidentDirectLightmap();
         if (direct == null && (bindlessTextures || (geometry.usesResidentProbeLightmap()
                 && renderManager.isGpuSceneBindlessEnabled()))) {
-            shader = renderer.getBindlessShader(shader);
+            // The same selectors that can safely use a derived GI shader can
+            // use an indexed variant. Custom selectors may own private uniforms.
+            boolean indexed = rendererCaps.contains(Caps.BindlessTextureIndices);
+            if (!indexed || Technique.supportsStaticGiLogic(technique.getDef().getLogic())) {
+                Shader variant = renderer.getBindlessShader(shader);
+                bindless = !indexed && variant != shader;
+                shader = variant;
+            }
         }
-        boolean bindless = shader != ordinaryShader;
 
-        // Begin tracking which uniforms were changed by material.
-        clearUniformsSetByCurrent(shader);
-
-        // Set uniform bindings
-        renderManager.updateUniformBindings(shader);
-
-        // Set material parameters
-        BindUnits units = updateShaderMaterialParameters(renderer, shader, overrides, renderManager.getForcedMatParams(), bindless);
-
-        // Clear any uniforms not changed by material.
-        resetUniformsNotSetByCurrent(shader);
         if (direct != null) {
             Vector4f indices = new Vector4f(-1, -1, -1, -1);
             int count = direct.getDirectBandCount();
@@ -1327,8 +1441,30 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
                 staticReceiver.setValue(VarType.Boolean, geometry.getMobility() == Mobility.Static);
             }
         }
+        if (!bindless && this == geometry.getMaterial()
+                && renderer.renderRetainedMaterial(geometry, lights, renderManager, shader)) {
+            return;
+        }
+
+        // Set uniform bindings
+        renderManager.updateUniformBindings(shader);
+
+        // A backend may retain stable inputs; dynamic technique/light work below
+        // still runs after shader selection on the rendering owner thread.
+        BindUnits units = bindUnits;
+        if (bindless || this != geometry.getMaterial()
+                || !renderer.prepareRetainedMaterial(geometry, renderManager, shader, units)) {
+            clearUniformsSetByCurrent(shader);
+            units = updateShaderMaterialParameters(renderer, shader, overrides, renderManager.getForcedMatParams(), bindless);
+            resetUniformsNotSetByCurrent(shader);
+            if (!bindless && this == geometry.getMaterial()) {
+                renderer.materialInputsPrepared(shader, units);
+            }
+        }
         com.jme3.environment.EnvironmentLighting.bind(shader, this, lights, renderer, units);
+        renderer.materialLightingPrepared(shader, units);
         technique.render(renderManager, shader, geometry, lights, units);
+        renderer.materialDrawCompleted(shader);
     }
 
     /**
@@ -1367,6 +1503,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     @Override
     @SuppressWarnings("unchecked")
     public void read(JmeImporter im) throws IOException {
+        inputsChanged();
         sortingTextures = null;
         sortingId = -1;
         InputCapsule ic = im.getCapsule(this);
@@ -1443,6 +1580,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
                                           param.getName());
             } else {
                 checkSetParam(param.getVarType(), param.getName());
+                param.owner = this;
                 paramValues.put(param.getName(), param);
             }
         }

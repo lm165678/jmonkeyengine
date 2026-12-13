@@ -1,0 +1,296 @@
+{
+  "started_utc": "2026-12-11T06:09:37.837261+00:00",
+  "scope": "Frozen v71 vs v67 Vulkan and preserved OpenGL; elapsed offscreen throughput; no profiling, compilation or SDK.",
+  "cases": {
+    "scene6-moving": {
+      "opengl-baseline-a": {
+        "frames": 10000,
+        "elapsed_ms": 21726.1631,
+        "fps": 460.275,
+        "mean_ms": 2.17261631,
+        "median_ms": 1.9619,
+        "p95_ms": 3.2028,
+        "p99_ms": 3.8324
+      },
+      "vulkan-baseline-a": {
+        "frames": 10000,
+        "elapsed_ms": 25605.3084,
+        "fps": 390.544,
+        "mean_ms": 2.56053084,
+        "median_ms": 2.3063,
+        "p95_ms": 3.9819,
+        "p99_ms": 4.6877
+      },
+      "vulkan-current-a": {
+        "frames": 10000,
+        "elapsed_ms": 43297.3847,
+        "fps": 230.961,
+        "mean_ms": 4.329738470000001,
+        "median_ms": 5.4011,
+        "p95_ms": 6.336,
+        "p99_ms": 6.6879,
+        "all_9_exact_old_vk": true
+      },
+      "vulkan-current-b": {
+        "frames": 10000,
+        "elapsed_ms": 58220.6765,
+        "fps": 171.76,
+        "mean_ms": 5.82206765,
+        "median_ms": 5.8034,
+        "p95_ms": 6.4829,
+        "p99_ms": 6.8417,
+        "all_9_exact_old_vk": true
+      },
+      "vulkan-baseline-b": {
+        "frames": 10000,
+        "elapsed_ms": 57897.5639,
+        "fps": 172.719,
+        "mean_ms": 5.78975639,
+        "median_ms": 5.7676,
+        "p95_ms": 6.4482,
+        "p99_ms": 6.7977
+      },
+      "opengl-baseline-b": {
+        "frames": 10000,
+        "elapsed_ms": 50581.7085,
+        "fps": 197.7,
+        "mean_ms": 5.05817085,
+        "median_ms": 5.0378,
+        "p95_ms": 5.5934,
+        "p99_ms": 5.8142
+      },
+      "pixel_comparison": [
+        {
+          "capture": ".rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 25910,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.9978396267361112
+        },
+        {
+          "capture": "-check-1.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 24250,
+          "max_channel_difference": 227,
+          "mean_absolute_channel_difference": 0.9844791666666667
+        },
+        {
+          "capture": "-check-5.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 24281,
+          "max_channel_difference": 243,
+          "mean_absolute_channel_difference": 0.9801649305555555
+        },
+        {
+          "capture": "-check-9.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23591,
+          "max_channel_difference": 226,
+          "mean_absolute_channel_difference": 0.9824652777777778
+        },
+        {
+          "capture": "-check-13.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 25095,
+          "max_channel_difference": 242,
+          "mean_absolute_channel_difference": 0.9900173611111112
+        },
+        {
+          "capture": "-check-17.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23337,
+          "max_channel_difference": 249,
+          "mean_absolute_channel_difference": 0.9901161024305556
+        },
+        {
+          "capture": "-check-21.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 24132,
+          "max_channel_difference": 231,
+          "mean_absolute_channel_difference": 0.9947026909722222
+        },
+        {
+          "capture": "-check-25.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 27211,
+          "max_channel_difference": 239,
+          "mean_absolute_channel_difference": 1.001911892361111
+        },
+        {
+          "capture": "-check-29.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23886,
+          "max_channel_difference": 226,
+          "mean_absolute_channel_difference": 0.9905132378472222
+        }
+      ]
+    },
+    "scene6-fixed": {
+      "opengl-baseline-a": {
+        "frames": 10000,
+        "elapsed_ms": 50753.8665,
+        "fps": 197.029,
+        "mean_ms": 5.0753866499999996,
+        "median_ms": 5.0518,
+        "p95_ms": 5.6211,
+        "p99_ms": 5.888
+      },
+      "vulkan-baseline-a": {
+        "frames": 10000,
+        "elapsed_ms": 56979.0414,
+        "fps": 175.503,
+        "mean_ms": 5.69790414,
+        "median_ms": 5.6837,
+        "p95_ms": 6.3684,
+        "p99_ms": 6.6925
+      },
+      "vulkan-current-a": {
+        "frames": 10000,
+        "elapsed_ms": 29809.1141,
+        "fps": 335.468,
+        "mean_ms": 2.98091141,
+        "median_ms": 3.0847,
+        "p95_ms": 4.3128,
+        "p99_ms": 4.8701,
+        "all_9_exact_old_vk": true
+      },
+      "vulkan-current-b": {
+        "frames": 10000,
+        "elapsed_ms": 26740.7227,
+        "fps": 373.961,
+        "mean_ms": 2.67407227,
+        "median_ms": 2.3454,
+        "p95_ms": 4.1933,
+        "p99_ms": 4.8311,
+        "all_9_exact_old_vk": true
+      },
+      "vulkan-baseline-b": {
+        "frames": 10000,
+        "elapsed_ms": 24807.071,
+        "fps": 403.111,
+        "mean_ms": 2.4807071,
+        "median_ms": 2.2277,
+        "p95_ms": 3.8086,
+        "p99_ms": 4.4622
+      },
+      "opengl-baseline-b": {
+        "frames": 10000,
+        "elapsed_ms": 22310.2069,
+        "fps": 448.225,
+        "mean_ms": 2.2310206900000003,
+        "median_ms": 1.9783,
+        "p95_ms": 3.3834,
+        "p99_ms": 3.9266
+      },
+      "pixel_comparison": [
+        {
+          "capture": ".rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23928,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.9834364149305556
+        },
+        {
+          "capture": "-check-1.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23928,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.9834364149305556
+        },
+        {
+          "capture": "-check-5.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23968,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.983505859375
+        },
+        {
+          "capture": "-check-9.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23928,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.9834364149305556
+        },
+        {
+          "capture": "-check-13.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23968,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.983505859375
+        },
+        {
+          "capture": "-check-17.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23928,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.9834364149305556
+        },
+        {
+          "capture": "-check-21.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23968,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.983505859375
+        },
+        {
+          "capture": "-check-25.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23928,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.9834364149305556
+        },
+        {
+          "capture": "-check-29.rgba",
+          "new_exact_gl": false,
+          "old_exact_gl": false,
+          "new_exact_old": true,
+          "different_channels": 23968,
+          "max_channel_difference": 230,
+          "mean_absolute_channel_difference": 0.983505859375
+        }
+      ]
+    }
+  },
+  "complete": true,
+  "finished_utc": "2026-12-11T06:30:17.443932+00:00",
+  "acceptance": {
+    "performance_passed": false,
+    "reason": "Large baseline drift across both OpenGL and frozen Vulkan. Preserve all runs; no proven specific system cause.",
+    "new_exact_old_vk": true,
+    "all_exact_gl": false
+  }
+}

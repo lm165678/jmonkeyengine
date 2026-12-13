@@ -1,0 +1,177 @@
+{
+  "scope": "Index3 selection only. The frozen pre-Present class snapshot and current classes use identical test bytecode and shared resource builds. No SDK, native renderer or Gradle rerun.",
+  "fixture": "build/rgi-agent-core-index3",
+  "rerun": "python build/rgi-agent-core-index3/check.py fresh1 && python build/rgi-agent-core-index3/report.py fresh1",
+  "gradle_index3": {
+    "com.jme3.material.MaterialMatParamTest": {
+      "count": 26,
+      "failed": 26
+    },
+    "com.jme3.material.MaterialSortTextureCacheTest": {
+      "count": 1,
+      "failed": 0
+    },
+    "com.jme3.material.MaterialTest": {
+      "count": 12,
+      "failed": 0
+    },
+    "com.jme3.renderer.gpuscene.GpuSceneMaterialWatchTest": {
+      "count": 6,
+      "failed": 0
+    }
+  },
+  "runs": {
+    "frozen": {
+      "counts": "COUNTS found=45 started=45 passed=19 failed=26 skipped=0 aborted=0 containersFailed=0",
+      "classes": {
+        "com.jme3.material.MaterialMatParamTest": {
+          "count": 26,
+          "failed": 26
+        },
+        "com.jme3.material.MaterialSortTextureCacheTest": {
+          "count": 1,
+          "failed": 0
+        },
+        "com.jme3.material.MaterialTest": {
+          "count": 12,
+          "failed": 0
+        },
+        "com.jme3.renderer.gpuscene.GpuSceneMaterialWatchTest": {
+          "count": 6,
+          "failed": 0
+        }
+      },
+      "compiled_sha256": {
+        "Material": "ac689b9ac160690b0da8f4b53e9779eec48f1258e6efc3242ba92f141f8e4ef4",
+        "MatParam": "2d985f7cd7e74f3f04a5e3b9a358822ab9ce8989e59ff29514ccf2f93ed09761"
+      },
+      "exactly_same_failure_methods": true,
+      "normalized_message_differences": {}
+    },
+    "current": {
+      "counts": "COUNTS found=45 started=45 passed=19 failed=26 skipped=0 aborted=0 containersFailed=0",
+      "classes": {
+        "com.jme3.material.MaterialMatParamTest": {
+          "count": 26,
+          "failed": 26
+        },
+        "com.jme3.material.MaterialSortTextureCacheTest": {
+          "count": 1,
+          "failed": 0
+        },
+        "com.jme3.material.MaterialTest": {
+          "count": 12,
+          "failed": 0
+        },
+        "com.jme3.renderer.gpuscene.GpuSceneMaterialWatchTest": {
+          "count": 6,
+          "failed": 0
+        }
+      },
+      "compiled_sha256": {
+        "Material": "4072102bf2cdfcffb073c4d6e55c637675aae82257a6ca48098cab74f0a163d0",
+        "MatParam": "2d985f7cd7e74f3f04a5e3b9a358822ab9ce8989e59ff29514ccf2f93ed09761"
+      },
+      "exactly_same_failure_methods": true,
+      "normalized_message_differences": {}
+    }
+  },
+  "normalization": "Sort both uniform sets by the complete textual representation of each Uniform. Preserve names, types, values and method identities. Gradle XML itself remains untouched.",
+  "Common/MatDefs/Light/Lighting.j3md": {
+    "source_sha256_lf": "9a021600954c8fa4597ec34284e2062491e1e85e7781a6e073c412a2e618921f",
+    "equals_HEAD_86c712f65_source_LF": true,
+    "loaded_SHA256": "a691c2443e59013dd8b746a4bbdbb863a099ab4f3ab9fa1c203922c5b94b5477"
+  },
+  "com/jme3/material/MaterialMatParamTest.java": {
+    "source_sha256_lf": "37be5a2c0688cf36d33196c59019b4e182b961773017152c878c0d9be9bd6e9c",
+    "equals_HEAD_86c712f65_source_LF": true,
+    "loaded_SHA256": "c6ae7f075f584d7f1030ae9ceb6c347820c94bc44c341450312ddbc34006809b"
+  },
+  "launcher_jars": [
+    "junit-4.13.2.jar",
+    "hamcrest-core-1.3.jar",
+    "junit-jupiter-6.1.3.jar",
+    "junit-jupiter-api-6.1.3.jar",
+    "junit-jupiter-engine-6.1.3.jar",
+    "junit-jupiter-params-6.1.3.jar",
+    "junit-platform-commons-6.1.3.jar",
+    "junit-platform-engine-6.1.3.jar",
+    "junit-platform-launcher-6.1.3.jar",
+    "junit-vintage-engine-6.1.3.jar",
+    "opentest4j-1.3.0.jar",
+    "apiguardian-api-1.1.2.jar",
+    "mockito-core-5.24.0.jar",
+    "objenesis-3.3.jar",
+    "byte-buddy-1.17.7.jar",
+    "byte-buddy-agent-1.17.7.jar",
+    "jme3-testdata-2026-10-31-3.jar"
+  ],
+  "baseline": {
+    "class_snapshot": "build/rgi-present-baseline-20261212/compiled-manifest.json",
+    "manifest_sha256": "5feec82174c150254026a648697aed0a69a97f189a855aad71148a19c8c3c339",
+    "class_hashes_verified": {
+      "jme3-core": 1469,
+      "jme3-desktop": 63
+    },
+    "gradle_log_sha256": "f4d00a613c692f9a27fecc00907fc7abc989fb71dc5a1efd1fbf20c3d43610f3"
+  },
+  "observed_delta_notes": "MaterialMatParamTest ignores m_ParallaxHeight, m_Shininess and m_BackfaceShadows. Lighting.j3md also supplies seven default parameters for GI and environment lighting. The test uses HashSet<Uniform> and Uniform.equals compares value, binding and type without name. Equal-valued entries can therefore collapse. Frozen and current observations agree exactly after sorting complete printed entries.",
+  "extra_actual_uniforms_count": {
+    "Uniform[name=m_EnvironmentLighting, type=Boolean, value=true]": 26,
+    "Uniform[name=m_GiBakeBounce, type=Boolean, value=false]": 26,
+    "Uniform[name=m_GiBias, type=Float, value=0.05]": 26,
+    "Uniform[name=m_GiEncoding, type=Vector2, value=(1.0, 1.0)]": 26,
+    "Uniform[name=m_GiEnvironmentMix, type=Float, value=0.0]": 25,
+    "Uniform[name=m_GiFadeDistance, type=Float, value=1.0]": 26,
+    "Uniform[name=m_GiVolumeCount, type=Int, value=0]": 26
+  },
+  "missing_expected_uniforms_count": {
+    "Uniform[name=m_DiffuseMap, type=Int, value=0]": 4,
+    "Uniform[name=m_NumberOfBones, type=Int, value=0]": 1,
+    "Uniform[name=m_UseMaterialColors, type=Boolean, value=false]": 2,
+    "Uniform[name=m_UseMaterialColors, type=Boolean, value=true]": 3
+  },
+  "failure_method_to_normalized_pair_sha256": {
+    "com.jme3.material.MaterialMatParamTest#testBoolMpFalse": "b71d9e633f285ba6518b913ac8db733abdad4f84e24b726fafef43a64836094d",
+    "com.jme3.material.MaterialMatParamTest#testBoolMpOnly": "385d1504156e1143ab4f876e32436dea21898a47ff6342bed78edf53e6e652cd",
+    "com.jme3.material.MaterialMatParamTest#testBoolMpoOnly": "385d1504156e1143ab4f876e32436dea21898a47ff6342bed78edf53e6e652cd",
+    "com.jme3.material.MaterialMatParamTest#testBoolOverrideFalse": "b71d9e633f285ba6518b913ac8db733abdad4f84e24b726fafef43a64836094d",
+    "com.jme3.material.MaterialMatParamTest#testBoolOverrideTrue": "385d1504156e1143ab4f876e32436dea21898a47ff6342bed78edf53e6e652cd",
+    "com.jme3.material.MaterialMatParamTest#testChildOverridesParent": "0952c3a42a509776bec3af537f2a9f3a7bfa6ff1f226eb79dbfadb73195e436b",
+    "com.jme3.material.MaterialMatParamTest#testFloatMpOnly": "62f20b7a9082735b95076109284fe282aa28d77f70f111003c9776bc9830ebc1",
+    "com.jme3.material.MaterialMatParamTest#testFloatMpZero": "b068ddecc51c21f526a5becf261cdb1c0b7e54272e2e49b5b6cbce750ffe67b6",
+    "com.jme3.material.MaterialMatParamTest#testFloatMpoOnly": "62f20b7a9082735b95076109284fe282aa28d77f70f111003c9776bc9830ebc1",
+    "com.jme3.material.MaterialMatParamTest#testFloatOverride": "0952c3a42a509776bec3af537f2a9f3a7bfa6ff1f226eb79dbfadb73195e436b",
+    "com.jme3.material.MaterialMatParamTest#testForcedOverride": "efc21ff725d6c165c8b7e7b080b6d6053469f2133e43996e5e50d60c1caa1c60",
+    "com.jme3.material.MaterialMatParamTest#testIntMpOnly": "8f58cf4fe5ac285211e2f37261f6dc8b92c8b85c7788effd03cf8e313e4232dc",
+    "com.jme3.material.MaterialMatParamTest#testIntMpZero": "0175fcc0057347aee7c2d0bd31f34cec83267c595336772c8497144f4a2625bc",
+    "com.jme3.material.MaterialMatParamTest#testIntMpoOnly": "8f58cf4fe5ac285211e2f37261f6dc8b92c8b85c7788effd03cf8e313e4232dc",
+    "com.jme3.material.MaterialMatParamTest#testIntOverride": "f6cce700006860467e58241b3fc17bf1a388cd28a96fad4e92c0089cdc259d21",
+    "com.jme3.material.MaterialMatParamTest#testMatrixArray": "ee8f861f6ada5fe2c600aa4978608d6956fefd1a051da0986b7dbe99ae656342",
+    "com.jme3.material.MaterialMatParamTest#testMpoDisable": "0952c3a42a509776bec3af537f2a9f3a7bfa6ff1f226eb79dbfadb73195e436b",
+    "com.jme3.material.MaterialMatParamTest#testNonExistentParameter": "a05b83f12c29d05916b0b1506e957eacbf280ada247de91169588cdf33e96ad4",
+    "com.jme3.material.MaterialMatParamTest#testParamOnly": "db31420d37840bc2981b8356b4808b4a9d3936b4dfa3364ac6ed6254bcb262b9",
+    "com.jme3.material.MaterialMatParamTest#testRemove": "8f58cf4fe5ac285211e2f37261f6dc8b92c8b85c7788effd03cf8e313e4232dc",
+    "com.jme3.material.MaterialMatParamTest#testRemoveMpoOnly": "f6cce700006860467e58241b3fc17bf1a388cd28a96fad4e92c0089cdc259d21",
+    "com.jme3.material.MaterialMatParamTest#testRemoveTexture": "da64ec6c27465cc3a5c26f55c2fba587e1de0e6b874e1027628ddd3becffbf3b",
+    "com.jme3.material.MaterialMatParamTest#testRemoveTextureOverride": "da64ec6c27465cc3a5c26f55c2fba587e1de0e6b874e1027628ddd3becffbf3b",
+    "com.jme3.material.MaterialMatParamTest#testTextureMpoOnly": "da64ec6c27465cc3a5c26f55c2fba587e1de0e6b874e1027628ddd3becffbf3b",
+    "com.jme3.material.MaterialMatParamTest#testTextureOverride": "da64ec6c27465cc3a5c26f55c2fba587e1de0e6b874e1027628ddd3becffbf3b",
+    "com.jme3.material.MaterialMatParamTest#testWrongType": "a05b83f12c29d05916b0b1506e957eacbf280ada247de91169588cdf33e96ad4"
+  },
+  "fixture_hashes": {
+    "check.py": "b03a7524602414a8faf118034f4ec6556a77ea1ab88f7f8c81a32f8ee3051170",
+    "current_core.jar": "9cde2832fe235532430cc7607dfb0eba5fd868cf78643c84c44e7da195987d37",
+    "current_desktop.jar": "8c688e11bf057b23828da07631180c6e66df2be75b1851518169fa90dc68f3d3",
+    "desktop_resources.jar": "4c4d85013b9fb470b41cb1d10555c64bb6614cf828e4ed76361a638a325fd823",
+    "frozen_core.jar": "b5bc879c4c3248c9d0aaa98b969387fe96806d10fe9fe841f8c39760311525e8",
+    "frozen_desktop.jar": "771ea560290189c3e0965190b2b094039ad1d255d196c7121ee95b4293421f50",
+    "MaterialComparison.java": "b799667d181d171bbe710e4d5422949c0a8a6e9b573affc2bdd6157e85f6ee0b",
+    "report.py": "8f8bd457cb752eabeb112501f1399ffecfe206bb978beb106d91c7e634fea013",
+    "resources.jar": "bd830436fea6a8f83f02ea49399b0735aebd513d9c1cf6579244893fb46da0d5",
+    "test_resources.jar": "87630dce62d87e869b05d9fcb67ab807b3dc7b948eccb6c17f32724b47e0beb1",
+    "tests.jar": "f1bcefd7f32e32337051eee33df3e2c4b4b62374238e7cc569fdc3dd62d07c17"
+  },
+  "repeat": "r1 and r2 are identical. JDK 25, assertions on, AWT headless. Each isolated JVM exited 1 because the existing 26 failures were preserved.",
+  "reproduction": "Run the two commands in rerun from the engine checkout using Python 3. Use a fresh folder name per invocation. All 45 tests run unchanged in independent JVMs using project test bytecode, a verified baseline vs current core and desktop jar, same core and desktop resource jars, test resources and launcher_jars. The fixture paths are local ignored build outputs. The report records preexisting failures and does not waive them or assert full-core coverage."
+}

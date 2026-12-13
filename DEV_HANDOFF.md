@@ -1,3 +1,2082 @@
+## 2026-12-13 Startup action buttons
+
+- Engine base `a9ad63029` with local changes, SDK base `1173df65a`.
+  Restored the original artwork above the light settings panel, including
+  the prior RGI and fullscreen alignment. Styling is local to the two
+  action buttons. Their layout and action handlers are unchanged.
+- All 11 AWT dialog tests passed. The Windows Swing probe found no changed
+  pixels outside the buttons in 16 settings-panel comparisons. Keyboard,
+  selection and persistence checks passed. See the
+  [dialog verification](docs/validation/2026-12-13-scene-sdr-output.md#startup-dialog).
+  No SDK build or launch. Other desktop platforms remain unverified.
+
+## 2026-12-13 Scene SDR preferences and startup dialog alignment
+
+- Engine base `a9ad63029` with local RGI changes and SDK base `1173df65a`.
+  The SDK change for this fix is explanatory text only. No SDK build, export,
+  install or launch. TestGame sources, assets, render path and camera are unchanged.
+- SimpleApplication windows now resolve ShaderSrgbOutput and SrgbOutputDithering
+  from the selected World's saved options independently. Missing values inherit
+  live AppSettings. Detach or disable scene services to restore the fallback.
+  The final blit now uses BLIT_SRGB to avoid a collision with texture decoding's
+  global SRGB flag when using hardware conversion. No lighting or transfer math changed.
+- The RGI row has spacing only between its controls. The fullscreen mode combo
+  no longer shares the label's insets. English and Chinese layout checks passed.
+  See [window and dialog verification](docs/validation/2026-12-13-scene-sdr-output.md).
+  Output matched the preview encoder given the same linear input. The user's
+  screenshots still need identical inputs to establish the cause of large dark areas.
+- The user accepts Vulkan performance in real gameplay. Retain the older
+  offscreen timing series for diagnosis. Future comparisons should still
+  separate submission, GPU rendering and presentation per Windows P0.
+  Display with RGIBypass=false, SDK end-to-end testing, portable PSO collection
+  and prewarming, and FrameGraph-level parallel preparation remain open.
+  No new backend was selected or implemented in this change.
+
+## 2026-12-13 Vulkan window output, indexed textures and RGI selector
+
+- Engine base `a9ad63029` with local RGI implementation, sibling SDK base
+  `1173df65a`. This follow-up changes the engine only. No SDK build, export,
+  installation, launch or editor sign-off. Keep the v67 recorder policy.
+  See [output verification](docs/validation/2026-12-12-vulkan-output.md),
+  [raw timings](docs/validation/2026-12-12-vulkan-output.json) and
+  [usage](jme3-vulkan/README.md#display-output).
+- The desktop selector reads RGI in English and Simplified Chinese. API
+  selects the version. Windows Vulkan Display now accepts HDR requests,
+  including the startup checkbox, and negotiates FP16 scRGB when active
+  monitor levels and WSI support it. Shader sRGB stays the default for SDR.
+  Setting ShaderSrgbOutput false requests hardware sRGB. A scene's explicit
+  DisplayOutput wins. TestScene6 contains Sdr, so use Application on a
+  diagnostic copy to exercise the app preference. Canvas falls back to SDR.
+- The transfer submission now waits on the acquired image. The final blit
+  recording is reused per frame slot and swapchain image until its source
+  allocation or chain changes. The new Vulkan scRGB output material leaves
+  existing shaders and lighting calculations alone. Indexed material textures
+  remain opt-in and now include 2D, cube, 2D array, 3D and 2D depth comparison.
+  The earlier scalar-2D limitation below is historical.
+- Offline engine/example compilation and 273 tests passed, including 240
+  Vulkan, 10 AWT, 19 selected core and 4 foliage tests. Strict HDR and sRGB
+  switches, J3O output overrides, native present/ownership and typed sampler
+  checks passed on one Windows RTX 5080. The 100,000-model Bindless comparison
+  matched exactly with 16 descriptor writes. No debug counters were enabled
+  for throughput. Large timing variation and residual cross-backend pixel
+  differences remain. Neither proves a new regression or a general speedup.
+- Outstanding items include panel luminance, cross-monitor and hybrid GPU
+  testing, SDK preview, Vulkan Display with RGIBypass=false, and the deferred
+  GI boundary check. Preserve the P0 split between submission, GPU rendering
+  and presentation when resuming.
+
+## 2026-12-12 Fork sync and deferred GI boundary check
+
+- Fast-forwarded engine `dev_feature_rgi` to `a9ad63029` and SDK `master`
+  to `1173df65a`. Both still include uncommitted local RGI work. The remote
+  foliage changes and local RGI code compiled together. Offline Gradle
+  passed 229 Vulkan tests, 4 foliage tests and 19 selected core tests.
+  The SDK environment check located JDK 25 and this sibling engine.
+  Full SDK export, build, launch and editor verification remain user-owned.
+- The user explicitly deferred the [Probe GI boundary task](RENDERING_QUALITY_ROADMAP.md#待办probe-gi-体积边界的跨后端精度2026-12-12).
+  Keep the [phase 14 failure](docs/validation/2026-12-12-probe-boundary.json)
+  open. No receiver offset, shader change or test tolerance change was made.
+
+## 2026-12-12 Windows Vulkan material indexing and follow-up acceptance
+
+- Engine base `86c712f65`, SDK base `601734618`, with local implementation
+  changes. These are base identifiers, not new implementation commits. No
+  SDK build, launch, package or installation in this follow-up. See the
+  [consolidated evidence](docs/validation/2026-12-12-indexed-examples.md).
+  It supersedes the gray cubemap, bindless fallback, terrain start and
+  related example findings below. Keep v67 worker partitioning. The recorder
+  now also binds the indexed texture set. Do not restore v71 pooling.
+- Indexed scalar material sampler2D support is opt-in via Material or GPU
+  Scene. It uses a device table and per-draw parameter indices. Keep the
+  compatibility path on missing features, unsupported variants and capacity
+  limits. Read [Vulkan usage](jme3-vulkan/README.md#indexed-material-textures)
+  for the opt-ins. No shader assets or lighting math were changed. Only
+  approved capability checks changed in baked directional shadow capture
+  and playback. Vulkan FSR2 uses existing AMD kernels with source adaptation.
+  Frame generation is separate.
+- `jme.vulkan.preparedDrawDiagnostics` defaults to false. Set it to true
+  before VulkanDrv loads only for draw, worker and descriptor diagnostics.
+  Launch a fresh process without it for FPS runs. The diagnostic run wrote
+  16 texture slots for 100,000 models. The independent two-texture run
+  confirmed no writes during 64 stable frames. No cross-engine speed claim.
+- Offline Gradle verified compiler artifacts, compiled the engine and
+  examples, and passed 229 Vulkan and 19 selected core tests. An additional
+  legacy material suite reproduced the same 26 failures on the frozen
+  reference and current build. The historical 432 entries are coverage,
+  without blanket interaction, quality or performance sign-off.
+- Original-main rechecks, CPU output fixtures and paired readbacks are in
+  [the follow-up report](docs/validation/2026-12-12-indexed-extra.json).
+  GPU Scene fallback examples now mask both supported capability routes
+  temporarily. Their original Display assertions passed. Use
+  `-Drgi.example.captureWithAppState=true` only for examples that replace
+  the profiler. Use the separate RgiSwingOutputCheck JVM to verify the
+  example-owned images of the dual-panel, ray and memory cases.
+- TestGiProbeInterpolation phase 14 still fails on Vulkan at a volume
+  boundary. A diagnostic inward offset passed, but was not shipped. Keep
+  the existing probe code, shader assets and original oracle unchanged.
+  TestShaderImage lacks a working GL baseline. TestDeferredTerrainFeatures
+  still differs by up to 12 channel levels. Review residual pixel differences,
+  environment-dependent cases and the P0 timing variance before sign-off.
+  SDK GUI verification is user-owned. HDR and Vulkan Display with
+  RGIBypass=false still need separate verification.
+- [P0 timings](docs/validation/2026-12-12-indexed-scene6.json) use Scene6,
+  640x360 SDR Display and camera amplitude 0.125. Compare frame submission,
+  GPU rendering and swap separately. The fixed-frame GL RGBA hash matched
+  pre-Present GL. VK differed by 279 RGB pixels, maximum 7. An instrumented
+  short sample lost 37.053 GL FPS and the first uninstrumented long run
+  varied widely. In a subsequent isolated GL comparison only two of four
+  runs completed warmup and sampling. Historical GL 135.470 FPS and
+  current GL 130.840 FPS were within 10 FPS in that pair. Both logged
+  103 skipped stale Sponza lightmap overrides. Do not infer universal
+  performance or full lightmap parity. The runner now rejects early exits
+  lacking the requested sample count even if the JVM exits successfully.
+
+## 2026-12-12 Windows example output recheck
+
+- Across the 288 initial paired runs, only two entries had any frame with
+  nonuniform GL and uniform Vulkan. Both reproduce in
+  [the focused rerun](docs/validation/2026-12-12-example-output-recheck.json).
+  TestRenderToCubemap completes but outputs solid gray in all three Vulkan
+  captures. Diagnose the six-face render target and sky sampling before
+  accepting it. TerrainGridSerializationTest has content by frame 180 on VK.
+  Both log eight tile warnings. Compare at equal tile readiness in follow-up.
+- The original 12 flagged entries below are a separate set. TestBindlessRendering
+  reports bindless=false on VK. Local vulkaninfo on RTX 5080 reports API 1.4.357
+  with descriptor indexing, runtime arrays, sampled-image nonuniform indexing,
+  sampled-image update-after-bind and partially bound descriptors. VulkanDrv
+  does not expose the native feature. No engine or SDK source changes in this check.
+
+## 2026-12-12 Windows Present and example checks
+
+- Use [the checkpoint](docs/validation/2026-12-12-present-checkpoint.md)
+  and [compiled-run evidence](docs/validation/2026-12-12-present-followup.json).
+  Engine HEAD 86c712f65 and SDK HEAD 601734618 are bases of uncommitted work.
+  The v67 recorder SHA256 still starts 777f7f7f. Keep the compatibility fixes.
+  No shader assets or lighting algorithms changed in this work. No push.
+- Vulkan Display and native AWT Canvas share VulkanPresentationContext and WSI.
+  Canvas uses the existing LWJGL3 AWT bridge. Both reshape callbacks now run.
+  Native Windows SDR requires RGIBypass=true. HDR, other platforms and injected
+  device loss remain unverified or unsupported. SDK PreviewPanelsContext still
+  uses its generic host path. No SDK product build, launch or live device switch.
+- Tessellation control/evaluation, patch topology and control-point keys are
+  wired through the Vulkan adapter and driver. Factor sweep 5/9/3 matches GL
+  exactly. Offline Gradle resolves shaderc from the pinned native bundle.
+  JDK 25 engine/examples compilation and checksum verification passed.
+  All 214 Vulkan tests passed. See build/rgi-stage4-compile-r8.log.
+- The initial 12 flagged examples have scoped results across both backends.
+  Eleven met their respective checks including two offscreen adaptations and
+  a texture-unit fallback. TestRemoteCall fails on both. The 432-entry inventory
+  still does not establish functional or performance parity for all examples.
+- Old and current GL, plus VK, match on the fixed Display and 100% scale Canvas.
+  Default scaled Canvas differs at the client only. On moving Scene6 GL output
+  matches its baseline, GL vs VK differs on 279 of 230400 pixels in one capture.
+  Keep the long P0 runs below separate from the short instrumented rerun. Stable
+  FPS acceptance, Scene6 attribution and scaled Canvas behavior remain open.
+
+## 2026-12-12 earlier v67, SDK AWT and intended-function fixes
+
+- Latest user asks to restore from the isolated v67 code. Already done exactly:
+  VulkanParallelRecorder source matches retained pre-v71 source; original compiler
+  options generate all7classes identical to frozen v67. Proof/source hash below.
+  Keep later compatibility/Present fixes; this is not a whole-tree rollback.
+- Engine/examples final full Gradle compile passed in52s, including AWT SPI,
+  synchronous readback correction and exception-safe WSI close. Failed shell and
+  Gradle daemon startup attempts are retained separately; they are not test passes.
+  See build/rgi-present-v67-gl-compile.log and its before-readback archive.
+- SDK's five integration sources pass targeted compilation, including the durable
+  tools/rgi/compile-sdk-preview-check.py. Actual SDK PreviewPanelsContext runs in
+  an isolated application: historical GL/current GL/VK source and own AWT client
+  RGB all match (build/rgi-sdk-panels-native-r2). No SDK export/build/install/start.
+  RGI combo is implemented for next-start preference, not live device migration.
+  The optional user question remains unanswered; restart is the stated assumption.
+- Long Scene6 ABCCBA controls complete. Each renders120seconds before2000warm/
+  10000samples; GLbefore580.766/381.907, GLafter398.516/556.362, VK508.329/835.160FPS.
+  Equal-frame pooled rates460.797/464.393/631.990 respectively. Large same-code
+  variation prevents stable10FPS acceptance/causal attribution. GPU queries off;
+  instrumented P0 timings remain separate. Warmup-dependent images differ even
+  between old GL controls; use deterministic native/client checks for pixels.
+- Purpose-specific original-main checks: native TestApplication both APIs passed
+  previously. BareBones and AppStates now pass initialization/update/destruction
+  assertions with explicit offscreen adaptation. RemoteCall hits the SAME locked
+  Serializer registry failure on both APIs, excluded from VK-only defects.
+- Four actual GPU feature examples run100000models/266665geometries, static/moving
+  off/on. Fixed Vulkan synchronous readBufferData during an active pass by calling
+  suspend at that explicit readback boundary only; ordinary draw work unchanged.
+  Native RgiBufferUploadCheck verifies draw/read/draw and final green pixels.
+  Both APIs then pass MDI1216->256draws, compaction1216->657commands, material merge
+  256->96draws; image changes0within backend. Bindless example passes VK texture
+  unit fallback; native bindless is NOT implemented. Do not treat it as supported.
+  Evidence: rgi-present-gpu-functional-r2, rgi-present-gpu-functional-fixed-r1,
+  rgi-present-functional-fixed-r2 under build. Failed runs/startup failures retained.
+- No all-example/stage4/FPS completion claim. Native Vulkan Canvas/HDR, tessellation,
+  full interactions/feature coverage, remaining pixels and stable performance
+  remain. Existing v67 test52 + controller/lifecycle/dialog27 passed; newest
+  readback fix uses native functional regression, not those unit tests alone.
+- Final Gradle classes also pass native ownership/resize/client-pixel reruns in
+  build/rgi-present-final-native-r1 (89/148native presents, generation2). WSI close
+  releases children even if drain fails; device-loss fault injection remains open.
+  Latest per-example functional evidence is preserved in
+  docs/validation/2026-12-12-present-functions.json.
+- Compatible pair remains UNCOMMITTED workspace engine+SDK; git HEADs are not the
+  implementation revisions (engine86c712f65, SDK601734618). No push. Keep shaders/
+  lighting algorithms and unrelated edits. Full details/usage/limits in
+  docs/validation/2026-12-12-present-checkpoint.md and SDK readme.
+
+## 2026-12-12 follow-up: actual client pixels, examples, final compile and long FPS queue
+
+- Native own-window client checks now pass in build/rgi-present-client-r1:
+  GL historical/current, VK native,4xMSAA, resize and ownership restoration.
+  Client RGB pixels match exactly; GDI alpha normalized255. HDR client capture
+  remains uniform/unverified, while the existing FP16 scRGB route ran. GL Canvas
+  historical/current client/source pixels match in build/rgi-present-gl-canvas-hdr-r1.
+- Original TestApplication exposed an introduced GL hidden-offscreen swap null
+  endpoint. Fixed it by retaining its legacy native swap without a Display
+  endpoint. build/rgi-present-original-application-r2 now finishes Display,
+  automatic fullscreen(-1,-1) and Offscreen both APIs with no application error
+  marker. Optional SaferAlloc dependency missing in this diagnostic cp still
+  emits startup allocator warnings; do not classify them as Present errors.
+-27controller/context/settings/dialog focused tests plus52v67/compatibility tests
+  pass. New failure tests preserve primary close errors and restore native WSI
+  ownership after failed detach. GL teardown continues after provider failure.
+- Vulkan now supports current-monitor automatic fullscreen size, selected monitor
+  positioning, exclusive/borderless selection and reused SDL joystick input.
+  Same-size restart drains native copies before replacing composition images.
+  Presentation closes before application/device cleanup. Multi-window/DPI and
+  full input coverage remain pending. See validation checkpoint for scoped claims.
+- Latest full engine/examples Gradle compile passes (1m19s), before the new
+  AwtPanelsContext.selectRenderer SPI source edit below. Subsequent compilation
+  must wait for active FPS sampling to avoid contaminating it.
+- Long test active: tools/rgi/run-present-scene-check.py
+  build/present-scene6-long-abccba.json; exec session7792. Each run renders at least
+ 120seconds, then2000warm frames and10000samples. Order historicalGL,currentGL,
+  currentVK,currentVK,currentGL,historicalGL. Uses actualDisplay640x360/Forward,
+  moving camera0.125, no GPU queries/window timing for throughput. Raw logs show
+  large same-VK variation (508vs835FPS); do not attribute cause or accept performance
+  before complete paired controls. Core Material/RenderManager/OpenGLDrv/GLRenderer/
+  MatParam/UniformBindingManager are byte-identical between the historical freeze
+  and current build. CPU-frequency/system investigation remains deferred.
+- SDK source work has begun while performance samples use unchanged compiled
+  paths. Added engine AwtPanelsContext.selectRenderer SPI; default remainsGL32,
+  actual host receives resolved settings. SDK preference/combo and optional Vulkan
+  library/export entries exist but are NOT compiled/validated yet. No SDK build.
+  Optional async question about restart vs live switching remains unanswered;
+  after waiting, stated assumption is restart SDK to apply, preserving open session.
+  See SDK handoff. Need targeted compile and native generic AWT GL/VK test afterward.
+- Next: finish long FPS controls; compile/test AWT SPI+SDK changes; continue intended
+  behavior checks on former problematic examples. Do not confuse sources, current
+  Gradle classes, WIP diagnostic classes and frozen v67/pre-Present references.
+
+## 2026-12-12 RGIPresent native window progress (active, not full acceptance)
+
+- v67 restoration is exact, not a toggle: VulkanParallelRecorder source hash
+  777f7f7fec90551c084700428588144e7427e9a2289445afc026ac91277831f6;
+  seven generated classes match frozen v67. Keep later compatibility fixes.
+- Added VulkanWindowContext, VulkanSwapchain and platform surface provider.
+  Device creation enables platform/swapchain extensions and selects one graphics,
+  compute and presentation-capable family. WSI uses3fenced copy slots, acquire
+  semaphores per slot and present-finished semaphores per IMAGE. CPU worker
+  submissions are joined before native queue access; no per-frame queue idle.
+  Resize/provider replacement/cleanup drain explicitly. MSAA resolves on GPU.
+- Native output now uses linear RGBA16F composition and the existing unchanged
+  Common/MatDefs/Blit material for SDR transfer/dithering, followed by the WSI
+  bottom-to-top origin conversion. Initial raw-UNORM presentation was incomplete;
+  scene readback alone did not verify final color. Do not call it a final-output
+  pass. Current Vulkan encoded output equals GL native front bytes in the fixed
+  no-MSAA fixture, SHA25657805b5b368c1ab544cd7c6541b21905fae09748cb8b693df5ee74a75fe93590.
+  Vulkan evidence reads the encoded GPU target, NOT an OS/compositor front buffer.
+- Native tests build/rgi-present-native-transfer-r1: all6runs exit0, same fixture
+  class SHA. GL before/after and VK1.0/1.3 scene images byte-identical. Native
+  vkQueuePresent counter158for ordinary forwarding; provider ownership release/
+  restore89presents and2generations; MSAA+two resizes148presents/2generations.
+  Dedicated4xMSAA final-output cross-backend front comparison is still pending.
+- Earlier build/rgi-present-window-lifecycle-r2 passes GL historical/current
+  resize/restart and4xMSAA plus VK4xMSAA/resize. Initial r1GL test asserted1detach
+  but full GL context restart correctly detached/reattached on each restart;
+  corrected fixture expects3. An initial baseline used an older fixture and is
+  invalid for resize evidence; retained logs, corrected same-fixture r2.
+- RGIVulkanPresentAccess exposes borrowed native handles/source and explicit
+  releaseNativeSwapchain for a provider-owned replacement. Removing/replacing a
+  provider restores the native chain; plugin owns its own WSI and GPU drain.
+  This supplies extension points, not FSR integration. HDR, Canvas/embedded VK,
+  RGIBypass=false display and exact sync-interval overrides remain unsupported.
+- SdlInputHost separates existing SDL keyboard/mouse from GL context types;
+  old LwjglWindow constructors stay binary-compatible. Vulkan reuses bundled SDL
+  through jme3-lwjgl3 without creating GL. Multiple-window event routing, joystick,
+  fullscreen/monitor/DPI, minimized/error paths need further acceptance.
+- AppSettings VULKAN_10..14 plus desktop factory route Display/Offscreen explicitly;
+  requested versions are checked, never silently downgraded. Startup dialog RGI
+  and API selectors retain each backend choice, save/restore/cancel semantics.
+  Vulkan HDR selection disabled. SDK Viewer3D integration is NOT implemented.
+- 25targeted controller/context/settings/dialog tests pass in
+  build/rgi-present-window-wip/unit-r7-registry.log. First dialog run hit sandbox
+  Windows Preferences access denial; approved isolated retry passed all25.
+  Prior52v67/compatibility regressions passed before new WSI; re-run after changes.
+- Full Gradle compile passed once after initial WSI, before final composition/API
+  changes. Latest full compile is currently running (build/rgi-present-v67-gl-compile.log).
+- Preliminary native GL FPS8runs: old frame-loop means0.487/0.499/0.482/0.530ms;
+  new0.491/0.502/0.492/0.492ms. Same trivial640x480window,20000samples after10000
+  warm frames; aggregate new is faster but old control varies materially.
+  This is NOT P0-segmented or comprehensive FPS acceptance. Scene6/3200Draw,
+  HDR/Canvas and stable matched P0 CPU/GPU/present timing remain outstanding.
+- Current follow-up order: finish native Present correctness/lifecycle/performance,
+  purpose-specific original example checks, then SDK Viewer3D integration.
+  User builds SDK; no SDK export/build/install/start. Preserve shader/GI algorithms.
+
+## 2026-12-12 active RGIPresent task; v67 explicitly restored
+
+- Latest user scope: implement real Vulkan Present plus a backend-neutral custom
+  RGIPresent framework referencing local UE5; verify GL old/new FPS and pixels,
+  then Vulkan, then purpose-specific example checks, then SDK Viewer3D backend
+  dropdown beside render path and startup dialog backend/version selectors.
+  Do not stop after a finite checkpoint. SDK build/export/install/start remains
+  user-owned; targeted compilation/native diagnostics are allowed.
+- User explicitly requires v67 as the integration base, excluding v71. Restored
+  VulkanParallelRecorder.java byte-for-byte from
+  build/rgi-pass-snapshot-pool/source-before/VulkanParallelRecorder.java.
+  Its7classes freshly compiled with the original JDK25/release17 match frozen
+  v67 classes exactly: build/rgi-v67-recorder-source-proof/proof.json.
+  Source SHA256777f7f7fec90551c084700428588144e7427e9a2289445afc026ac91277831f6.
+  v71 source/tests archived under that proof directory/excluded-v71. Keep all
+  later compatibility fixes (geometry/sampling/readback/SDSM/index formats).
+  v67 manifest155entries stays untouched. Do not describe the older current
+  workspace as purev67; subsequent builds are v67+compatibility+Present.
+- Migrated VulkanParallelSnapshotTest to test the immutable/private v67 contract
+  using reflection.52targeted regression tests pass after restoration in
+  build/rgi-present-v67-regression/unit.log. Other Vulkan sources have NOT yet
+  received real window/swapchain code.
+- Local UE5 M:/Sources/unrealengine5 is5.6.1. Read CustomPresent in RHIResources.h,
+  VulkanViewport::Present and FSR3 plugin present header. Need acquire/submit/
+  present synchronization and provider-owned native access, resize, advancement,
+  cleanup boundaries; not an actual FSR3/FSR4 integration claim.
+- New core RGIPresent, RGICustomPresent, RGIPresentDriver,
+  RGIPresentController, default JmeContext.getRGIPresent accessor implemented.
+ 7contract tests pass in build/rgi-present-contract-direct/run.log. Gradle core
+  test's unrelated Groovy worker crashed0xC0000005; Java sources/test compile
+  succeeded and direct target runner passed. Do not claim full core tests passed.
+- LwjglWindow SDR/HDR and LwjglCanvas swap sites now route through RGIPresent.
+  Native swap implementations retained. Default no-provider path does no per-frame
+  resource copy or GPU wait. RGIOpenGLPresentAccess exposes borrowed SDL/GL handles.
+  Provider restore on native context restart implemented, not yet native-tested.
+  Core/GL/examples compilation passes build/rgi-present-gl-compile.log, but later
+  front-readback diagnostic edits and restored v67 still need the full build.
+- Frozen pre-Present classes: build/rgi-present-baseline-20261212,1721files.
+  This GL reference is pre-change; frozen Vulkan there is pre-restorationv71 and
+  MUST NOT be used as the new Vulkan baseline. Use restoredv67 instead.
+- Native TestRGIPresent example and tools/rgi/{freeze-present-baseline,
+  prepare-present-window-check,run-present-window-check}.py added.
+  First GL before/default/custom runs all exit0;9scene captures byte-identical,
+  hash6340ef25c74f286466b4da47d7864e089ba4db75b3b8ae0d30334babb4642abd.
+  Provider forwarding/one deliberate skipped swap/restoration callbacks pass.
+  OS screenshot attempt had DPI coordinate mismatch and was INVALID; PNGs were
+  removed, reason recorded in build/rgi-present-gl-window-ab/invalid-screen-capture.json.
+  Never call those screen captures passed. Fixture now reads only the window's
+  native GL front buffer via reflective GL11/GL30, restores read bindings and
+  requires nonuniform output. This latest diagnostic is not compiled/run yet.
+  No GL FPS acceptance yet. User reiterates pixel identity and old FPS, previous
+  tolerated max10FPS regression; use matched P0 submit/GPU/presentation ABBA.
+- SDK PreviewPanelsContext default requests GL4.3 on Windows/Linux, GL3.3 on macOS,
+  existing jme.sdk.previewOpenGL override3.3/4.3. Viewer3D must show only OpenGL/
+  Vulkan and preserve this default. No SDK source changes yet. Read SDK AGENTS/
+  DEV_HANDOFF already; Lemur/dual-GUI/Agent backlog stays deferred. Before SDK
+  dependency integration also read its readme/build scripts/local-engine.gradle.
+- Current work is incomplete. Next: compile/retest native front GL capture, old/new
+  FPS and lifecycle/HDR/Canvas; then implement Vulkan surface/swapchain/context
+  and settings version negotiation, examples, SDK. See docs/RGI_PRESENT_IMPLEMENTATION.md.
+- Purpose audit tool/tools/rgi/RgiFunctionalMain draft exists; draft not compiled
+  or run. It does not count as purpose-based acceptance; user reordered it AFTER
+  Present implementation. Prior432entry coverage was attempts, not432passes.
+
+## 2026-12-12 validation scope correction: test each example's intended behavior
+
+- User clarifies that not every example needs visual acceptance. Determine its
+  intended behavior first: application lifecycle, AppState, networking, Canvas
+  integration, or GPU rendering feature. No uniform screenshot gate for all mains.
+- Canvas requires real embedded-context creation, resize/input/lifecycle checks.
+  RemoteCall requires successful RMI, application-queue scene attachment and
+  error handling; exact scene pixels are not its acceptance criterion.
+- Bindless/CommandCompaction/MaterialMerging/MultiDrawIndirect share a benchmark
+  launcher. Their original Vulkan entry is blocked by missing Display context;
+  that does not prove four separate feature failures. Verify actual feature
+  activation, expected work/counts and off/on correctness with a suitable
+  fixture; image/performance checks apply where relevant. A fallback path alone
+  cannot certify the named GPU feature.
+- The432entry first-pass coverage count includes scoped startup attempts; it
+  does not mean all432intended functional tests completed. Window-blocked cases
+  remain functionally unverified. Shared GL errors and fixture limitations stay
+  separate from Vulkan-only functional defects.
+
+## 2026-12-12 first-pass432inventory covered, acceptance incomplete
+
+- All432frozen baseline entries have an attempt/startup or finite run outcome;
+  unattempted0. See docs/validation/2026-12-12-example-inventory-status.md.
+ 392capture pairs:288both run,106exact nonuniform,14matching blank,168unclassified
+  images.98both fail the fixture; do not call all98GL renderer bugs.
+- Vulkan-only constructor failures remaining: MonitorApp and TessellationShader.
+  Original Display/Canvas mains additionally expose the missing Vulkan window
+  context. Do not fake offscreen results as window acceptance.
+- Packed HDR (RGB16F_to_RGB9E5/RGB111110F and supplied packed data), RGB565/RGB5A1
+  compatibility uploads added; ImageRaster now runs both. Residual maxRGB4 is
+  unclassified.51targeted tests pass in build/rgi-example-packed-complete/unit.log.
+- Latest full engine/examples compilation passes:
+  build/rgi-example-inventory-final-gradle-r5.log. Earlier JDK21probe and Gradle
+  daemon handshake failures retained; successful run disabled Gradle's own
+  instrumentation agent only for that build, not engine or system settings.
+- Frozen v67:155hashes intact. No SDK build/launch or authored shader edits.
+- Continue window/tessellation support and image/harness isolation. FPS paused;
+  future timings must separate P0 CPU submission, GPU rendering and presentation.
+
+## 2026-12-12 inventory completion follow-up (active)
+
+- The348-case constructor/lifecycle queue finished. Final432-entry accounting
+  also includes CPU mains and separately scoped original-main startup/lifecycle
+  checks; remaining special mains are still running. Recompute using
+  tools/rgi/summarize-example-inventory.py. Neither an attempt nor startup timeout
+  means renderer acceptance; image differences and window limitations remain.
+- SDSM fitter now compiles and runs both original example backends. Generated
+  canonical uniform/block declarations preserve unchanged compute shader logic.
+  Compute binding restoration prevents depth sampler leakage into later draws.
+  Native1/4cascade comparisons with assertions pass; original example images
+  still differ (max39), so whole-scene pixel parity is NOT accepted.
+- Depth16/24/32F/24Stencil8 float readback and RGBA16F-to-RGBA32F readback are
+  implemented. Guarded native GL/VK checks pass, including HDR and negative alpha.
+  GiSpecularOcclusion and ProbeLightmap now run both. Existing GI algorithms intact.
+- New runnable TestRGISdsm and :jme3-examples:rgiSdsmSmoke exercise the native
+  comparison; this newly added example is outside the frozen432baseline.
+  Previous full Gradle compile passed build/rgi-example-sdsm-final-gradle.log.
+- Surface card capture requires GLSL330, MRT and float textures, no longer an
+  OpenGL33 API flag. All five affected Vulkan examples now run. SurfaceMaterialMaps
+  had a GL process startup crash on the first retry; a fresh paired retry runs both.
+  Other image differences remain unclassified. No capture shader algorithm changes.
+- Vulkan Luminance8/8Alpha8/16F/32F/16FAlpha16F uploads now expand channels only
+  at resource upload.48targeted tests pass in build/rgi-example-luminance-r2/unit.log;
+  MultiPostWater and SurfaceMaterialMaps paired native retests run both.
+  Full current compilation retry pending after transient JDK21probe failure.
+- Original-main comparison explicitly chooses desktop GL45 (preserving requested
+  context type); initial default ANGLE runs missed libEGL.dll in diagnostic native
+  directory. Those are harness setup failures, not OpenGL engine failures.
+  Vulkan Display/Canvas remain unsupported and are recorded, never faked offscreen.
+- LOD bake passed in an isolated build-directory tree, preserving testdata assets.
+  ParallelTangentGeneration completed10serial/parallel iterations but its original
+  executor keeps the JVM alive; bounded runner timeout is recorded separately.
+- No SDK builds or launches. Frozen v67 manifests stay unchanged. FPS remains paused.
+
+## 2026-12-12 continued inventory and backend services (in progress)
+
+- User again requires all241previously outstanding candidates handled before
+  stopping, then a Vulkan-only issue list with matching OpenGL problems excluded.
+  Current queue68701 remains active; recompute counts from durable summaries.
+  Do not treat attempts, harness limitations or source audit as renderer passes.
+- Per-unit texture target bindings now preserve independent2D/cube/array/3D
+  values, with target index reflected once per program. This fixes g_ShadowAtlas
+  accidentally receiving a cube bound at the same logical unit. EnvironmentSource
+  Capture now runs both APIs with3byte-identical images. VirtualJoystick also
+  runs both but still has image differences. Raw previous failures retained.
+- Asynchronous Vulkan BufferReadback records an independent coherent GPU copy;
+  normal frame submission progresses it. Poll never flushes/waits, source updates
+  or deletion preserve the snapshot, abandoned requests retire after GPU use.
+  Ticket close does not interrupt a render pass; device cleanup invalidates it.
+ 44targeted tests pass, plus actual GL/VK guarded update/delete/abandon checks:
+  build/rgi-compatibility-resource-r2/run.log. Initial diagnostic incorrectly
+  requested unsupported GL explicit resource submission; corrected to diagnostic
+  GL flush and ordinary VK postFrame. Failed attempt retained separately.
+- Single-sample2D read-only-depth feedback now lazily copies depth into a private
+  sampled child. Writes/clears/copies invalidate it; PSO-change event handles depth
+  writes without per-draw resource scans. Child retires with source. No filter or
+  authored shader changes. Writable depth/color/MSAA/stencil/array feedback still
+  rejects. SoftParticles now runs both; image differences remain unclassified.
+- HiZ diagnostics now run both APIs. Whole capture differs in live timing HUD;
+  separate hideGui=true3D-only captures are3/3byte-identical. This is not GUI or
+  whole-image byte parity. Raw ordinary HUD captures remain. RefEnv retest waits
+  actual LightProbe readiness before warmup/capture; both APIs exit normally.
+- GI bake exposed missing Depth32F readback from depth attachments. Implemented
+  native D16/D24/D32depth-aspect conversion to float without changing GI/lightmap.
+ 46targeted tests and actual cropped guarded GL/VK readback checks for Depth16,
+  Depth24, Depth32F, Depth24Stencil8 pass: build/rgi-depth-resource-check/run.log.
+  GiSpecularOcclusion now runs both. Fresh full Gradle compilation of this depth
+  stage passes build/rgi-example-depth-gradle.log after transient JDK21probe
+  failures. SDSM service work started AFTER that compile; do not claim its full
+  build/acceptance yet. All authored shaders and PBR/GI/lightmap algorithms intact.
+- TestSdsmDirectionalLightShadow exposes an actually missing Vulkan SDSM service.
+  VulkanSdsmFitter reuses existing unchanged reduction/fit shaders, buffer tickets,
+  same result decode and delayed-holder policy. Adapter computes sampler access
+  outside render passes. Initial source compile caught checked TextureUnitException;
+  corrected, target validation still pending. Do not claim SDSM accepted.
+- Scope-audit-only manifest docs/validation/2026-12-12-special-example-scope.json
+  contains40special entries (11CPU mains executed,29not renderer tested by audit).
+  Source audits/launchers/network entries are not automatically runtime passes.
+  Remaining original-main/window adapters still needed. Vulkan display/window
+  coverage gap remains (MonitorApp); no SDK build/launch or v67 changes.
+
+## 2026-12-12 deferred Hi-Z optimization requested
+
+- User asked to add Compute-based Hi-Z pyramid construction and asynchronous
+  compute-queue evaluation to future optimization work, not implement them now.
+  See RENDERING_QUALITY_ROADMAP.md section 待办优化：Hi-Z Compute 构建与异步计算评估.
+  Current reduction uses fragment passes; culling uses64-thread compute groups
+  on the same graphics/compute queue. Example testing and Vulkan fixes continue.
+
+## 2026-12-12 ongoing inventory: RGB targets, unset samplers, CPU skinning and byte indices
+
+- Queue remains in progress, not full example/window/FPS acceptance. The latest
+  reported checkpoint was162of432entries attempted:154GL/VK pairs,8CPU mains,
+  119pairs running and41exact nonuniform captures;270not yet covered. Recompute
+  with tools/rgi/summarize-example-inventory.py rather than reusing this snapshot.
+- RGB8 attachment/readback fix compiled through Gradle successfully in
+  build/rgi-example-rgb-gradle.log. Six guarded native readbacks and DepthStencil/
+  MRT three-frame exact captures pass. Frozen queue predates all fixes below.
+- Unset non-shadow sampler fallback now matches reflected2D/cube/array/3D view
+  dimension instead of always using2D. Actual reflect/tex3D material diagnostics
+  and six RGB readbacks pass in build/rgi-unbound-sampler-check. No GI/PBR shader
+  logic edits. Multisample/shadow fallback breadth is not accepted by these tests.
+- DeferredPBRShading/ShadingModel/SimpleDeferredLighting capture previously stopped
+  before async probe readiness on VK, leaving background callbacks pending. Opt-in
+  awaitReadyProbes waits for existing probes and60warm frames before captures;
+  all three now exit normally on both APIs. Images still differ, unclassified.
+  See build/rgi-example-{pbr-ready-probes,simple-deferred-ready}. This is fixture
+  lifecycle correction, not a light-probe algorithm change or FPS acceptance.
+- Empty software-skinning bind-pose VertexBuffers may have null format. Snapshot
+  stores sentinel instead of dereferencing null.40targeted tests and full engine/
+  example Gradle compilation pass. Issue2076/HWSkinning now run both APIs, channel
+  max2/1, not exact. build/rgi-example-software-skinning-fixed preserves captures.
+- Native8-bit index support is optional; compatibility uploads now widen CPU
+  UnsignedByte indices to16bits, scale byte offsets, retain existing revision and
+  lifetime caching. Conversion happens only on upload, not on stable draw replay.
+  GPU-only8bit storage aliases explicitly unsupported.41targeted tests pass in
+  build/rgi-example-index-fix/unit.log. All5affected Bullet retests run both
+  APIs in build/rgi-example-byte-indices-fixed; physics images remain measured,
+  not all exact. Separate unchanged/changed/unchanged index upload fixture has
+  four byte-identical GL/VK images including indices128/255, with actual image
+  change after data update: build/rgi-byte-index-check/run.log. Full engine and
+  examples Gradle compile passes in build/rgi-example-index-gradle.log. Initial
+  wrapper-lock sandbox denial and shell startup failures preserved separately.
+- TestRGIResources actual finite original main passes both APIs, two captured
+  extents byte-identical: build/rgi-resource-main-check. Constructor capture
+  timeout had been a self-stop harness mismatch, not an engine failure.
+- TestMonitorApp remains a true Vulkan window/display coverage gap: current
+  offscreen context reports no monitors; do not fake window acceptance by changing
+  the display list. Audio-disabled/GUI/canvas harness outcomes likewise do not
+  establish the normal original main is broken on OpenGL.
+- SDK not built/launched. Frozen v67 remains intact. Continue exhaustive queue and
+  targeted Vulkan repairs; do not end at a finite batch boundary.
+
+## 2026-12-12 exhaustive example queue in progress (do not stop at a batch boundary)
+
+- Latest user explicitly asks to keep running until the inventory is exhausted.
+  Both-API initialization failures or blank outputs need no backend fix when
+  they truly match the OpenGL baseline. Harness incompatibility/compile errors
+  must not be relabeled as OpenGL failures. Confirmed specification-permitted
+  differences may remain; unexplained Vulkan-only failures still require repair.
+- Continuous serial queue tools/rgi/run-example-inventory.py uses
+  build/example-remaining.json, output build/rgi-existing-example-remaining.
+  348remaining application-type entries queued after44prior cases; output summary
+  is checkpointed after each backend. Queue INCOMPLETE at this handoff checkpoint.
+  40special entries listed in build/example-special-entries.json need separate
+  main/launcher/backend-not-applicable classification. Do not claim432accepted.
+- Isolated processes preserve90second timeouts, native startup failures and
+  captures. Only exact Windows0xC0000005/process-creation failures auto-retry once.
+  The existing60second in-app lifecycle timeout remains. A self-stopping example
+  may legitimately never reach the capture gate: classify its actual main/logic,
+  rather than treating the capture adapter timeout as an engine defect.
+- TestDepthStencil GLran/VKfailed with unsupported RGB8 color target. Added
+  four-byte native storage with opaque-alpha sample view and identity framebuffer
+  view, plus correct native readback sizing/RGB packing/opaque RGBA output.
+  build/rgi-example-rgb-target-regression now has exact3frames for DepthStencil
+  and existing MRT.6real GPU readback cases cover widths1/3/8, crops, RGB/RGBA,
+  output guards and alpha=1: build/rgi-rgb-readback-check/run.log.30targeted tests
+  pass in build/rgi-example-rgb-fix-r2/unit.log. Full Gradle compilation requested
+  again in build/rgi-example-rgb-gradle.log; check final result before claiming.
+- Frozen queue classpath still uses batch-fix-2 so RGB8 failures encountered later
+  need retest with build/rgi-example-rgb-fix-r2/classes prepended. Do not overwrite
+  in-use/frozen overlays or alter v67. Main queue excludes this later fix on purpose
+  for reproducibility; source is patched. New runner logs replacement of the
+  configured fixed timer, but the already-running queue compiled its runner before
+  that logging addition. BatchNode explicitly sets NanoTimer, so image differences
+  can include mismatched animation times; not automatically a Vulkan regression.
+-8CPU-only mains ran once with assertions: masked animation layers, spatial clone,
+  Cloner, IDList, ray collision, GI projection, material compare, half-float input.
+  All exit0, tools/rgi/run-console-examples.py and build/rgi-console-examples.
+  These are backend-not-applicable results, not GL/Vulkan image acceptance.
+- Still preserve shader/PBR/GI/lightmap/EnvironmentLight code and v67; FPS paused,
+  SDK builds user-owned. Continue queue and fix Vulkan-only faults; do not end
+  just because a finite group is complete. Updated durable aggregate remains to
+  be generated after further queue results. Prior44case report remains valid.
+
+## 2026-12-12 example batch2: DDS cube, SSAO declarations and luminance MRT fixes
+
+- Latest user asks to continue other examples and fix their issues; confirmed
+  specification-permitted GL/Vulkan differences may remain. Do not infer that
+  any small or unexplained difference is accepted. SDK builds remain user-owned;
+  FPS tests remain paused, and P0 submission/GPU/presentation separation still
+  applies when performance work resumes. No authored shader, PBR/GI/lightmap or
+  EnvironmentLight logic changed. Frozen v67 manifest155entries still exact.
+- Added24existing constructor/lifecycle cases: OBJ/MonkeyHead/HoverTank, primitive
+  shapes/billboard, hardware skinning/morph, simple/spot lights, three legacy
+  shadow examples, Bloom/Fog/SSAO/DOF/Cartoon/ToneMap/RTT/MRT/Poster/Contrast.
+  First pass build/rgi-existing-example-batch-2:24attempted,7VKinitialization
+  failures (allGLrun),3exact cases. Raw failures retained.
+- Fixed three common backend defects: DDS cube Image.depth=6metadata is accepted
+  for six independent2Dfaces (genuine single-buffer volumes still rejected by
+  2D path); valid uniform vec2[4] name syntax is normalized like vec2 name[4];
+  Luminance8 color attachments use R8 storage, R/R/R/1sample views and separate
+  identity attachment views. Swizzled views are never used as framebuffer views.
+  Added tests for cube face bytes/depth rejection and both array syntax layouts.
+- build/rgi-existing-example-batch-2-fixed-r2 reran all7failures on both backends;
+  all now run. MRT has three exact nonuniform captures. Others retain measured
+  differences; Bloom/Fog/DOF large RGBA maxima mostly alpha, RGBmax5/3/3atframe60;
+  SSAO RGBmax7. Do not claim all strict image acceptance or dismiss these as known.
+-30targeted compiler/texture/geometry/core tests pass, log
+  build/rgi-example-batch-fix-2/unit.log. Engine Vulkan/examples Gradle compilation
+  succeeds, build/rgi-example-batch-2-gradle-r2.log (68tasks). First Gradle attempt
+  failed local JDK21probe; retry used same installed paths and passed. Windows
+  still intermittently fails subprocess creation/0xC0000005; retain failure logs.
+- RgiExampleSmoke optional rgi.example.morphSweep changes nonzero geometry morph
+  weights before spatial updates, defaultfalse. Separate actual TestMorph run:
+  build/rgi-example-morph-sweep, both APIs render three distinct images and run;
+  crossAPI differences max3, not exact. Original TestMorph default zero weights
+  cannot alone certify dynamic updates. Main-method/input/window acceptance still
+  separate. Runner compile error from first callback insertion retained in
+  build/rgi-existing-example-batch-2-fixed/compile.log; corrected before actual runs.
+- Durable aggregate docs/validation/2026-12-12-existing-example-progress.json:
+  44of432candidates covered,44run on both APIs,17exact nonuniform capture cases,
+  388not covered. Earlier20/412numbers are superseded for this batch. No FPS,
+  complete interaction, or all-example acceptance claimed. Next: broaden instance,
+  batching/stencil cases and investigate unclassified image/alpha differences.
+
+## 2026-12-12 Scene6 sampling isolation and allowed API differences
+
+- User now accepts confirmed, specification-permitted GL/Vulkan implementation
+  differences without forcing a fix. Do not treat unexplained differences as
+  accepted. Preserve v67 and authored shader/PBR/GI/lightmap behavior. FPS long
+  runs remain paused; current image-only captures are not performance acceptance.
+- tools/rgi/VulkanMipReadback.java reads encoded native mip payloads separately
+  from shading. Synthetic linear RGBA8 levels0..6 are exact; generated sRGB
+  levels1..6 differ by at most1. OpenGL framebuffer blit and Vulkan image blit
+  are exact for all these sRGB levels; GL glGenerateMipmap differs from both.
+  Khronos permits implementation-specific mip reduction and anisotropic filtering.
+  This fixture does not prove all devices/formats or all Scene6 differences.
+- Scene6 material inventory:69images already have supplied mip chains. Native
+  readback checked751levels with zero skips/mismatches: GL/VK and source upload
+  payloads exact. Raw logs build/rgi-scene6-uploaded-mips/run.log. This validates
+  uploaded BC data, not hardware BC decoding/filtering or generated GI resources.
+- Finite640x360 no-fog captures: normal6716differentRGBpixels; no material
+  anisotropy6716; no material mip sampling5593. Disabling saved postprocessing
+  gives1780differentRGBpixels, including4pixels with RGB channel delta>20.
+  Maximum RGBA delta230 includes alpha: GL default target returns255 while VK
+  retains varying alpha. Do not present this as230RGB error. Explicit matching
+  targets and CPU rays at the four outliers are the next isolation step.
+- New benchmark-only diagnosticPostFilters retains selected filter class names
+  or disables all with none; unchanged is default. diagnosticPixelRays logs mesh
+  intersections, not shader alpha discard or deformation. Source assets never
+  saved. No runtime shader/GI changes in these diagnostic additions.
+- Valid captures build/rgi-scene6-texture-isolation-r2 and inventory/no-post/
+  no-shadows companions. Initial rgi-scene6-texture-isolation was INVALID because
+  published testdata shadowed project Sponza on VK classpath. Fixed before R2;
+  preserve invalid attempt, never use its images/performance as acceptance.
+- Durable report docs/validation/2026-12-12-scene6-mip-isolation.json. Example
+  coverage remains20of432in this batch,13exact captures;412not yet covered.
+  No new full-example, interaction or FPS acceptance has been claimed.
+- Explicit RGBA8 matching targets remove ALL alpha differences; with no postFX,
+  RGB1674pixels differ, max219. GL window/canvas own a float blit target, but
+  LwjglWindow.canUseBlitFramebuffer excludes OffscreenSurface. VulkanOffscreenContext
+  creates its own RGBA8 target. Earlier default-target alpha comparison was not a
+  matching-format test. Continue using explicit matching targets for image checks.
+- Four large RGB outliers at bottom-left(492,134),(492,135),(457,168),(172,173)
+  hit alpha-tested geometry null_53/null_85/null_1. Their output alpha is identical
+  on matched targets; CPU ray intersections do NOT prove alpha-discard causation.
+  Disabling managed shadows leaves these differences. Removing NormalMap reduces
+  them substantially (full image550RGBpixels/max32); actual root cause unresolved.
+- RgiSceneNormalSampling uses unchanged Unshaded shader and explicit RGBA8 targets
+  for24actual NormalMap images.48nearest/trilinear cases are exact and nonuniform,
+  log build/rgi-scene6-normal-sampling-r2/run.log. This is axis-aligned sampling,
+  NOT Scene6 perspective derivatives/lighting acceptance. Earlier glGetTexImage
+  compressed decode vs VK nearest blit showed differences; those are different
+  read/decode paths and must NOT be called shader-sampling mismatches.
+- Existing PBR DebugValuesMode=1 exposes differing surface normals at the four
+  outliers without editing shader source. build/rgi-scene6-normal-debug captures
+  preserve these results. With mip sampling disabled, the complete normal image
+  is byte-identical (build/rgi-scene6-normal-debug-no-mips). With mip sampling kept
+  and existing alpha-discard thresholds set to0, it is also byte-identical
+  (build/rgi-scene6-normal-debug-no-discard). Strongly isolates the combination of
+  discard and later implicit-LOD normal sampling. Do NOT call disabling discard
+  a fix. PBR samples NormalMap after conditional discard; Vulkan specification
+  allows OpKill termination/helper behavior to differ. A minimal isolated
+  cutout+supplied-mip fixture is still needed before accepting every RGB outlier
+  as permitted implementation behavior. No PBR shader edit or backend workaround.
+  Diagnostics are opt-in, source assets unsaved, v67 remains preserved.
+
+## 2026-12-11 example compatibility, geometry stage and pixel-isolation priority
+
+- Latest user stopped FPS long-runs, requested preserving v67 and completing
+  Vulkan examples. CPU frequency lock remains a suspicion, not proven. Cancelled
+  build/rgi-four-version-warm180 during v67 measurement; only GL/v40 finished,
+  v71 never ran. Do not resume or present that incomplete batch as acceptance.
+- Preserved v67 compiled manifest:155entries verified unchanged. Current source
+  continues after v71, not a rollback; frozen v67 files were not overwritten.
+- Geometry shader support added in Vulkan compiler/adaptation, program lifetime,
+  feature advertisement, descriptor visibility, pipeline creation and barriers.
+  Geometry input arrays match vertex outputs; fallback depth remap is performed
+  at EmitVertex. Rasterization uses reflected geometry output topology. Original
+  TestGeometryShader had an out-of-bounds index1 with one vertex; corrected to0.
+  Its3fixed captures now exact GL/VK. Streams/transform feedback/interface-block
+  breadth and tessellation are not accepted. No authored shader/PBR/GI edits.
+- Generic Shader Nodes import assembly used unordered dependencies/reversed
+  insertion. GLSLLoader now emits dependency-before-user order and generator
+  preserves it; extension directives retained. Two dependency-order tests pass.
+  TestLightingShaderNodes incorrectly loaded .j3md via loadMaterial; corrected
+  to new Material. Now both backends run and all3captures are byte-identical.
+  TestLineWidth clamps widths for a long renderer label in a small viewport;
+  the label itself differs by backend, so full-image parity is not claimed.
+- Java11 full build caught a v71 ByteBuffer.get(index,array) use; replaced by
+  duplicate().position(0).get(array), only on snapshot capture. Gradle offline
+  :jme3-vulkan:compileJava :jme3-examples:compileJava and targeted core tests pass,
+  log build/rgi-geometry-gradle-final.log. Isolated20targeted tests pass. Earlier
+  startup/toolchain failures retained; Windows still sometimes exits shells with
+  0xC0000005. Do not discard these failures or confuse them with test assertions.
+- Finite existing-example runner: tools/rgi/{RgiExampleSmoke.java,
+  run-example-smoke.py,EXAMPLE_VALIDATION.md}.20of432baseline main candidates
+  tested in this batch,20run on both APIs,13have three exact nonuniform captures.
+  412not covered by this batch. Constructor/lifecycle only, not original main,
+  interactions/window/FPS. Durable per-attempt results and remaining list:
+  docs/validation/2026-12-11-existing-example-progress.json. Raw captures under
+  build/rgi-existing-example-* and build/rgi-shader-dependency-order-smoke.
+- User now promotes deferred automatic sRGB mip/anisotropy differences and
+  Scene6 pixel diagnosis to next priority after geometry. NOT fixed. Historic
+  no-fog Scene6 still differed6716/6968RGBpixels; do not blame only fog or assume
+  identical causes across scenes. Running finite paired texture isolation:
+  build/run-scene6-texture-isolation.py, outputs build/rgi-scene6-texture-isolation.
+  New harness diagnosticMaterialTextures=unchanged/noAnisotropy/suppliedMips/noMips
+  only changes loaded Geometry material textures, not generated GI/shadow/postFX.
+  These are diagnostic variants, not fixes or performance acceptance. Results
+  pending at this checkpoint. Keep all original shader math and v67 preserved.
+
+## 2026-12-11 slow OpenGL CPU diagnosis and longer warmup requested
+
+- Fixed Scene6 JFR diagnostic: frame mean2.747935ms, CPU callback median2.4813ms,
+  main-thread accumulated CPU mean2.689063ms, GPU median0.413440ms with large
+  P95/P99 tails13.200704/17.490208ms. Do not add overlapping CPU/GPU intervals.
+  JFR main samples8137: material preparation3887, FrameGraph822, native GL335,
+  automatic matrices104; remaining samples include shared preparation/collections.
+  These are sample shares, not additive millisecond attribution. GC32pauses total
+  59.704ms over10000frames, insufficient alone to explain the slowdown. No main
+  Java park/monitor events captured; not proof of absent native waits.
+- Workload counters exactly match943FPS baseline; NVIDIA version621.01 unchanged.
+  Separate unprofiled process telemetry completed36samples. Normal priority,
+  all16logical CPUs in affinity, no explicit process power-throttling bits.
+  OS power API reports2496MHz throughout; this is not a measured effective clock
+  and does NOT prove turbo is disabled. High Performance plan observed. No power,
+  affinity, priority or driver setting changed. Specific slowdown cause unresolved.
+  Diagnostic reports: docs/validation/2026-12-11-gl-slowdown-diagnostic.json,
+  build/rgi-gl-process-state/process-state.json. Raw JFR in build/rgi-gl-slowdown-diagnostic.
+- User requires2-3minutes continuous rendering before collection. Added optional
+  minimumWarmupSeconds to tools/rgi/RgiSceneBenchmark.java (default0). New trials
+  use180seconds BEFORE the existing deterministic warmup/sample sequence. Extra
+  phase freezes simulation ticks but exercises camera motion; scoped to static
+  Scene6/DrawStress, not animation acceptance. Engine/shaders unchanged.
+  build/run-four-version-warm.py measures explicit GL/v40/v67/v71 with one common
+  harness, records class paths/hashes/counters and warmup duration. Draw3200 run
+  started; no result yet at this checkpoint. Do not substitute v67 for v40.
+- Full Vulkan example coverage remains requested and unfinished;432baseline main
+  candidates are an inventory, not432passing tests. SDK builds remain user-owned.
+
+## 2026-12-11 exact 943 FPS OpenGL baseline audit
+
+- Matched the user's exact Scene6 fixed-camera historical run:942.799FPS,
+  build/rgi-v67-repeat-with-gl-20261211/scene6-fixed/opengl-baseline-a.out.log.
+  Its script uses original rgi-input-invalidation-v67-static-ab main.args.
+  Compared current R3 fixed GL437.767FPS: identical main arguments/classpath
+  and options except output labels. No v71 classpath entry. OpenGLDrv and
+  RenderManager resolve to frozen baseline-snapshot-20261207/classes-2;
+  Material, UniformBindingManager and RGIRenderer resolve to frozen v40/classes.
+- Audited all2802 effective directory classes and classpath JAR files: none
+  has a modification time after the943FPS run. Current SHA256s preserved in
+  docs/validation/2026-12-11-gl-943-current-code-audit.json; reproducer
+  build/audit-gl-943-current.py. Strong evidence that this is the same configured
+  GL binary baseline, NOT current-v71 workspace GL. Historical per-file hashes
+  were not captured for every dependency; timestamps alone cannot prove historical
+  byte identity. Assets/resources not proven unchanged by this class audit.
+- No runtime source changes or compilation for this audit. It does not establish
+  why throughput fell or prove a Windows-update cause. Pending Draw3200 v67/v71
+  R3 run completed; do not use its FPS for acceptance without checking overlap
+  with audit activity. No benchmark currently running at this checkpoint.
+
+## 2026-12-11 baseline naming correction
+
+- User's oldVK means v40 (before six standard notification optimizations).
+  User's newVK means the six-item optimized path (v67, subsequently v71).
+  Earlier high-FPS table941/935fixed,807/863moving,470/408Draw3200 compared
+  v67 against v40. Recent retest scripts compared v71 against v67 instead.
+  Those are incremental Pass snapshot comparisons, NOT six-item before/after.
+  Always state revisions; do not call v67 oldVK without this distinction.
+- Current source retains all six notification fast paths. Adapter/Staging/Drv
+  bytes equal saved v67 sources; v71 changes are in VulkanParallelRecorder.
+- GL high-FPS/current command/options and effective key class paths match;
+  inspected class mtimes predate high-FPS runs. Historical hashes for every
+  dependency absent: do not overstate complete historical binary proof.
+  Audit: docs/validation/2026-12-11-gl-high-current-command-audit.json.
+
+## 2026-12-11 v71 requested repeat with OpenGL, twelve runs complete
+
+- No runtime edits, compilation, profiler, GPU timing or SDK during measurement.
+  Scene6 Forward640x360, bypass=true, swapBuffers=false,8000warmup/10000samples;
+  camera motion0.125 or0; Vulkan2workers/parallelPasses. Per case run order
+  GL, frozenv67, currentv71, currentv71, frozenv67, GL. Candidate class manifest
+  verified after every run. This is offscreen elapsed throughput, not window FPS.
+- Moving FPS A/B: GL460.275/197.700, oldVK390.544/172.719,
+  currentVK230.961/171.760. Fixed: GL197.029/448.225,
+  oldVK175.503/403.111,currentVK335.468/373.961.
+- Baselines vary dramatically in both directions. All runs retained; invalid for
+  precise performance attribution/acceptance, not evidence of a proven Windows
+  update cause. Do not compare peaks, average across environment drift or claim
+  currentVK meets GL. Static current also did not consistently exceed current GL.
+- All9 captures for each currentVK run exact frozenVK. Scene6 cross-API pixel
+  differences persist identically on old/newVK; overall visual acceptance fails.
+- Raw configs/logs/captures: build/rgi-v71-retest-with-gl-20261211.
+  Reproducer build/retest-v71-with-gl.py; durable results
+  docs/validation/2026-12-11-v71-retest-with-opengl.json. No active test remains.
+
+## 2026-12-11 v71 camera-motion isolation after reported Windows update
+
+- No further runtime edits. Same-v71 uninstrumented camera ABBA: fixed409.316,
+  moving382.476, moving391.416, fixed329.038FPS. Stationary baseline drift is
+  larger than the camera effect; this run is INVALID for precise performance
+  attribution/acceptance. Do not average it into a claimed camera regression.
+- Frozen v67 stationary control375.098FPS; compiled manifest verified before/after.
+  The unchanged baseline also degraded substantially. New edits cannot alone
+  explain this slowdown, but a specific Windows-update cause is not proven.
+- Separate JFR/GPU diagnostic: fixed/moving GPU median0.429024/0.429952ms;
+  main CPU mean2.568750/2.609375ms (instrumented, not acceptance timings).
+  Builds307/307, retained captures67/67, sequence captures189/189;
+  parameter reuse updates1/1173011; native batches recorded19372/30577.
+  Counts include warmup/setup; samples restricted to measured frames8001..18000.
+  Samples increase in dynamic parameter upload/matrices/sequence replay, not a
+  demonstrated explosion in stable material invalidation. No exact per-stage
+  attribution of the previous GL/VK gap is established.
+- JFR logs warn Unable to resolve PDH index230. Do not repair Windows counters,
+  change power settings or blame this warning without an authorized diagnosis.
+  Pre-run GPU P8/2% is idle telemetry, NOT evidence of throttling during rendering.
+- Evidence: docs/validation/2026-12-11-camera-motion-post-update.json.
+  Reproducers build/profile-v71-motion-cost.py, summarize-v71-motion.py,
+  compare-v71-camera.py, check-v67-after-windows-update.py. Outputs preserved.
+  No active processes, SDK build or shader edits. Need stable post-update paired
+  baselines before accepting/rejecting v71 FPS. Existing correctness results stand.
+
+## 2026-12-11 moving Scene6 follow-up, Windows update reported
+
+- User reports Windows 11 updated during this work. Do not combine pre/post-update
+  FPS or attribute earlier variation to Windows without evidence. Rebaseline GL/VK
+  in the same current environment; retain P0 CPU/GPU/presentation separation.
+- Current candidate v71 is v67 inputs plus VulkanParallelRecorder snapshot storage
+  reuse and suppression of the worker's duplicate comparison of the exact snapshot
+  already rejected by the producer. Recycle clears that reference. Stable snapshot
+  hits are unchanged; GPU slot completion, resource generation and order remain.
+  v71 compiled;596 selected tests, Geometry48/sampled40,1100mesh pressure0/2,
+  Lighting72frames/mode exact previousVK, and Pass0/2/4 CPU-oracle/GL tests pass.
+  Existing cross-API Lighting3/4frame mismatches remain. v71 FPS not measured.
+- v68 uniform lookup changes and v69 partial parameter upload were rejected for
+  no stable FPS gain. Runtime VulkanLegacyAdapter/ParameterStaging/Drv restored
+  from build/*-v67.java. v69 initially failed a PBR replay because source-local
+  revisions were compared across different staging sources; fixed and tested,
+  then still rejected on performance. Do not restore that incomplete prototype.
+- v70 snapshot reuse passed596 selected tests, Geometry48/sampled40,1100mesh
+  pressure0/2workers, Lighting72frames/mode exact previousVK (existing3/4 GL frame
+  differences remain), and parallel Pass0/2/4worker CPU-oracle/GL checks.
+- v70 movingScene6 FPS first round GL1048.764/968.759, v67 855.301/860.021,
+  candidate880.785/886.977; repeat GL989.216/948.275, v67 844.746/883.969,
+  candidate850.032/869.624. Improvement is NOT stable; do not claim GL parity.
+  Draw3200 first round regressed, repeat improved; all raw runs are preserved.
+- Isolated v70 diagnostic:30551 recorded batches,3213 snapshot allocations,
+  27338 storage refreshes. This proves reduced allocations, not FPS acceptance.
+  Earlier v67 diagnosis showed similar Draw captures fixed/moving, but roughly65
+  parameter uploads/frame when moving. Most copied1328/1344bytes per update.
+  CPU JFR samples overlap and instrumented GPU medians are not a full gap attribution.
+- Durable data: docs/validation/2026-12-11-scene6-moving-optimization.json.
+  Raw matrices: build/rgi-v68-motion-optimization-ab, rgi-v69-motion-optimization-ab,
+  rgi-v70-motion-optimization-ab and rgi-v70-motion-optimization-repeat.
+  Reproduce v71: build/compile-input-invalidation-v71.py, verify-v71.py,
+  check-v71-pass-snapshots.py. No SDK build, shader/protected lighting edits,
+  commit or push. No active benchmark remains at this checkpoint. Phase4
+  visual/performance acceptance remains incomplete. Next rebaseline all backends
+  after the reported Windows update before judging v71 performance.
+
+## 2026-12-11 v67 repeat including OpenGL (requested recheck)
+
+- Re-ran frozen v67 vs v40 and OpenGL without runtime edits, compilation,
+  profiling or SDK activity. All eighteen runs completed; candidate manifest
+  verified before/after every run. Run order per configuration: GL, oldVK,
+  newVK, newVK, oldVK, GL. Elapsed offscreen throughput, not presentation FPS.
+- FPS A/B: Scene6 moving GL940.096/963.419, oldVK765.872/783.522,
+  newVK807.159/863.215. Scene6 fixed GL942.799/908.774,
+  oldVK867.479/901.132, newVK940.699/935.223. Draw3200 moving
+  GL292.101/302.366, oldVK421.170/394.222, newVK469.701/407.918.
+- All six new/old VK pairs improved this round; moving Scene6 remains below GL.
+  The previous694.402FPS run was not reproduced but remains a recorded failure;
+  this does not prove OS interference. Do not discard variance or quote only peaks.
+- All9 new/oldVK captures per run exact. Draw3200 also exactGL in both repeats.
+  Scene6 GL/VK pixels still differ, identically for old/newVK. Global phase4
+  performance/visual acceptance remains incomplete. Six standard stable scans
+  use mutation notifications; untracked/custom fallback and GPU hazards remain.
+- Reproducer: build/retest-v67-with-gl.py (uses a fresh output directory).
+  Full results/configs: build/rgi-v67-repeat-with-gl-20261211;
+  durable summary: docs/validation/2026-12-11-v67-repeat-with-opengl.json.
+  No active benchmark remains. No source edits, SDK build, commit or push.
+
+## 2026-12-11 v67 retained-input checkpoint (not global acceptance)
+
+- Follow-up measured-frame diagnosis (same frozen v67, no source/binary change):
+  build/profile-v67-measured.py records JFR only for frames8001..18000 and enables
+  threadCpuTiming on both v40/v67. Main-thread CPU mean1.257813->1.187500ms;
+  diagnostic throughput781.948->820.551FPS; all9 own-VK captures exact. Do not
+  substitute these instrumented numbers for the acceptance matrix below.
+  Summary: build/rgi-v67-measured-profile/summary.json. Inclusive samples overlap.
+  Current still samples actual Parameter.invalidate callbacks and sequence replay.
+- The original694.402FPS run is sustained degradation, not one exceptional pause:
+  1000-frame block means1.160,1.619,1.614,1.711,1.467,1.744,1.401,1.454,1.126,
+  1.105ms. Max8.941ms, only6frames>5ms. It was not reproduced in the instrumented
+  pair; its cause remains unproven. Do not label it a proven system/GC issue.
+  This follow-up changed only diagnostic scripts/docs. No active native process.
+
+- Current source matches frozenv67; all compiled-manifest hashes rechecked after
+  the final matrices. Eager mutation reconciliation retained; v66 parameter queue
+  rejected for no measured CPU win. The foreign MatParam subscription repair stays.
+  ChangeTracker single-listener direct dispatch and ListMap arraycopy/tail clearing
+  also remain. No shader or protected lighting algorithm edits; no SDK build.
+- Six standard stable scans use notifications/aggregate validity: material/layout,
+  sequence structure, native texture identity, sequence image lookup, sampled
+  state and vertex snapshot. Raw/custom inputs without notifications retain
+  fallback. Selection/flags, current camera/GI/shadow data and GPU hazards remain;
+  do not claim literal zero CPU or universal custom-object caching.
+- 593 selected tests passed. Geometry48 + sampled40 +1100mesh pressure pass0/2
+  workers. Lighting72frames/mode exactly match frozenoldVK. Existing GL/VK3/4frame
+  mismatches remain, so full cross-API acceptance is NOT complete.
+- FINALv67 FPS (elapsed offscreen throughput, same configs, two repeats):
+  Scene6 moving: GL968.281/959.094, oldv40VK836.305/847.038,new881.651/694.402.
+  Draw3200 moving: GL313.990/316.359, old432.498/409.523,new437.941/424.609.
+  Scene6 fixed: GL952.340/927.565, old880.582/884.878,new896.054/928.814.
+  All9 own-VK captures per run are byte-identical. FixedScene6 and Draw3200 beat
+  oldVK in both repeats; movingScene6 does NOT pass. Retain the694.402run.
+- Full results: docs/validation/2026-12-11-retained-notifications.json. Reproduce
+  via build/finish-v67.py (compile helper separately), or the individual run scripts.
+  No active benchmark remains. No commit/push or SDK compatibility claim this turn.
+- A host snapshot confirmed i7-11700,8cores/16threads, CPU performance~155%nominal;
+  GPU P8/2% snapshot was outside a known measured frame. No proven OS cause for
+  the slow run. Future diagnosis must align telemetry/profiling with measured
+  frames, preserve fixed config and separate CPU submit/GPU/presentation per P0.
+- Next: explain the movingScene6 long-frame run before another optimization;
+  finish existing GL/VK pixel differences and full phase4 coverage. Advanced
+  FrameGraph draw-list scheduling/ViewUBO changes remain deferred. Do not present
+  historicalv65/v66 wins below as finalv67 results.
+
+## 2026-12-11 v66 compiled and correctness verified (FPS collecting)
+
+- Source matches compiledv66. 593 selected unit tests passed, including the final
+  repeated-edit assertions: known-invalid B is not reread when only A changes.
+  Captured input arrays preallocate at construction; stable matches do not walk
+  all parameters. Same-name edits coalesce to one reconciliation on consumption.
+  Unlike v62, failed variants drain edits and preserve aggregate invalid counts.
+- Foreign MatParam replacements are observed even before matching the snapshot;
+  subsequent setter restoration no longer stays invisible. Tests also confirm
+  detached foreign setters do not invalidate the live replacement.
+- Geometry48 + sampled40 +1100mesh pressure pass0/2workers. Lighting72frames/mode
+  exactly match oldVK; existing GL/VK3/4frame mismatches remain. No shader or
+  protected lighting algorithm changes. v65 backups under build/*-v65.java.
+- v66 movingScene6 GL933.149/889.207, oldv40VK836.705/807.914,new850.593/828.359.
+  All9 own-VK captures exact. Draw3200 then staticScene6 are currently running
+  through build/run-v66-acceptance.py. No compilation/other graphics in parallel.
+- Next prepared diagnostic: build/run-v66-thread-cpu-ab.py (v65 versus v66,
+  threadCpuTiming enabled on both). This is CPU attribution, not acceptance FPS.
+  Run only after acceptance script finishes, if still needed to assess coalescing.
+- v65 staticScene6 GL925.251/968.982, old887.724/857.872,new921.633/802.998.
+  Original reference safe880.741/813.511, unsafe544.335/971.891,new750.026/893.053.
+  Keep all results; large within-version variance remains, no overall acceptance.
+- Standard six scans use notifications; raw/custom exposed inputs retain fallback.
+  FrameGraph Pass/variant scheduling deferred. Results are offscreen throughput,
+  not separate GPU render or Windows presentation timings (P0 still applies).
+
+## 2026-12-11 v65 mutation-dispatch candidate (FPS collecting)
+
+- v64 measured-frame JFR finished: build/rgi-v64-jfr-exact. Current4511 vs
+  unsafe3333 main-thread samples; these are overlapping samples, not additive ms.
+  Both spend time in GPUScene MaterialWatch and temporary GI binding restoration.
+  Current also spends samples in ChangeTracker and named-input reconciliation.
+  Do not attribute all frame-time difference to static Draw checks or the OS.
+- Reduced single-listener ChangeTracker dispatch to a direct call; multiple
+  listeners retain exception aggregation and captured-subscription semantics.
+  ListMap removal now uses overlapping arraycopy and clears the unused tail,
+  avoiding a Java element-shift loop and retaining removed values. Mutation-only
+  changes; no new per-frame queue/counter/sweep or shader/lighting algorithm edit.
+- 592 selected unit tests pass, including failing-listener/replacement coverage.
+  Geometry48 + alternating/unique sampled40 +1100mesh pressure pass0/2workers.
+  Lighting72frames/mode exactly match oldVK; existing GL/VK3/4frame failures remain.
+- build/run-v65-performance.py running frozen binaries, Scene6 then Draw3200.
+  Do not compile or run another graphics workload until it finishes. Current
+  source matches compiledv65. No performance acceptance yet.
+
+## 2026-12-11 v64 sampled-binding variants (performance collecting)
+
+- Recapture audit identified ApplyExposure.Exposure: the automatic exposure pass
+  alternates two history textures. Old safe/current recaptured one Draw per frame;
+  unsafe stopped because it ignored this real binding change. Static converged
+  pixels alone do NOT validate the unsafe path for changing exposure.
+- Generic default retained draws now keep up to4 sampled-binding variants per
+  program/target/ordinal, within existing global budgets. Only misses consider
+  retaining an alternate; numeric, structural and native-resource edits retain
+  their invalidation behavior. Repeated switches promote the matching record;
+  unchanged hits do not reorder the list or maintain timestamps.
+- 591 selected tests pass. TestRGIRetainedGeometry adds40frames:24 alternate two
+  visibly different textures (2captures total),16 stream unique bindings (<=4
+  records). All pixels exactGL/VK,0/2workers. Existing48frame mutations and1100mesh
+  pressure pass. Lighting72frames/mode exactoldVK; existing3/4GL/VK failures remain.
+- v64 FPS complete: Scene6 GL910.167/936.801, oldVK842.373/857.896,
+  current719.200/811.254. Draw3200 GL296.382/316.847, old414.482/412.715,
+  current441.374/449.231. All9 own-VK captures/run exact. No overall acceptance:
+  Scene6 still loses despite recaptures dropping18098->67 over the whole run.
+- build/profile-v64-exact.py now samples only measuredframes8001..18000, current
+  and preserved unsafe reference. Collect and inspect before choosing another edit.
+  Profiling FPS is not acceptance. Manifest:
+  build/rgi-input-invalidation-v64/compiled-manifest.json.
+- No shader/lighting algorithm modifications, no SDK build, no performance
+  acceptance yet. Source matches compiled v64, unlike prior pending v63 entries.
+
+## 2026-12-11 v63 eager input reconciliation (FPS still not accepted)
+
+- Frozen candidate v63 moves captured parameter comparison from Draw consumption
+  to actual named-input mutations. Aggregate invalid counts replace the changed
+  parameter scan; stable matching and burst tests allocate zero bytes.
+- Regression found wrap setters publishing before committing their values. Fixed
+  Texture2D/3D/Array/CubeMap setters and final deserialization notifications;
+  added a callback-observes-new-state test. No shader or GI/lightmap algorithm edit.
+- 589 selected tests pass. Geometry48/baseMesh48 and1100mesh/6frame pressure checks
+  pass0/2workers. Compute/storage/UBO/alias/vertex/parallelPasses pass. Lighting72
+  frames/mode exactly match oldVK; pre-existing3/4GL-VK mismatch frames remain.
+- Frozen v62 Scene6: GL895.490/915.911, oldVK822.147/713.210, new804.477/469.782FPS.
+  Keep the severe second-candidate result, not silently discard as OS noise.
+  Draw3200: GL276.185/286.388, old421.904/402.653, new436.574/427.500FPS.
+  Original reference safe830.505/729.242, unsafe923.021/921.626, current812.750/
+  782.390FPS. All9 own-VK captures/run exact; unsafe gap still demonstrated.
+- v63 Scene6 GL919.587/884.244, old729.776/791.284, new817.615/805.814FPS.
+  Draw3200 GL275.082/293.622, old368.289/402.043, new331.915/412.762FPS.
+  Original safe819.110/834.536, unsafe862.627/858.028, current778.779/834.926FPS.
+  All9 own-VK captures/run exact. Variability and remaining gap prevent acceptance.
+  Compiled SHA manifest is build/rgi-input-invalidation-v63/compiled-manifest.json.
+- Recapture audit prepared: build/audit-v63-recaptures.py. Current and old safe
+  both capture about one retained Geometry per frame; unsafe stops after4000frames.
+  Find the exact material/dependency before suppressing this rebuild. No shader edit.
+- v62 material/test snapshots preserved under build/*-v62.java for a targeted
+  comparison/revert if v63 loses. Do not undo unrelated working-tree changes.
+- Standard six-check paths use notifications; raw/custom exposed inputs still
+  fall back. FrameGraph Pass/variant scheduling remains deferred. P0 GPU/render/
+  presentation separation is not complete: these are offscreen elapsed throughput.
+
+## 2026-12-11 v61 notification consolidation (performance still not accepted)
+
+- Latest compiled implementation is v61. v59 removed shared material notifications
+  from per-Draw override dependencies. v60 consolidated mesh/override native
+  dependencies, removing duplicate subscriptions and resource generation reads.
+  v61 avoids allocating a per-value ChangeTracker when a material-owned parameter
+  already publishes through its named binding, and removes redundant event counters.
+  Foreign parameter insertion still transfers its independent value subscription.
+- 585 selected JUnit tests passed. Geometry48 and1100mesh/6frame pressure test passed
+  with0/2workers. Compute/storage/UBO/alias/vertex/parallelPasses checks passed.
+  Lighting72frames per mode match preserved old Vulkan; existing3/4 GL/VK mismatch
+  frames remain unresolved. No shader or lighting algorithm edits; no SDK build.
+- v61 Scene6 same-config moving camera: GL898.250/860.208, old-v40 VK789.184/814.011,
+  current819.636/813.065FPS. Original diagnostic reference retest: safe829.934/
+  792.916, unsafe938.286/934.521, current804.784/704.145FPS. All9 own-VK captures
+  per run exact. No claim of reaching unsafe speed or GL performance acceptance.
+- Current-build isolation in build/isolate-v61-retained-checks.py changes ONLY
+  build overlays, never production: mode0 normal matching, mode1 skip retained
+  material matching after4000warmup frames, mode2 retain shared material consumption
+  while skipping other matches. Keep this distinct from the original six-skip
+  diagnostic. Initial mode1 is904.740/914.316 vs mode2 775.775/791.533FPS.
+- Audit v59 found400 retained snapshots sharing85 material inputs across84materials,
+  2033 named subscriptions/2024bindings, maximum2 listeners per binding. No large
+  fanout demonstrated. v61 audit now also records tracked/untracked input coverage
+  and exact validation/adoption counters; collect build/rgi-v61-subscription-audit.
+- Next: use that audit to locate residual validation work; keep GPU hazards,
+  current camera/shadow/GI values and resource lifetime. Standard paths eliminate
+  stable scans, raw/custom mutable inputs still retain comparison fallback.
+  Complete FrameGraph Pass/variant scheduling remains explicitly deferred.
+- Results are offscreen elapsed throughput including submission waits, not separate
+  GPU rendering or Windows presentation. P0 baseline separation remains required.
+
+## 2026-12-11 v59 pending redundant-notification removal (historical)
+
+- Frozen-v58 performance is running in session35438 (Scene6 then Draw3200);
+  do not compile concurrently. Source has v59 changes not yet compiled:
+  VulkanRetainedMaterial no longer subscribes its override inputChanges to
+  materialInputs.changes; matchesTracked already consumes shared material inputs
+  directly. VulkanMaterialInputs.changes tracker is now lazy (external tests still
+  use it). Avoid duplicate fanout and checking unchanged overrides on material edits.
+- Added materialEditsDoNotRevalidateUnchangedWorldOverrides test; not run yet.
+  Scripts compile/check-input-invalidation-v59*, check-v59-pressure/storage-paths,
+  check-base-mesh-v59 and check-sampled-notifications-v59 are prepared.
+- v58 passed all correctness checks:582 JUnit; geometry48/baseMesh48; pressure
+ 1100meshes/6frames, mass edits rebuild1100 then0; compute/storage/UBO/alias/vertex/
+ parallelPasses0/2workers. Lighting72frames/mode exact oldVK;3/4GL/VK differences
+ remain unchanged. Source example includes optional cachePressure documented use.
+- Measured-only JFR now valid: build/rgi-v58-jfr-exact asserts frame range8001..18000.
+  current3792 main samples,unsafe3450. It shows notification dispatch and shared
+  material matching on current. DeepEquals is chiefly GPU Scene MaterialWatch,
+  NOT VulkanMaterialInputs; do not conflate it with retained parameter comparisons.
+  Inclusive counts overlap; no per-stage milliseconds inferred. Timed-delayed v57
+  recordings were warmup-only and must not be used as steady-state evidence.
+- Await v58 FPS; then compile/test v59, performance and unchanged pixels against
+  preserved oldVK/GL/unsafe. Do not claim all six accepted or performance achieved.
+
+## 2026-12-11 v58 named-binding queue candidate
+
+- v57 JFR delayed-by-time captures were NOT steady-state: Frame events prove
+  current coveredframes2..4493,unsafe1..4311,zero measuredframes. Do not use their
+  sample percentages for steady-state comparison. Code inspection still found
+  VulkanMaterialInputs.watchBinding() was never wired, so map edits selected
+  a full parameter scan.
+- v58 subscribes each captured name at creation and validates only queued names
+  for tracked maps even after insertion/removal/replacement. Matching cardinality
+  and notifications for every captured key prove membership. Exposed mutable maps
+  keep fallback; map replacement and native-resource checks remain. No GI code edit.
+- Added tests prove replacing A leaves B unread and does no getValue(i) scan;
+  unchanged subsequent matches do not access the map. Equal-size A->C replacement,
+  foreign-value edits, wrong types, and restores are checked.582 JUnit passed.
+- v58 geometry48frames, pressure1100meshes/6frames including combined mass changes,
+  compute/storage/vertex/parallelPasses checks passed0/2workers. Lighting comparison
+  still running; collect before claiming exact72frames/mode.
+- Next: build/profile-v58-exact.py starts/stops JFR using WARMUP/SAMPLES frame
+  counters, asserts all recorded benchmark frames are measured. Then run v58
+  Scene6/3200Draw same-config FPS without recording. No performance acceptance yet.
+
+## 2026-12-11 v57 performance and preserved unsafe comparison
+
+- v57 Scene6 completed: GL947.020/940.379; old-v40 VK850.962/827.539;
+  current858.452/824.898FPS. Draw3200 GL309.802/302.323;
+  old435.614/404.775; current423.696/430.473FPS. All9 own-VK captures/run exact.
+  No steady performance win established; do NOT claim FPS acceptance.
+- Crucial controlled retest with the original preserved diagnostic binaries,
+  identical benchmark class/config, same moving camera: original safe820.341/
+  818.959; unsafe checks bypass994.643/992.342; current-v57877.902/865.404FPS.
+  All9 captures/run exact. Unsafe branch activation4000frames confirmed. The
+  large bypass gain still exists TODAY, cannot dismiss it as machine drift.
+- Current/unsafe sampling is running via build/profile-v57-current-unsafe.py,
+  delayed JFR15s for12s,20000sampleframes. Diagnostic only, not FPS acceptance.
+- Expanded TestRGIRetainedGeometry cachePressure source now includes6frames,
+  shared material3edits +1100vertex edits coalescing to1100rebuilds then0.
+  Compile/run build/check-v57-pressure-expanded.py AFTER profiling; production
+  classes remain frozen-v57. Previous4frame pressure test already passed0/2workers.
+
+## 2026-12-11 v57 input ownership and six-check coverage
+
+- v57 adds a Mesh-aware RGILegacyVertexInput overload (raw default fallback),
+  allowing standard Mesh-owned vertex membership to use capture-time notifications.
+  Raw mutable attribute/instance arrays and custom buffer subclasses still validate.
+- IMPORTANT pressure regression: input lookup eviction previously retired the
+  native input while a PreparedDraw still owned it. Native retirement now happens
+  inside ImportedInput.release only at the final owner, alongside unsubscription.
+  TestRGIRetainedGeometry -Drgi.retained.cachePressure=true draws1100 unique meshes;
+  unchanged frames must rebuild0; deleting an evicted input's vertex buffer must
+  rebuild1. Passed0/2workers with exact GL/VK pixels. Do not restore eviction-time
+  transientResources.add(input.handle).
+- v57 compiled;580 selected JUnit passed;48 Geometry mutation frames exact for
+  Box/base Mesh with0/2workers. Compute16/storage4/UBO4/alias8, Vulkan vertex6 and
+  parallelPasses32x24 CPU-oracle tests passed0/2workers. Lighting72frames/mode
+  match old Vulkan; existing3/4 cross-API mismatch frames remain unresolved.
+- Forked uninstrumented allocation probe:50000 stable matches allocate0 bytes;
+  bursts of2048 parameters each published3times,64batches allocate0 bytes.
+  This is publication/validation accounting, NOT full-frame or Draw-rebuild P99.
+- v56 completed performance: Scene6 GL931.614/826.995,old775.474/852.197,
+  new806.968/868.076FPS. Draw3200 GL295.498/316.822,old393.331/406.983,
+  new415.604/445.899FPS.9 old/newVK captures per candidate run exact.
+  Large inter-run variation persists; no generalized performance acceptance.
+- v57 performance currently running sequentially: run-input-invalidation-v57-ab.py
+  then -draw-ab.py. Collect completed.json/logs before handoff. Candidate class
+  hashes stored in build/rgi-input-invalidation-v57/compiled-manifest.json.
+- Six-check audit and limits: docs/validation/2026-12-11-retained-notifications.json.
+  Standard stable paths avoid repeated scans; selection/aggregate flags still cost
+  something. Do not claim zero total CPU overhead or all custom paths optimized.
+  Full FrameGraph Pass/variant scheduling remains future work. No SDK build,
+  no shader/lighting algorithm changes, no push. Reference binaries remain v40.
+
+## 2026-12-11 retained notification optimization (acceptance remains open)
+
+- Active user request: replace all six unsafe diagnostic bypasses with mutation
+  invalidation, no new stable-frame polling/allocation. Keep dynamic matrices,
+  GI/shadows, GPU hazards/lifetime; compare old VK/new VK/GL and pixels. No SDK
+  build/launch, no shader/lighting algorithm edits, no commit/push this turn.
+- v46-v51: native texture storage replacement notifications; shared uniform-layout
+  notifications; Mesh structure notifications and copied LOD binding arrays;
+  sequence common-state validation at capture; lazy empty sampled dependencies.
+- v52-v53: RenderState/TechniqueDef publish mutations; retained states omit
+  stable revision reads. Override comparisons run only on input publication or
+  changed SafeArrayList snapshots. Standard no-op state setters do not fan out.
+  Geometry groups index records by framebuffer identity, with no separate map
+  for a single-target group. This is NOT a complete FrameGraph Pass/variant key.
+- v54-v56: native vertex storage changes invalidate dependent inputs only,
+  including shared-storage alias rebinding/deletion. Removed global vertex
+  storage generation. ImportedInput subscriptions are reference-owned by both
+  the input lookup and retained Draws: lookup eviction must NOT close a watch
+  still used by a Draw (important for >1024 unique inputs).
+- Mesh subclasses inheriting the structural accessors are classified once per
+  Class during capture; their private Mesh fields use the same setter tracking.
+  Box etc now use the fast path. Custom accessors/buffers keep compatibility
+  validation. Accepted tracked sequences reuse counts/topology and do not repeat
+  structural state checks; dynamic GPU readiness/RT conflicts stay active.
+- v53 compiled and passed573 selected JUnit tests,48 Geometry frames exact GL/VK
+  for Box/base Mesh with0/2workers. Lighting matched72 old-VK captures per mode;
+  existing3/4 GL-VK mismatched frames remain failures, not accepted parity.
+  v56 compiled;577 selected tests passed. Expanded isolated checks running in
+  build/rgi-input-invalidation-v56; collect their results before claiming coverage.
+- Allocation test now forks an uninstrumented JVM:50000 stable matches allocate
+  0 bytes. Initial7.2MB came from Mockito inline advice, confirmed in alloc.jfr;
+  do not report it as production allocation or claim zero total CPU cost.
+- Same-config Scene6 moving .125,8000warm/10000sample,v53: GL966.032/945.674;
+  oldVK826.060/784.771; newVK850.558/869.147 FPS.9 own-VK captures per new run exact.
+  New is higher this round but GL still leads and baseline varies. v50: GL979.526/
+  945.015,old825.667/846.196,new821.618/866.867. v50 Draw3200:GL314.890/309.632,
+  old433.084/428.212,new426.559/410.523. v56 performance is NOT measured yet.
+- Preserved reference v40 binary origins audited in
+  docs/validation/2026-12-11-baseline-origin-audit.json. Same old engine + old
+  harness reproduced856.012 then765.577 FPS, so loss of historical890-900 cannot
+  be attributed to the new source alone. Exact machine cause not established.
+- Results are offscreen submission/elapsed throughput, NOT separated GPU or
+  Windows presentation. P0 presentation baseline remains pending.
+- Remaining: finish all stable-path bypass coverage (notably raw mutable vertex
+  arrays and custom/untracked paths), complete Pass/variant direct selection,
+  mass-edit allocation/latency, final same-config FPS and cross-API parity.
+  Do not claim all six are done or performance acceptance. Latest sources are
+  v56; preserved v40 is the reference. No new compatible SDK build was produced.
+
+## Geometry binding variants and sampled/source notifications (validation in progress)
+
+- User requested eliminating the six retained-check categories from the old
+  diagnostic bypass using mutation notifications, with no added stable-frame
+  polling/allocation. Dynamic matrices, GI/shadow binding, GPU readiness,
+  hazards and lifetime management must remain. The complete request is NOT done.
+- Geometry now exposes lazy getDrawBindingChanges(); Mesh/Material reference
+  replacements publish, equal references and transforms do not. Cloning clears
+  subscriptions; reading invalidates existing bindings. VulkanDrawCache subscribes
+  once per source and removes subscriptions on retirement/collection. Current
+  code retains Mesh/Material binding variants and selects the current group on
+  setter notification, with no new stable source-lookup revision check. Retained
+  callbacks use matchesTrackedInputs to omit covered source identity comparisons.
+- v42/v43 initially retired the entire group on replacement. This was WRONG for
+  repeated internal material switches: Scene6 submissionBuilds rose from351 to
+  360950; v43 current705.600/705.440FPS versus v40 baseline848.277/878.062.
+  v44 corrects this by preserving binding variants. Do not restore the destructive
+  v42/v43 invalidation scheme. Both candidates' nine own-Vulkan captures were exact.
+- v44 also subscribes standard sampled Texture/Image inputs once per material
+  sequence (deduplicated), invalidating the existing valid flag on mutation.
+  Tracked stable samples skip VulkanSampledState polling; custom samples retain
+  fallback, live shadow updates and readiness/RT-conflict guards remain.
+- v44 compiled;534selected JUnit passed. TestRGIRetainedGeometry passed48frames
+  against GL with0/2workers. SinglePass+environment and MultiPass each matched72
+  baseline Vulkan frames; their3/4 GL/VK mismatches remain unchanged and are failures
+  of cross-API parity. Scene6 nine captures per current run matched v40 exactly.
+  Throughput v40 baseline884.363/819.257, v44 current777.619/901.099,
+  GL1002.270/1005.626FPS: direction reversal means no performance acceptance.
+- Current v45 additionally replaces sameSources array/string scans with shader
+  and stage update/disposal notifications. Shader.getSources now returns a cached
+  read-only view; addSource/removeSource/stage setters publish changes. Source
+  edits use Java API notifications; authored GLSL and protected lighting algorithms
+  are unchanged. This API migration is pending full v45 validation.
+- v45 engine compiled. Active isolated pipeline: build/check-input-invalidation-v45-junit.py,
+  check-geometry-subscription-v45.py, check-sampled-notifications-v45.py, then
+  run-input-invalidation-v45-ab.py. Poll actual process/logs; do not assume success.
+  v40 binaries are the comparison reference. No SDK build/export or git push.
+- Raw evidence: build/rgi-input-invalidation-v42*, v43*, v44*, v45* and report
+  docs/validation/2026-12-10-geometry-binding-notifications.json. The test settings
+  equal historical .125 movement/640x360/8000warmup/10000samples. v42 GL itself
+  drifted595.227->718.107FPS; do not blame all regressions on system state.
+  CPU submission wall time includes waits; GPU duration and Windows P0 presentation
+  remain unmeasured. Remaining scope includes sequence structural validation,
+  material/layout/override dependencies, vertex membership and native image handles,
+  direct Pass/variant lookup, 3200Draw comparison and mass-mutation latency.
+
+## 2026-12-08 owned MatParam revision fast path retained, acceptance still open
+
+- `VulkanMaterialInputs.Parameter` now reads the existing `MatParam` change
+  revision for material-owned parameters without adding a listener. The map
+  still publishes changes; an unchanged source/revision avoids deep comparison
+  during GI bind/restore validation. Source replacement and actual revisions
+  still use the original comparison/fallback. No GI/PBR shader or SDK code
+  changed. The engine candidate compiled and 529 selected JUnit tests passed.
+- Scene6 Forward 640x360 moving 0.125, offscreen, 8000/10000 warmed ABBA:
+  v21 Vulkan 885.426/887.503 FPS, candidate 899.724/885.244 FPS; OpenGL
+  brackets 1010.335/981.595 FPS. Both candidate runs matched nine Vulkan
+  baseline captures byte-for-byte. The A pair improved, the B pair did not;
+  this is not evidence that the full Vulkan-versus-OpenGL gate passed.
+- The 3200-Draw moving workload (3000/5000 warmup/sample) gave v21 Vulkan
+  268.063/286.690 FPS and candidate 286.297/277.942 FPS. Brackets shifted
+  substantially, so no robust throughput conclusion follows. Main RGBA output
+  matched. The 3200-material/16-parameter burst and 32-material burst both
+  completed; reported queue allocations were zero in their measurement loop.
+- In separate same-config measured-frame JFR profiles, Vulkan baseline had
+  30 `VulkanMaterialInputs.validateInputs` leaf samples in 984 main-thread
+  samples, candidate 12 in 956. JFR sampling and machine drift prevent a
+  millisecond attribution; uninstrumented ABBA remains the FPS evidence.
+  The paired OpenGL profile had 799 main-thread samples. `HashMap.getNode`
+  appeared in both GL/VK (132/109 leaves); most observed callers were shared
+  MaterialDef/ListMap lookups, so do not treat that collection cost as
+  Vulkan-exclusive. `ListMap.remove` was also shared (53/47 leaves) and its
+  Vulkan call stacks came from GI binding restoration. Vulkan-exclusive leaves
+  included 25 retained sequence replays and 23 resource-dependency checks.
+  Report: docs/validation/2026-12-08-owned-param-revision-v40.json. Raw files
+  under build/rgi-input-invalidation-v40-ab/, -v40-draw-ab/, -v40-jfr/ and
+  build/rgi-scene6-paired-jfr-v39/. GPU render/presentation were not timed in
+  these runs; the Windows P0 presentation baseline is still required.
+- Next investigate retained sequence replay and resource-dependency validation
+  with direct timing, then native descriptor/image handle stability. The 12
+  remaining material-validation samples and machine-noisy FPS result do not
+  justify repeating this parameter-only optimization as the main solution.
+
+## 2026-12-08 repeated shader-source validation trial withdrawn
+
+- Tested checking a Shader Program's source once per adjacent run of cached
+  Draws during retained material-sequence replay. The candidate compiled and
+  matched nine moving-camera Vulkan captures byte-for-byte against production.
+  Same-config 8000/10000 warmed Scene6 ABBA throughput was production
+  903.794/888.868 FPS and candidate 903.035/878.413 FPS. OpenGL brackets were
+  1002.273/985.122 FPS. The change did not improve throughput and was removed.
+  Report: docs/validation/2026-12-08-source-validation-v38.json; raw diagnostics
+  under build/rgi-input-invalidation-v38-ab/. These are offscreen runs with
+  CPU submit/platform gap data, not a Windows presentation baseline.
+- Source inspection confirms prepared parameter versions commonly reuse their
+  immutable descriptor and completed UBO slice. The first changed native
+  command words in the prior reuse trace are VkDescriptorSet/VkImage handles;
+  eliminating a repeated Java shader-source check does not stabilize them.
+  Do not assume a cached high-level Draw implies native VkCommandBuffer reuse.
+
+## 2026-12-08 Scene6 parallel native Pass recording confirmed useful
+
+- With native reuse/worker submission disabled, 2 recording workers and the
+  same 8000/10000 warmed moving Scene6 settings, parallelPasses=false ran at
+  770.639/760.363 FPS and parallelPasses=true at 828.729/779.320 FPS in ABBA
+  order. Both parallel runs matched nine own-backend serial captures exactly.
+  This supports keeping the existing default-on parallelPasses path; serializing
+  Passes would widen the OpenGL gap. The second parallel run slowed with machine
+  state, so use bracketed comparisons. Report:
+  docs/validation/2026-12-08-scene6-parallel-passes-ab.json and raw logs under
+  build/rgi-scene6-parallel-passes-ab/. No presentation timing was collected.
+- A separate same-config 10-versus-20-Pass group ABBA measured 10-pass
+  834.643/819.724 FPS and 20-pass 820.742/828.133 FPS; both 20-pass runs
+  matched nine own-backend captures. The pair direction reverses under machine
+  drift, so no robust benefit justifies changing the default group size 10.
+  Report: docs/validation/2026-12-08-scene6-pass-group-size-ab.json.
+- A same-config 2-versus-4-worker ABBA measured 2 workers
+  837.252/796.018 FPS and 4 workers 778.992/826.587 FPS. The pair direction
+  reverses with machine drift; both four-worker captures match nine own-backend
+  images. There is no robust reason to raise the default from two workers.
+  Report: docs/validation/2026-12-08-scene6-worker-count-ab.json.
+
+## 2026-12-08 native command reuse mismatch diagnosis
+
+- Temporary `Snapshot.matches` instrumentation on Scene6 Forward with
+  reusePassCommands/reusePassDispatch enabled classified 710 resource-generation,
+  1198 packet-length, 8218 command-word, zero header, zero upload-payload
+  mismatches and 6341 exact matches over a short diagnostic run. Of the command
+  mismatches, the first changed word was usually a `DESCRIPTOR` command's
+  VkDescriptorSet handle (index 57: 4566 occurrences; index 453: 1310), with
+  some `IMAGE_BARRIER` VkImage handle changes (index 3: 880). These counts
+  explain why Scene6 has many dispatch matches but zero complete native
+  VkCommandBuffer reuses. They do not prove later packet words are stable.
+- The diagnostic deliberately adds overhead, so its FPS is not an acceptance
+  number. Instrumentation was removed from production source. Report:
+  docs/validation/2026-12-08-native-command-reuse-mismatch.json and raw logs
+  under build/rgi-snapshot-mismatch-v37/. Any native-buffer reuse design must
+  first stabilize descriptor/image ownership across in-flight slots without
+  changing draw values; the prior slot-affinity trial below regressed Scene6,
+  so that exact approach should not be retried unchanged.
+
+## 2026-12-08 v35-v36 material key notification trials withdrawn
+
+- v35 subscribed each saved parameter to its `ListMap` key; v36 tried one
+  key-aware listener per cached material. Both compiled, passed 530 selected
+  JUnit tests and matched v21 in nine own-backend moving Scene6 RGBA captures.
+  v35 also passed the native path matrix with the prior known Deferred/Tiled
+  one-channel cross-API differences unchanged.
+- Identical 8000/10000 warmed Scene6 A/B: v21 Vulkan 891.529/895.884 FPS,
+  v35 881.440/884.594 FPS; next A/B v21 895.596/894.717 FPS, v36 A
+  884.812 FPS. v36 B was 818.495 FPS during a machine-state excursion and
+  cannot be used alone for a precise delta. The first paired results already
+  show about 10-11 FPS regression, so both candidates were withdrawn. JFR
+  sampled `ChangeTracker.invoke` much more often in v35, consistent with the
+  extra per-key listener dispatch; this is sample evidence, not millisecond
+  attribution. Production v21 was recompiled and 529 selected tests passed
+  after restoring the source. Report:
+  docs/validation/2026-12-08-material-key-notification-v35-v36.json; raw logs
+  under build/rgi-input-invalidation-v35-ab/ and -v36-ab/.
+- Do not reintroduce a per-key listener fanout as a presumed fast path. The
+  remaining gap requires a different organization of temporary material inputs
+  and/or Pass/Draw preparation. Keep the existing v21 source and image baseline
+  while investigating it.
+
+## 2026-12-08 Native Pass dispatch reuse A/B, not defaulted
+
+- Production source remains v21; no shader, protected lighting algorithm or SDK
+  code was changed. Scene6 with GPU timing disabled, 8000/10000 warmup/sample,
+  Forward 640x360 and 0.125 camera motion: Vulkan baseline offscreen throughput
+  820.681/822.533 FPS; `reusePassCommands=true` plus
+  `reusePassDispatch=true` 866.106/843.513 FPS. About 43,100 Pass dispatches
+  were reused per run, but **zero native VkCommandBuffers** were reused.
+  Nine own-backend moving captures matched byte-for-byte in both reuse runs.
+- On the 3200-Draw moving workload, the same option reused only 11 dispatches
+  and zero native buffers per run. Baseline A was 286.720 FPS versus reuse A/B
+  279.775/281.082 FPS. Baseline B fell to 253.785 FPS, so system drift makes
+  the later comparison inconclusive. The option remains opt-in: the Scene6
+  benefit does not justify a default change across workloads. Evidence:
+  docs/validation/2026-12-08-pass-dispatch-ab.json and raw logs under
+  build/rgi-scene6-pass-dispatch-ab/ and build/rgi-draw3200-pass-dispatch-ab/.
+- A separate default-settings Scene6 pair measured Vulkan 823.871/825.413
+  FPS versus OpenGL 1051.738/970.200 FPS with GPU timing disabled. This is a
+  real acceptance gap, not an FPS result from startup frames (8000 warmed up).
+  Isolated `submitOnWorker` A/B had large machine drift and cannot establish a
+  throughput gain. The existing v21 JFR CPU sample profile has 83 leaves in
+  `VulkanMaterialInputs.validateInputs`, 41 in its parameter comparison and
+  135 in `VulkanLegacyAdapter.replayMaterialSequence` from 3794 sampled Vulkan
+  main-thread leaves. It also shows 205 leaves in temporary GI-binding removal
+  and 133 in GPU Scene's material-watch deep comparison; those are shared
+  scene work, not automatically Vulkan-only overhead. These are sample counts,
+  not millisecond attribution. Next work should target per-Draw retained
+  material and transient lighting input preparation, while preserving all
+  current image and resource lifecycle tests. The deferred FrameGraph Draw-list
+  architecture remains explicitly deferred unless the user changes that
+  direction.
+
+## 2026-12-08 Scene6 P0 offscreen GPU timing split
+
+- Rechecked AGENTS.md, this handoff and RENDERING_QUALITY_ROADMAP.md. The
+  current Vulkan source remains v21 after v30-v34 withdrawals; no SDK build,
+  shader or protected lighting-module algorithm change was made.
+- Same Scene6 Forward 640x360 moving camera (amplitude 0.125), direct RGI,
+  gpuScene on, bindless off, 2 Vulkan recording workers, 8000 warmup plus
+  10000 samples, gpuTiming=true and no swap: paired OpenGL throughput
+  1024.126/999.004 FPS, Vulkan 877.005/886.683 FPS. Pair-mean CPU submission
+  medians were OpenGL 0.918950 ms versus Vulkan 1.019150 ms; pair-mean GPU
+  render medians were 0.414224 versus 0.419264 ms. This supports focusing on
+  CPU submission/preparation for this offscreen workload. It does not prove a
+  GPU-wide equivalence: OpenGL GPU p95 times were anomalously ~3.6 ms, and
+  whole-frame GPU queries can alter scheduling. The earlier gpuTiming=false
+  throughput comparison remains the primary uninstrumented FPS reference.
+- This Vulkan benchmark currently rejects Display mode, so presentation
+  latency and visible-window FPS remain unmeasured. Do not equate the
+  platform_gap metric with an isolated swap/presentation cost. Evidence:
+  docs/validation/2026-12-08-scene6-p0-gpu-current.json and raw logs under
+  build/rgi-scene6-p0-gpu-current/. Next optimization should target the
+  retained lighting material replay/parameter preparation and/or native
+  Pass/barrier CPU path, then repeat cross-backend visual and performance
+  gates. Vulkan >= OpenGL and full Stage 4 acceptance remain unproved.
+
+## 2026-12-08 v30 shader-used-input filtering experiment withdrawn
+
+- Trial filtered VulkanMaterialInputs snapshots to shader-used uniform and
+  sampler names. The first candidate omitted sampler names and failed the
+  retained-geometry native image-update case, so its ~945 FPS result is invalid.
+  Including sampler names restored correctness: 530 selected JUnit tests and
+  the native matrix passed documented expectations, including image mutation
+  and nine own-backend moving Scene6 captures.
+- The corrected eight-process Scene6 comparison gave current Vulkan 874.252
+  FPS (854.624/894.804), unchanged old Vulkan 925.012 FPS
+  (900.167/951.268), and current OpenGL 1021.026 FPS. GPU timing was disabled;
+  these figures are offscreen throughput and CPU submission, not GPU or
+  presentation comparisons. The candidate regressed and was withdrawn;
+  production source is restored to v21 and 529 selected tests passed.
+- Corrected report: docs/validation/2026-12-08-draw-input-invalidation-v30b.json.
+  Build-only JFR reports are in build/rgi-input-invalidation-v30-jfr/. The
+  profile still shows GI bind/restore, GPU Scene material comparison, retained
+  input validation, and material replay on the main thread. The sampled
+  stacks are relative hotspots, not isolated millisecond costs. Do not claim
+  shader filtering reached OpenGL parity. No SDK build, shader edit, protected
+  GI/PBR/lightmap/EnvironmentLight algorithm edit, commit, or push occurred.
+
+- v31 tried using only the mapping revision for the dirty-parameter short path.
+  A four-run Scene6 comparison gave v31 930.999 versus v21 889.891 FPS,
+  but the selected JUnit suite failed: an owned Color edited in place then
+  published with MatParam.markValueUpdated() was missed. ListMap intentionally
+  does not advance its mapping revision for value updates. v31 is unsafe and
+  was withdrawn despite the FPS result.
+- v32 also required the input event revision to remain unchanged before the
+  short path. All 529 selected JUnit tests and nine own-backend moving Scene6
+  captures passed. Paired v21/v32 throughput was 897.281/894.620 FPS, so the
+  safe variant brought no measured gain and was withdrawn. The source remains
+  v21. Raw four-run data: build/rgi-input-invalidation-v31-v21-ab/ and
+  build/rgi-input-invalidation-v32-v21-ab/.
+- v33 tried removing the redundant material-level input listener while
+  observing the ListMap publication. The selected JUnit suite failed the
+  explicit MatParam.markValueUpdated() color invalidation case even after
+  enabling Material's owned-parameter publication. It was withdrawn before
+  any FPS claim. Keep the material listener until its event contract and the
+  ListMap value-publication path are reconciled and tested together.
+- v34 corrected that trial to require the ListMap input event revision, and
+  checked Material's map identity only after its revision changed. All 529
+  selected JUnit tests, nine own-backend moving Scene6 captures, and the native
+  matrix passed documented expectations. Two symmetric four-run comparisons
+  gave v34/v21 897.252/887.276 FPS and 889.656/885.412 FPS. The small gain
+  shrank after reversing order and did not approach OpenGL; v34 was withdrawn
+  rather than add listener/lifecycle complexity for an unproven benefit.
+  Raw data: build/rgi-input-invalidation-v34-v21-ab/ and
+  build/rgi-input-invalidation-v34-v21-ba/. No accepted source optimization
+  followed v21. The restored v21 source was recompiled and 529 selected JUnit
+  tests passed after all withdrawals.
+
+## 2026-12-08 v23-v29 material-input validation experiments withdrawn
+
+- Production source remains v21 after withdrawing v23-v29 trials. No SDK
+  build, commit or push was performed. No shader, PBRLighting, lightmap,
+  probeGI or EnvironmentLight algorithm changed.
+- Controlled build-only Scene6 diagnostic on v21: skipping only retained
+  material-input validation raised throughput from repeated ~854/883 FPS to
+  ~962/977 FPS. This is intentionally unsafe and was never shipped. The
+  measured gain is an upper bound for eliminating that validation, not an
+  accepted Vulkan result or proof that cached inputs remain correct.
+- v23 per-key notification with linear lookup and v24 per-key notification
+  with HashMap lookup passed 529 selected tests and nine own-backend moving
+  captures, but regressed Scene6 throughput. Both were reverted. v23 report:
+  docs/validation/2026-12-08-draw-input-invalidation-v23.json. v24 raw runs:
+  build/rgi-input-invalidation-v24-vk/ (candidate ~867/889 FPS versus old
+  ~946/951 FPS).
+- v25 per-entry revisions, v26 bounded aggregate mutation history, v27
+  reading MatParam's own revision, and v28 one-shot resource invalidation were
+  each compiled, passed 529-530 selected
+  tests, and matched nine own-backend moving captures. Each regressed relative
+  to the unchanged Vulkan baseline. Paired Scene6 mean throughput: v25
+  854.639 versus old 881.636 FPS; v26 891.198 versus old 916.217 FPS; v27
+  891.759 versus old 918.609 FPS; v28 885.543 versus old 917.368 FPS.
+  Full reports:
+  docs/validation/2026-12-08-draw-input-invalidation-v25.json,
+  docs/validation/2026-12-08-draw-input-invalidation-v26.json and
+  docs/validation/2026-12-08-draw-input-invalidation-v27.json and
+  docs/validation/2026-12-08-draw-input-invalidation-v28.json.
+- Important comparison correction: the unchanged old Vulkan binary reaches
+  about 917-919 FPS in stable rounds, while the production v21 path has been
+  about 890-897 FPS. Thus v26-v28 did not establish a new ~25 FPS regression
+  against v21; they failed to remove its preexisting deficit. v25 was lower.
+  Do not retry setter-time tracking or per-Draw version work without profiling
+  the full input preparation/restoration path.
+  Next work should batch or avoid transient material mutations before Draw
+  preparation while preserving scoped GI behavior and explicit invalidation.
+  The P0 Windows acceptance still needs separate CPU submission, GPU and
+  presentation measurements, cross-API image parity, Scene6 and broad example
+  coverage. Vulkan >= OpenGL is not achieved.
+- A separate build-only four-run diagnostic tried bypassing resource validation
+  alone or content reconciliation alone. Frame throughput drifted from 904 to
+  872 to 840 to 887 FPS in execution order; it cannot apportion their costs.
+  Nine moving captures remained equal, but bypass is unsafe and never shipped.
+  Raw data: build/rgi-material-input-groups-v21/.
+- Build-only event counting on production v21 over 300 warmup plus 1000 sampled
+  frames found 111594 VulkanMaterialInputs.matches calls: 1526 clean fast returns,
+  110068 dirty validations, 108736 full scans and 1332 short validations.
+  Mapping publications numbered 110723 and full scans nominally visited
+  2637742 parameters. This diagnostic adds counters and is not an FPS result.
+  Evidence: build/rgi-material-input-count-v21/count.out.log. The frequent
+  GI binding/restoration is why event-only validation still does full work.
+- v29 immutable scalar identity fast path was compiled and passed 529 selected
+  tests plus nine own-backend moving captures, but performed worse: 866.454
+  versus old Vulkan 911.951 FPS (individual candidate867.803/865.109 versus
+  old911.408/912.494). It was reverted. Report:
+  docs/validation/2026-12-08-draw-input-invalidation-v29.json. The v21
+  production source was recompiled and 529 tests passed after v23-v28 reverts;
+  no production Vulkan optimization from these trials has been accepted.
+
+## 2026-12-08 v22 sampled-texture dependency experiment withdrawn
+
+- Trial changed VulkanSampledState from generic RGIResourceDependencies to
+  VulkanInputDependencies. Isolated compile and529tests passed;9 Scene6 moving
+  captures per backend matched. Throughput was worse: oldVK927.597FPS,
+  candidateVK887.623FPS; old baseline individual929.071/926.127 was stable.
+  Report: docs/validation/2026-12-08-draw-input-invalidation-v22.json.
+  Source change was reverted. Production retains v21 duplicate-notification
+  coalescing; this is not a performance acceptance.
+- v21 JFR stack analysis: Objects.deepEquals in GPU Scene MaterialWatch changed
+  accounts for133 sampled main-thread leaves; VulkanMaterialInputs.validateInputs
+  83 leaves and Parameter.matches41; ListMap.remove205; replayMaterialSequence135.
+  Sample counts are not milliseconds or causal attribution. Both old and current
+  material watches perform value comparisons after scoped restore; avoid
+  attributing the entire regression to one stack without controlled timing.
+- Remaining target: compare validated full replay against the unsafe bypass using
+  the same binaries/settings and isolate source eligibility, resource checks,
+  automatic/parameter updates, and GPU Scene material watch costs. P0 CPU/GPU/
+  presentation split remains incomplete. No SDK build, commit or push.
+## 2026-12-08 v21 duplicate material publication coalescing
+
+- VulkanMaterialInputs now defers Draw publication from the material-wide edit
+  callback to the matching ListMap callback. This avoids duplicate fanout for
+  ordinary owned parameter setters. Material-wide dirty/revision remains, and
+  whole-map replacement is checked in matches(); GPU resource changes retain
+  their own notification. No GI/PBR shader or protected algorithm changed.
+- Isolated engine compilation,529selected JUnit tests, native matrix and
+  Scene6 moving-camera 9-image own-backend comparisons passed documented
+  expectations. Existing Lighting/Environment and one-pixel Deferred/Tiled
+  cross-API differences remain unchanged against prior backend captures.
+- Eight-process performance report:
+  docs/validation/2026-12-08-draw-input-invalidation-v21.json.
+  CurrentVK897.888/895.385 FPS; oldVK923.752/847.023 FPS. Old baseline drift
+  prevents a stable net benefit claim. CurrentVK mean896.635 versus currentGL
+  1013.679 FPS; far from the~1001FPS unsafe-bypass experiment and user gate.
+  CPU submission wall oldVK1.119723/currentVK1.103693ms includes waits.
+  No GPU timing or presentation claim. Full optimization remains open.
+- v20 per-key subscription was withdrawn; v21 contains only the coalesced
+  material callback change on top of v19. No SDK build, commit or push.
+## 2026-12-08 v20 per-key subscription experiment withdrawn
+
+- Trial: make VulkanMaterialInputs subscribe every saved parameter mapping,
+  then reconcile only changed parameters even when mapping revision advances.
+  Isolated engine compilation and529selected tests passed; nine own-backend moving
+  captures per run matched old versions. This trial was reverted from production
+  because it did not demonstrate a useful performance gain.
+- Trial report: docs/validation/2026-12-08-draw-input-invalidation-v20.json.
+  Vulkan candidate889.691/883.581FPS; baseline906.525/787.601FPS. Baseline
+  drift makes the aggregate unusable for acceptance; candidate itself remains
+  near v19's~890FPS and far below the unsafe-check-bypass~1001FPS reference.
+- Production remains v19. Next investigate the full formal-cache replay path,
+  including notification fanout and resource/Pass guards, with per-stage timing.
+  Do not attribute all remaining costs to scoped GI reconciliation. No SDK build.
+## 2026-12-08 v19 Scene6 rerun
+
+- Unchanged v19 binaries, offscreen Forward640x360, camera amplitude0.125,
+  warmup8000/sample10000, RGIBypass=true, gpuTiming=false, two Vulkan workers.
+  Report: docs/validation/2026-12-08-draw-input-invalidation-v19-rerun.json.
+- Mean elapsed-frame throughput: oldGL998.170/currentGL1005.724;
+  oldVK921.947/currentVK889.581 FPS. OldVK individual918.344/925.579,
+  currentVK891.491/887.679; current Vulkan deficit ~32.366 FPS exceeds
+  the10FPS regression gate and trails current GL by ~116.143FPS.
+- Nine current-vs-old moving-camera captures byte-identical per backend.
+  Existing cross-API differences remain. No full Draw rebuild per frame.
+- CPU submission-path wall time includes waits: oldVK1.073053/currentVK1.112497ms.
+  GPU timing disabled; no GPU-time attribution. P0 presentation baseline separate.
+- Earlier unsafe check-bypass still updated dynamic values and submitted work.
+  Its ~1001FPS indicates possible validation overhead, not safe general removal.
+  JFR v18 still samples material reconciliation after scoped GI set/restore.
+## 2026-12-08 v19 material-watch slot reuse (tested; full performance target still open)
+
+- Source v19 adds one measured-hotspot optimization to v18: GPU Scene material
+  watches retain source slot order and use indexed values when the mapping still
+  matches. Reordered or legacy escaped mappings fall back to named lookup. Deep
+  value/texture identity checks after a published material change remain intact;
+  stable revisions still skip reconciliation. No GI binding algorithm changes.
+- Engine compilation and529selected tests passed (including6material-watch cases).
+  Added regression cases for restored/reordered mappings and escaped-map replacement
+  followed by explicit publication. The GPU Scene source before this change is
+  build/rgi-input-invalidation-v18/slot-before/.
+- Eight-process throughput completed: oldGL994.585/current992.990 FPS;
+  oldVK888.124/current880.333 FPS. OldVK individual862.029/915.847, current
+  872.673/888.129. Vulkan is7.790 FPS below the paired old Vulkan mean, but the
+  reference drift is substantial and current Vulkan still trails GL by112.656FPS.
+  Do not claim stable performance acceptance or Vulkan>=GL. Submission wall time
+  oldVK1.114120/current1.124172ms includes internal waits; no GPU timing claim.
+  Report: docs/validation/2026-12-08-draw-input-invalidation-v19.json. All nine
+  own-backend moving-camera captures match per current run; cross-API differences
+  remain as documented below. Config640x360 Forward,8000warmup/10000samples,
+  camera amplitude0.125,RGIBypass=true,two workers,four native scheduling flags on.
+- Remaining measured work: notified material reconciliation still scans after
+  real scoped set/restore events; other replay/resource/dynamic checks also remain.
+  No claim of zero validation or complete FrameGraph preparation redesign. Full-frame
+  mass-edit latency and3200Draw revalidation remain pending for an accepted candidate.
+  No SDK build, commit or push. Full Stage4/5 acceptance remains incomplete.
+
+## 2026-12-08 v18 tracked declaration/layout reuse (correctness tested; performance unresolved)
+
+- Current source v18 builds on v17. TechniqueDef read-only declaration/world-binding
+  views and Shader read-only bound-uniform views preserve tracked metadata versions.
+  Legacy mutable getters remain compatible but disable the fast layout guard for
+  that object. Internal read-only callers migrated (including loader/exporter).
+- VulkanRetainedMaterial skips stage/world-binding list scans when declaration
+  versions are tracked. VulkanAutomaticUniforms reuses selection by Shader identity
+  and bound-list revision. Actual matrix/lighting values still update. No authored
+  GLSL or protected lighting algorithm edits. Engine compilation passed.
+- v18: 523 selected JUnit tests passed. Native mutation/resource/pass/queued tests
+  passed documented expectations. Existing Lighting/Environment GL/VK differences
+  (2/3 frames) and Deferred/Tiled one-pixel differences remain unchanged against
+  each backend baseline. Nine Scene6 moving captures per current run are exact
+  against the corresponding old backend. These are NOT full cross-API parity.
+- Eight-process v18 throughput is NOT acceptance: oldVK928.693/832.478 FPS versus
+  current844.525/867.083; oldGL882.175/947.660 versus current996.207/708.292.
+  Large within-build drift prevents attributing the aggregate to this change.
+  Report: docs/validation/2026-12-08-draw-input-invalidation-v18.json.
+  cpu_submit is submission-path wall time including waits; gpuTiming=false, not
+  evidence of unchanged GPU execution. P0 presentation baseline remains separate.
+- Old/current native counters agree: sequenceHits1129529, sequenceCaptures189;
+  submissionBuilds351. Scoped GI set/restore does NOT imply a complete sequence
+  rebuild each frame. The unsafe skip experiment retained actual draw/dynamic
+  updates and proved only the tested inputs, not arbitrary future mutations.
+- Post-change CPU sampling completed (build/rgi-input-invalidation-v18-jfr):
+  source layout scans fell out of the listed hot leaves; notified material input
+  reconciliation remains (80 leaf samples). GpuScene MaterialWatch repeated name
+  lookup is another active hotspot (162 HashMap.getNode leaf samples). These are
+  sample counts, not exact times or proof of the entire throughput difference.
+- v17 completed521 selected tests/native matrix;9 own-backend moving captures exact.
+  Throughput still failed: oldVK892.288/current848.911FPS (old860.507->926.507 drift).
+  GLold1010.560/current977.235. Report2026-12-08-draw-input-invalidation-v17.json.
+- Layout pre-change files are under build/rgi-input-invalidation-v17/layout-before.
+  Scene-wide queue trial remains set aside. Higher-level FrameGraph scheduling and
+  shared View UBO remain deferred. No SDK build, commit or push.
+
+## 2026-12-08 v17 unchanged-material fast path (validation running)
+
+- User set aside the context Draw queue trial and requested optimizing the prior
+  notified implementation. v15 source was restored only for the experimental
+  changes; RGIThread and unrelated work remain. Queue prototype saved under
+  build/rgi-draw-queue-prototype-v16/source; result report is
+  docs/validation/2026-12-08-draw-input-queue-v16.json. Queue trial did not win:
+  oldVK898.935/current-off854.811/queue-on842.624FPS, with baseline drift.
+  523 selected tests/native expectations passed,9 own-backend moving captures exact.
+  The experimental property/classes were removed from production source.
+- v17 replaces unchanged VulkanMaterialInputs validation with a notified fast
+  result. ListMap aggregate publications cover put/remove/clear/value publication
+  and mutable-view escape; Material.read also invalidates replaced input maps.
+  Native-image dependencies remain atomic, with a lighter internal group.
+  Unchanged snapshots skip material-map reads, version/length checks and parameter
+  reconciliation. Dirty snapshots validate once, including rejected variants so
+  later restore events remain observable. Untracked views preserve fallback.
+- This does NOT yet remove every retained Draw shader/layout/Pass guard. Do not
+  claim full no-check Draw replay. No shader/lighting algorithm changes.
+- Isolated engine compilation passed. Active session66245 runs selected JUnit,
+  native regression then eight-process GL/oldVK/currentVK A/B. No performance
+  claim for v17 until completed. Pre-fastpath sources preserved under
+  build/rgi-input-invalidation-v15/fastpath-before. No SDK build, commit or push.
+
+## 2026-12-08 Context Draw update queue experiment (in progress)
+
+- User now explicitly requested trying a context-wide dirty Draw queue. v16 adds
+  opt-in `jme.vulkan.queuedInputUpdates=true` (default false). Each retained Draw
+  has one intrusive entry merging material/native-resource invalidations without
+  an expanding queue array. Stable material validation results are reused. Pass
+  variants stay separate. Structural/view/shader/layout guards, dynamic matrices
+  and GPU lifetime/hazards remain; not full FrameGraph upfront Draw lists.
+- v16 isolated compilation and 523 selected JUnit tests passed. Active session13262
+  runs native regression then oldVK/queue-off/queue-on interleaved throughput.
+  No performance claim yet. Before-source: build/rgi-input-invalidation-v15/source.
+- v15 full native matrix/queued/extras passed documented expectations. Existing
+  Lighting/Environment GL/VK differences (2/3 frames) and Deferred/Tiled one-pixel
+  differences remain unchanged against each backend baseline. Nine Scene6 moving
+  captures per current run exact. 519 selected JUnit tests passed.
+- v15 A/B: oldVK920.345FPS/1.086549ms; current865.372FPS/1.155572ms. Submission
+  wall1.075432/1.143543ms includes waits, not GPU timing. GL drifted substantially.
+  Report: docs/validation/2026-12-08-draw-input-invalidation-v15.json.
+- v15 JFR after8000warmup/10000frames confirms material validation, dependency
+  checks and common parameter lookups still active. Prior private tracker migration
+  allocation hotspot is no longer leading; do not reuse old profile percentages.
+- v15 CPU-only3200-material burst: zero warmed bytes,p50=3.1559ms,p99=4.2719ms;
+  32-shared-material burst p50=.0401ms,p99=.0494ms. Work counts differ. This is not
+  full-frame mass-edit/rebuild/upload hitch acceptance, which remains pending.
+- No SDK build, shader algorithm change, commit or push. Full Stage4/5 acceptance
+  remains incomplete. Higher-level FrameGraph scheduling and shared View UBO deferred.
+
+## 2026-12-08 Stable material binding publication, still below performance target
+
+- Latest user requested unchanged-code retest. v12 retest, three adjacent VK pairs:
+  old891.466/902.513/914.456FPS vs current844.951/862.454/841.026FPS. Aggregate
+  old902.714/current849.376, CPU-submit wall1.096032/1.165574ms. System drift was
+  real but does not explain the repeated remaining gap. Nine own-backend moving
+  captures per run match. Report2026-12-08-draw-input-invalidation-v12-retest.json.
+- v13 added Material-owned publication through stable named binding trackers.
+  MatParam owner links are transient, cloned/loaded parameters attach correctly,
+  detached references cannot invalidate replacements, foreign parameters retain
+  their own trackers. ListMap.notifyValueChanged publishes value edits without
+  changing mapping identity revisions. Existing public local trackers still work.
+  Material.getParamValueChangeTracker has source usage/lifecycle documentation.
+- v13 compiled,517selected tests/defaults/48frame geometry passed. Eight-run A/B:
+  oldGL1004.788/currentGL1007.471; oldVK910.431/currentVK850.871FPS. Own-backend
+  nine captures exact. No performance acceptance. Rebuild/native replay counts
+  essentially unchanged; no evidence of extra complete Draw recapture.
+- tools/rgi/VulkanInputBurstBenchmark.java measures queue-only notification and
+  reconciliation, not full draw rebuild/GPU work. Warmed300bursts at3200Draws and
+  16params:3200distinct materials p50=5.5108ms,p99=6.4801ms,max=6.6231ms;
+  32shared materials p50=.0743ms,p99=.1615ms,max=.1883ms. Both allocate0bytes.
+  Work counts differ; these are not an equal-work speedup comparison. Full-frame
+  mass-edit/upload hitch validation remains pending.
+- Current source v14 also avoids scanning vertex membership after a material-only
+  notification. One Draw dirty consumption remains; a resource generation only
+  identifies which dependencies require validation. Native update/disposal keeps
+  atomic publication. v14 compiled,518selected tests/defaults/geometry passed.
+  Active session79342 runs four sequential old/current VK A/B processes. No other
+  GPU work should overlap. Core/GL code unchanged from v13 during v14.
+- Do not claim optimized performance or full Stage4 completion. Existing GL/VK
+  lighting/environment/fog quantization differences remain. No shader/lighting
+  algorithms, SDK build, commit or push in this work. Context source snapshots are
+  under build/rgi-input-invalidation-v10..v13/source for surgical comparison only.
+
+## 2026-12-08 Active material-input optimization (not accepted yet)
+
+- User confirmed: improve the current notified-input implementation first. Their
+  scene-wide dirty-object queue is an alternative, NOT implemented. Current queues
+  contain changed material parameters; a Draw consumes all pending input edits once.
+- v9 regression: oldVK926.546/currentVK760.553 FPS. v10 preallocated changed slots
+  and removed repeated atomic publications: oldVK914.253/currentVK810.830 FPS;
+  oldGL985.536/currentGL997.577. v10 CPU submission1.082173->1.221064ms.
+  Both candidates fail performance acceptance. Reports are in docs/validation.
+- v10 passed510 selected JUnit tests; v11 passed513.
+  v10 actual defaults/serial geometry/extras passed; own-backend nine moving-camera
+  captures per A/B run matched. Known cross-API differences remain, not accepted.
+- Measured JFR (after8000warmup,10000samples) confirms notification writes,
+  binding-name lookups and MatParam subscription migration/allocations. Static
+  world objects still receive scoped parameter install/restore from SceneServices.
+  No GI/PBR/Lightmap algorithm was changed. Do not equate sample share with ms.
+- Current source v12 (v11 shared inputs plus owner-thread dirty bool and inline single listener): VulkanMaterialInputs shares immutable captured parameter
+  values and reconciliation among Draws using equivalent material input state.
+  It queues each changed slot once, publishes one dirty transition, memoizes
+  reconciliation until another event, and reference-counts listeners. Context-owned
+  weak lookup does not retain retired snapshots/materials. Geometry/Pass state stays
+  per Draw; native-resource lifetime validation remains separate.
+- v11 compiled,513selected JUnit/defaults/serial geometry passed. Eight-run A/B:
+  oldVK921.534/currentVK850.199FPS, own-backend images exact. GL controls drifted.
+- v12 compiled,515selected JUnit/defaults/serial geometry passed. Includes2048parameter
+  repeated bursts and listener changes during callbacks. Removed owner-thread atomic
+  writes; native update/disposal keeps atomic publication. Single-listener storage
+  avoids add/remove array allocation. Shader/protected lighting logic unchanged.
+- v12 eight-run A/B drifted substantially: oldVK904->802/currentVK864->705;
+  oldGL1007->737/currentGL1010->717. Reports preserve raw runs; NOT acceptance.
+  Idle GPU2%, but sandbox CPU process visibility is limited. Do not conclude no
+  external CPU work. Active session10758 runs v12baseline/current JFR diagnostics.
+  Do not overlap GPU workloads. Many-object full-frame mutation tail latency and
+  allocation measurements remain pending; unit bursts alone are not hitch acceptance.
+- v10 sources before shared refactor are saved in build/rgi-input-invalidation-v10/source.
+  v9/v10 JFR profiles and hotspot reports are under matching build directories.
+- Stage4 whole-example/visual/performance acceptance remains incomplete. Higher-level
+  FrameGraph Draw-list scheduling and shared View UBO remain deferred on the backlog.
+  Engine86c712f65+working tree; SDK6017346185 read-only. No SDK build, commit or push.
+
+## 2026-12-07 Draw-level input invalidation (correctness tested; performance unfinished)
+
+- Follow-up: equivalent replacement MatParams now transfer subscriptions to the
+  current source (including removal of old subscriptions); Material.contentEquals
+  uses indexed reads so it no longer marks parameter mappings as escaped. Candidate
+  v7 compiled; 507 selected tests, actual default Pass grouping and serial geometry
+  mutation/capture-count tests passed. v6 passed the full native matrix beforehand.
+  v7 performance remains pending; do not report the failed v5 scores as acceptance.
+
+- User requires geometry and all material edits preceding a Draw consumption to
+  coalesce into one invalidation. Setters only mark it; preparation captures the
+  latest mesh/material once. A later edit after a draw is a new consumption even
+  within the same frame. Do not coalesce by frame number.
+- Complete default and lighting Draw snapshots now group parameter, sampler,
+  image and vertex-buffer notifications in VulkanInputDependencies. Stable vertex
+  inputs avoid per-buffer scans. Geometry/mesh/LOD membership and backend resource
+  validity still participate; this is not a GPU fence or a FrameGraph rewrite.
+- MatParam/Texture use lazy ChangeTracker notifications. Silent edits of returned
+  colors/matrices/arrays are unsupported by retained rendering: use setters or
+  MatParam.markValueUpdated(). Same scalar/texture/sampler assignments suppress
+  redundant notifications. Clone subscriptions remain independent.
+- Migrated three retained-color examples, MorphControl and TestTemporalAA (seven
+  publication sites). Changed GPUScene material-hash read traversal to avoid
+  escaping ListMap views. No shader or protected lighting algorithm edits.
+- parallelPasses defaults true, recordingThreads defaults 2. Other native reuse/
+  dispatch/submit flags remain false. Actual defaults and explicit false fallback
+  passed 32 frames of 24 dependent Passes. The native route is generic, not
+  Shadow-only; high-level FrameGraph Draw lists and shared View UBO remain deferred.
+- Build candidate: build/rgi-input-invalidation-v5, isolated javac compilation;
+  505 selected JUnit tests passed. TestRGIRetainedGeometry asserts one capture
+  after a vertex plus three material edits and zero next unchanged frame; all
+  48 GL/VK frames match with 0 and 2 workers. Queued Passes, resource retirement
+  (seven dependency types), copies, compute and indirect checks passed. Native
+  mixed Pass tests cover 0/1/2/4 workers. Not an SDK or full Gradle build.
+- Known cross-API failures remain unchanged: Lighting/Environment have 2/3
+  mismatching frames; their 144 captures each match the prior backend. Deferred/
+  Tiled differ by one pixel/one quantization step in frames 2/3, also unchanged.
+- Scene6 moving camera (amplitude .125), 640x360 offscreen, warmup8000/samples10000,
+  RGIBypass=true, gpuTiming=false, two workers, all four native optimization flags
+  explicitly true. Symmetric eight-process comparison: oldGL1017.369/currentGL
+  994.899, oldVK908.346/currentVK895.960 FPS. Own-backend nine image captures per
+  current run are exact. Rebuild counters did not increase. Not performance
+  acceptance; investigate remaining check-path costs before claiming parity.
+  Report: docs/validation/2026-12-07-draw-input-invalidation-v5.json.
+- Failed first candidate retained in validation/2026-12-07-input-invalidation-first-candidate.json:
+  oldVK913.567/currentVK854.477 FPS; GL controls drifted substantially. Source
+  snapshots: build/rgi-input-invalidation/source-before. Keep this evidence.
+- Engine86c712f65+working tree; SDK6017346185 read-only. No commit/push or SDK build.
+  The broader Stage4 full-example, visual and performance acceptance is incomplete.
+
+## 2026-12-07 Isolated retained-cache check bypass experiment
+
+- User explicitly requested measuring removal of retained-cache checks, including
+  material parameter validation. Implemented only in generated build copies via
+  tools/rgi/diagnose-retained-check-cost.py. No production renderer/shader source
+  was changed; source SHA256 checks verify this before/after each run.
+- Copies bypass retained material/layout/parameter checks, sampled-state/texture
+  identity comparisons, vertex snapshots and sequence prevalidation. Selection
+  keys, live GI/shadow bindings, camera matrices, packing/uploads, GPU readiness,
+  resource lifetime/barriers and draws remain active. Bypass activates after4000
+  backend post-frames, with8000warmup/10000measured frames. This is intentionally
+  unsafe for general asset edits; it is not an implemented invalidation system.
+- Scene6 Forward640x360, camera amplitude0.125,RGIBypass=true,2workers, all four
+  native Pass optimization flags enabled,gpuTiming=false. GL/normalVK/bypassVK
+  ran in symmetric six-process order twice. Nine camera captures per process
+  occur after timing. Both rounds' bypass captures match normalVK byte-for-byte;
+  normalVK/GL repeats are also stable. VK workload remained175616vertices,
+  203769triangles,87reportedobjects and162indirect shadow casters.
+- First round has severe control drift: GL689.073to1022.058FPS; normalVK669.385to
+  833.222. Preserve docs/validation/2026-12-07-retained-check-bypass.json; do not
+  interpret that aggregate cross-API ranking as acceptance.
+- Second round:GL983.679FPS/1.016592ms,normalVK926.842/1.078933,
+  bypassVK1001.301/0.998700. Bypass saves0.080232ms/frame and adds74.459FPS(~8%).
+  Individual normalVK917.162/936.728,bypass1015.408/987.581; GL1019.646/950.163.
+  GL spread69.483FPS exceeds the17.622FPS aggregate bypass lead, so stable
+  Vulkan>=GL is not established. Results:validation/2026-12-07-retained-check-bypass-r2.json.
+- Existing GL/VK pixel differences persist (final capture16298pixels,max230channel
+  levels); this experiment adds zero own-backend differences, not cross-API parity.
+  FPS derives from total frame time, not reciprocal median; no window/GPU-duration
+  acceptance. Stage4 remains incomplete. Formal change notification/version-based
+  invalidation needs separate correctness and performance validation.
+
+## 2026-12-07 Shared View UBO deferred optimization
+
+- User requested a future optimization entry for view-owned shared camera UBOs
+  and separately updated object/material data. Added to 代办.md; not implemented.
+- Preserve existing combined WorldViewProjection compatibility. Shared view data
+  alone cannot remove that per-object input; any later interface/translation must
+  preserve math/pixels and independent shadow/multiview/in-flight ownership.
+- Current authorized experiment remains isolated removal of retained-cache
+  validity/material-parameter checks, keeping camera updates, draws and GPU safety.
+
+## 2026-12-07 FrameGraph scheduling deferred by user
+
+- User explicitly deferred per-Pass Draw-list collection and parallel dynamic-data
+  preparation from FrameGraph. Consolidated the duplicate checklist in 代办.md.
+  Continue native backend Pass recording/cache validation; do not implement this
+  higher-level restructuring now or describe it as an implemented feature.
+- GameThread still runs FrameGraph Java callbacks and material preparation in
+  sequence. Native Pass batches can record on Vulkan workers with opt-in flags;
+  this does not establish independent cached high-level lists for every Pass.
+
+## 2026-12-07 Parameter slot affinity rejected; viewport fix retained
+
+- Candidate gives changed prepared parameters first preference for their upcoming
+  submission slot; prior GPU completion is still required, with other completed
+  versions/transient storage as fallback. No shader or lighting changes.
+- Added queued six-updates-per-source, eight-frame capture test. It exposed a
+  preexisting Vulkan target-switch viewport mismatch (frozen baseline reproduced):
+  readback kept the last partial viewport rather than selecting the new target
+  extent. Fixed imported target switching/rebuilding; same-target binds and
+  framebuffer copies preserve the caller viewport. Initial24frames exact against
+  GL and CPU oracle on0/1/2/4workers. Further regression/performance pending.
+- First affinity build passed498selectedJUnit plus native matrix without new
+  differences; final target-switch fix and ownership cleanup also passed498selectedJUnit,
+  the native matrix/retirement/compute/copy checks with unchanged known differences,
+  plus24queued frames and same-target/copy viewport preservation on0/1/2/4workers.
+  Moving Scene6 ABBA completed in build/rgi-parameter-slot-affinity-ab; both variants
+  include the viewport fix, differ only by parameter-version preference.
+- Moving amplitude0.125,640x360,8000warmup/10000sample,gpuTiming=false:
+  GL973.237FPS/1.027499ms,baselineVK858.842/1.164358,candidateVK840.243/1.190131.
+  Removed the affinity experiment only, including its helper/test/Javadoc;
+  preserved the target-switch/copy viewport fix and24-frame queued regression.
+  Archive: docs/validation/2026-12-07-parameter-slot-affinity-ab.json.
+- Fresh restored build build/rgi-viewport-restored compiled;497selectedJUnit
+  passed.24queued frames and same-target/copy viewport preservation matched GL
+  and CPU oracle on0/1/2/4workers. Native resource/compute/copy/indirect/retirement
+  checks passed. Lighting144/environment144 captures equal prior own-backend
+  outputs;2/3cross-API mismatches and Deferred/Tiled1pixel1step remain unresolved.
+- These FPS results explicitly enable parallelPasses,reusePassCommands,
+  reusePassDispatch,submitOnWorker with2workers andRGIBypass=true. All four flags
+  remain default false; default recordingThreads=2 is separate. Do not describe
+  these figures as default settings or as full-example/window acceptance.
+- Baseline inventory contains432static-main source candidates, not432passed
+  Vulkan examples. Full window swapchain/platform integration and complete
+  feature/image/performance coverage remain stage4 work.
+- Follow-up moving/static ThreadMXBean diagnostic recorded10000frames per case.
+  Windows CPU counters are quantized at15.625ms; aggregate only. Most owner wall
+  time is actual owner CPU in this run. Instrumentation affects performance;
+  do not replace the uninstrumented ABBA FPS or infer GPU wait from wall-minus-CPU.
+  Archive: docs/validation/2026-12-07-moving-thread-cpu.json.
+- Moving-scene JFR selected only10000measured frame events, excluding loading and
+  warmup. Vulkan owner had956Java execution samples;165included retained-sequence
+  replay,44ended there,30ended in Parameter.matches,10in VertexSnapshot.matches.
+  These overlapping sample counts are not exclusive timings or a decomposition
+  of the0.137ms ABBA gap. Workers/native-driver CPU are not fully represented by
+  Java sampling. No runtime optimization was inferred as accepted from this run.
+  Archives: docs/validation/2026-12-07-moving-jfr-{opengl,vulkan}.json; raw JFR and
+  measured-window events under build/rgi-moving-jfr. Own-backend images unchanged.
+
+## 2026-12-07 Pass continuation and binding experiment
+
+- Binding-reuse experiment was rejected: paired GL997.958, baselineVK957.811,
+  candidateVK949.527FPS. Archive2026-12-07-binding-reuse-ab.json. Restored only
+  VulkanLegacyAdapter/VulkanLightingState/VulkanDrv from that experiment's
+  source-before snapshots; rejected sources remain under build/rgi-binding-reuse.
+  The proposed Arrays.equals light comparison was accidentally omitted from its
+  isolated compile input, so it was NOT measured or validated; it is removed too.
+  Added regression cases remain valid against the existing implementation.
+- Previous MatParam revision experiment was also removed (candidate952.215 vs
+  baseline970.291FPS). Expanded tests508passed;26 MaterialMatParamTest failures
+  reproduce on the frozen baseline (extra existing GI uniforms), not a new pass.
+- New in-progress pass-continuation candidate: complete-pass native recording now
+  publishes a growing logical pass in bounded groups, resumes compatible LOAD
+  render passes with preserved native bindings/viewport/scissor. This addresses
+  a formerly short pass growing beyond the packet limit without serializing all
+  native recording on one worker. No FrameGraph Java callbacks were parallelized.
+- Pass continuation compiled and passed497selectedJUnit tests. Native growth
+  regression expands one previously short pass to70000draws;32frames match GL and
+  a CPU oracle. Transparent/depth growth on0/1/2/4workers matches both final and
+  first-growing-frame captures. Full native matrix/retirement/compute/copy tests
+  preserve known preexisting cross-API differences; do not call those parity passed.
+- First continuation A/B:GL979.004,priorVK952.877,candidateVK930.370FPS. GL itself
+  varied1019.907 to941.256. Added per-draw helper calls were subsequently removed;
+  continuation now fires from the recorder's existing split check. New build
+  build/rgi-pass-continuation-fast is validating; do not reuse old FPS for it.
+- Found measurement interference: the previous nominally uninstrumented FPS runs
+  still inserted whole-frame GPU timestamp queries. Their Vulkan path flushes
+  native pass groups into owner segments. tools/rgi/RgiSceneBenchmark.java now has
+  gpuTiming=false (default remains true). Both backends must use the same setting;
+  keep timed GPU diagnostics separately and compare pixels. An eight-run paired
+  timed/untimed experiment is ongoing in build/rgi-query-overhead-ab.
+- Eight-run query overhead comparison completed: GLtimed1011.963/VKtimed938.201,
+  GLuntimed997.188/VKuntimed968.677FPS. Same-backend pixels unchanged. Archive
+  docs/validation/2026-12-07-query-overhead-ab.json. Timers explain part only;
+  Vulkan still below GL. Callback-only continuation passed growth and497tests.
+- Current candidate build/rgi-pass-snapshot-pool reuses worker Snapshot arrays
+  and native PassHeader allocation when the command/upload/header shape fits.
+  Worker changes it only after the prior slot completes, before publishing a new
+  future; resource-generation/content checks and4MiB/worker/slot budget remain.
+  Initial70000draw growth pass exact, with49snapshotRewrites/199allocations.
+  Complete native matrix/extras preserve prior pixels;497selectedJUnit passed.
+  FPS ABBA completed: GL980.395/baselineVK980.963/candidateVK956.141FPS.
+  Snapshot pooling rejected and restored its recorder/Javadoc only. Archive
+  docs/validation/2026-12-07-pass-snapshot-pool-ab.json. Static baseline parity
+  in this round does not establish moving-scene/default-path/full parity acceptance.
+- Source base remains engine86c712f65+workspace / SDK6017346185(read-only).
+  No authored GLSL/protected lighting changes or SDK build. Stage4 NOT accepted.
+
+## 2026-12-07 Uniform layout revision validation (ongoing)
+
+- User objective remains Vulkan>=OpenGL with unchanged pixels; stage4 is NOT
+  accepted. Engine86c712f65 plus workspace; SDK6017346185 read-only. No authored
+  GLSL or protected lighting algorithm edits, SDK build, commit or push.
+- Current diagnostic build/rgi-current-pass-cpu measures warmed owner exclusive
+  wall time, not FPS acceptance. Native commands moved off-owner; retained
+  replay/dependency checks remain significant. Detailed instrumentation confirms
+  thousands of uniform lookups and parameter checks; timer overhead is substantial,
+  so these instrumented totals must not be interpreted as uninstrumented deltas.
+- Added ListMap mapping revision (negative after mutable collection view exposure
+  or Java deserialization), preserving previous serialVersionUID4696182688754237293.
+  Built-in Uniform.setBinding advances a global binding invalidation stamp;
+  numeric updates do not. VulkanRetainedMaterial can reuse validated uniform
+  identity/binding layout while both stamps remain current. Custom Uniforms and
+  escaped map views keep field/name checks. VulkanUniformSlot uses canonical map
+  lookup after views escape. No Material numeric/resource checks were removed.
+- Isolated javac candidate build/rgi-uniform-layout compiled. Independent JUnit
+  launcher passed494tests (all Vulkan plus selected RGI/Uniform/ListMap/core
+  regressions), log unit-verified.out.log. Earlier manual launcher lacked native
+  shaderc/Mockito dependencies and then hit attach timeout; corrected launcher
+  supplies native path and preloaded ByteBuddy agent. Do not count failed launches
+  as engine test regressions, or claim Gradle passed: Gradle daemon startup remains
+  failing on this host. Existing full Gradle pass predates these new core edits.
+- Native matrix, compute/copies/indirect and seven retirement kinds on0/1/2/4
+  workers passed. Lighting144 and environment144 captures match previous own
+  backend output; known cross-API differences remain(2lighting,3environment frames,
+  Deferred/Tiled1pixel1step). New alternating-target regression is retained.
+- First uniform-layout candidate was ineffective: initialization called
+  Shader.resetLocations()->uniforms.values(), marking every map as exposed.
+  Diagnostic counted0fast/338498slow checks. Paired FPS:GL1002.193,currentGL1032.043,
+  priorVK942.084,candidateVK930.804. Archive2026-12-07-uniform-layout-ab.json.
+- Corrected internal reset traversal to ListMap.forEach without exposing a mutable
+  view. Numeric reset behavior is unchanged; external collection views still
+  disable version reuse. New frozen candidate build/rgi-uniform-layout-active
+  compiled and passed494independent JUnit tests; full native matrix preserves
+  known pixel differences. Diagnostic now338286fast/212slow,0escaped.
+  Counts are not an FPS result. Additional environment/compute/resource checks
+  passed with144environment captures unchanged. Eight-run uninstrumented A/B:
+  frozenGL990.270,currentGL980.379,priorVK950.532,candidateVK966.685FPS;
+  archive2026-12-07-uniform-layout-active-ab.json. Vulkan remains below GL.
+- Performance uses8000warmup/10000sample640x360Forward offscreen,bypass=true,
+  2workers; include frozen/currentGL controls because core bookkeeping changed.
+  Stage4, full parity/performance, window/HDR and PSO prewarm remain unaccepted.
+
+
 ## 2026-12-11 SDK migration archive repository corrected
 
 - The editor migration archive belongs to the SDK repository. The previous engine commit08894abeb placed it here by mistake; user corrected the destination. Complete original text was copied byte-for-byte, SHA256 verified, and published in SDK commit1173df65ab4a7e57da625949a2e74ef5b107751f. Canonical file: ../jmesdk/docs/NETBEANS_EDITOR_MIGRATION_DISCUSSION.md. The misplaced engine copy is removed in this correction; existing published history is preserved.

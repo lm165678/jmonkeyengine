@@ -33,14 +33,34 @@ package com.jme3.util;
 
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Logger;
 
 /**
- * This class contains a primitive allocator with no special logic, should work
- * on any jvm
+ * Portable direct-buffer allocator whose memory is reclaimed by the JVM.
+ * Explicit destruction is unavailable. The first destruction request on each
+ * allocator logs a warning; subsequent requests remain no-ops without logging.
+ * Release all buffer and view references when they are no longer used. This
+ * allocator cannot provide deterministic native-memory reclamation.
+ *
+ * <pre>{@code
+ * // 第一步：分配缓冲并完成使用；分配器不要求固定的调用线程。
+ * PrimitiveAllocator allocator = new PrimitiveAllocator();
+ * ByteBuffer buffer = allocator.allocate(1024);
+ * buffer.putInt(42);
+ * // 第二步：此回退实现只在首次销毁请求时警告，不会主动释放内存。
+ * allocator.destroyDirectBuffer(buffer);
+ * // 第三步：所有使用者结束后，释放 buffer 及其视图引用，等待 JVM 回收。
+ * buffer = null;
+ * }</pre>
  */
 public final class PrimitiveAllocator implements BufferAllocator {
+    private static final Logger LOGGER = Logger.getLogger(PrimitiveAllocator.class.getName());
+    private final AtomicBoolean destructionWarning = new AtomicBoolean();
+
     /**
-     * De-allocate a direct buffer.
+     * Leaves reclamation to the JVM, warning once per allocator. This method
+     * does not invalidate the buffer and is safe to call from different threads.
      *
      * @param toBeDestroyed ignored
      */
@@ -48,7 +68,10 @@ public final class PrimitiveAllocator implements BufferAllocator {
     public void destroyDirectBuffer(Buffer toBeDestroyed) {
         // no exception by intent, as this way naively written java7/8
         // applications won't crash on 9 assuming they can dispose buffers
-        System.err.println("Warning destroyBuffer not supported");
+        if (!destructionWarning.get() && destructionWarning.compareAndSet(false, true)) {
+            LOGGER.warning("Explicit direct-buffer destruction is not supported by PrimitiveAllocator; "
+                    + "release all buffer/view references and let the JVM reclaim their memory.");
+        }
     }
 
     /**

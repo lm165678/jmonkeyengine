@@ -45,9 +45,9 @@ public enum RenderPath {
     Forward("Forward"),
     /** Deferred opaque lighting without tiled light lists. */
     Deferred("Deferred"),
-    /** Build tiled light lists on the CPU; deferred rendering requires OpenGL 3.3. */
+    /** Build tiled light lists on the CPU; requires GLSL330 and floating-point MRT support. */
     TiledDeferredCPU("Tiled deferred (CPU)"),
-    /** Use compute and SSBOs on OpenGL 4.3. Fall back to CPU culling if unavailable. */
+    /** Use compute and SSBOs; accept legacy OpenGL 4.3 capabilities. Fall back to CPU if unavailable. */
     TiledDeferredGPU("Tiled deferred (GPU)"),
     /** Prefer GPU tiled culling, otherwise CPU; unsupported viewports use Forward. */
     Auto("Tiled deferred (auto)");

@@ -40,6 +40,8 @@ import java.nio.*;
 
 public class Uniform extends ShaderVariable {
     private boolean bindlessSampler;
+    private long valueRevision;
+    private transient com.jme3.util.ChangeTracker bindingChanges;
 
     /** Renderer shader-variant metadata; independent of the mutable uniform value. */
     public void setBindlessSampler(boolean supported) {
@@ -67,7 +69,7 @@ public class Uniform extends ShaderVariable {
         setValue(VarType.Int, 0);
         textureHandleSet = true;
         textureHandle = handle;
-        updateNeeded = true;
+        markValueChanged();
     }
 
     /** @return whether this uniform uses a resident handle rather than a texture unit */
@@ -154,7 +156,62 @@ public class Uniform extends ShaderVariable {
     }
 
     public void setBinding(UniformBinding binding){
-        this.binding = binding;
+        if (this.binding != binding) {
+            this.binding = binding;
+            BINDING_CHANGES.incrementAndGet();
+            if (bindingChanges != null) {
+                bindingChanges.invalidate();
+            }
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong BINDING_CHANGES =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /**
+     * Lazily observes this uniform's automatic-binding identity, not its values.
+     * Subscribe and mutate on the preparation thread, outside recorded work;
+     * remove the listener when the dependent record retires. Subclasses that
+     * write {@code binding} directly must publish through setBinding instead.
+     * <pre>{@code
+     * // 第一步：记录创建时订阅；普通 setValue 不会触发布局失效。
+     * var changes = uniform.getBindingChanges();
+     * var dirty = new java.util.concurrent.atomic.AtomicBoolean();
+     * Runnable invalidate = () -> dirty.set(true);
+     * changes.addListener(invalidate);
+     * // 第二步：改变自动绑定时通知，恢复绑定同样通过 setter。
+     * uniform.setBinding(UniformBinding.WorldMatrix);
+     * uniform.setBinding(null);
+     * // 第三步：记录销毁时解除订阅。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @return this uniform's owner-thread change source
+     */
+    public com.jme3.util.ChangeTracker getBindingChanges() {
+        if (bindingChanges == null) {
+            bindingChanges = new com.jme3.util.ChangeTracker();
+        }
+        return bindingChanges;
+    }
+
+    /**
+     * Global invalidation stamp for built-in Uniform binding changes. Numeric
+     * value updates do not advance it. Subclasses that write protected fields
+     * directly require normal field validation. This does not make concurrent
+     * mutation of a rendered Uniform safe.
+     *
+     * <pre>{@code
+     * // 第一步：校验 Uniform 映射及绑定，并记录版本。
+     * long stamp = Uniform.getBindingChangeRevision();
+     * // 第二步：版本不变时可复用已校验绑定，数值仍通过 setValue 正常更新。
+     * boolean recheckBindings = stamp != Uniform.getBindingChangeRevision();
+     * // 第三步：自定义 Uniform 子类仍逐次检查，不依赖这个全局版本。
+     * }</pre>
+     *
+     * @return invalidation stamp for setBinding changes across all Uniforms
+     */
+    public static long getBindingChangeRevision() {
+        return BINDING_CHANGES.get();
     }
 
     public UniformBinding getBinding(){
@@ -173,6 +230,44 @@ public class Uniform extends ShaderVariable {
         return multiData;
     }
 
+    /**
+     * Returns an opaque value revision for independent renderer caches. Compare
+     * for equality, together with this Uniform's identity and the shader layout;
+     * do not use the revision as an ordered timestamp. The initial value is zero.
+     * Upload acknowledgement via {@link #clearUpdateNeeded()} does not change it.
+     * Mutations and cache access must use the shader's owning thread; this stamp
+     * does not make Uniform thread-safe. Subclasses that change protected values
+     * directly must call {@link #markValueChanged()}.
+     *
+     * <pre>{@code
+     * // 第一步：普通应用仍通过 Material.set* 设置参数；以下是后端缓存用法。
+     * Uniform uniform = shader.getUniform("m_Tint");
+     * uniform.setValue(VarType.Vector4, ColorRGBA.White);
+     * long captured = uniform.getValueRevision();
+     * // 第二步：参数变化会更新版本，其他后端清除上传标记不会隐藏变化。
+     * uniform.setValue(VarType.Vector4, ColorRGBA.Red);
+     * boolean repack = captured != uniform.getValueRevision();
+     * // 第三步：若直接修改借出的数据，必须显式通知；复制快照后才能跨线程。
+     * ((ColorRGBA) uniform.getValue()).set(ColorRGBA.Blue);
+     * uniform.markValueChanged();
+     * }</pre>
+     *
+     * @return value revision, independent of upload acknowledgement
+     */
+    public long getValueRevision() {
+        return valueRevision;
+    }
+
+    /**
+     * Marks borrowed value/buffer edits for upload and invalidates renderer value
+     * caches. Ordinary setters already do this. See {@link #getValueRevision()}
+     * for a complete example and ownership requirements.
+     */
+    public void markValueChanged() {
+        valueRevision++;
+        updateNeeded = true;
+    }
+
     public boolean isSetByCurrentMaterial() {
         return setByCurrentMaterial;
     }
@@ -183,7 +278,7 @@ public class Uniform extends ShaderVariable {
 
     public void clearValue(){
         textureHandleSet = false;
-        updateNeeded = true;
+        markValueChanged();
 
         if (multiData != null){
             multiData.clear();
@@ -248,7 +343,7 @@ public class Uniform extends ShaderVariable {
         assert !(value instanceof BindUnits);
         if (textureHandleSet) {
             textureHandleSet = false;
-            updateNeeded = true;
+            markValueChanged();
         }
         if (location == LOC_NOT_DEFINED) {
             return;
@@ -455,7 +550,7 @@ public class Uniform extends ShaderVariable {
 //        }
 
         varType = type;
-        updateNeeded = true;
+        markValueChanged();
     }
 
     public void setVector4Length(int length){
@@ -466,7 +561,7 @@ public class Uniform extends ShaderVariable {
         multiData = BufferUtils.ensureLargeEnough(multiData, length * 4);
         value = multiData;
         varType = VarType.Vector4Array;
-        updateNeeded = true;
+        markValueChanged();
         setByCurrentMaterial = true;
     }
 
@@ -482,7 +577,7 @@ public class Uniform extends ShaderVariable {
         multiData.position(index * 4);
         multiData.put(x).put(y).put(z).put(w);
         multiData.rewind();
-        updateNeeded = true;
+        markValueChanged();
         setByCurrentMaterial = true;
     }
 
@@ -497,13 +592,14 @@ public class Uniform extends ShaderVariable {
     public void reset(){
         setByCurrentMaterial = false;
         location = -2;
-        updateNeeded = true;
+        markValueChanged();
     }
 
     public void deleteNativeBuffers() {
         if (value instanceof Buffer) {
             BufferUtils.destroyDirectBuffer((Buffer)value);
             value = null; // ????
+            valueRevision++;
         }
     }
 }

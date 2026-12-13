@@ -1,0 +1,9 @@
+{
+  "scope": "Scene6 Forward offscreen 640x360 moving camera amplitude 0.125, 8000 warmup and 10000 measured frames, production v21 Vulkan, parallelPasses=true, two workers, native reuse and worker submission disabled",
+  "order": ["10-pass A", "20-pass A", "20-pass B", "10-pass B"],
+  "throughputFps": [834.643, 820.742, 828.133, 819.724],
+  "cpuSubmitMedianMs": [1.0145, 1.0307, 1.0251, 1.0358],
+  "visual": "Both 20-pass runs matched the 10-pass A run byte-for-byte in nine own-backend moving-camera RGBA captures",
+  "conclusion": "A 20-pass group is slower in the first pair and faster in the second bracket, consistent with machine-state drift. There is no robust gain to justify replacing the existing default of 10 passes per group.",
+  "limits": ["Offscreen results exclude presentation", "Own-backend parity does not establish cross-API image parity"]
+}

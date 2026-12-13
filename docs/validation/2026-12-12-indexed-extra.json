@@ -1,0 +1,1422 @@
+{
+  "scope": "Paired application assertions on selected original offscreen mains only.",
+  "source_sha256": {
+    "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+    "jme3-examples/src/main/java/jme3test/asset/TestGeneratedTextureMapping.java": "c6c12b21a4fb7cb9a7758bd47e5a1c369d835ef00fd8c9f105dd6027a200bec2",
+    "jme3-examples/src/main/java/jme3test/light/TestAutomaticSceneServices.java": "bd4e50a5ec7462dd34e24d2d2a44cde347d6ccb5be48f14c5c92766e3824c27c",
+    "jme3-examples/src/main/java/jme3test/light/TestDirectionalProbeLightmap.java": "d87f15215b10f98d1dd95e557d0e0630d78b0997b6ce1297e649feca63dbbe2b",
+    "jme3-examples/src/main/java/jme3test/light/TestGiAdaptiveProbes.java": "fc598cf8230ef0d7212e51aa641a3b7225c3266e77a047317da187abf987bcc6",
+    "jme3-examples/src/main/java/jme3test/light/TestGiBrickStreaming.java": "f148fb3f24c9c734dd542bebd10487c8a7c9c8d690bc0fa8bfb9f246a17278a7",
+    "jme3-examples/src/main/java/jme3test/light/TestGiPagedStreaming.java": "318164c4094ee6736e950ff3aa20cafe83fe6fdcc242bd89ab87749db074bcd9",
+    "jme3-examples/src/main/java/jme3test/light/TestGiProbeCellContinuity.java": "790fd39526218355b8f68c65c38657469790bdaf2f4854531a91f048ac549b51",
+    "jme3-examples/src/main/java/jme3test/light/TestGiVisibilityFiltering.java": "706e88858516a96a3fab85e6aa00bb89b057c6566661d1a0801c80e268661e2c",
+    "jme3-examples/src/main/java/jme3test/light/TestSkyVolumeComposition.java": "631ec43560479a1d6709730b078db430f2387b8fd82c3ec0a2c4dbf06b65bb00",
+    "jme3-examples/src/main/java/jme3test/light/TestGiEnvironmentSpecular.java": "af4d2ff50e4440f74d65c3c6a1bdb118e4fc49f891d4a46f668d16b20ddf10db",
+    "jme3-examples/src/main/java/jme3test/post/TestFsr2Backend.java": "e34b87b5a691c9d772d7cb9c1665a61dea08424463f56a67a98f6a926b474239",
+    "jme3-examples/src/main/java/jme3test/light/TestBakedDirectLightmap.java": "748a7d597f8dbc5de07f25fd9c3c04e3566af1b36dab4bfce40ceca0a8bc9a6d"
+  },
+  "examples": {
+    "jme3test.asset.TestGeneratedTextureMapping": {
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "GENERATED_TEXTURE_MAPPING_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "GENERATED_TEXTURE_MAPPING_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestAutomaticSceneServices": {
+      "opengl": {
+        "passed": false,
+        "exit": 1,
+        "attempts": [
+          1
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer"
+        ],
+        "failure": "AssertionError: Incorrect regional GI selection: [102, 0] / [0, 102] / [0, 102]"
+      },
+      "vulkan": {
+        "passed": false,
+        "exit": 1,
+        "attempts": [
+          1
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext"
+        ],
+        "failure": "AssertionError: Incorrect regional GI selection: [102, 0] / [0, 102] / [0, 102]"
+      }
+    },
+    "jme3test.light.TestDirectionalProbeLightmap": {
+      "opengl": {
+        "passed": false,
+        "exit": 1,
+        "attempts": [
+          1
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer"
+        ],
+        "failure": "AssertionError: Direction playback should default to off"
+      },
+      "vulkan": {
+        "passed": false,
+        "exit": 1,
+        "attempts": [
+          1
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext"
+        ],
+        "failure": "AssertionError: Direction playback should default to off"
+      }
+    },
+    "jme3test.light.TestGiAdaptiveProbes": {
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "GI_ADAPTIVE_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "GI_ADAPTIVE_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestGiBrickStreaming": {
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "GI_BRICK_STREAMING_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "GI_BRICK_STREAMING_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestGiPagedStreaming": {
+      "opengl": {
+        "passed": false,
+        "exit": 1,
+        "attempts": [
+          1
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer"
+        ],
+        "failure": "AssertionError: Incorrect regional GI selection: [102, 0] / [0, 102] / [0, 102]"
+      },
+      "vulkan": {
+        "passed": false,
+        "exit": 1,
+        "attempts": [
+          1
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext"
+        ],
+        "failure": "AssertionError: Incorrect regional GI selection: [102, 0] / [0, 102] / [0, 102]"
+      }
+    },
+    "jme3test.light.TestGiProbeCellContinuity": {
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "GI_CELL_CONTINUITY_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "GI_CELL_CONTINUITY_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestGiVisibilityFiltering": {
+      "opengl": {
+        "passed": false,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer"
+        ],
+        "failure": "AssertionError: Foreground/background visibility filtering failed"
+      },
+      "vulkan": {
+        "passed": false,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext"
+        ],
+        "failure": "AssertionError: Foreground/background visibility filtering failed"
+      }
+    },
+    "jme3test.light.TestSkyVolumeComposition": {
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "SKY_VOLUME_COMPOSITION_PASS cases=288 directional=6"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "SKY_VOLUME_COMPOSITION_PASS cases=288 directional=6"
+        ]
+      }
+    },
+    "jme3test.light.TestGiEnvironmentSpecular": {
+      "opengl": {
+        "passed": false,
+        "exit": "timeout",
+        "attempts": [
+          "timeout"
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer"
+        ],
+        "failure": "check required"
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "GI_ENVIRONMENT_SPECULAR_PASS cases=126 stages=5 restoration=exact"
+        ]
+      }
+    },
+    "jme3test.post.TestFsr2Backend": {
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "FSR2_PROVIDER com.jme3.renderer.lwjgl.upscaling.Fsr2OpenGLBackend",
+          "FSR2_BACKEND_GPU_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "FSR2_PROVIDER com.jme3.renderer.vulkan.Fsr2VulkanBackend",
+          "FSR2_BACKEND_GPU_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestBakedDirectLightmap": {
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "BAKED_DIRECT_LIGHTMAP_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "BAKED_DIRECT_LIGHTMAP_PASS"
+        ]
+      }
+    }
+  },
+  "complete": true,
+  "historical_group": "Original-main assertions for additional constructor failures from the 98 double-negative entries",
+  "new_mains": [
+    "jme3test.asset.TestGeneratedTextureMapping",
+    "jme3test.light.TestAutomaticSceneServices",
+    "jme3test.light.TestDirectionalProbeLightmap",
+    "jme3test.light.TestGiAdaptiveProbes",
+    "jme3test.light.TestGiBrickStreaming",
+    "jme3test.light.TestGiPagedStreaming",
+    "jme3test.light.TestGiProbeCellContinuity",
+    "jme3test.light.TestGiVisibilityFiltering",
+    "jme3test.light.TestSkyVolumeComposition",
+    "jme3test.light.TestGiEnvironmentSpecular"
+  ],
+  "repeat_mains": [
+    "jme3test.post.TestFsr2Backend",
+    "jme3test.light.TestBakedDirectLightmap"
+  ],
+  "additional_passes": 5,
+  "additional_shared_failures": 4,
+  "additional_vulkan_failures": 0,
+  "further_review": 70,
+  "specular_followup": {
+    "scope": "Original GL main reached 107/126 before the 360s harness timeout. Original VK main completed. Split both using the existing --case option into five JVMs per backend. Each unique case runs the original five stages, including exact restoration. All 126 passed per backend. This is not a single-process OpenGL pass.",
+    "groups": {
+      "vulkan0": {
+        "api": "vulkan",
+        "group": [
+          "environment-only",
+          "colored-diffuse",
+          "sky-diffuse",
+          "diffuse-direct-emission"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 28,
+        "cases": [
+          "Forward-full-environment-only",
+          "Forward-full-colored-diffuse",
+          "Forward-full-sky-diffuse",
+          "Forward-full-diffuse-direct-emission",
+          "Deferred-full-environment-only",
+          "Deferred-full-colored-diffuse",
+          "Deferred-full-sky-diffuse",
+          "Deferred-full-diffuse-direct-emission",
+          "Deferred-half-environment-only",
+          "Deferred-half-colored-diffuse",
+          "Deferred-half-sky-diffuse",
+          "Deferred-half-diffuse-direct-emission",
+          "TiledDeferredCPU-full-environment-only",
+          "TiledDeferredCPU-full-colored-diffuse",
+          "TiledDeferredCPU-full-sky-diffuse",
+          "TiledDeferredCPU-full-diffuse-direct-emission",
+          "TiledDeferredCPU-half-environment-only",
+          "TiledDeferredCPU-half-colored-diffuse",
+          "TiledDeferredCPU-half-sky-diffuse",
+          "TiledDeferredCPU-half-diffuse-direct-emission",
+          "TiledDeferredGPU-full-environment-only",
+          "TiledDeferredGPU-full-colored-diffuse",
+          "TiledDeferredGPU-full-sky-diffuse",
+          "TiledDeferredGPU-full-diffuse-direct-emission",
+          "TiledDeferredGPU-half-environment-only",
+          "TiledDeferredGPU-half-colored-diffuse",
+          "TiledDeferredGPU-half-sky-diffuse",
+          "TiledDeferredGPU-half-diffuse-direct-emission"
+        ]
+      },
+      "vulkan1": {
+        "api": "vulkan",
+        "group": [
+          "no-binding",
+          "outside",
+          "GI-disabled",
+          "local-only"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 28,
+        "cases": [
+          "Forward-full-no-binding",
+          "Forward-full-outside",
+          "Forward-full-GI-disabled",
+          "Forward-full-local-only",
+          "Deferred-full-no-binding",
+          "Deferred-full-outside",
+          "Deferred-full-GI-disabled",
+          "Deferred-full-local-only",
+          "Deferred-half-no-binding",
+          "Deferred-half-outside",
+          "Deferred-half-GI-disabled",
+          "Deferred-half-local-only",
+          "TiledDeferredCPU-full-no-binding",
+          "TiledDeferredCPU-full-outside",
+          "TiledDeferredCPU-full-GI-disabled",
+          "TiledDeferredCPU-full-local-only",
+          "TiledDeferredCPU-half-no-binding",
+          "TiledDeferredCPU-half-outside",
+          "TiledDeferredCPU-half-GI-disabled",
+          "TiledDeferredCPU-half-local-only",
+          "TiledDeferredGPU-full-no-binding",
+          "TiledDeferredGPU-full-outside",
+          "TiledDeferredGPU-full-GI-disabled",
+          "TiledDeferredGPU-full-local-only",
+          "TiledDeferredGPU-half-no-binding",
+          "TiledDeferredGPU-half-outside",
+          "TiledDeferredGPU-half-GI-disabled",
+          "TiledDeferredGPU-half-local-only"
+        ]
+      },
+      "vulkan2": {
+        "api": "vulkan",
+        "group": [
+          "local-and-environment",
+          "partial-local-and-environment",
+          "partial-local-static"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 21,
+        "cases": [
+          "Forward-full-local-and-environment",
+          "Forward-full-partial-local-and-environment",
+          "Forward-full-partial-local-static",
+          "Deferred-full-local-and-environment",
+          "Deferred-full-partial-local-and-environment",
+          "Deferred-full-partial-local-static",
+          "Deferred-half-local-and-environment",
+          "Deferred-half-partial-local-and-environment",
+          "Deferred-half-partial-local-static",
+          "TiledDeferredCPU-full-local-and-environment",
+          "TiledDeferredCPU-full-partial-local-and-environment",
+          "TiledDeferredCPU-full-partial-local-static",
+          "TiledDeferredCPU-half-local-and-environment",
+          "TiledDeferredCPU-half-partial-local-and-environment",
+          "TiledDeferredCPU-half-partial-local-static",
+          "TiledDeferredGPU-full-local-and-environment",
+          "TiledDeferredGPU-full-partial-local-and-environment",
+          "TiledDeferredGPU-full-partial-local-static",
+          "TiledDeferredGPU-half-local-and-environment",
+          "TiledDeferredGPU-half-partial-local-and-environment",
+          "TiledDeferredGPU-half-partial-local-static"
+        ]
+      },
+      "opengl2": {
+        "api": "opengl",
+        "group": [
+          "local-and-environment",
+          "partial-local-and-environment",
+          "partial-local-static"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 21,
+        "cases": [
+          "Forward-full-local-and-environment",
+          "Forward-full-partial-local-and-environment",
+          "Forward-full-partial-local-static",
+          "Deferred-full-local-and-environment",
+          "Deferred-full-partial-local-and-environment",
+          "Deferred-full-partial-local-static",
+          "Deferred-half-local-and-environment",
+          "Deferred-half-partial-local-and-environment",
+          "Deferred-half-partial-local-static",
+          "TiledDeferredCPU-full-local-and-environment",
+          "TiledDeferredCPU-full-partial-local-and-environment",
+          "TiledDeferredCPU-full-partial-local-static",
+          "TiledDeferredCPU-half-local-and-environment",
+          "TiledDeferredCPU-half-partial-local-and-environment",
+          "TiledDeferredCPU-half-partial-local-static",
+          "TiledDeferredGPU-full-local-and-environment",
+          "TiledDeferredGPU-full-partial-local-and-environment",
+          "TiledDeferredGPU-full-partial-local-static",
+          "TiledDeferredGPU-half-local-and-environment",
+          "TiledDeferredGPU-half-partial-local-and-environment",
+          "TiledDeferredGPU-half-partial-local-static"
+        ]
+      },
+      "vulkan3": {
+        "api": "vulkan",
+        "group": [
+          "mixed-volume-interior",
+          "direct-only",
+          "emission-only"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 21,
+        "cases": [
+          "Forward-full-mixed-volume-interior",
+          "Forward-full-direct-only",
+          "Forward-full-emission-only",
+          "Deferred-full-mixed-volume-interior",
+          "Deferred-full-direct-only",
+          "Deferred-full-emission-only",
+          "Deferred-half-mixed-volume-interior",
+          "Deferred-half-direct-only",
+          "Deferred-half-emission-only",
+          "TiledDeferredCPU-full-mixed-volume-interior",
+          "TiledDeferredCPU-full-direct-only",
+          "TiledDeferredCPU-full-emission-only",
+          "TiledDeferredCPU-half-mixed-volume-interior",
+          "TiledDeferredCPU-half-direct-only",
+          "TiledDeferredCPU-half-emission-only",
+          "TiledDeferredGPU-full-mixed-volume-interior",
+          "TiledDeferredGPU-full-direct-only",
+          "TiledDeferredGPU-full-emission-only",
+          "TiledDeferredGPU-half-mixed-volume-interior",
+          "TiledDeferredGPU-half-direct-only",
+          "TiledDeferredGPU-half-emission-only"
+        ]
+      },
+      "opengl0": {
+        "api": "opengl",
+        "group": [
+          "environment-only",
+          "colored-diffuse",
+          "sky-diffuse",
+          "diffuse-direct-emission"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 28,
+        "cases": [
+          "Forward-full-environment-only",
+          "Forward-full-colored-diffuse",
+          "Forward-full-sky-diffuse",
+          "Forward-full-diffuse-direct-emission",
+          "Deferred-full-environment-only",
+          "Deferred-full-colored-diffuse",
+          "Deferred-full-sky-diffuse",
+          "Deferred-full-diffuse-direct-emission",
+          "Deferred-half-environment-only",
+          "Deferred-half-colored-diffuse",
+          "Deferred-half-sky-diffuse",
+          "Deferred-half-diffuse-direct-emission",
+          "TiledDeferredCPU-full-environment-only",
+          "TiledDeferredCPU-full-colored-diffuse",
+          "TiledDeferredCPU-full-sky-diffuse",
+          "TiledDeferredCPU-full-diffuse-direct-emission",
+          "TiledDeferredCPU-half-environment-only",
+          "TiledDeferredCPU-half-colored-diffuse",
+          "TiledDeferredCPU-half-sky-diffuse",
+          "TiledDeferredCPU-half-diffuse-direct-emission",
+          "TiledDeferredGPU-full-environment-only",
+          "TiledDeferredGPU-full-colored-diffuse",
+          "TiledDeferredGPU-full-sky-diffuse",
+          "TiledDeferredGPU-full-diffuse-direct-emission",
+          "TiledDeferredGPU-half-environment-only",
+          "TiledDeferredGPU-half-colored-diffuse",
+          "TiledDeferredGPU-half-sky-diffuse",
+          "TiledDeferredGPU-half-diffuse-direct-emission"
+        ]
+      },
+      "opengl1": {
+        "api": "opengl",
+        "group": [
+          "no-binding",
+          "outside",
+          "GI-disabled",
+          "local-only"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 28,
+        "cases": [
+          "Forward-full-no-binding",
+          "Forward-full-outside",
+          "Forward-full-GI-disabled",
+          "Forward-full-local-only",
+          "Deferred-full-no-binding",
+          "Deferred-full-outside",
+          "Deferred-full-GI-disabled",
+          "Deferred-full-local-only",
+          "Deferred-half-no-binding",
+          "Deferred-half-outside",
+          "Deferred-half-GI-disabled",
+          "Deferred-half-local-only",
+          "TiledDeferredCPU-full-no-binding",
+          "TiledDeferredCPU-full-outside",
+          "TiledDeferredCPU-full-GI-disabled",
+          "TiledDeferredCPU-full-local-only",
+          "TiledDeferredCPU-half-no-binding",
+          "TiledDeferredCPU-half-outside",
+          "TiledDeferredCPU-half-GI-disabled",
+          "TiledDeferredCPU-half-local-only",
+          "TiledDeferredGPU-full-no-binding",
+          "TiledDeferredGPU-full-outside",
+          "TiledDeferredGPU-full-GI-disabled",
+          "TiledDeferredGPU-full-local-only",
+          "TiledDeferredGPU-half-no-binding",
+          "TiledDeferredGPU-half-outside",
+          "TiledDeferredGPU-half-GI-disabled",
+          "TiledDeferredGPU-half-local-only"
+        ]
+      },
+      "vulkan4": {
+        "api": "vulkan",
+        "group": [
+          "static-covered",
+          "static-zero-coverage",
+          "static-missing-map",
+          "with-specular-occlusion"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 28,
+        "cases": [
+          "Forward-full-static-covered",
+          "Forward-full-static-zero-coverage",
+          "Forward-full-static-missing-map",
+          "Forward-full-with-specular-occlusion",
+          "Deferred-full-static-covered",
+          "Deferred-full-static-zero-coverage",
+          "Deferred-full-static-missing-map",
+          "Deferred-full-with-specular-occlusion",
+          "Deferred-half-static-covered",
+          "Deferred-half-static-zero-coverage",
+          "Deferred-half-static-missing-map",
+          "Deferred-half-with-specular-occlusion",
+          "TiledDeferredCPU-full-static-covered",
+          "TiledDeferredCPU-full-static-zero-coverage",
+          "TiledDeferredCPU-full-static-missing-map",
+          "TiledDeferredCPU-full-with-specular-occlusion",
+          "TiledDeferredCPU-half-static-covered",
+          "TiledDeferredCPU-half-static-zero-coverage",
+          "TiledDeferredCPU-half-static-missing-map",
+          "TiledDeferredCPU-half-with-specular-occlusion",
+          "TiledDeferredGPU-full-static-covered",
+          "TiledDeferredGPU-full-static-zero-coverage",
+          "TiledDeferredGPU-full-static-missing-map",
+          "TiledDeferredGPU-full-with-specular-occlusion",
+          "TiledDeferredGPU-half-static-covered",
+          "TiledDeferredGPU-half-static-zero-coverage",
+          "TiledDeferredGPU-half-static-missing-map",
+          "TiledDeferredGPU-half-with-specular-occlusion"
+        ]
+      },
+      "opengl3": {
+        "api": "opengl",
+        "group": [
+          "mixed-volume-interior",
+          "direct-only",
+          "emission-only"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 21,
+        "cases": [
+          "Forward-full-mixed-volume-interior",
+          "Forward-full-direct-only",
+          "Forward-full-emission-only",
+          "Deferred-full-mixed-volume-interior",
+          "Deferred-full-direct-only",
+          "Deferred-full-emission-only",
+          "Deferred-half-mixed-volume-interior",
+          "Deferred-half-direct-only",
+          "Deferred-half-emission-only",
+          "TiledDeferredCPU-full-mixed-volume-interior",
+          "TiledDeferredCPU-full-direct-only",
+          "TiledDeferredCPU-full-emission-only",
+          "TiledDeferredCPU-half-mixed-volume-interior",
+          "TiledDeferredCPU-half-direct-only",
+          "TiledDeferredCPU-half-emission-only",
+          "TiledDeferredGPU-full-mixed-volume-interior",
+          "TiledDeferredGPU-full-direct-only",
+          "TiledDeferredGPU-full-emission-only",
+          "TiledDeferredGPU-half-mixed-volume-interior",
+          "TiledDeferredGPU-half-direct-only",
+          "TiledDeferredGPU-half-emission-only"
+        ]
+      },
+      "opengl4": {
+        "api": "opengl",
+        "group": [
+          "static-covered",
+          "static-zero-coverage",
+          "static-missing-map",
+          "with-specular-occlusion"
+        ],
+        "attempts": [
+          0
+        ],
+        "passed": true,
+        "checks": 28,
+        "cases": [
+          "Forward-full-static-covered",
+          "Forward-full-static-zero-coverage",
+          "Forward-full-static-missing-map",
+          "Forward-full-with-specular-occlusion",
+          "Deferred-full-static-covered",
+          "Deferred-full-static-zero-coverage",
+          "Deferred-full-static-missing-map",
+          "Deferred-full-with-specular-occlusion",
+          "Deferred-half-static-covered",
+          "Deferred-half-static-zero-coverage",
+          "Deferred-half-static-missing-map",
+          "Deferred-half-with-specular-occlusion",
+          "TiledDeferredCPU-full-static-covered",
+          "TiledDeferredCPU-full-static-zero-coverage",
+          "TiledDeferredCPU-full-static-missing-map",
+          "TiledDeferredCPU-full-with-specular-occlusion",
+          "TiledDeferredCPU-half-static-covered",
+          "TiledDeferredCPU-half-static-zero-coverage",
+          "TiledDeferredCPU-half-static-missing-map",
+          "TiledDeferredCPU-half-with-specular-occlusion",
+          "TiledDeferredGPU-full-static-covered",
+          "TiledDeferredGPU-full-static-zero-coverage",
+          "TiledDeferredGPU-full-static-missing-map",
+          "TiledDeferredGPU-full-with-specular-occlusion",
+          "TiledDeferredGPU-half-static-covered",
+          "TiledDeferredGPU-half-static-zero-coverage",
+          "TiledDeferredGPU-half-static-missing-map",
+          "TiledDeferredGPU-half-with-specular-occlusion"
+        ]
+      }
+    }
+  },
+  "after_split": {
+    "new_main_dual_pass": 6,
+    "new_main_shared_failures": 4,
+    "new_main_vulkan_only_failure": 0
+  },
+  "constructor_followups": {
+    "index-terrain-state": {
+      "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+      "source_hashes": {
+        "tools/rgi/RgiExampleSmoke.java": "2180e878c86e55550aa43d969201fa4c7f36b49822545445caacbc55b2a336df",
+        "jme3-examples/src/main/java/jme3test/renderpath/TestDeferredTerrainFeatures.java": "24319e61b768a14766e2286410a82a17224a3ee5bdde4198763c2bc331333c4f",
+        "jme3-examples/src/main/java/jme3test/renderpath/TestPBRTerrainRenderPath.java": "acadb402eb6d51dce75df690c41621b393f5cbcde751a17af84d3ad9257dcac9",
+        "jme3-examples/src/main/java/jme3test/post/TestSSAO2.java": "61b105342d4e69e95ed4e0ca99a440a7da64352ee2a10377cb661b98ac9c25b3"
+      },
+      "examples": {
+        "jme3test.renderpath.TestDeferredTerrainFeatures": {
+          "opengl": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "vulkan": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "captures": [
+            {
+              "frame": 60,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 208760,
+              "max_difference": 12,
+              "mean_difference": 1.670380859375
+            },
+            {
+              "frame": 120,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 205796,
+              "max_difference": 12,
+              "mean_difference": 1.6125423177083333
+            },
+            {
+              "frame": 180,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 201494,
+              "max_difference": 12,
+              "mean_difference": 1.5444694010416666
+            }
+          ],
+          "pixel_pass": false
+        },
+        "jme3test.renderpath.TestPBRTerrainRenderPath": {
+          "opengl": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "vulkan": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "captures": [
+            {
+              "frame": 60,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 15260,
+              "max_difference": 3,
+              "mean_difference": 0.04970703125
+            },
+            {
+              "frame": 120,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 6754,
+              "max_difference": 3,
+              "mean_difference": 0.02201171875
+            },
+            {
+              "frame": 180,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 2474,
+              "max_difference": 2,
+              "mean_difference": 0.008063151041666666
+            }
+          ],
+          "pixel_pass": false
+        },
+        "jme3test.post.TestSSAO2": {
+          "opengl": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "vulkan": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "captures": [
+            {
+              "frame": 60,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 198191,
+              "max_difference": 4,
+              "mean_difference": 1.3754752604166667
+            },
+            {
+              "frame": 120,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 198191,
+              "max_difference": 4,
+              "mean_difference": 1.3754752604166667
+            },
+            {
+              "frame": 180,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 198191,
+              "max_difference": 4,
+              "mean_difference": 1.3754752604166667
+            }
+          ],
+          "pixel_pass": false
+        }
+      },
+      "complete": true
+    },
+    "index-jbullet-stress": {
+      "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+      "source_hashes": {
+        "tools/rgi/RgiExampleSmoke.java": "2180e878c86e55550aa43d969201fa4c7f36b49822545445caacbc55b2a336df",
+        "jme3-examples/src/main/java/jme3test/bullet/TestPhysicsCharacter.java": "4136a63dc85f83c3b03b698fd02d5aa7a415690dece1ecb2f1ca7cad88304f2c",
+        "jme3-examples/src/main/java/jme3test/stress/TestShaderNodesStress.java": "c8e6ad7406a8c7deb7357d94d1c3433fa341c78fba64d2a0492b0baebecd67e2"
+      },
+      "examples": {
+        "jme3test.bullet.TestPhysicsCharacter": {
+          "opengl": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "vulkan": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "captures": [
+            {
+              "frame": 60,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 4747,
+              "max_difference": 2,
+              "mean_difference": 0.016064453125
+            },
+            {
+              "frame": 120,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 4766,
+              "max_difference": 2,
+              "mean_difference": 0.016090494791666667
+            },
+            {
+              "frame": 180,
+              "exact": false,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 4765,
+              "max_difference": 2,
+              "mean_difference": 0.01609375
+            }
+          ],
+          "pixel_pass": false
+        },
+        "jme3test.stress.TestShaderNodesStress": {
+          "opengl": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "vulkan": {
+            "exit": 0,
+            "smoke_pass": true
+          },
+          "captures": [
+            {
+              "frame": 60,
+              "exact": true,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 0,
+              "max_difference": 0,
+              "mean_difference": 0.0
+            },
+            {
+              "frame": 120,
+              "exact": true,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 0,
+              "max_difference": 0,
+              "mean_difference": 0.0
+            },
+            {
+              "frame": 180,
+              "exact": true,
+              "nonuniform_gl": true,
+              "nonuniform_vk": true,
+              "changed_channels": 0,
+              "max_difference": 0,
+              "mean_difference": 0.0
+            }
+          ],
+          "pixel_pass": true
+        }
+      },
+      "complete": true
+    }
+  },
+  "constructor_notes": "New captureWithAppState hook preserves the example profiler. Scene-only captures at 60, 120 and 180 with GUI hidden, fixed timer, Forward settings, 320x240. The physics fixture prioritizes the current jme3-jbullet classes over stale classpath entries. A nonuniform capture is not full visual acceptance.",
+  "display_followups": {
+    "scope": "Original main/backend context startup or finite lifecycle; no image/input/FPS acceptance.",
+    "policy": "Requested context types are preserved. An offscreen context is not accepted as a Display/Canvas.",
+    "examples": {
+      "jme3test.gpuDrivenRendering.TestGpuSceneSettings": {
+        "compile_exit": 0,
+        "source_sha256": "53d7839f63407fce3d70805cfabce153c5957b2041592073af7dbf2f8bad2c9f",
+        "runner_sha256": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "startup_only": false,
+        "opengl": {
+          "exit": 0,
+          "main_returned": true,
+          "context_events": [
+            "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.system.lwjgl.LwjglDisplay"
+          ],
+          "unsupported_context_type": false,
+          "error_reported": false,
+          "markers": [
+            "GPU_SETTINGS_IMAGE frame=4 changed=0",
+            "GPU_SETTINGS_IMAGE frame=6 changed=0",
+            "GPU_SETTINGS_IMAGE frame=10 changed=0",
+            "GPU_SETTINGS_IMAGE frame=12 changed=0",
+            "GPU_SETTINGS_IMAGE frame=14 changed=0",
+            "GPU_SETTINGS_IMAGE frame=16 changed=0",
+            "GPU_SETTINGS_IMAGE frame=18 changed=0",
+            "GPU_SCENE_WORLD_LOD_PASS 393300 181056 11370 181056",
+            "GPU_SCENE_AABB_PASS outside/moved/inside/sphere",
+            "GPU_SETTINGS_PASS automatic/runtime/material/deferred/fallback"
+          ]
+        },
+        "vulkan": {
+          "exit": 0,
+          "main_returned": true,
+          "context_events": [
+            "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.renderer.vulkan.VulkanWindowContext"
+          ],
+          "unsupported_context_type": false,
+          "error_reported": false,
+          "markers": [
+            "GPU_SETTINGS_IMAGE frame=4 changed=0",
+            "GPU_SETTINGS_IMAGE frame=6 changed=0",
+            "GPU_SETTINGS_IMAGE frame=10 changed=0",
+            "GPU_SETTINGS_IMAGE frame=12 changed=0",
+            "GPU_SETTINGS_IMAGE frame=14 changed=0",
+            "GPU_SETTINGS_IMAGE frame=16 changed=0",
+            "GPU_SETTINGS_IMAGE frame=18 changed=0",
+            "GPU_SCENE_WORLD_LOD_PASS 393300 181056 11370 181056",
+            "GPU_SCENE_AABB_PASS outside/moved/inside/sphere",
+            "GPU_SETTINGS_PASS automatic/runtime/material/deferred/fallback"
+          ]
+        }
+      },
+      "jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode": {
+        "compile_exit": 0,
+        "source_sha256": "e0173a0fa2f7462157f463601cf6923245ee8fa105a66b25813df2b98fc45ee2",
+        "runner_sha256": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "startup_only": false,
+        "opengl": {
+          "exit": 0,
+          "main_returned": true,
+          "context_events": [
+            "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.system.lwjgl.LwjglDisplay"
+          ],
+          "unsupported_context_type": false,
+          "error_reported": false,
+          "markers": [
+            "GPU_INSTANCED_NODE_FRAME 3 inputs=8192 visible=256",
+            "GPU_INSTANCED_NODE_IMAGE frame=4 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=6 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 6 inputs=8192 visible=256",
+            "GPU_INSTANCED_NODE_FRAME 8 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=10 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=12 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 12 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_FRAME 14 inputs=8193 visible=256",
+            "GPU_INSTANCED_NODE_FRAME 16 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=18 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 18 inputs=4096 visible=128",
+            "GPU_INSTANCED_NODE_IMAGE frame=20 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 20 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_FRAME 22 inputs=0 visible=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=24 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 24 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=26 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=28 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 28 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_FRAME 30 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=32 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 34 inputs=0 visible=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=36 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 36 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=38 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 38 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_MULTIVIEW frame=40 main=255 second=429",
+            "GPU_INSTANCED_NODE_IMAGE frame=42 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_MULTIVIEW frame=42 main=255 second=429",
+            "GPU_INSTANCED_NODE_IMAGE frame=44 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_MULTIVIEW frame=44 main=255 second=429",
+            "GPU_INSTANCED_NODE_MULTIVIEW frame=46 main=254 second=430",
+            "GPU_INSTANCED_NODE_IMAGE frame=53 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_PASS types=2 instances=8192 pbr=false clustered=false vegetation=false lightingBindings=false probeVolume=false"
+          ]
+        },
+        "vulkan": {
+          "exit": 0,
+          "main_returned": true,
+          "context_events": [
+            "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.renderer.vulkan.VulkanWindowContext"
+          ],
+          "unsupported_context_type": false,
+          "error_reported": false,
+          "markers": [
+            "GPU_INSTANCED_NODE_FRAME 3 inputs=8192 visible=256",
+            "GPU_INSTANCED_NODE_IMAGE frame=4 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=6 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 6 inputs=8192 visible=256",
+            "GPU_INSTANCED_NODE_FRAME 8 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=10 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=12 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 12 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_FRAME 14 inputs=8193 visible=256",
+            "GPU_INSTANCED_NODE_FRAME 16 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=18 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 18 inputs=4096 visible=128",
+            "GPU_INSTANCED_NODE_IMAGE frame=20 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 20 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_FRAME 22 inputs=0 visible=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=24 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 24 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=26 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=28 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 28 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_FRAME 30 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=32 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 34 inputs=0 visible=0",
+            "GPU_INSTANCED_NODE_IMAGE frame=36 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 36 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_IMAGE frame=38 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_FRAME 38 inputs=8192 visible=255",
+            "GPU_INSTANCED_NODE_MULTIVIEW frame=40 main=255 second=429",
+            "GPU_INSTANCED_NODE_IMAGE frame=42 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_MULTIVIEW frame=42 main=255 second=429",
+            "GPU_INSTANCED_NODE_IMAGE frame=44 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_MULTIVIEW frame=44 main=255 second=429",
+            "GPU_INSTANCED_NODE_MULTIVIEW frame=46 main=254 second=430",
+            "GPU_INSTANCED_NODE_IMAGE frame=53 changed=0 worst=0",
+            "GPU_INSTANCED_NODE_PASS types=2 instances=8192 pbr=false clustered=false vegetation=false lightingBindings=false probeVolume=false"
+          ]
+        }
+      },
+      "jme3test.export.TestIssue2068": {
+        "compile_exit": 0,
+        "source_sha256": "21cd6d6cec70c5bb03620e5ee61b5287cf9e887503d26731d9a69a755b18c5a2",
+        "runner_sha256": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "startup_only": false,
+        "opengl": {
+          "exit": 0,
+          "main_returned": true,
+          "context_events": [
+            "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.system.lwjgl.LwjglDisplay"
+          ],
+          "unsupported_context_type": false,
+          "error_reported": false
+        },
+        "vulkan": {
+          "exit": 0,
+          "main_returned": true,
+          "context_events": [
+            "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.renderer.vulkan.VulkanWindowContext"
+          ],
+          "unsupported_context_type": false,
+          "error_reported": false
+        },
+        "output_equal_after_array_identity_normalization": true,
+        "output_sample": "UserData for Root Node (Node)\n  list: [list-value]\n  array: [Ljava.lang.Object;@<address>\n  map: {map-key=map-value}"
+      },
+      "jme3test.scene.TestSceneIteration": {
+        "compile_exit": 0,
+        "source_sha256": "c8aa5df3464ec9b539bbbc06dc01e8542057c038774830d1be073234aff95040",
+        "runner_sha256": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "startup_only": false,
+        "opengl": {
+          "exit": 0,
+          "main_returned": true,
+          "context_events": [
+            "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.system.lwjgl.LwjglDisplay"
+          ],
+          "unsupported_context_type": false,
+          "error_reported": false
+        },
+        "vulkan": {
+          "exit": 0,
+          "main_returned": true,
+          "context_events": [
+            "ORIGINAL_MAIN_CONTEXT requested=Display actual=Display implementation=com.jme3.renderer.vulkan.VulkanWindowContext"
+          ],
+          "unsupported_context_type": false,
+          "error_reported": false
+        },
+        "output_equal_after_array_identity_normalization": true,
+        "output_sample": "Root Node\n | town\n |  | car\n |  | tree\n |  | house\n |  |  | chairs\n |  |  | tables\n |  |  | house-geometry\n | sky\n |  | airplane\n |  | cloud\n |  | bird"
+      }
+    },
+    "complete": true
+  },
+  "swing": {
+    "scope": "Isolated Windows JVMs. Original dual-panel main and two fixed-step examples with original update logic. Only the JVM-owned images are read. The fixed HUD control replaces live stats text. RGB differences compare GL to Vulkan at frames 15 and 45.",
+    "r1": {
+      "results": {
+        "memory": {
+          "opengl": {
+            "attempts": [
+              3221225477,
+              0
+            ],
+            "markers": [
+              "SWING_CONTEXT com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+              "SWING_IMAGE memory 15 800x600",
+              "SWING_IMAGE memory 45 800x600",
+              "SWING_EXAMPLE_PASS opengl memory"
+            ],
+            "passed": true,
+            "images": {
+              "memory-15.png": "b143e31d7adeca1865bc452f2c8c782ba06dbc84a3097ffa1eef71f00314747d",
+              "memory-45.png": "2373ec77a13bf0624997193ee3121618f2b54ca4493fc8315eabb47048f04e6c"
+            }
+          },
+          "vulkan": {
+            "attempts": [
+              0
+            ],
+            "markers": [
+              "SWING_CONTEXT com.jme3.renderer.vulkan.VulkanOffscreenContext",
+              "SWING_IMAGE memory 15 800x600",
+              "SWING_IMAGE memory 45 800x600",
+              "SWING_EXAMPLE_PASS vulkan memory"
+            ],
+            "passed": true,
+            "images": {
+              "memory-15.png": "1d901d4f574d2637883a53a33ce0147eab194aca5773c1d7959d89510271d027",
+              "memory-45.png": "28d7561df94764eb4b93c9da98304e77db0021e82a2c7f2343335235122745de"
+            }
+          }
+        },
+        "ray": {
+          "opengl": {
+            "attempts": [
+              0
+            ],
+            "markers": [
+              "SWING_CONTEXT com.jme3.system.lwjgl.LwjglDisplay",
+              "SWING_IMAGE ray 15 160x128",
+              "SWING_IMAGE ray 45 160x128",
+              "SWING_EXAMPLE_PASS opengl ray"
+            ],
+            "passed": true,
+            "images": {
+              "ray-15.png": "22f005c7d765e1569c017f532309370b971e80210601a86f7aa0f36e72e6bc83",
+              "ray-45.png": "96f1784fb79d342a8d1f36dd9d85acfaa18336782fca7a76fbfa37bbb965f143"
+            }
+          },
+          "vulkan": {
+            "attempts": [
+              0
+            ],
+            "markers": [
+              "SWING_CONTEXT com.jme3.renderer.vulkan.VulkanWindowContext",
+              "SWING_IMAGE ray 15 160x128",
+              "SWING_IMAGE ray 45 160x128",
+              "SWING_EXAMPLE_PASS vulkan ray"
+            ],
+            "passed": true,
+            "images": {
+              "ray-15.png": "22f005c7d765e1569c017f532309370b971e80210601a86f7aa0f36e72e6bc83",
+              "ray-45.png": "96f1784fb79d342a8d1f36dd9d85acfaa18336782fca7a76fbfa37bbb965f143"
+            }
+          }
+        },
+        "panels": {
+          "opengl": {
+            "attempts": [
+              0
+            ],
+            "markers": [
+              "SWING_CONTEXT com.jme3.system.awt.AwtPanelsContext",
+              "SWING_CONTEXT com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+              "SWING_IMAGE scene 15 500x375",
+              "SWING_IMAGE gui 15 500x375",
+              "SWING_IMAGE scene 45 500x375",
+              "SWING_IMAGE gui 45 500x375",
+              "SWING_EXAMPLE_PASS opengl panels"
+            ],
+            "passed": true,
+            "images": {
+              "gui-15.png": "4a6887ce6c78b72967d327b8d3807d623b0348c3a3ea18d5f6f605cee9571f2f",
+              "gui-45.png": "e95c90b11c9ccf8478d269709d77406665575c026c4589c07a8976666123fe7f",
+              "scene-15.png": "4e15595af7c25115934133f9a37cc72316b2b1b915841776ca18be828717f458",
+              "scene-45.png": "4e15595af7c25115934133f9a37cc72316b2b1b915841776ca18be828717f458"
+            }
+          },
+          "vulkan": {
+            "attempts": [
+              0
+            ],
+            "markers": [
+              "SWING_CONTEXT com.jme3.system.awt.AwtPanelsContext",
+              "SWING_CONTEXT com.jme3.renderer.vulkan.VulkanOffscreenContext",
+              "SWING_IMAGE scene 15 500x375",
+              "SWING_IMAGE gui 15 500x375",
+              "SWING_IMAGE scene 45 500x375",
+              "SWING_IMAGE gui 45 500x375",
+              "SWING_EXAMPLE_PASS vulkan panels"
+            ],
+            "passed": true,
+            "images": {
+              "gui-15.png": "3dd1538b6fa80998cbaa7df0398118213a263c6f0098f0e8026fc03f06cf762a",
+              "gui-45.png": "53a6102ed14418f22aa6159e8bc7c533d4f04ac24ae499fd98288100beaff3ff",
+              "scene-15.png": "1fab4afacdd0f07631b8e1780759c7ca2e206c2c6a04b7bf4a0b7e8d36ee7661",
+              "scene-45.png": "1fab4afacdd0f07631b8e1780759c7ca2e206c2c6a04b7bf4a0b7e8d36ee7661"
+            }
+          }
+        }
+      },
+      "pixels": {
+        "gui-15.png": {
+          "different_pixels": 718,
+          "max_channel_difference": 255,
+          "mean_rgb_difference": 0.97648
+        },
+        "gui-45.png": {
+          "different_pixels": 820,
+          "max_channel_difference": 255,
+          "mean_rgb_difference": 1.049264
+        },
+        "scene-15.png": {
+          "different_pixels": 899,
+          "max_channel_difference": 2,
+          "mean_rgb_difference": 0.0029795555555555556
+        },
+        "scene-45.png": {
+          "different_pixels": 899,
+          "max_channel_difference": 2,
+          "mean_rgb_difference": 0.0029795555555555556
+        },
+        "ray-15.png": {
+          "different_pixels": 0,
+          "max_channel_difference": 0,
+          "mean_rgb_difference": 0.0
+        },
+        "ray-45.png": {
+          "different_pixels": 0,
+          "max_channel_difference": 0,
+          "mean_rgb_difference": 0.0
+        },
+        "memory-15.png": {
+          "different_pixels": 5807,
+          "max_channel_difference": 3,
+          "mean_rgb_difference": 0.007486805555555556
+        },
+        "memory-45.png": {
+          "different_pixels": 7405,
+          "max_channel_difference": 4,
+          "mean_rgb_difference": 0.009825694444444444
+        }
+      }
+    },
+    "hud": {
+      "results": {
+        "panels-fixed": {
+          "opengl": {
+            "attempts": [
+              0
+            ],
+            "markers": [
+              "SWING_CONTEXT com.jme3.system.awt.AwtPanelsContext",
+              "SWING_CONTEXT com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+              "SWING_IMAGE scene 15 500x375",
+              "SWING_IMAGE gui 15 500x375",
+              "SWING_IMAGE scene 45 500x375",
+              "SWING_IMAGE gui 45 500x375",
+              "SWING_EXAMPLE_PASS opengl panels-fixed"
+            ],
+            "passed": true,
+            "images": {
+              "gui-15.png": "abd8db0cebcc67b4eb9d851cb5e99ef149d2b26c91688415e83bd0ab7bed245b",
+              "gui-45.png": "abd8db0cebcc67b4eb9d851cb5e99ef149d2b26c91688415e83bd0ab7bed245b",
+              "scene-15.png": "4e15595af7c25115934133f9a37cc72316b2b1b915841776ca18be828717f458",
+              "scene-45.png": "4e15595af7c25115934133f9a37cc72316b2b1b915841776ca18be828717f458"
+            }
+          },
+          "vulkan": {
+            "attempts": [
+              0
+            ],
+            "markers": [
+              "SWING_CONTEXT com.jme3.system.awt.AwtPanelsContext",
+              "SWING_CONTEXT com.jme3.renderer.vulkan.VulkanOffscreenContext",
+              "SWING_IMAGE scene 15 500x375",
+              "SWING_IMAGE gui 15 500x375",
+              "SWING_IMAGE scene 45 500x375",
+              "SWING_IMAGE gui 45 500x375",
+              "SWING_EXAMPLE_PASS vulkan panels-fixed"
+            ],
+            "passed": true,
+            "images": {
+              "gui-15.png": "abd8db0cebcc67b4eb9d851cb5e99ef149d2b26c91688415e83bd0ab7bed245b",
+              "gui-45.png": "abd8db0cebcc67b4eb9d851cb5e99ef149d2b26c91688415e83bd0ab7bed245b",
+              "scene-15.png": "1fab4afacdd0f07631b8e1780759c7ca2e206c2c6a04b7bf4a0b7e8d36ee7661",
+              "scene-45.png": "1fab4afacdd0f07631b8e1780759c7ca2e206c2c6a04b7bf4a0b7e8d36ee7661"
+            }
+          }
+        }
+      },
+      "pixels": {
+        "gui-15.png": {
+          "different_pixels": 0,
+          "max_channel_difference": 0,
+          "mean_rgb_difference": 0.0
+        },
+        "gui-45.png": {
+          "different_pixels": 0,
+          "max_channel_difference": 0,
+          "mean_rgb_difference": 0.0
+        },
+        "scene-15.png": {
+          "different_pixels": 899,
+          "max_channel_difference": 2,
+          "mean_rgb_difference": 0.0029795555555555556
+        },
+        "scene-45.png": {
+          "different_pixels": 899,
+          "max_channel_difference": 2,
+          "mean_rgb_difference": 0.0029795555555555556
+        }
+      }
+    }
+  },
+  "review_of_13_inconclusive": {
+    "constructor_profiler_and_jbullet": 5,
+    "display": 4,
+    "swing": 3,
+    "still_blocked_on_both": [
+      "jme3test.texture.TestShaderImage"
+    ],
+    "note": "Execution and functional follow-ups for 12. Image differences are preserved. TestShaderImage historical GL failed to compile the image shader. No GL success baseline."
+  }
+}

@@ -49,8 +49,9 @@ final class GpuLightCullingBackend implements LightCullingBackend {
         return (long) columns * rows * (capacity + 1);
     }
     static boolean supported(Renderer renderer, long records) {
-        return renderer.getCaps().containsAll(
-                   EnumSet.of(Caps.OpenGL43, Caps.ShaderStorageBufferObject))
+        EnumSet<Caps> caps = renderer.getCaps();
+        return caps.contains(Caps.ShaderStorageBufferObject)
+            && (caps.contains(Caps.ComputeShader) || caps.contains(Caps.OpenGL43))
             && ((records + 3) / 4) * 16 <= Math.min(64L * 1024 * 1024,
                    renderer.getLimits().get(Limits.ShaderStorageBufferObjectMaxBlockSize));
     }

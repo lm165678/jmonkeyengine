@@ -54,12 +54,17 @@ public class SdlKeyInput implements KeyInput, SdlEventListener {
     private static final Logger LOGGER = Logger.getLogger(SdlKeyInput.class.getName());
 
     private final Queue<KeyInputEvent> keyInputEvents = new ArrayDeque<>();
-    private final LwjglWindow context;
+    private final SdlInputHost context;
 
     private RawInputListener listener;
     private boolean initialized;
 
     public SdlKeyInput(final LwjglWindow context) {
+        this((SdlInputHost) context);
+    }
+
+    /** Internal backend-neutral constructor; native operations stay on the host thread. */
+    public SdlKeyInput(final SdlInputHost context) {
         this.context = context;
     }
 

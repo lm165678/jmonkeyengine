@@ -1,0 +1,279 @@
+{
+  "status": "in_progress_not_performance_accepted",
+  "reference": "v40 preserved binaries",
+  "configuration": "Scene6 Forward 640x360 offscreen; camera .125; warmup8000 samples10000; RGIBypass=true; two workers; gpuTiming=false",
+  "candidates": {
+    "42": {
+      "opengl-baseline-a": {
+        "fps": 595.227,
+        "frame_ms": 1.6800317,
+        "cpu_submit_median_ms": 1.4544,
+        "cache_counters": null
+      },
+      "opengl-baseline-b": {
+        "fps": 718.107,
+        "frame_ms": 1.39255015,
+        "cpu_submit_median_ms": 1.3188,
+        "cache_counters": null
+      },
+      "vulkan-baseline-a": {
+        "fps": 588.722,
+        "frame_ms": 1.69859374,
+        "cpu_submit_median_ms": 1.5491,
+        "cache_counters": "PREPARED_DRAWS hits=134614 misses=46958 submissionBuilds=1418 parameterReuses=1173155 retainedHits=360368 retainedCaptures=18368 materialHits=693 materialCaptures=189 sequenceHits=1128836 sequenceCaptures=882 bufferDraws=0"
+      },
+      "vulkan-baseline-b": {
+        "fps": 606.514,
+        "frame_ms": 1.6487653999999998,
+        "cpu_submit_median_ms": 1.4733,
+        "cache_counters": "PREPARED_DRAWS hits=135049 misses=45599 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-a": {
+        "fps": 562.586,
+        "frame_ms": 1.7775064600000001,
+        "cpu_submit_median_ms": 1.6064,
+        "cache_counters": "PREPARED_DRAWS hits=134801 misses=388416 submissionBuilds=360950 parameterReuses=1173158 retainedHits=18030 retainedCaptures=360706 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-b": {
+        "fps": 592.207,
+        "frame_ms": 1.68859871,
+        "cpu_submit_median_ms": 1.5234,
+        "cache_counters": "PREPARED_DRAWS hits=134801 misses=388416 submissionBuilds=360950 parameterReuses=1173158 retainedHits=18030 retainedCaptures=360706 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      }
+    },
+    "43": {
+      "opengl-baseline-a": {
+        "fps": 1007.907,
+        "frame_ms": 0.9921551,
+        "cpu_submit_median_ms": 0.926,
+        "cache_counters": null
+      },
+      "opengl-baseline-b": {
+        "fps": 967.969,
+        "frame_ms": 1.0330912,
+        "cpu_submit_median_ms": 0.9893,
+        "cache_counters": null
+      },
+      "vulkan-baseline-a": {
+        "fps": 848.277,
+        "frame_ms": 1.17886039,
+        "cpu_submit_median_ms": 1.0509,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-baseline-b": {
+        "fps": 878.062,
+        "frame_ms": 1.13887209,
+        "cpu_submit_median_ms": 1.0314,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-a": {
+        "fps": 705.6,
+        "frame_ms": 1.41723293,
+        "cpu_submit_median_ms": 1.312,
+        "cache_counters": "PREPARED_DRAWS hits=134805 misses=388412 submissionBuilds=360950 parameterReuses=1173158 retainedHits=18030 retainedCaptures=360706 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-b": {
+        "fps": 705.44,
+        "frame_ms": 1.41755501,
+        "cpu_submit_median_ms": 1.3081,
+        "cache_counters": "PREPARED_DRAWS hits=134801 misses=388416 submissionBuilds=360950 parameterReuses=1173158 retainedHits=18030 retainedCaptures=360706 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      }
+    },
+    "44": {
+      "opengl-baseline-a": {
+        "fps": 1002.27,
+        "frame_ms": 0.99773537,
+        "cpu_submit_median_ms": 0.9275,
+        "cache_counters": null
+      },
+      "opengl-baseline-b": {
+        "fps": 1005.626,
+        "frame_ms": 0.99440499,
+        "cpu_submit_median_ms": 0.9347,
+        "cache_counters": null
+      },
+      "vulkan-baseline-a": {
+        "fps": 884.363,
+        "frame_ms": 1.13075751,
+        "cpu_submit_median_ms": 1.023,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-baseline-b": {
+        "fps": 819.257,
+        "frame_ms": 1.22061831,
+        "cpu_submit_median_ms": 1.1109,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-a": {
+        "fps": 777.619,
+        "frame_ms": 1.28597755,
+        "cpu_submit_median_ms": 1.1448,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-b": {
+        "fps": 901.099,
+        "frame_ms": 1.10975596,
+        "cpu_submit_median_ms": 1.0042,
+        "cache_counters": "PREPARED_DRAWS hits=135049 misses=45599 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      }
+    },
+    "45": {
+      "opengl-baseline-a": {
+        "fps": 953.234,
+        "frame_ms": 1.0490606599999999,
+        "cpu_submit_median_ms": 0.9895,
+        "cache_counters": null
+      },
+      "opengl-baseline-b": {
+        "fps": 909.249,
+        "frame_ms": 1.09980892,
+        "cpu_submit_median_ms": 1.0131,
+        "cache_counters": null
+      },
+      "vulkan-baseline-a": {
+        "fps": 830.959,
+        "frame_ms": 1.20342935,
+        "cpu_submit_median_ms": 1.1073,
+        "cache_counters": "PREPARED_DRAWS hits=135047 misses=45601 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-baseline-b": {
+        "fps": 758.386,
+        "frame_ms": 1.3185900799999999,
+        "cpu_submit_median_ms": 1.1902,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-a": {
+        "fps": 839.555,
+        "frame_ms": 1.19110654,
+        "cpu_submit_median_ms": 1.091,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-b": {
+        "fps": 849.953,
+        "frame_ms": 1.17653513,
+        "cpu_submit_median_ms": 1.0829,
+        "cache_counters": "PREPARED_DRAWS hits=135047 misses=45601 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      }
+    },
+    "46": {
+      "opengl-baseline-a": {
+        "fps": 765.421,
+        "frame_ms": 1.3064709,
+        "cpu_submit_median_ms": 1.3334,
+        "cache_counters": null
+      },
+      "opengl-baseline-b": {
+        "fps": 633.091,
+        "frame_ms": 1.57955179,
+        "cpu_submit_median_ms": 1.5116,
+        "cache_counters": null
+      },
+      "vulkan-baseline-a": {
+        "fps": 716.38,
+        "frame_ms": 1.39590638,
+        "cpu_submit_median_ms": 1.2674,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-baseline-b": {
+        "fps": 625.018,
+        "frame_ms": 1.59995285,
+        "cpu_submit_median_ms": 1.4643,
+        "cache_counters": "PREPARED_DRAWS hits=135044 misses=45604 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-a": {
+        "fps": 772.492,
+        "frame_ms": 1.29451235,
+        "cpu_submit_median_ms": 1.172,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-b": {
+        "fps": 675.515,
+        "frame_ms": 1.4803512300000001,
+        "cpu_submit_median_ms": 1.378,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      }
+    },
+    "48": {
+      "opengl-baseline-a": {
+        "fps": 961.245,
+        "frame_ms": 1.04031736,
+        "cpu_submit_median_ms": 0.9768,
+        "cache_counters": null
+      },
+      "opengl-baseline-b": {
+        "fps": 920.701,
+        "frame_ms": 1.08612882,
+        "cpu_submit_median_ms": 1.0201,
+        "cache_counters": null
+      },
+      "vulkan-baseline-a": {
+        "fps": 842.227,
+        "frame_ms": 1.1873285,
+        "cpu_submit_median_ms": 1.0764,
+        "cache_counters": "PREPARED_DRAWS hits=135049 misses=45599 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-baseline-b": {
+        "fps": 842.777,
+        "frame_ms": 1.18655381,
+        "cpu_submit_median_ms": 1.0703,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-a": {
+        "fps": 826.487,
+        "frame_ms": 1.2099402,
+        "cpu_submit_median_ms": 1.1068,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-b": {
+        "fps": 851.215,
+        "frame_ms": 1.17479074,
+        "cpu_submit_median_ms": 1.0721,
+        "cache_counters": "PREPARED_DRAWS hits=135051 misses=45597 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      }
+    },
+    "50": {
+      "opengl-baseline-a": {
+        "fps": 979.526,
+        "frame_ms": 1.02090234,
+        "cpu_submit_median_ms": 0.9623,
+        "cache_counters": null
+      },
+      "opengl-baseline-b": {
+        "fps": 945.015,
+        "frame_ms": 1.05818381,
+        "cpu_submit_median_ms": 0.9817,
+        "cache_counters": null
+      },
+      "vulkan-baseline-a": {
+        "fps": 825.667,
+        "frame_ms": 1.2111413,
+        "cpu_submit_median_ms": 1.103,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-baseline-b": {
+        "fps": 846.196,
+        "frame_ms": 1.1817587999999999,
+        "cpu_submit_median_ms": 1.0718,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-a": {
+        "fps": 821.618,
+        "frame_ms": 1.21711074,
+        "cpu_submit_median_ms": 1.1077,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      },
+      "vulkan-current-b": {
+        "fps": 866.867,
+        "frame_ms": 1.1535795500000001,
+        "cpu_submit_median_ms": 1.0438,
+        "cache_counters": "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      }
+    }
+  },
+  "correctness": {
+    "v42_v43": "531 JUnit; 48 geometry mutation frames exact vs GL on 0 and2workers; 9 own-VK Scene6 captures exact for both candidates",
+    "v44": "534 JUnit; 48 geometry mutation frames exact vs GL on0/2workers; 72 SinglePass environment and72 MultiPass own-VK captures exact; GL/VK mismatches3/4frames unchanged; Scene6 9 captures exact"
+  },
+  "regression": "v42/v43 retired whole source groups on geometry.setMaterial; v43 submission builds rose351->360950; corrected by selecting and retaining binding variants in v44. v44 performance drift prevents acceptance.",
+  "limitations": "No GPU-duration or presentation measurement. No claim that every diagnostic-bypass check has been replaced."
+}

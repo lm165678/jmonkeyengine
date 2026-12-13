@@ -1,0 +1,508 @@
+{
+  "scope": "320x240 offscreen Forward at 60 Hz simulated time, GUI hidden. Frame counts depend on asynchronous streaming, not wall-clock loading time. Only equal-ready runs are aligned for image comparison.",
+  "example": "jme3test.terrain.TerrainGridSerializationTest",
+  "runs": {
+    "original_jbullet": {
+      "raw": "build/rgi-agent-terrain-trace-before-jbullet/runs",
+      "source_hashes": {
+        "build/rgi-agent-terrain-trace-before-jbullet/RgiExampleSmoke.java": "7453f7a5c817450a0e4ee93417ed5d081bd6c408f5eb50da9d5175ac47cdc748",
+        "jme3-examples/src/main/java/jme3test/terrain/TerrainGridSerializationTest.java": "95c42fc55c215b4fb5f76ab04a29a6b1152a432c8c282f7297a1218ec3daec03"
+      },
+      "pixel_pass": false,
+      "captures": [
+        {
+          "frame": 60,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": false,
+          "changed_channels": 212076,
+          "max_difference": 238,
+          "mean_difference": 114.323046875
+        },
+        {
+          "frame": 120,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 108502,
+          "max_difference": 2,
+          "mean_difference": 0.3533984375
+        },
+        {
+          "frame": 180,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 86197,
+          "max_difference": 2,
+          "mean_difference": 0.2806673177083333
+        }
+      ],
+      "opengl": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "TGRID frame=1 center=(0.0, 0.0, 0.0) camera=(0.0, 256.0, 0.0) quads=0",
+          "TGRID frame=10 center=(0.0, 0.0, 0.0) camera=(0.0, 251.0, 0.0) quads=2",
+          "TGRID frame=11 center=(0.0, 0.0, 0.0) camera=(0.0, 250.5, 0.0) quads=4",
+          "TGRID frame=60 center=(0.0, 0.0, 0.0) camera=(0.0, 226.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=60",
+          "TGRID frame=120 center=(0.0, 0.0, 0.0) camera=(0.0, 196.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=120",
+          "TGRID frame=180 center=(0.0, 0.0, 0.0) camera=(0.0, 166.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=180"
+        ],
+        "unknown_host_exception": true,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 698,
+          "120": 676,
+          "180": 954
+        }
+      },
+      "vulkan": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "TGRID frame=1 center=(0.0, 0.0, 0.0) camera=(0.0, 256.0, 0.0) quads=0",
+          "TGRID frame=60 center=(0.0, 0.0, 0.0) camera=(0.0, 226.0, 0.0) quads=0",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=60",
+          "TGRID frame=117 center=(0.0, 0.0, 0.0) camera=(0.0, 197.5, 0.0) quads=2",
+          "TGRID frame=118 center=(0.0, 0.0, 0.0) camera=(0.0, 197.0, 0.0) quads=4",
+          "TGRID frame=120 center=(0.0, 0.0, 0.0) camera=(0.0, 196.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=120",
+          "TGRID frame=180 center=(0.0, 0.0, 0.0) camera=(0.0, 166.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=180"
+        ],
+        "unknown_host_exception": true,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 1,
+          "120": 681,
+          "180": 940
+        }
+      }
+    },
+    "corrected_jbullet": {
+      "raw": "build/rgi-agent-terrain-trace-after-jbullet/runs",
+      "source_hashes": {
+        "build/rgi-agent-terrain-trace-after-jbullet/RgiExampleSmoke.java": "3d62b89060bece6e3c49cfe928ce831ae0250591e02c3f900673579fd6ef04e7",
+        "jme3-examples/src/main/java/jme3test/terrain/TerrainGridSerializationTest.java": "dd9b80c090572ef3372ef07415975a9dc9767084af130aafb4f1619f734efbb5"
+      },
+      "pixel_pass": false,
+      "captures": [
+        {
+          "frame": 60,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 184925,
+          "max_difference": 235,
+          "mean_difference": 5.343841145833333
+        },
+        {
+          "frame": 120,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 203975,
+          "max_difference": 32,
+          "mean_difference": 2.674934895833333
+        },
+        {
+          "frame": 180,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 209253,
+          "max_difference": 31,
+          "mean_difference": 3.073974609375
+        }
+      ],
+      "opengl": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "TGRID frame=1 center=(0.0, 0.0, 0.0) camera=(0.0, 256.0, 0.0) quads=0",
+          "TGRID frame=5 center=(0.0, 0.0, 0.0) camera=(0.0, 256.0, 0.0) quads=3",
+          "TGRID frame=6 center=(0.0, 0.0, 0.0) camera=(0.0, 256.0, 0.0) quads=4",
+          "TGRID frame=60 center=(0.0, 0.0, 0.0) camera=(0.0, 229.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=60",
+          "TGRID frame=120 center=(0.0, 0.0, 0.0) camera=(0.0, 199.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=120",
+          "TGRID frame=180 center=(0.0, 0.0, 0.0) camera=(0.0, 169.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=180"
+        ],
+        "unknown_host_exception": false,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 703,
+          "120": 701,
+          "180": 890
+        }
+      },
+      "vulkan": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "TGRID frame=1 center=(0.0, 0.0, 0.0) camera=(0.0, 256.0, 0.0) quads=0",
+          "TGRID frame=15 center=(0.0, 0.0, 0.0) camera=(0.0, 256.0, 0.0) quads=2",
+          "TGRID frame=16 center=(0.0, 0.0, 0.0) camera=(0.0, 256.0, 0.0) quads=4",
+          "TGRID frame=60 center=(0.0, 0.0, 0.0) camera=(0.0, 234.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=60",
+          "TGRID frame=120 center=(0.0, 0.0, 0.0) camera=(0.0, 204.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=120",
+          "TGRID frame=180 center=(0.0, 0.0, 0.0) camera=(0.0, 174.0, 0.0) quads=4",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=180"
+        ],
+        "unknown_host_exception": false,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 690,
+          "120": 703,
+          "180": 813
+        }
+      }
+    },
+    "aligned_jbullet": {
+      "raw": "build/rgi-agent-terrain-ready-jbullet-r2/runs",
+      "source_hashes": {
+        "tools/rgi/RgiExampleSmoke.java": "caa3546bda39e77c8f670d8588e307afcae9c573bf7e291894bdf4665f6614cd",
+        "jme3-examples/src/main/java/jme3test/terrain/TerrainGridSerializationTest.java": "dd9b80c090572ef3372ef07415975a9dc9767084af130aafb4f1619f734efbb5"
+      },
+      "pixel_pass": false,
+      "captures": [
+        {
+          "frame": 60,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 106068,
+          "max_difference": 2,
+          "mean_difference": 0.3455045572916667,
+          "different_rgb_pixels": 61686,
+          "different_alpha_pixels": 0
+        },
+        {
+          "frame": 120,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 108502,
+          "max_difference": 2,
+          "mean_difference": 0.3533984375,
+          "different_rgb_pixels": 65003,
+          "different_alpha_pixels": 0
+        },
+        {
+          "frame": 180,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 86197,
+          "max_difference": 2,
+          "mean_difference": 0.2806673177083333,
+          "different_rgb_pixels": 57022,
+          "different_alpha_pixels": 0
+        }
+      ],
+      "opengl": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "EXAMPLE_SMOKE_TERRAIN_READY frame=6 camera=(0.0, 256.0, 0.0)",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 226.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=66",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 196.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=126",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 166.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=186"
+        ],
+        "unknown_host_exception": false,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 698,
+          "120": 676,
+          "180": 954
+        }
+      },
+      "vulkan": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "EXAMPLE_SMOKE_TERRAIN_READY frame=27 camera=(0.0, 256.0, 0.0)",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 226.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=87",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 196.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=147",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 166.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=207"
+        ],
+        "unknown_host_exception": false,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 709,
+          "120": 681,
+          "180": 940
+        }
+      }
+    },
+    "aligned_minie": {
+      "raw": "build/rgi-agent-terrain-ready-r3/runs",
+      "source_hashes": {
+        "tools/rgi/RgiExampleSmoke.java": "caa3546bda39e77c8f670d8588e307afcae9c573bf7e291894bdf4665f6614cd",
+        "jme3-examples/src/main/java/jme3test/terrain/TerrainGridSerializationTest.java": "dd9b80c090572ef3372ef07415975a9dc9767084af130aafb4f1619f734efbb5"
+      },
+      "pixel_pass": false,
+      "captures": [
+        {
+          "frame": 60,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 95438,
+          "max_difference": 2,
+          "mean_difference": 0.31091471354166667,
+          "different_rgb_pixels": 54746,
+          "different_alpha_pixels": 0
+        },
+        {
+          "frame": 120,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 99887,
+          "max_difference": 2,
+          "mean_difference": 0.32541015625,
+          "different_rgb_pixels": 57550,
+          "different_alpha_pixels": 0
+        },
+        {
+          "frame": 180,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 104089,
+          "max_difference": 2,
+          "mean_difference": 0.33905598958333333,
+          "different_rgb_pixels": 60324,
+          "different_alpha_pixels": 0
+        }
+      ],
+      "opengl": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "EXAMPLE_SMOKE_TERRAIN_READY frame=6 camera=(0.0, 256.0, 0.0)",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 250.9167, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=66",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 240.9164, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=126",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 230.91609, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=186"
+        ],
+        "unknown_host_exception": false,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 679,
+          "120": 679,
+          "180": 685
+        }
+      },
+      "vulkan": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "EXAMPLE_SMOKE_TERRAIN_READY frame=22 camera=(0.0, 256.0, 0.0)",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 250.9167, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=82",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 240.9164, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=142",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 230.91609, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=202"
+        ],
+        "unknown_host_exception": false,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 672,
+          "120": 688,
+          "180": 713
+        }
+      }
+    },
+    "diagnostic_jbullet_bilinear_level0": {
+      "raw": "build/rgi-agent-terrain-diag-ready-jbullet-nomip-r3/runs",
+      "source_hashes": {
+        "build/rgi-agent-terrain-diag-ready-jbullet-nomip-r3/RgiExampleSmoke.java": "9c9431ae4ca534aaea4be5a6c0dd2809ca8e89525085dd013d63e16165d8df1d",
+        "jme3-examples/src/main/java/jme3test/terrain/TerrainGridSerializationTest.java": "dd9b80c090572ef3372ef07415975a9dc9767084af130aafb4f1619f734efbb5"
+      },
+      "pixel_pass": false,
+      "captures": [
+        {
+          "frame": 60,
+          "exact": true,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 0,
+          "max_difference": 0,
+          "mean_difference": 0.0,
+          "different_rgb_pixels": 0,
+          "different_alpha_pixels": 0
+        },
+        {
+          "frame": 120,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 1,
+          "max_difference": 1,
+          "mean_difference": 3.2552083333333335e-06,
+          "different_rgb_pixels": 1,
+          "different_alpha_pixels": 0
+        },
+        {
+          "frame": 180,
+          "exact": true,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 0,
+          "max_difference": 0,
+          "mean_difference": 0.0,
+          "different_rgb_pixels": 0,
+          "different_alpha_pixels": 0
+        }
+      ],
+      "opengl": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "EXAMPLE_SMOKE_TERRAIN_READY frame=6 camera=(0.0, 256.0, 0.0)",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 226.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=66",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 196.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=126",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 166.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=186"
+        ],
+        "unknown_host_exception": false,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 16703,
+          "120": 17509,
+          "180": 17558
+        }
+      },
+      "vulkan": {
+        "exit": 0,
+        "smoke_pass": true,
+        "tiles_and_camera": [
+          "EXAMPLE_SMOKE_TERRAIN_READY frame=19 camera=(0.0, 256.0, 0.0)",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 226.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=60 actualFrame=79",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 196.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=120 actualFrame=139",
+          "EXAMPLE_SMOKE_TERRAIN_CAPTURE camera=(0.0, 166.0, 0.0)",
+          "EXAMPLE_SMOKE_CAPTURE label=180 actualFrame=199"
+        ],
+        "unknown_host_exception": false,
+        "missing_outer_tiles": [
+          "TerrainGrid/testgrid_-1_0_-1.j3o",
+          "TerrainGrid/testgrid_-1_0_0.j3o",
+          "TerrainGrid/testgrid_-1_0_1.j3o",
+          "TerrainGrid/testgrid_-1_0_2.j3o",
+          "TerrainGrid/testgrid_0_0_2.j3o",
+          "TerrainGrid/testgrid_1_0_2.j3o",
+          "TerrainGrid/testgrid_2_0_1.j3o",
+          "TerrainGrid/testgrid_2_0_2.j3o"
+        ],
+        "distinct_rgb_by_frame": {
+          "60": 16703,
+          "120": 17509,
+          "180": 17558
+        }
+      }
+    }
+  },
+  "diagnostic_scope": "Temporary observer, not a production setting. At readiness changed only minification of three sRGB terrain JPEGs from trilinear to bilinear without mipmaps on both backends. One channel differs by 1 over all three captures. Does not identify the exact mip generation vs sampling source. Normal settings retained in all other runs."
+}

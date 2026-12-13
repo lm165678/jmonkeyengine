@@ -271,6 +271,14 @@ public final class ShadowCasterBatch implements AutoCloseable {
             count++;
             geometry.queueDistance = Float.NEGATIVE_INFINITY;
         }
+        // Explicit backends can finish uploads for every group before the first
+        // draw; immediate backends keep their established lazy upload order.
+        Renderer renderer = manager.getRenderer();
+        for (Group group : groups) {
+            if (group.count != 0) {
+                group.prepare(renderer);
+            }
+        }
         for (Group group : groups) {
             if (group.count != 0) {
                 group.draw(manager);
@@ -340,13 +348,20 @@ public final class ShadowCasterBatch implements AutoCloseable {
             count++;
         }
 
-        void draw(RenderManager manager) {
+        void prepare(Renderer renderer) {
             commands.getData().position(0).limit(count * 20);
             transforms.getData().position(0).limit(count * 64);
             commands.setUpdateNeeded();
             transforms.setUpdateNeeded();
+            renderer.prepareBufferObject(commands);
+            renderer.prepareBufferObject(transforms);
+        }
+
+        void draw(RenderManager manager) {
             Renderer renderer = manager.getRenderer();
-            renderer.updateShaderStorageBufferObjectData(transforms);
+            if (transforms.isUpdateNeeded()) {
+                renderer.updateShaderStorageBufferObjectData(transforms);
+            }
             packet.enableMultiDraw(packed, count, renderer.getStatistics().isEnabled()
                     ? Arrays.copyOf(sourceVertexCounts, count) : null);
             manager.renderGeometry(packet);

@@ -81,6 +81,21 @@ public interface RGICommands {
     default RGIBuffer RGICreateBufferResource(RGIBuffer.Descriptor descriptor, ByteBuffer data) {
         throw RGIUnsupported();
     }
+    /**
+     * Updates the buffer's current storage on the owning device thread.
+     * OpenGL rejects in-place updates while a recorded command retains this buffer,
+     * including retention through a vertex input or shader binding. Allocate a new
+     * buffer version or finish/discard those commands before updating the old one.
+     * Destruction-requested buffers cannot be updated.
+     * A command list's device-provided recording scope can authorize an already
+     * recorded ordered upload when it owns every CPU hold on that version; such
+     * an upload may finish after a destruction request. Ordinary callers cannot
+     * bypass the update guard.
+     *
+     * @param buffer the live buffer to update
+     * @param offset byte offset within the buffer
+     * @param data direct upload data, copied during this call
+     */
     default void RGIUpdateBufferResource(RGIBuffer buffer, long offset, ByteBuffer data) {
         throw RGIUnsupported();
     }

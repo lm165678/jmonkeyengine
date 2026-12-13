@@ -57,6 +57,52 @@ public class SceneGraphThreadWarden {
     }
 
     /**
+     * Transfers a quiescent reserved tree at an explicit application startup
+     * ownership boundary. Only its current owner may transfer it. Stop all tree
+     * access first, then safely publish it to the new owner; this method neither
+     * synchronizes arbitrary scene mutations nor moves native rendering resources.
+     * With checks disabled this is a no-op, matching {@link #setup(Node)}.
+     *
+     * <pre>{@code
+     * // 第一步：当前所属线程完成初始化，并停止访问该场景树。
+     * // 第二步：新线程尚未开始使用树时转交检查器所属关系。
+     * SceneGraphThreadWarden.transferOwnership(rootNode, gameThread);
+     * // 第三步：通过 Thread.start 或有序队列安全发布树。
+     * gameThread.start();
+     * // 第四步：之后场景修改归 gameThread；图形上下文仍归设备线程。
+     * }</pre>
+     * @param rootNode reserved tree whose mutations have stopped
+     * @param nextOwner destination application thread, not null
+     * @return true for use in assertions
+     */
+    public static boolean transferOwnership(Node rootNode, Thread nextOwner) {
+        java.util.Objects.requireNonNull(rootNode, "rootNode");
+        java.util.Objects.requireNonNull(nextOwner, "nextOwner");
+        if (checksDisabled()) {
+            return true;
+        }
+        Thread previous = Thread.currentThread();
+        if (spatialsThatAreMainThreadReserved.get(rootNode) != previous) {
+            throw new IllegalStateException("Only the reserved tree's current owner may transfer it");
+        }
+        validateTransfer(rootNode, previous);
+        setTreeRestricted(rootNode, nextOwner);
+        return true;
+    }
+
+    private static void validateTransfer(Spatial spatial, Thread previous) {
+        Thread owner = spatialsThatAreMainThreadReserved.get(spatial);
+        if (owner != null && owner != previous) {
+            throw new IllegalStateException("A child belongs to a different application thread");
+        }
+        if (spatial instanceof Node) {
+            for (Spatial child : ((Node) spatial).getChildren()) {
+                validateTransfer(child, previous);
+            }
+        }
+    }
+
+    /**
      * Disables the thread warden checks (even when other asserts are on).
      * <p>
      * Alternatively can be disabled by adding the -Dnothreadwarden=true parameter

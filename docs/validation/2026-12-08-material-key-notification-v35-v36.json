@@ -1,0 +1,19 @@
+{
+  "scope": "Two rejected owner-thread material input notification variants on Scene6 Forward 640x360 offscreen; camera motion 0.125; 8000 warmup and 10000 measured frames; GPU timing disabled",
+  "v35": {
+    "design": "Subscribe each saved material parameter to its ListMap key and validate only queued parameters on map revision change",
+    "order": ["OpenGL A", "Vulkan v21 A", "Vulkan v35 A", "Vulkan v35 B", "Vulkan v21 B", "OpenGL B"],
+    "throughputFps": [1048.080, 891.529, 881.440, 884.594, 895.884, 1018.281],
+    "visual": "Both v35 runs matched v21 in nine moving-camera RGBA captures",
+    "tests": "530 selected JUnit tests passed; native path matrix matched prior own-backend images, including known one-channel differences from OpenGL in Deferred and Tiled Deferred"
+  },
+  "v36": {
+    "design": "Replace per-key subscriptions with one ListMap key-change listener per cached material; queue only affected saved inputs",
+    "order": ["OpenGL A", "Vulkan v21 A", "Vulkan v36 A", "Vulkan v36 B", "Vulkan v21 B", "OpenGL B"],
+    "throughputFps": [1015.396, 895.596, 884.812, 818.495, 894.717, 925.128],
+    "visual": "Both v36 runs matched v21 in nine moving-camera RGBA captures",
+    "tests": "530 selected JUnit tests passed; the transient ListMap empty-capacity test failure was fixed only in the candidate and then withdrawn with it"
+  },
+  "conclusion": "Both variants reduce full material comparison work but add notification/queue overhead and fail the performance acceptance. v36 B also experienced a large machine-state excursion; its first paired result independently regressed about 11 FPS. All candidate production changes were withdrawn; v21 was recompiled and 529 selected tests passed after restoration.",
+  "limits": ["Own-backend byte comparisons do not prove OpenGL/Vulkan pixel parity", "The v36 JUnit run included the extra ListMap key-listener test, which was withdrawn with the candidate", "Offscreen timing excludes presentation"]
+}

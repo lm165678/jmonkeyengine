@@ -293,7 +293,8 @@ public interface RGILegacyBackend extends RGIInterface {
     }
 
     /**
-     * Returns a bindless handle for an uploaded texture. Requires BindlessTextures.
+     * Returns an OpenGL handle for an uploaded texture. Requires BindlessTextures
+     * without BindlessTextureIndices. Use Material.setBindlessTextures for portable sampling.
      * Handle extraction freezes texture/sampler parameters on OpenGL: do not change
      * filters/wrap afterward. Call only on the renderer thread.
      * <pre>{@code

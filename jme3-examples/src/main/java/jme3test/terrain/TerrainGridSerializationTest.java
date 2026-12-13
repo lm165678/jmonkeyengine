@@ -2,8 +2,6 @@ package jme3test.terrain;
 
 import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.ScreenshotAppState;
-import com.jme3.asset.plugins.HttpZipLocator;
-import com.jme3.asset.plugins.ZipLocator;
 import com.jme3.bullet.BulletAppState;
 import com.jme3.bullet.collision.shapes.CapsuleCollisionShape;
 import com.jme3.bullet.collision.shapes.HeightfieldCollisionShape;
@@ -21,8 +19,24 @@ import com.jme3.terrain.geomipmap.TerrainGridLodControl;
 import com.jme3.terrain.geomipmap.TerrainLodControl;
 import com.jme3.terrain.geomipmap.TerrainQuad;
 import com.jme3.terrain.geomipmap.lodcalc.DistanceLodCalculator;
-import java.io.File;
 
+/**
+ * Loads a serialized TerrainGrid from jme3-testdata and installs a collision
+ * heightfield for each visible tile. Run {@link #main(String[])} with Bullet
+ * available. Move with WASD and jump with Space. The character starts falling
+ * once the four initial tiles have colliders. Sparse outer cells use the asset
+ * loader's normal fallback. Neither the external heightmap ZIP nor a network
+ * connection is required.
+ *
+ * <pre>{@code
+ * // 第一步：使用 jme3-testdata 中的序列化地形，加载任务由 TerrainGrid 调度。
+ * TerrainGridSerializationTest app = new TerrainGridSerializationTest();
+ * // 第二步：启动应用，在应用线程的 tileAttached 回调中安装碰撞体并启用角色。
+ * app.start();
+ * }</pre>
+ * For paired offscreen verification use tools/rgi/run-example-smoke.py with
+ * this class and -Drgi.example.awaitTerrainGrid=true in vm_arguments.
+ */
 public class TerrainGridSerializationTest extends SimpleApplication {
 
     private TerrainGrid terrain;
@@ -36,15 +50,6 @@ public class TerrainGridSerializationTest extends SimpleApplication {
 
     @Override
     public void simpleInitApp() {
-        File file = new File("TerrainGridTestData.zip");
-        if (!file.exists()) {
-            assetManager.registerLocator(
-                    "https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/jmonkeyengine/TerrainGridTestData.zip",
-                    HttpZipLocator.class);
-        } else {
-            assetManager.registerLocator("TerrainGridTestData.zip", ZipLocator.class);
-        }
-
         this.flyCam.setMoveSpeed(100f);
         ScreenshotAppState state = new ScreenshotAppState();
         this.stateManager.attach(state);
@@ -74,8 +79,6 @@ public class TerrainGridSerializationTest extends SimpleApplication {
 
             player3.setPhysicsLocation(new Vector3f(cam.getLocation().x, 256, cam.getLocation().z));
 
-            bulletAppState.getPhysicsSpace().add(player3);
-
             terrain.addListener(new TerrainGridListener() {
 
                 @Override
@@ -90,6 +93,11 @@ public class TerrainGridSerializationTest extends SimpleApplication {
                     }
                     quad.addControl(new RigidBodyControl(new HeightfieldCollisionShape(quad.getHeightMap(), terrain.getLocalScale()), 0));
                     bulletAppState.getPhysicsSpace().add(quad);
+                    // Spawn is on the shared corner of the four visible tiles.
+                    // Starting gravity before they attach can drop the player through the grid.
+                    if (player3.getPhysicsSpace() == null && terrain.getQuantity() == 4) {
+                        bulletAppState.getPhysicsSpace().add(player3);
+                    }
                 }
 
                 @Override

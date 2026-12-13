@@ -273,10 +273,33 @@ public class AwtPanelsContext implements JmeContext {
     @Override
     public void setSettings(AppSettings settings) {
         this.settings.copyFrom(settings);
-        this.settings.setRenderer(AppSettings.LWJGL_OPENGL32);
+        this.settings.setRenderer(selectRenderer(settings));
         if (actualContext != null) {
-            actualContext.setSettings(settings);
+            actualContext.setSettings(this.settings);
         }
+    }
+
+    /**
+     * Select the internal offscreen backend before creating the panels host.
+     * The default remains OpenGL3.2. Override in an application-specific context
+     * to select Vulkan or another supported version; the optional backend module
+     * must be present. Changing the backend requires recreating the host, not a
+     * framebuffer-only restart. Native operations remain on its renderer thread.
+     * <pre>{@code
+     * // 第一步：在自定义 AWT 上下文中选择内部后端。
+     * @Override
+     * protected String selectRenderer(AppSettings requested) {
+     *     return AppSettings.VULKAN_10;
+     * }
+     * // 第二步：创建应用前注册该上下文；在 EDT 创建面板，在渲染线程绑定视口。
+     * settings.setCustomRenderer(MyPanelsContext.class);
+     * // 第三步：恢复 OpenGL 时重建上下文，返回 LWJGL_OPENGL32 或所需版本。
+     * }</pre>
+     * @param requested caller settings before the custom-context identifier is replaced
+     * @return a renderer accepted by the desktop context factory
+     */
+    protected String selectRenderer(AppSettings requested) {
+        return AppSettings.LWJGL_OPENGL32;
     }
 
     @Override

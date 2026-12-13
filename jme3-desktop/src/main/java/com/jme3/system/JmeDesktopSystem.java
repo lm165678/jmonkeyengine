@@ -226,6 +226,31 @@ public class JmeDesktopSystem extends JmeSystemDelegate {
                 || contextType == JmeContext.Type.Headless) {
             ctx = new NullContext();
             ctx.setSettings(settings);
+        } else if (settings.isVulkanRenderer()) {
+            String className;
+            if (contextType == JmeContext.Type.Display) {
+                className = "com.jme3.renderer.vulkan.VulkanWindowContext";
+            } else if (contextType == JmeContext.Type.Canvas) {
+                className = "com.jme3.renderer.vulkan.VulkanCanvasContext";
+            } else if (contextType == JmeContext.Type.OffscreenSurface) {
+                className = "com.jme3.renderer.vulkan.VulkanOffscreenContext";
+            } else {
+                throw new UnsupportedOperationException("Vulkan context type is not implemented: " + contextType);
+            }
+            settings.getVulkanApiVersion();
+            try {
+                ClassLoader loader = Thread.currentThread().getContextClassLoader();
+                Class<?> implementation;
+                try {
+                    implementation = Class.forName(className, true, loader);
+                } catch (ClassNotFoundException missingFromHost) {
+                    implementation = Class.forName(className);
+                }
+                ctx = implementation.asSubclass(JmeContext.class).getDeclaredConstructor().newInstance();
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException("Vulkan requires the optional jme3-vulkan desktop module", failure);
+            }
+            ctx.setSettings(settings);
         } else if (settings.getRenderer().startsWith("LWJGL") || settings.getRenderer().startsWith("ANGLE")) {
             ctx = newContextLwjgl(settings, contextType);
             ctx.setSettings(settings);

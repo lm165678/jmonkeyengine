@@ -78,7 +78,7 @@ public class J3mdTechniqueDefWriter {
         }
 
         //World params
-        if(!techniqueDef.getWorldBindings().isEmpty()){
+        if(!techniqueDef.getWorldBindingsView().isEmpty()){
             writeWorldParams(techniqueDef, out);
         }
 
@@ -155,7 +155,7 @@ public class J3mdTechniqueDefWriter {
 
     private void writeWorldParams(TechniqueDef techniqueDef, Writer out) throws IOException {
         out.write("        WorldParameters {\n");
-        for (UniformBinding uniformBinding : techniqueDef.getWorldBindings()) {
+        for (UniformBinding uniformBinding : techniqueDef.getWorldBindingsView()) {
             out.write("            ");
             out.write(uniformBinding.toString());
             out.write("\n");
@@ -164,15 +164,15 @@ public class J3mdTechniqueDefWriter {
     }
 
     private void writeShaders(TechniqueDef techniqueDef, Writer out) throws IOException {
-        if (techniqueDef.getShaderProgramNames().size() > 0) {
-            for (Shader.ShaderType shaderType : techniqueDef.getShaderProgramNames().keySet()) {
-                //   System.err.println(shaderType + " " +techniqueDef.getShaderProgramNames().get(shaderType) + " " +techniqueDef.getShaderProgramLanguage(shaderType))
+        if (techniqueDef.getShaderProgramNamesView().size() > 0) {
+            for (Shader.ShaderType shaderType : techniqueDef.getShaderProgramNamesView().keySet()) {
+                //   System.err.println(shaderType + " " +techniqueDef.getShaderProgramNamesView().get(shaderType) + " " +techniqueDef.getShaderProgramLanguage(shaderType))
                 out.write("        ");
                 out.write(shaderType.name());
                 out.write("Shader ");
                 out.write(techniqueDef.getShaderProgramLanguage(shaderType));
                 out.write(": ");
-                out.write(techniqueDef.getShaderProgramNames().get(shaderType));
+                out.write(techniqueDef.getShaderProgramNamesView().get(shaderType));
                 out.write("\n");
             }
             out.write("\n");

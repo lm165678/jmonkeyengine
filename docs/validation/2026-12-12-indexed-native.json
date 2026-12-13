@@ -1,0 +1,318 @@
+{
+  "scope": "Dedicated diagnostics, warmups and image captures, separate from production. Within-backend RGB checks compare Bindless off vs on, not Vulkan vs OpenGL. Benchmark means include the full benchmark scene. Some runs overlapped functional tests. These runs are not an isolated performance verdict.",
+  "integrated": {
+    "worker": {
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "INDEXED_MATERIAL_PASS enabled=true diagnostics=true writes=3",
+        "INDEXED_TEXTURES slots=3 writes=3 capacity=16384",
+        "PREPARED_DRAWS hits=1 misses=6 submissionBuilds=6 parameterReuses=0 retainedHits=133 retainedCaptures=7 materialHits=0 materialCaptures=0 sequenceHits=0 sequenceCaptures=0 bufferDraws=0"
+      ],
+      "main": "com.jme3.renderer.vulkan.RgiIndexedMaterialCheck",
+      "flags": [
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.recordingBatchPasses=1"
+      ],
+      "args": []
+    },
+    "serial": {
+      "attempts": [
+        3221225477,
+        0
+      ],
+      "markers": [
+        "INDEXED_MATERIAL_PASS enabled=true diagnostics=true writes=3",
+        "INDEXED_TEXTURES slots=3 writes=3 capacity=16384",
+        "PREPARED_DRAWS hits=1 misses=6 submissionBuilds=6 parameterReuses=0 retainedHits=133 retainedCaptures=7 materialHits=0 materialCaptures=0 sequenceHits=0 sequenceCaptures=0 bufferDraws=0"
+      ],
+      "main": "com.jme3.renderer.vulkan.RgiIndexedMaterialCheck",
+      "flags": [
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.recordingThreads=0"
+      ],
+      "args": []
+    },
+    "off": {
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "INDEXED_MATERIAL_PASS enabled=false diagnostics=true writes=0",
+        "PREPARED_DRAWS hits=3 misses=5 submissionBuilds=5 parameterReuses=0 retainedHits=132 retainedCaptures=8 materialHits=0 materialCaptures=0 sequenceHits=0 sequenceCaptures=0 bufferDraws=0"
+      ],
+      "main": "com.jme3.renderer.vulkan.RgiIndexedMaterialCheck",
+      "flags": [
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.bindlessTextures=false"
+      ],
+      "args": []
+    },
+    "normal": {
+      "attempts": [
+        3221225477,
+        0
+      ],
+      "markers": [
+        "INDEXED_MATERIAL_PASS enabled=true diagnostics=false writes=0"
+      ],
+      "main": "com.jme3.renderer.vulkan.RgiIndexedMaterialCheck",
+      "flags": [],
+      "args": []
+    },
+    "parallel": {
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "RGI_PARALLEL_RECORDING_OK backend=vulkan frames=12 draws=3840 colored=17601",
+        "RGI_PARALLEL_WORKERS published/local/recorded/used=[120, 0, 120, 2]",
+        "INDEXED_TEXTURES slots=0 writes=0 capacity=16384",
+        "PREPARED_DRAWS hits=0 misses=0 submissionBuilds=0 parameterReuses=0 retainedHits=0 retainedCaptures=0 materialHits=0 materialCaptures=0 sequenceHits=0 sequenceCaptures=0 bufferDraws=0"
+      ],
+      "main": "jme3test.renderer.TestRGIParallelRecording",
+      "flags": [
+        "-Djme.vulkan.parallelPasses=false",
+        "-Djme.vulkan.recordingBatchDraws=32"
+      ],
+      "args": [
+        "--vulkan"
+      ]
+    },
+    "passes": {
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "RGI_PARALLEL_PASSES_OK frames=32 passesPerFrame=24 exact=true cpuOracle=true recording=[119, 24, 119, 2]",
+        "INDEXED_TEXTURES slots=0 writes=0 capacity=16384",
+        "PREPARED_DRAWS hits=0 misses=24 submissionBuilds=24 parameterReuses=0 retainedHits=712 retainedCaptures=24 materialHits=0 materialCaptures=0 sequenceHits=0 sequenceCaptures=0 bufferDraws=0"
+      ],
+      "main": "jme3test.renderer.TestRGIParallelPasses",
+      "flags": [],
+      "args": []
+    },
+    "gl": {
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=15.325 p50=15.201 p95=17.144 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=13.288 p50=13.375 p95=17.056 ms resident=32 MiB=69.6",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=23.661 p50=24.364 p95=28.116 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=22.496 p50=22.520 p95=26.706 ms resident=32 MiB=69.6",
+        "FEATURE_300K_PASS Bindless models=100000"
+      ],
+      "main": "jme3test.gpuDrivenRendering.TestBindlessRendering",
+      "flags": [
+        "-Xmx8g",
+        "-Djme.vulkan.preparedReadOnlyBuffers=true"
+      ],
+      "args": [
+        "--benchmark",
+        "--count=100000",
+        "--frames=120"
+      ]
+    },
+    "vk": {
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=15.641 p50=15.406 p95=20.873 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=16.476 p50=16.184 p95=21.234 ms resident=16 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=24.615 p50=24.135 p95=31.644 ms resident=16 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=24.552 p50=23.765 p95=31.060 ms resident=16 MiB=0.0",
+        "FEATURE_300K_PASS Bindless models=100000"
+      ],
+      "main": "jme3test.gpuDrivenRendering.TestBindlessRendering",
+      "flags": [
+        "-Xmx8g",
+        "-Djme.vulkan.preparedReadOnlyBuffers=true"
+      ],
+      "args": [
+        "--vulkan",
+        "--benchmark",
+        "--count=100000",
+        "--frames=120"
+      ]
+    },
+    "vkdiagnostic": {
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=15.007 p50=14.506 p95=20.650 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=17.392 p50=17.361 p95=22.253 ms resident=16 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=22.131 p50=21.537 p95=28.159 ms resident=16 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0 exactChangedPixels=0 maxChannelDelta=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=20.923 p50=20.512 p95=26.415 ms resident=16 MiB=0.0",
+        "FEATURE_300K_PASS Bindless models=100000",
+        "INDEXED_TEXTURES slots=16 writes=16 capacity=16384",
+        "PREPARED_DRAWS hits=871872 misses=8513 submissionBuilds=4865 parameterReuses=1216 retainedHits=723 retainedCaptures=1 materialHits=875520 materialCaptures=4864 sequenceHits=0 sequenceCaptures=0 bufferDraws=0"
+      ],
+      "main": "jme3test.gpuDrivenRendering.TestBindlessRendering",
+      "flags": [
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Xmx8g",
+        "-Djme.vulkan.preparedReadOnlyBuffers=true"
+      ],
+      "args": [
+        "--vulkan",
+        "--benchmark",
+        "--count=100000",
+        "--frames=120"
+      ]
+    }
+  },
+  "alpha": {
+    "scope": "Paired application assertions on selected original offscreen mains only.",
+    "source_sha256": {
+      "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+      "jme3-examples/src/main/java/jme3test/renderer/TestAlphaToCoverage.java": "9ab4a03a9f7932c9ff8cbec229561fbce4686e7fe7c9c793f917777b5bcfcc1b"
+    },
+    "examples": {
+      "jme3test.renderer.TestAlphaToCoverage": {
+        "opengl": {
+          "passed": true,
+          "exit": 0,
+          "attempts": [
+            0
+          ],
+          "markers": [
+            "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+            "ALPHA_TO_COVERAGE_PASS renderer=com.jme3.renderer.opengl.GLRenderer"
+          ]
+        },
+        "vulkan": {
+          "passed": true,
+          "exit": 0,
+          "attempts": [
+            0
+          ],
+          "markers": [
+            "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+            "ALPHA_TO_COVERAGE_PASS renderer=com.jme3.renderer.rgi.RGIRenderer"
+          ]
+        }
+      }
+    },
+    "complete": true
+  },
+  "fsr2": {
+    "scope": "Paired application assertions on selected original offscreen mains only.",
+    "source_sha256": {
+      "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+      "jme3-examples/src/main/java/jme3test/post/TestFsr2Backend.java": "e34b87b5a691c9d772d7cb9c1665a61dea08424463f56a67a98f6a926b474239",
+      "jme3-examples/src/main/java/jme3test/post/TestUpscaling.java": "0167767824a4eb1db113b85c26ddf264d43135608180c32081bc77674d903e7b"
+    },
+    "examples": {
+      "jme3test.post.TestFsr2Backend": {
+        "opengl": {
+          "passed": true,
+          "exit": 0,
+          "attempts": [
+            0
+          ],
+          "markers": [
+            "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+            "FSR2_PROVIDER com.jme3.renderer.lwjgl.upscaling.Fsr2OpenGLBackend",
+            "FSR2_BACKEND_GPU_PASS"
+          ]
+        },
+        "vulkan": {
+          "passed": true,
+          "exit": 0,
+          "attempts": [
+            0
+          ],
+          "markers": [
+            "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+            "FSR2_PROVIDER com.jme3.renderer.vulkan.Fsr2VulkanBackend",
+            "FSR2_BACKEND_GPU_PASS"
+          ]
+        }
+      },
+      "jme3test.post.TestUpscaling": {
+        "opengl": {
+          "passed": true,
+          "exit": 0,
+          "attempts": [
+            0
+          ],
+          "markers": [
+            "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+            "FSR2_STABILITY_PASS Forward/1 range=0.09375",
+            "FSR2_STABILITY_PASS Forward/2 range=0.068359375",
+            "FSR2_STABILITY_PASS Forward/6 range=0.09375",
+            "FSR2_STABILITY_PASS Forward/7 range=0.09375",
+            "FSR2_STABILITY_PASS Deferred/1 range=0.09375",
+            "FSR2_STABILITY_PASS Deferred/2 range=0.068359375",
+            "FSR2_STABILITY_PASS Deferred/6 range=0.09375",
+            "FSR2_STABILITY_PASS Deferred/7 range=0.09375",
+            "FSR2_STABILITY_PASS TiledDeferredCPU/1 range=0.09375",
+            "FSR2_STABILITY_PASS TiledDeferredCPU/2 range=0.068359375",
+            "FSR2_STABILITY_PASS TiledDeferredCPU/6 range=0.09375",
+            "FSR2_STABILITY_PASS TiledDeferredCPU/7 range=0.09375",
+            "FSR2_STABILITY_PASS TiledDeferredGPU/1 range=0.09375",
+            "FSR2_STABILITY_PASS TiledDeferredGPU/2 range=0.068359375",
+            "FSR2_STABILITY_PASS TiledDeferredGPU/6 range=0.09375",
+            "FSR2_STABILITY_PASS TiledDeferredGPU/7 range=0.09375",
+            "UPSCALING_GPU_PASS"
+          ]
+        },
+        "vulkan": {
+          "passed": true,
+          "exit": 0,
+          "attempts": [
+            0
+          ],
+          "markers": [
+            "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+            "FSR2_STABILITY_PASS Forward/1 range=0.09423828",
+            "FSR2_STABILITY_PASS Forward/2 range=0.068359375",
+            "FSR2_STABILITY_PASS Forward/6 range=0.09423828",
+            "FSR2_STABILITY_PASS Forward/7 range=0.09423828",
+            "FSR2_STABILITY_PASS Deferred/1 range=0.09423828",
+            "FSR2_STABILITY_PASS Deferred/2 range=0.068359375",
+            "FSR2_STABILITY_PASS Deferred/6 range=0.09423828",
+            "FSR2_STABILITY_PASS Deferred/7 range=0.09423828",
+            "FSR2_STABILITY_PASS TiledDeferredCPU/1 range=0.09423828",
+            "FSR2_STABILITY_PASS TiledDeferredCPU/2 range=0.068359375",
+            "FSR2_STABILITY_PASS TiledDeferredCPU/6 range=0.09423828",
+            "FSR2_STABILITY_PASS TiledDeferredCPU/7 range=0.09423828",
+            "FSR2_STABILITY_PASS TiledDeferredGPU/1 range=0.09423828",
+            "FSR2_STABILITY_PASS TiledDeferredGPU/2 range=0.068359375",
+            "FSR2_STABILITY_PASS TiledDeferredGPU/6 range=0.09423828",
+            "FSR2_STABILITY_PASS TiledDeferredGPU/7 range=0.09423828",
+            "UPSCALING_GPU_PASS"
+          ]
+        }
+      }
+    },
+    "complete": true
+  },
+  "test_suites": {
+    "jme3-vulkan": 229,
+    "jme3-core selected": 19,
+    "gradle_run": "rgi-stage4-compile-index44, verifyShaderCompilerArtifacts, compileTestJava, jme3-examples compileJava, Vulkan tests, core *MaterialTest *GpuSceneMaterialWatchTest *MaterialSortTextureCacheTest"
+  }
+}

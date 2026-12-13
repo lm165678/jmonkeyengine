@@ -46,6 +46,7 @@ public final class Shader extends NativeObject {
      * A list of all shader sources currently attached.
      */
     private final ArrayList<ShaderSource> shaderSourceList;
+    private final Collection<ShaderSource> shaderSourcesView;
 
     /**
      * Maps uniform name to the uniform variable.
@@ -63,6 +64,10 @@ public final class Shader extends NativeObject {
      * Managed by the {@link UniformBindingManager}.
      */
     private final ArrayList<Uniform> boundUniforms;
+    private long boundUniformRevision;
+    private com.jme3.util.ChangeTracker boundUniformChanges;
+    private boolean boundUniformsExposed;
+    private java.util.List<Uniform> boundUniformsView;
 
     /**
      * Maps attribute name to the location of the attribute in the shader.
@@ -231,6 +236,7 @@ public final class Shader extends NativeObject {
     public Shader() {
         super();
         shaderSourceList = new ArrayList<>();
+        shaderSourcesView = java.util.Collections.unmodifiableList(shaderSourceList);
         uniforms = new ListMap<>();
         bufferBlocks = new ListMap<>();
         attribs = new IntMap<>();
@@ -248,6 +254,7 @@ public final class Shader extends NativeObject {
         // Shader sources cannot be shared, therefore they must
         // be destroyed together with the parent shader.
         shaderSourceList = new ArrayList<ShaderSource>();
+        shaderSourcesView = java.util.Collections.unmodifiableList(shaderSourceList);
         for (ShaderSource source : s.shaderSourceList){
             shaderSourceList.add((ShaderSource) source.createDestructableClone());
         }
@@ -289,6 +296,10 @@ public final class Shader extends NativeObject {
             uniform.binding = binding;
             uniforms.put(uniformName, uniform);
             boundUniforms.add(uniform);
+            boundUniformRevision++;
+            if (boundUniformChanges != null) {
+                boundUniformChanges.invalidate();
+            }
         }
     }
 
@@ -361,12 +372,104 @@ public final class Shader extends NativeObject {
         return bufferBlocks;
     }
 
+    /**
+     * Legacy mutable list. Prefer getBoundUniformsView() for inspection. Calling
+     * this getter requires compatible membership validation until shader recreation.
+     */
     public ArrayList<Uniform> getBoundUniforms() {
+        if (!boundUniformsExposed) {
+            boundUniformsExposed = true;
+            if (boundUniformChanges != null) {
+                boundUniformChanges.invalidate();
+            }
+        }
         return boundUniforms;
     }
 
+    /**
+     * Observes automatic-uniform membership and legacy mutable-list exposure.
+     * Values and individual Uniform bindings have separate notifications.
+     * Use on the preparation thread; legacy list exposure requires membership
+     * comparison thereafter, since direct list edits cannot publish changes.
+     * <pre>{@code
+     * // 第一步：创建缓存记录时订阅，稳定帧不需要扫描列表。
+     * var changes = shader.getBoundUniformChanges();
+     * var dirty = new java.util.concurrent.atomic.AtomicBoolean();
+     * Runnable invalidate = () -> dirty.set(true);
+     * changes.addListener(invalidate);
+     * // 第二步：通过 API 添加绑定；检查列表使用只读访问器。
+     * shader.addUniformBinding(UniformBinding.ViewProjectionMatrix);
+     * var bindings = shader.getBoundUniformsView();
+     * // 第三步：销毁记录时解除订阅。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @return lazily allocated owner-thread membership change source
+     */
+    public com.jme3.util.ChangeTracker getBoundUniformChanges() {
+        if (boundUniformChanges == null) {
+            boundUniformChanges = new com.jme3.util.ChangeTracker();
+        }
+        return boundUniformChanges;
+    }
+
+    /**
+     * Read-only live membership view; individual Uniform values stay mutable.
+     * Use on the preparation thread. This is not GPU synchronization.
+     * <pre>{@code
+     * // 第一步：只读访问绑定列表，避免每个 Draw 比较全部成员。
+     * var bindings = shader.getBoundUniformsView();
+     * long revision = shader.getBoundUniformRevision();
+     * // 第二步：新增绑定通过 API 触发布局版本变化；矩阵值更新不改变成员。
+     * shader.addUniformBinding(UniformBinding.ViewProjectionMatrix);
+     * boolean changed = revision != shader.getBoundUniformRevision();
+     * // 第三步：旧 getBoundUniforms() 仍返回可变列表，但会恢复兼容成员校验。
+     * }</pre>
+     * @return read-only list allocated once per shader
+     */
+    public java.util.List<Uniform> getBoundUniformsView() {
+        if (boundUniformsView == null) {
+            boundUniformsView = java.util.Collections.unmodifiableList(boundUniforms);
+        }
+        return boundUniformsView;
+    }
+
+    /** Membership revision, or -1 after the legacy mutable getter escaped. */
+    public long getBoundUniformRevision() {
+        return boundUniformsExposed ? -1 : boundUniformRevision;
+    }
+
+    /**
+     * Returns a read-only live view of the attached stages. Structural edits
+     * through the returned collection are no longer supported: use addSource()
+     * or removeSource() so retained programs receive an invalidation. Individual
+     * stages remain editable through their setters. All edits belong to the
+     * rendering preparation thread, outside in-flight preparation callbacks.
+     * <pre>{@code
+     * // 第一步：取得阶段；读取集合不会创建新集合。
+     * ShaderSource stage = shader.getSources().iterator().next();
+     * // 第二步：通过 setter 修改代码，通知依赖缓存；不要修改返回集合。
+     * stage.setSource(replacementCode);
+     * // 第三步：需要移除阶段时使用显式方法，同样会触发失效。
+     * shader.removeSource(stage);
+     * }</pre>
+     * @return attached stages, in attachment order
+     */
     public Collection<ShaderSource> getSources(){
-        return shaderSourceList;
+        return shaderSourcesView;
+    }
+
+    /**
+     * Removes an attached stage and invalidates the linked program. See
+     * {@link #getSources()} for usage and thread requirements.
+     * @param source stage to detach
+     * @return true if the stage was attached
+     */
+    public boolean removeSource(ShaderSource source) {
+        if (!shaderSourceList.remove(source)) {
+            return false;
+        }
+        setUpdateNeeded();
+        return true;
     }
 
     @Override
@@ -417,9 +520,7 @@ public final class Shader extends NativeObject {
     public void resetLocations() {
         if (uniforms != null) {
             // NOTE: Shader sources will be reset separately from the shader itself.
-            for (Uniform uniform : uniforms.values()) {
-                uniform.reset(); // fixes issue with re-initialization
-            }
+            uniforms.forEach((name, uniform) -> uniform.reset());
         }
         if (bufferBlocks != null) {
             for (ShaderBufferBlock shaderBufferBlock : bufferBlocks.values()) {

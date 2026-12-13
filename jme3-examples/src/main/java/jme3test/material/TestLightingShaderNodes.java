@@ -41,7 +41,7 @@ public class TestLightingShaderNodes extends SimpleApplication {
     public void simpleInitApp() {
         Sphere sphereMesh = new Sphere(32, 32, 1.0f);
 
-        Material phongMaterial = assetManager.loadMaterial(
+        Material phongMaterial = new Material(assetManager,
                 "Common/MatDefs/Misc/LightingNodes.j3md");
         phongMaterial.setColor("Diffuse", ColorRGBA.Blue);
         phongMaterial.setColor("Specular", ColorRGBA.White);
@@ -52,7 +52,7 @@ public class TestLightingShaderNodes extends SimpleApplication {
         phongSphere.setMaterial(phongMaterial);
         rootNode.attachChild(phongSphere);
 
-        Material pbrMaterial = assetManager.loadMaterial(
+        Material pbrMaterial = new Material(assetManager,
                 "Common/MatDefs/Misc/PBRLightingNodes.j3md");
         pbrMaterial.setColor("BaseColor", new ColorRGBA(0.75f, 0.32f, 0.12f, 1.0f));
         pbrMaterial.setFloat("Metallic", 0.35f);

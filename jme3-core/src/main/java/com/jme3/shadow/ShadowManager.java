@@ -264,7 +264,9 @@ public final class ShadowManager implements AutoCloseable {
     /**
      * Enables batched indirect draws for compatible managed shadow casters,
      * by default. Each shadow camera still fits and culls its own caster list.
-     * Requires GPU Scene enabled and OpenGL 4.3. Compatible alpha-tested
+     * Requires GPU Scene enabled and its backend capabilities (including
+     * indirect drawing and shader storage); OpenGL 4.3 remains supported.
+     * Compatible alpha-tested
      * casters batch by texture and cutoff. Animated, custom and otherwise
      * incompatible casters use their original technique.
      * Set on the render thread before drawing. The setting is viewport-local.
@@ -435,7 +437,7 @@ public final class ShadowManager implements AutoCloseable {
             return;
         }
         if (indirectDrawing && manager.isGpuSceneEnabled() && manager.getClass() == RenderManager.class
-                && manager.getRenderer().getCaps().contains(Caps.OpenGL43)) {
+                && com.jme3.renderer.gpuscene.GpuScenePipeline.supportsBackend(manager.getRenderer())) {
             if (indirectCasters != null && indirectCasters.isStale()) {
                 releaseIndirectCasters();
             }
@@ -566,7 +568,11 @@ public final class ShadowManager implements AutoCloseable {
     private void selectBakedShadows(Set<Light> found) {
         bakedLights.clear();
         if (!bakedShadowsEnabled || bakedCandidates.isEmpty()
-                || !manager.getRenderer().getCaps().contains(Caps.OpenGL30) || manager.getRenderFilter() != null) {
+                || !(manager.getRenderer().getCaps().contains(Caps.OpenGL30)
+                        || manager.getRenderer().getCaps().contains(Caps.FrameBuffer)
+                        && manager.getRenderer().getCaps().contains(Caps.FloatTexture)
+                        && manager.getRenderer().getCaps().contains(Caps.FloatDepthBuffer))
+                || manager.getRenderFilter() != null) {
             setBakedAtlas(Collections.emptyList());
             return;
         }

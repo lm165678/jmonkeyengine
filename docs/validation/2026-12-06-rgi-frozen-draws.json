@@ -1,0 +1,367 @@
+{
+  "condition": "Immutable 3200-draw fixture; 640x360 Forward offscreen; RGIThread off; parallel recording off; 4000 warmup + 3000 measured frames per run",
+  "summary": {
+    "opengl": {
+      "fps": 284.52569992610864,
+      "mean_frame_ms": 3.5146210000000004,
+      "runs_fps": [
+        266.721,
+        304.878
+      ],
+      "cpu_medians": [
+        3.5517,
+        3.093
+      ]
+    },
+    "ordinary": {
+      "fps": 212.07704397062633,
+      "mean_frame_ms": 4.715267533333333,
+      "runs_fps": [
+        222.442,
+        202.635
+      ],
+      "cpu_medians": [
+        4.2239,
+        4.5475
+      ]
+    },
+    "late": {
+      "fps": 258.5029059259499,
+      "mean_frame_ms": 3.868428466666667,
+      "runs_fps": [
+        266.271,
+        251.175
+      ],
+      "cpu_medians": [
+        3.6227,
+        3.7059
+      ]
+    },
+    "frozen": {
+      "fps": 1429.426191399929,
+      "mean_frame_ms": 0.6995814166666666,
+      "runs_fps": [
+        1461.919,
+        1398.346
+      ],
+      "cpu_medians": [
+        0.5688,
+        0.5844
+      ]
+    }
+  },
+  "runs": [
+    {
+      "scene": "draw3200-static",
+      "variant": "opengl",
+      "run": "a",
+      "label": "frozen-draws-opengl-a",
+      "backend": "opengl",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-opengl-a.args",
+      "output": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-opengl-a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "frames": 3000,
+      "elapsed_ms": 11247.7221,
+      "fps": 266.721,
+      "frame": {
+        "median_ms": 3.5615,
+        "p95_ms": 4.9819,
+        "p99_ms": 5.953
+      },
+      "cpu_submit": {
+        "median_ms": 3.5517,
+        "p95_ms": 4.9701,
+        "p99_ms": 5.9246
+      },
+      "gpu_render": {
+        "median_ms": 3.528608,
+        "p95_ms": 5.08832,
+        "p99_ms": 6.043456
+      },
+      "platform_gap": {
+        "median_ms": 0.0094,
+        "p95_ms": 0.0221,
+        "p99_ms": 0.0309
+      },
+      "exact_pixels": true,
+      "rgba_sha256": "7f0974eb9c0dcb83fd478338e214086c6654e1471509167b39391c40f2632af7",
+      "draws_per_frame": 3200,
+      "log_sha256": "6096503b36a4789442756fac463e961cd940eea16c29420a2e577b781d9a1fb8"
+    },
+    {
+      "scene": "draw3200-static",
+      "variant": "ordinary",
+      "run": "a",
+      "label": "frozen-draws-ordinary-a",
+      "backend": "vulkan",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-ordinary-a.args",
+      "output": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-ordinary-a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 13486.6912,
+      "fps": 222.442,
+      "frame": {
+        "median_ms": 4.3425,
+        "p95_ms": 5.5797,
+        "p99_ms": 7.0369
+      },
+      "cpu_submit": {
+        "median_ms": 4.2239,
+        "p95_ms": 5.4138,
+        "p99_ms": 6.8857
+      },
+      "gpu_render": {
+        "median_ms": 0.026528,
+        "p95_ms": 0.039456,
+        "p99_ms": 0.050336
+      },
+      "platform_gap": {
+        "median_ms": 0.1143,
+        "p95_ms": 0.199,
+        "p99_ms": 0.271
+      },
+      "exact_pixels": true,
+      "rgba_sha256": "7f0974eb9c0dcb83fd478338e214086c6654e1471509167b39391c40f2632af7",
+      "draws_per_frame": 3200,
+      "log_sha256": "93b60e917ba7262b2900e11b097fae823ccee1890a8bfaf57d07f8c3a78aa793"
+    },
+    {
+      "scene": "draw3200-static",
+      "variant": "late",
+      "run": "a",
+      "label": "frozen-draws-late-a",
+      "backend": "vulkan",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-late-a.args",
+      "output": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-late-a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 11266.7012,
+      "fps": 266.271,
+      "frame": {
+        "median_ms": 3.6812,
+        "p95_ms": 4.5081,
+        "p99_ms": 5.2711
+      },
+      "cpu_submit": {
+        "median_ms": 3.6227,
+        "p95_ms": 4.4193,
+        "p99_ms": 5.0325
+      },
+      "gpu_render": {
+        "median_ms": 0.027296,
+        "p95_ms": 0.04,
+        "p99_ms": 0.051008
+      },
+      "platform_gap": {
+        "median_ms": 0.0568,
+        "p95_ms": 0.1041,
+        "p99_ms": 0.1479
+      },
+      "exact_pixels": true,
+      "rgba_sha256": "7f0974eb9c0dcb83fd478338e214086c6654e1471509167b39391c40f2632af7",
+      "draws_per_frame": 3200,
+      "log_sha256": "edbcba7c5a6e3b3c0a58ba1f25a1eca6daaa33c0724694c42b9ba10524c13ffb"
+    },
+    {
+      "scene": "draw3200-static",
+      "variant": "frozen",
+      "run": "a",
+      "label": "frozen-draws-frozen-a",
+      "backend": "vulkan",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-frozen-a.args",
+      "output": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-frozen-a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 2052.0971,
+      "fps": 1461.919,
+      "frame": {
+        "median_ms": 0.5969,
+        "p95_ms": 1.1337,
+        "p99_ms": 1.5073
+      },
+      "cpu_submit": {
+        "median_ms": 0.5688,
+        "p95_ms": 1.063,
+        "p99_ms": 1.3889
+      },
+      "gpu_render": {
+        "median_ms": 0.021504,
+        "p95_ms": 0.031104,
+        "p99_ms": 0.039072
+      },
+      "platform_gap": {
+        "median_ms": 0.0288,
+        "p95_ms": 0.0787,
+        "p99_ms": 0.1209
+      },
+      "exact_pixels": true,
+      "rgba_sha256": "7f0974eb9c0dcb83fd478338e214086c6654e1471509167b39391c40f2632af7",
+      "draws_per_frame": 3200,
+      "frozen_replay_draws": 22300800,
+      "frozen_replay_frames": 6969,
+      "log_sha256": "14ea50917e543652666b07ee99ff363aa7d47d6affbf66b0ad529354254e29a6"
+    },
+    {
+      "scene": "draw3200-static",
+      "variant": "frozen",
+      "run": "b",
+      "label": "frozen-draws-frozen-b",
+      "backend": "vulkan",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-frozen-b.args",
+      "output": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-frozen-b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 2145.3914,
+      "fps": 1398.346,
+      "frame": {
+        "median_ms": 0.6145,
+        "p95_ms": 1.17,
+        "p99_ms": 1.8292
+      },
+      "cpu_submit": {
+        "median_ms": 0.5844,
+        "p95_ms": 1.094,
+        "p99_ms": 1.6899
+      },
+      "gpu_render": {
+        "median_ms": 0.02128,
+        "p95_ms": 0.031168,
+        "p99_ms": 0.038336
+      },
+      "platform_gap": {
+        "median_ms": 0.0293,
+        "p95_ms": 0.0825,
+        "p99_ms": 0.1279
+      },
+      "exact_pixels": true,
+      "rgba_sha256": "7f0974eb9c0dcb83fd478338e214086c6654e1471509167b39391c40f2632af7",
+      "draws_per_frame": 3200,
+      "frozen_replay_draws": 22300800,
+      "frozen_replay_frames": 6969,
+      "log_sha256": "a4530864bb894208c44b477a0a8ab003400789aa7c14761e4b852038814d2394"
+    },
+    {
+      "scene": "draw3200-static",
+      "variant": "late",
+      "run": "b",
+      "label": "frozen-draws-late-b",
+      "backend": "vulkan",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-late-b.args",
+      "output": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-late-b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 11943.8696,
+      "fps": 251.175,
+      "frame": {
+        "median_ms": 3.7712,
+        "p95_ms": 5.3948,
+        "p99_ms": 6.5442
+      },
+      "cpu_submit": {
+        "median_ms": 3.7059,
+        "p95_ms": 5.3027,
+        "p99_ms": 6.4607
+      },
+      "gpu_render": {
+        "median_ms": 0.028224,
+        "p95_ms": 0.039008,
+        "p99_ms": 0.040704
+      },
+      "platform_gap": {
+        "median_ms": 0.0586,
+        "p95_ms": 0.1066,
+        "p99_ms": 0.1387
+      },
+      "exact_pixels": true,
+      "rgba_sha256": "7f0974eb9c0dcb83fd478338e214086c6654e1471509167b39391c40f2632af7",
+      "draws_per_frame": 3200,
+      "log_sha256": "68be297f2bc6efda96e9dc5d3802b36f1d646b82cca2fd76e340f206c0174123"
+    },
+    {
+      "scene": "draw3200-static",
+      "variant": "ordinary",
+      "run": "b",
+      "label": "frozen-draws-ordinary-b",
+      "backend": "vulkan",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-ordinary-b.args",
+      "output": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-ordinary-b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 14804.914,
+      "fps": 202.635,
+      "frame": {
+        "median_ms": 4.6751,
+        "p95_ms": 6.8558,
+        "p99_ms": 9.5246
+      },
+      "cpu_submit": {
+        "median_ms": 4.5475,
+        "p95_ms": 6.6682,
+        "p99_ms": 9.2652
+      },
+      "gpu_render": {
+        "median_ms": 0.02672,
+        "p95_ms": 0.039232,
+        "p99_ms": 0.046944
+      },
+      "platform_gap": {
+        "median_ms": 0.1213,
+        "p95_ms": 0.2344,
+        "p99_ms": 0.3323
+      },
+      "exact_pixels": true,
+      "rgba_sha256": "7f0974eb9c0dcb83fd478338e214086c6654e1471509167b39391c40f2632af7",
+      "draws_per_frame": 3200,
+      "log_sha256": "ba34b8475f0f09d34b82cbba75225b3fb3e04799ee1e042f90bf82282d25fac4"
+    },
+    {
+      "scene": "draw3200-static",
+      "variant": "opengl",
+      "run": "b",
+      "label": "frozen-draws-opengl-b",
+      "backend": "opengl",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-opengl-b.args",
+      "output": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\frozen-draws-opengl-b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "frames": 3000,
+      "elapsed_ms": 9840.0039,
+      "fps": 304.878,
+      "frame": {
+        "median_ms": 3.1007,
+        "p95_ms": 4.284,
+        "p99_ms": 7.1582
+      },
+      "cpu_submit": {
+        "median_ms": 3.093,
+        "p95_ms": 4.257,
+        "p99_ms": 7.1438
+      },
+      "gpu_render": {
+        "median_ms": 3.051264,
+        "p95_ms": 4.384064,
+        "p99_ms": 7.13056
+      },
+      "platform_gap": {
+        "median_ms": 0.006,
+        "p95_ms": 0.0201,
+        "p99_ms": 0.0291
+      },
+      "exact_pixels": true,
+      "rgba_sha256": "7f0974eb9c0dcb83fd478338e214086c6654e1471509167b39391c40f2632af7",
+      "draws_per_frame": 3200,
+      "log_sha256": "6fb37e3ccee6448ad1416d08747983ddfc646c9eb5fdef30e76f9c7200cdc855"
+    }
+  ],
+  "all_pixels_exact": true,
+  "all_draw_counts_exact": true,
+  "runtime_core_and_vulkan_classes_unchanged": true,
+  "limitations": [
+    "Frozen-input upper-bound diagnostic, not a production invalidation cache",
+    "Skips common frontend work too; gain is not exclusively Vulkan backend overhead",
+    "Native VkCommandBuffer is still recorded every frame",
+    "No Scene6 or dynamic-scene acceptance implied"
+  ],
+  "binary_manifest_sha256": "aca6b157b2b690178938ee07cb6580d357d4c781907071a59efd699036eab574",
+  "engine_revision": "86c712f656a2362e55901656c5512f08a433ddea plus existing uncommitted implementation",
+  "sdk_validation": "SDK not built or launched; no new SDK revision validated"
+}

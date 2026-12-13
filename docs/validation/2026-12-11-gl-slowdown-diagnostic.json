@@ -1,0 +1,329 @@
+{
+  "scope": "Instrumented fixed Scene6 GL diagnostic, not acceptance FPS. Samples do not partition wall time; inclusive stacks overlap. Native driver internals are not resolved by Java JFR.",
+  "measured_frames": 10000,
+  "threads": {
+    "jdk.ExecutionSample:jME3 Main": 8099,
+    "jdk.NativeMethodSample:jME3 Main": 38,
+    "jdk.ExecutionSample:JFR Periodic Tasks": 7,
+    "jdk.NativeMethodSample:JFR Periodic Tasks": 1
+  },
+  "exclusive_sample_groups": {
+    "material preparation": 3887,
+    "GL native calls": 335,
+    "other": 2934,
+    "FrameGraph": 822,
+    "GPU timer query": 10,
+    "JFR instrumentation": 10,
+    "automatic matrices": 104,
+    "scene update": 35
+  },
+  "leaf_samples": [
+    [
+      "java.util.HashMap.getNode",
+      1257
+    ],
+    [
+      "java.util.Objects.deepEquals",
+      414
+    ],
+    [
+      "com.jme3.util.SafeArrayList.getArray",
+      254
+    ],
+    [
+      "com.jme3.util.ListMap.keyEq",
+      242
+    ],
+    [
+      "com.jme3.material.Material.updateShaderMaterialParameters",
+      231
+    ],
+    [
+      "java.util.ArrayList.clear",
+      215
+    ],
+    [
+      "com.jme3.scene.Mesh.isAnimated",
+      148
+    ],
+    [
+      "java.util.ArrayList.grow",
+      148
+    ],
+    [
+      "org.lwjgl.opengl.GL13.glActiveTexture",
+      127
+    ],
+    [
+      "com.jme3.renderer.framegraph.FrameGraph.declarations",
+      122
+    ],
+    [
+      "com.jme3.shader.Uniform.clearValue",
+      117
+    ],
+    [
+      "com.jme3.renderer.framegraph.FrameGraph.executeProfiled",
+      114
+    ],
+    [
+      "com.jme3.shader.Uniform.setValue",
+      107
+    ],
+    [
+      "com.jme3.scene.Spatial.getControl",
+      102
+    ],
+    [
+      "java.util.IdentityHashMap.get",
+      95
+    ],
+    [
+      "com.jme3.material.Material.clearParam",
+      89
+    ],
+    [
+      "com.jme3.material.Material.updateRenderState",
+      86
+    ],
+    [
+      "com.jme3.util.ListMap.remove",
+      85
+    ],
+    [
+      "com.jme3.renderer.opengl.OpenGLDrv.setupDraw",
+      83
+    ],
+    [
+      "com.jme3.renderer.gpuscene.ShadowCasterBatch.draw",
+      80
+    ],
+    [
+      "java.util.HashMap.putVal",
+      77
+    ],
+    [
+      "java.lang.ThreadLocal$ThreadLocalMap.getEntry",
+      75
+    ],
+    [
+      "com.jme3.scene.Geometry.getWorldMatParamOverrides",
+      72
+    ],
+    [
+      "com.jme3.material.Technique.makeCurrent",
+      71
+    ],
+    [
+      "com.jme3.renderer.opengl.OpenGLDrv.RGISetTexture",
+      69
+    ],
+    [
+      "com.jme3.app.SceneServicesState.prepareRender",
+      69
+    ],
+    [
+      "com.jme3.material.Technique.notifyParamChanged",
+      64
+    ],
+    [
+      "java.util.WeakHashMap.get",
+      62
+    ],
+    [
+      "com.jme3.environment.gi.ProbeLightmapControl.updateResidency",
+      62
+    ],
+    [
+      "com.jme3.renderer.opengl.OpenGLDrv.RGILegacyVertexInput",
+      61
+    ]
+  ],
+  "inclusive_samples_nonadditive": [
+    [
+      "com.jme3.material.Material.render",
+      1397
+    ],
+    [
+      "java.util.HashMap.getNode",
+      1379
+    ],
+    [
+      "java.util.HashMap.get",
+      1316
+    ],
+    [
+      "com.jme3.renderer.RenderManager.renderGeometry",
+      1164
+    ],
+    [
+      "com.jme3.util.ListMap.get",
+      756
+    ],
+    [
+      "com.jme3.renderer.gpuscene.GpuScenePipeline.prepareSceneQueue",
+      696
+    ],
+    [
+      "com.jme3.renderer.gpuscene.GpuScenePipeline$MaterialWatch.changed",
+      649
+    ],
+    [
+      "com.jme3.renderer.RenderManager.lambda$renderFrameGraphViewPort$3",
+      640
+    ],
+    [
+      "com.jme3.renderer.RenderManager$$Lambda.0x00000000331ac230.execute",
+      601
+    ],
+    [
+      "com.jme3.app.SimpleApplication.update",
+      558
+    ],
+    [
+      "com.jme3.material.Material.clearParam",
+      537
+    ],
+    [
+      "com.jme3.environment.gi.GiProbeSet$Binding.close",
+      534
+    ],
+    [
+      "com.jme3.renderer.queue.RenderQueue.renderGeometryList",
+      506
+    ],
+    [
+      "com.jme3.environment.gi.GiProbeStreamer.removeMaterial",
+      503
+    ],
+    [
+      "com.jme3.material.Material.updateShaderMaterialParameter",
+      496
+    ],
+    [
+      "com.jme3.renderer.framegraph.FrameGraph.executeProfiled",
+      492
+    ],
+    [
+      "com.jme3.scene.Geometry.getWorldMatParamOverrides",
+      491
+    ],
+    [
+      "java.util.Objects.deepEquals",
+      484
+    ],
+    [
+      "com.jme3.material.Material.updateShaderMaterialParameters",
+      462
+    ],
+    [
+      "com.jme3.shader.Shader.getUniform",
+      448
+    ],
+    [
+      "com.jme3.material.MaterialDef.getMaterialParam",
+      426
+    ],
+    [
+      "com.jme3.renderer.gpuscene.ShadowCasterBatch.draw",
+      410
+    ],
+    [
+      "com.jme3.material.Technique.makeCurrent",
+      404
+    ],
+    [
+      "com.jme3.util.ListMap.remove",
+      364
+    ],
+    [
+      "com.jme3.renderer.framegraph.FrameGraph.lambda$expand$0",
+      351
+    ],
+    [
+      "com.jme3.shadow.AbstractShadowRenderer.renderShadowMap",
+      342
+    ],
+    [
+      "com.jme3.app.SceneServicesState.prepareRender",
+      341
+    ],
+    [
+      "com.jme3.renderer.rgi.RGIMeshSubmission.draw",
+      340
+    ],
+    [
+      "com.jme3.environment.gi.GiEnvironmentSpecular.parameter",
+      325
+    ],
+    [
+      "com.jme3.shadow.ShadowManager.renderCasters",
+      314
+    ],
+    [
+      "com.jme3.renderer.framegraph.FrameGraph.execute",
+      314
+    ],
+    [
+      "com.jme3.system.lwjgl.LwjglWindow.updateApplication",
+      308
+    ],
+    [
+      "com.jme3.renderer.framegraph.FrameGraph$$Lambda.0x00000000331ac8a0.execute",
+      284
+    ],
+    [
+      "com.jme3.app.SceneServicesState.finishRender",
+      281
+    ],
+    [
+      "com.jme3.util.SafeArrayList.getArray",
+      273
+    ],
+    [
+      "com.jme3.renderer.gpuscene.ShadowCasterBatch.eligible",
+      268
+    ],
+    [
+      "com.jme3.renderer.rgi.RGIRenderer.renderMesh",
+      266
+    ],
+    [
+      "com.jme3.util.ListMap.keyEq",
+      242
+    ],
+    [
+      "com.jme3.environment.gi.GiProbeSet$Binding.<init>",
+      240
+    ],
+    [
+      "com.jme3.material.Material.getSortId",
+      237
+    ]
+  ],
+  "waits": {
+    "jdk.GCPhasePause:unknown": {
+      "count": 32,
+      "total_ms": 59.703604000000006,
+      "max_ms": 4.860093
+    }
+  },
+  "events": {
+    "jdk.ExecutionSample": 8106,
+    "jme.RgiBenchmarkFrame": 10000,
+    "jdk.NativeMethodSample": 39,
+    "jdk.ThreadCPULoad": 35,
+    "jdk.GCPhasePause": 32
+  },
+  "cpu_load": [],
+  "timings": [
+    "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[576594, 655966, 364, 97, 30, 21, 0, 239, 221, 0, 29, 20, 0]",
+    "RESULT frame count=10000 median_ms=2.502900 p95_ms=4.199000 p99_ms=5.036500 fps=399.537",
+    "THROUGHPUT frames=10000 elapsed_ms=27479.345100 fps=363.910",
+    "RESULT cpu_submit count=10000 median_ms=2.481300 p95_ms=4.174900 p99_ms=5.010500 fps=403.015",
+    "RESULT platform_gap count=10000 median_ms=0.020700 p95_ms=0.032800 p99_ms=0.052200 fps=48309.179",
+    "RESULT gpu_render count=10000 median_ms=0.413440 p95_ms=13.200704 p99_ms=17.490208 fps=2418.731",
+    "RESULT thread_cpu count=10000 median_ms=0.000000 p95_ms=15.625000 p99_ms=15.625000 fps=Infinity",
+    "THREAD_CPU_TOTAL count=10000 total_ms=26890.625000 mean_ms=2.689063"
+  ]
+}

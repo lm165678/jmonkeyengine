@@ -32,6 +32,8 @@
 package com.jme3.util;
 
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.util.*;
 import java.util.Map.Entry;
 
@@ -42,6 +44,209 @@ import java.util.Map.Entry;
  * @author Kirill Vainer
  */
 public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable, Serializable {
+
+    private static final long serialVersionUID = 4696182688754237293L;
+    private transient long contentRevision;
+    private transient boolean exposedMutableView;
+    private transient HashMap<K, InputBinding<V>> mappingChanges;
+    private transient ChangeTracker inputChanges;
+
+    /**
+     * Returns a mapping revision, or a negative value after a mutable collection
+     * view has escaped or after Java deserialization. Values mutated in place do
+     * not change this revision.
+     * Compare revisions only on the same map, on its owning thread; this class
+     * does not provide synchronization. Negative values require ordinary lookup.
+     *
+     * <pre>{@code
+     * // 第一步：记录映射版本；数值对象自身的变化需另外检查。
+     * long revision = map.getContentRevision();
+     * // 第二步：版本相同且非负时，才可复用之前保存的键值对应关系。
+     * boolean reusable = revision >= 0 && revision == map.getContentRevision();
+     * // 第三步：暴露 values/keySet/entrySet 后回退到普通查找，不能再跳过检查。
+     * }</pre>
+     *
+     * @return mapping revision, or a negative value when tracking is unavailable
+     */
+    public long getContentRevision() {
+        return exposedMutableView ? -1 : contentRevision;
+    }
+
+    /**
+     * Observes changes to one key's value identity or presence through map methods.
+     * Notifications only invalidate dependent records; they must not rebuild them
+     * or modify this map. Use on the owning thread and remove listeners when done.
+     * In-place value edits require notifyValueChanged(). This tracker is insufficient
+     * after a mutable view escapes: require {@link #getContentRevision()} >= 0.
+     * Clones and deserialized maps never inherit these subscriptions.
+     *
+     * <pre>{@code
+     * // 第一步：订阅绘制记录实际依赖的参数名；回调只设置统一 dirty。
+     * ChangeTracker binding = parameters.getMappingChangeTracker("Color");
+     * Runnable invalidate = () -> draw.markDirty();
+     * binding.addListener(invalidate);
+     * // 第二步：put/remove/clear 自动通知；无关名称的临时绑定不会触发此回调。
+     * parameters.put("Color", replacement);
+     * boolean tracked = parameters.getContentRevision() >= 0;
+     * // 第三步：销毁缓存时解除订阅；若 tracked 为 false，使用兼容查找。
+     * binding.removeListener(invalidate);
+     * }</pre>
+     *
+     * @param key key whose binding is observed, whether present or absent
+     * @return this map's stable notification source for the key
+     */
+    public ChangeTracker getMappingChangeTracker(K key) {
+        return getInputBinding(key).getChanges();
+    }
+
+    /**
+     * Returns a stable owner-thread slot updated by put/remove/clear, including
+     * removal followed by reinsertion. Prepare this slot once, then read it when
+     * its notification marks the consumer dirty; no repeated key lookup is needed.
+     * This is a live CPU binding, not a frozen value or a GPU resource lease.
+     * Once {@link #getContentRevision()} is negative, mutable views may bypass
+     * the slot: use ordinary map lookup instead. Clones have independent slots.
+     *
+     * <pre>{@code
+     * // 第一步：准备缓存时取得槽并订阅；只在创建记录时查找参数名。
+     * ListMap.InputBinding<MatParam> binding = parameters.getInputBinding("Color");
+     * Runnable invalidate = () -> draw.markDirty();
+     * binding.getChanges().addListener(invalidate);
+     * // 第二步：setter 更新槽；消费已通知的变化，不再重复按名字查表。
+     * parameters.put("Color", replacement);
+     * MatParam current = parameters.getContentRevision() >= 0
+     *         ? binding.getValue() : parameters.get("Color");
+     * // 第三步：销毁记录时解除订阅；取出的值仍须遵守所属线程规则。
+     * binding.getChanges().removeListener(invalidate);
+     * }</pre>
+     *
+     * @param key binding to observe, whether present or absent
+     * @return this map's stable slot for the key
+     */
+    public InputBinding<V> getInputBinding(K key) {
+        if (mappingChanges == null) {
+            mappingChanges = new HashMap<>();
+        }
+        InputBinding<V> binding = mappingChanges.get(key);
+        if (binding == null) {
+            binding = new InputBinding<>(backingMap.get(key), backingMap.containsKey(key));
+            mappingChanges.put(key, binding);
+        }
+        return binding;
+    }
+
+    /** Read-only notification slot; valid only while its map has tracked inputs. */
+    public static final class InputBinding<V> {
+        private final ChangeTracker changes = new ChangeTracker();
+        private V value;
+        private boolean present;
+
+        private InputBinding(V value, boolean present) {
+            this.value = value;
+            this.present = present;
+        }
+
+        /** @return current value, or null for an absent or null-valued entry */
+        public V getValue() {
+            return value;
+        }
+
+        /** @return whether the key is present, including a null-valued entry */
+        public boolean isPresent() {
+            return present;
+        }
+
+        /** @return the same source as getMappingChangeTracker for this key */
+        public ChangeTracker getChanges() {
+            return changes;
+        }
+    }
+
+    /**
+     * Publishes an in-place value edit to this key's existing notification source.
+     * The mapping revision is unchanged because its value identity did not change.
+     * Call only after an owned value has been updated on the map's owning thread.
+     * No tracker is allocated when the key has no subscribers.
+     * <pre>{@code
+     * // 第一步：准备时订阅键；第二步：修改其值的内容后主动发布。
+     * ChangeTracker changes = map.getMappingChangeTracker("Color");
+     * java.util.concurrent.atomic.AtomicBoolean dirty = new java.util.concurrent.atomic.AtomicBoolean();
+     * Runnable invalidate = () -> dirty.set(true);
+     * changes.addListener(invalidate);
+     * updateOwnedValue(map.get("Color"));
+     * map.notifyValueChanged("Color");
+     * // 第三步：不再使用缓存时解除订阅。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @param key key whose value contents changed
+     */
+    public void notifyValueChanged(K key) {
+        notifyInputsChanged();
+        if (mappingChanges != null) {
+            InputBinding<V> binding = mappingChanges.get(key);
+            if (binding != null) {
+                binding.changes.invalidate();
+            }
+        }
+    }
+
+    /**
+     * Observes mapping/value publications and mutable-view escape as one source.
+     * The owner thread may coalesce callbacks until consumers acknowledge them.
+     * A negative content revision still requires the legacy mutable-view path.
+     * Clones and deserialized maps do not copy this tracker.
+     * <pre>{@code
+     * // 第一步：订阅聚合失效；回调只标记缓存 dirty，不在 setter 内重建。
+     * ChangeTracker changes = map.getInputChangeTracker();
+     * Runnable invalidate = () -> cache.markDirty();
+     * changes.addListener(invalidate);
+     * // 第二步：put/remove/clear 与 notifyValueChanged 主动发布变更。
+     * map.put("Color", replacement);
+     * // 第三步：消费最新输入后确认；暴露可变视图时不能继续走快速路径。
+     * boolean tracked = map.getContentRevision() >= 0;
+     * changes.acknowledge();
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @return owner-thread aggregate notifications
+     */
+    public ChangeTracker getInputChangeTracker() {
+        if (inputChanges == null) {
+            inputChanges = new ChangeTracker();
+        }
+        return inputChanges;
+    }
+
+
+
+    private void notifyInputsChanged() {
+        if (inputChanges != null) {
+            inputChanges.invalidateCoalesced();
+        }
+    }
+
+    private void exposeMutableView() {
+        if (!exposedMutableView) {
+            exposedMutableView = true;
+            notifyInputsChanged();
+        }
+    }
+
+    private void notifyMappingChanged(Object key, V value, boolean present) {
+        InputBinding<V> binding = mappingChanges == null ? null : mappingChanges.get(key);
+        if (binding != null) {
+            binding.value = value;
+            binding.present = present;
+        }
+        notifyInputsChanged();
+        if (binding != null) {
+            binding.changes.invalidate();
+        }
+    }
+
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        exposedMutableView = true;
+    }
 
     private static final class ListMapEntry<K, V> implements Map.Entry<K, V>, Cloneable {
 
@@ -201,7 +406,9 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
     @Override
     @SuppressWarnings("unchecked")
     public V put(K key, V value) {
-        if (backingMap.containsKey(key)){
+        contentRevision++;
+        boolean present = backingMap.containsKey(key);
+        if (present){
             // set the value on the entry
             int size = size();
             for (int i = 0; i < size; i++){
@@ -221,7 +428,11 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
             }
             entries[size] = new ListMapEntry<K, V>(key, value);
         }
-        return backingMap.put(key, value);
+        V previous = backingMap.put(key, value);
+        if (!present || previous != value) {
+            notifyMappingChanged(key, value, true);
+        }
+        return previous;
 //        if (key == null)
 //            throw new IllegalArgumentException();
 //
@@ -242,8 +453,11 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
 
     @Override
     public V remove(Object key) {
+        contentRevision++;
+        int previousSize = backingMap.size();
         V element = backingMap.remove(key);
-        if (element != null){
+        boolean present = backingMap.size() != previousSize;
+        if (present){
             // find removed element
             int size = size() + 1; // includes removed element
             int removedIndex = -1;
@@ -256,10 +470,12 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
             }
             assert removedIndex >= 0;
             
-            size --;
-            for (int i = removedIndex; i < size; i++){
-                entries[i] = entries[i+1];
-            }
+            size--;
+            System.arraycopy(entries, removedIndex + 1, entries, removedIndex, size - removedIndex);
+            entries[size] = null;
+        }
+        if (present) {
+            notifyMappingChanged(key, null, false);
         }
         return element;
 //        if (key == null)
@@ -297,7 +513,17 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
 
     @Override
     public void clear() {
+        contentRevision++;
+        int previousSize = size();
         backingMap.clear();
+        if (previousSize != 0) {
+            notifyInputsChanged();
+        }
+        if (mappingChanges != null) {
+            for (int i = 0; i < previousSize; i++) {
+                notifyMappingChanged(entries[i].key, null, false);
+            }
+        }
 //        entries.clear();
     }
 
@@ -310,6 +536,7 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
 
     @Override
     public Set<K> keySet() {
+        exposeMutableView();
         return backingMap.keySet();
 //        HashSet<K> keys = new HashSet<K>();
 //        for (int i = 0; i < entries.size(); i++){
@@ -321,6 +548,7 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
 
     @Override
     public Collection<V> values() {
+        exposeMutableView();
         return backingMap.values();
 //        ArrayList<V> values = new ArrayList<V>();
 //        for (int i = 0; i < entries.size(); i++){
@@ -330,8 +558,15 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
 //        return values;
     }
 
+    /** Visits entries without exposing a mutable collection view. */
+    @Override
+    public void forEach(java.util.function.BiConsumer<? super K, ? super V> action) {
+        backingMap.forEach(action);
+    }
+
     @Override
     public Set<Entry<K, V>> entrySet() {
+        exposeMutableView();
         return backingMap.entrySet();
 //        HashSet<Entry<K, V>> entrySet = new HashSet<Entry<K, V>>();
 //        entrySet.addAll(entries);

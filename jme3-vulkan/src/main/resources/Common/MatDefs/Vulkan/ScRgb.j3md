@@ -1,0 +1,12 @@
+MaterialDef VulkanScRgb {
+    MaterialParameters {
+        Texture2D Texture
+        Float HdrHeadroom
+        Float SdrWhite
+    }
+
+    Technique {
+        VertexShader GLSL150 : Common/MatDefs/Blit/Blit.vert
+        FragmentShader GLSL150 : Common/MatDefs/Vulkan/ScRgb.frag
+    }
+}

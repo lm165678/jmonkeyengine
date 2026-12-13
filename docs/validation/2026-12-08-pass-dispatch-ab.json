@@ -1,0 +1,23 @@
+{
+  "scope": "Uninstrumented offscreen pass-dispatch reuse A/B on production v21; all runs use two recording workers, parallelPasses=true, submitOnWorker=false",
+  "scene6": {
+    "configuration": "Forward 640x360, GPU Scene on, moving camera amplitude 0.125, 8000 warmup and 10000 measured frames",
+    "order": ["baseline A", "reuse A", "reuse B", "baseline B"],
+    "throughputFps": [820.681, 866.106, 843.513, 822.533],
+    "cpuSubmitMedianMs": [1.0409, 1.0076, 1.0418, 1.0363],
+    "reusedPassDispatches": [0, 43106, 43088, 0],
+    "reusedNativeCommandBuffers": [0, 0, 0, 0],
+    "visual": "Both reuse runs matched baseline A byte-for-byte in nine own-backend moving-camera RGBA captures"
+  },
+  "draw3200": {
+    "configuration": "Forward 640x360, explicit target, GPU Scene off, moving camera, 3000 warmup and 5000 measured frames",
+    "order": ["baseline A", "reuse A", "reuse B", "baseline B"],
+    "throughputFps": [286.720, 279.775, 281.082, 253.785],
+    "cpuSubmitMedianMs": [3.3263, 3.3955, 3.3984, 3.6567],
+    "reusedPassDispatches": [0, 11, 11, 0],
+    "reusedNativeCommandBuffers": [0, 0, 0, 0],
+    "visual": "Both reuse runs matched baseline A byte-for-byte in nine own-backend moving-camera RGBA captures"
+  },
+  "conclusion": "Pass-dispatch reuse helps Scene6 by about 23–45 FPS, but the first 3200-Draw pair regresses about 7 FPS and the second baseline is affected by machine drift. Native VkCommandBuffer reuse is zero in both workloads. Keep the reuse options opt-in until workload gating or broader evidence; this is not Vulkan >= OpenGL acceptance.",
+  "limits": ["Offscreen tests do not measure presentation", "Cross-API image parity is not established by own-backend byte comparisons", "The 3200-Draw baseline B drift prevents attributing its second-pair improvement to the option"]
+}

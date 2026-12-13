@@ -82,4 +82,15 @@ class VulkanShaderCompilerTest {
                 "#version 430\nvoid main() {}", "void main() {}", 8,
                 new RGIPipeline.Attribute(0, 2, 0)));
     }
+
+    @Test
+    void largeImportedSourcesDoNotUseTheThreadLocalNativeStack() {
+        String source = "#version 450\n/*" + "expanded import ".repeat(20000)
+                + "*/\nvoid main() { gl_Position=vec4(0,0,0,1); }";
+        String preprocessed = VulkanShaderCompiler.preprocess(source, true);
+        assertTrue(preprocessed.contains("gl_Position"));
+        try (VulkanShaderCompiler.Compilation compiled = VulkanShaderCompiler.compile(source, true)) {
+            assertTrue(compiled.code().remaining() > 20);
+        }
+    }
 }

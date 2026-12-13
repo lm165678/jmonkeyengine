@@ -41,6 +41,18 @@ import com.jme3.renderer.Renderer;
  * Represents a rendering context within the engine.
  */
 public interface JmeContext {
+
+    /**
+     * Returns the context-owned presentation endpoint, or null for offscreen,
+     * headless or not-yet-supported hosts. Call and install custom providers on
+     * the owning application thread after initialization; see RGIPresent's
+     * installation/restoration example. A null endpoint never implies a native
+     * window has been presented.
+     * @return native host presentation endpoint, when implemented
+     */
+    default com.jme3.renderer.rgi.RGIPresent getRGIPresent() {
+        return null;
+    }
     /**
      * The type of context.
      */

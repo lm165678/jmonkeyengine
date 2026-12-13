@@ -48,6 +48,62 @@ import java.util.*;
  * @author Kirill Vainer
  */
 public class TechniqueDef implements Savable, Cloneable {
+    private transient long contentRevision;
+    private transient com.jme3.util.ChangeTracker changes;
+    private transient boolean drawLayoutExposed;
+    private transient Map<Shader.ShaderType, String> shaderNamesView;
+    private transient Map<Shader.ShaderType, String> shaderLanguagesView;
+    private transient List<UniformBinding> worldBindingsView;
+
+    /**
+     * Runtime mutation generation for retained draw dependencies. Compare together
+     * with this object's identity, on its rendering owner thread. Not serialized;
+     * mutations of separately returned objects need their own dependency checks.
+     * <pre>{@code
+     * // 第一步：准备记录时保存对象身份和版本。
+     * long preparedRevision = state.getContentRevision();
+     * // 第二步：版本变化时重新准备；不以此代替 GPU 资源生命周期管理。
+     * boolean rebuild = preparedRevision != state.getContentRevision();
+     * }</pre>
+     * @return generation advanced by mutation APIs; not a content hash
+     */
+    public long getContentRevision() {
+        return contentRevision;
+    }
+
+    /**
+     * Lazily observes changes for owner-thread retained rendering. Listeners must
+     * only mark records dirty, and must be removed when those records retire.
+     * Clones and deserialized instances do not inherit subscriptions. Reading the
+     * state does not publish, and no tracker is allocated until this method is used.
+     * <pre>{@code
+     * // 第一步：在准备缓存时订阅一次。
+     * var changes = source.getChangeTracker();
+     * boolean[] dirty = {false};
+     * Runnable invalidate = () -> dirty[0] = true;
+     * changes.addListener(invalidate);
+     * // 第二步：通过 setter 修改；下一次准备绘制时统一消费 dirty。
+     * source.addWorldParam("ViewProjectionMatrix");
+     * // 第三步：缓存销毁时解绑；重新创建缓存时重新订阅。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @return this source's mutation tracker
+     */
+    public com.jme3.util.ChangeTracker getChangeTracker() {
+        if (changes == null) {
+            changes = new com.jme3.util.ChangeTracker();
+        }
+        return changes;
+    }
+
+    private void publishChange() {
+        contentRevision++;
+        if (changes != null) {
+            changes.invalidate();
+        }
+    }
+
+
 
     /**
      * Version #1: Separate shader language for each shader source.
@@ -160,6 +216,7 @@ public class TechniqueDef implements Savable, Cloneable {
     private LightMode lightMode = LightMode.Disable;
     private ShadowMode shadowMode = ShadowMode.Disable;
     private TechniqueDefLogic logic;
+    private transient com.jme3.material.logic.TechniqueDrawCache drawCachePolicy;
 
     private ArrayList<UniformBinding> worldBinds;
     //The space in which the light should be transposed before sending to the shader.
@@ -232,6 +289,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @see LightMode
      */
     public void setLightMode(LightMode lightMode) {
+        publishChange();
         this.lightMode = lightMode;
         //if light space is not specified we set it to Legacy
         if (lightSpace == null) {
@@ -244,11 +302,33 @@ public class TechniqueDef implements Savable, Cloneable {
     }
 
     public void setLogic(TechniqueDefLogic logic) {
+        publishChange();
         this.logic = logic;
     }
 
     public TechniqueDefLogic getLogic() {
         return logic;
+    }
+
+    /**
+     * Declares the extra dependencies of a custom Java rendering callback.
+     * Null (the default) removes the declaration; built-in logic may still have
+     * a backend-supplied policy. This runtime contract is not serialized and must
+     * be registered again after loading. Set it on the rendering owner thread.
+     * Backends without draw caching continue ordinary preparation. Registration
+     * does not force caching of unsupported commands or resource-write hazards.
+     * See {@link com.jme3.material.logic.TechniqueDrawCache} for a complete usage
+     * example, callback restrictions, invalidation and snapshot lifetimes.
+     * @param policy custom dependency declaration, or null to remove it
+     */
+    public void setDrawCachePolicy(com.jme3.material.logic.TechniqueDrawCache policy) {
+        publishChange();
+        drawCachePolicy = policy;
+    }
+
+    /** @return runtime custom-draw dependency declaration, or null for backend defaults */
+    public com.jme3.material.logic.TechniqueDrawCache getDrawCachePolicy() {
+        return drawCachePolicy;
     }
 
     /**
@@ -267,6 +347,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @see ShadowMode
      */
     public void setShadowMode(ShadowMode shadowMode) {
+        publishChange();
         this.shadowMode = shadowMode;
     }
 
@@ -287,6 +368,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @see RenderState
      */
     public void setRenderState(RenderState renderState) {
+        publishChange();
         this.renderState = renderState;
     }
 
@@ -298,6 +380,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @see #isNoRender()
      */
     public void setNoRender(boolean noRender) {
+        publishChange();
         this.noRender = noRender;
     }
 
@@ -341,6 +424,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @param fragLanguage The fragment shader language
      */
     public void setShaderFile(String vertexShader, String fragmentShader, String vertLanguage, String fragLanguage) {
+        publishChange();
         this.shaderLanguages.put(Shader.ShaderType.Vertex, vertLanguage);
         this.shaderNames.put(Shader.ShaderType.Vertex, vertexShader);
         this.shaderLanguages.put(Shader.ShaderType.Fragment, fragLanguage);
@@ -363,6 +447,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @param shaderPrologue The prologue to append before the technique's shaders.
      */
     public void setShaderPrologue(String shaderPrologue) {
+        publishChange();
         this.shaderPrologue = shaderPrologue;
     }
 
@@ -424,6 +509,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @param defineName The name of the define parameter, e.g. USE_LIGHTING
      */
     public void addShaderParamDefine(String paramName, VarType paramType, String defineName) {
+        publishChange();
         int defineId = defineNames.size();
 
         paramToDefineId.put(paramName, defineId);
@@ -442,6 +528,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @return The define ID of the created define
      */
     public int addShaderUnmappedDefine(String defineName, VarType defineType) {
+        publishChange();
         int defineId = defineNames.size();
 
         defineNames.add(defineName);
@@ -510,7 +597,7 @@ public class TechniqueDef implements Savable, Cloneable {
             }
         }
 
-        for (final UniformBinding binding : getWorldBindings()) {
+        for (final UniformBinding binding : worldBinds) {
             shader.addUniformBinding(binding);
         }
 
@@ -552,7 +639,7 @@ public class TechniqueDef implements Savable, Cloneable {
             specialized.addSource(source.getType(), source.getName(), source.getSource(),
                     (defines == null ? "" : defines) + "\n#define GI_STATIC_RECEIVER 1\n", source.getLanguage());
         }
-        for (Uniform uniform : original.getBoundUniforms()) {
+        for (Uniform uniform : original.getBoundUniformsView()) {
             specialized.addUniformBinding(uniform.getBinding());
         }
         staticGiShaders.put(original, new StaticGiShader(original, specialized));
@@ -570,7 +657,7 @@ public class TechniqueDef implements Savable, Cloneable {
 
         StaticGiShader(Shader original, Shader shader) {
             this.shader = shader;
-            boundUniforms = original.getBoundUniforms().toArray(new Uniform[0]);
+            boundUniforms = original.getBoundUniformsView().toArray(new Uniform[0]);
             sources = original.getSources().toArray(new Shader.ShaderSource[0]);
             sourceText = new String[sources.length];
             defines = new String[sources.length];
@@ -586,11 +673,11 @@ public class TechniqueDef implements Savable, Cloneable {
 
         boolean matches(Shader original) {
             if (sources.length != original.getSources().size()
-                    || boundUniforms.length != original.getBoundUniforms().size()) {
+                    || boundUniforms.length != original.getBoundUniformsView().size()) {
                 return false;
             }
             for (int binding = 0; binding < boundUniforms.length; binding++) {
-                if (boundUniforms[binding] != original.getBoundUniforms().get(binding)) {
+                if (boundUniforms[binding] != original.getBoundUniformsView().get(binding)) {
                     return false;
                 }
             }
@@ -617,6 +704,7 @@ public class TechniqueDef implements Savable, Cloneable {
      */
     public void setShaderFile(EnumMap<Shader.ShaderType, String> shaderNames,
             EnumMap<Shader.ShaderType, String> shaderLanguages) {
+        publishChange();
         requiredCaps.clear();
 
         weight = 0;
@@ -710,6 +798,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * to the list of world parameters, false otherwise.
      */
     public boolean addWorldParam(String name) {
+        publishChange();
         try {
             worldBinds.add(UniformBinding.valueOf(name));
             return true;
@@ -723,6 +812,7 @@ public class TechniqueDef implements Savable, Cloneable {
     }
 
     public void setForcedRenderState(RenderState forcedRenderState) {
+        publishChange();
         this.forcedRenderState = forcedRenderState;
     }
 
@@ -730,9 +820,12 @@ public class TechniqueDef implements Savable, Cloneable {
      * Returns a list of world parameters that are used by this
      * technique definition.
      *
+     * Prefer getWorldBindingsView() for inspection. This mutable getter disables
+     * tracked-layout reuse for this definition; recreate it to restore tracking.
      * @return The list of world parameters
      */
     public List<UniformBinding> getWorldBindings() {
+        drawLayoutExposed = true;
         return worldBinds;
     }
 
@@ -770,6 +863,7 @@ public class TechniqueDef implements Savable, Cloneable {
     @Override
     @SuppressWarnings("unchecked")
     public void read(JmeImporter im) throws IOException {
+        publishChange();
         InputCapsule ic = im.getCapsule(this);
         name = ic.readString("name", null);
         shaderNames.put(Shader.ShaderType.Vertex,ic.readString("vertName", null));
@@ -806,15 +900,19 @@ public class TechniqueDef implements Savable, Cloneable {
     }
 
     public void setShaderNodes(List<ShaderNode> shaderNodes) {
+        publishChange();
         this.shaderNodes = shaderNodes;
         usesNodes = true;
     }
 
     /**
      * Returns the Enum containing the ShaderProgramNames;
+     * Prefer the corresponding read-only View accessor for inspection. Mutable
+     * access disables tracked-layout reuse until the definition is recreated.
      * @return the pre-existing EnumMap
      */
     public EnumMap<Shader.ShaderType, String> getShaderProgramNames() {
+        drawLayoutExposed = true;
         return shaderNames;
     }
 
@@ -823,7 +921,54 @@ public class TechniqueDef implements Savable, Cloneable {
      * @return the pre-existing EnumMap
      */
     public EnumMap<Shader.ShaderType, String> getShaderProgramLanguages() {
+        drawLayoutExposed = true;
         return shaderLanguages;
+    }
+
+    /**
+     * Tracked declaration revision, or -1 after a mutable collection escapes.
+     * Read-only views avoid per-Draw membership comparisons. Setters invalidate
+     * the revision; legacy mutable getters retain their compatible validation.
+     * Compare on the preparation thread, separately from GPU resource lifetime.
+     * <pre>{@code
+     * // 第一步：只读访问声明，不暴露可直接修改的集合。
+     * var names = definition.getShaderProgramNamesView();
+     * var languages = definition.getShaderProgramLanguagesView();
+     * var bindings = definition.getWorldBindingsView();
+     * long revision = definition.getDrawLayoutRevision();
+     * // 第二步：版本非负且未变时，直接复用布局；通过 API 修改时使其失效。
+     * boolean reusable = revision >= 0 && revision == definition.getDrawLayoutRevision();
+     * definition.addWorldParam("ViewProjectionMatrix");
+     * // 第三步：旧可变集合 API 仍可用，但缓存须恢复兼容校验。
+     * }</pre>
+     * @return tracked declaration revision or -1 for legacy mutable access
+     */
+    public long getDrawLayoutRevision() {
+        return drawLayoutExposed ? -1 : contentRevision;
+    }
+
+    /** Read-only live view; usage and ownership are in getDrawLayoutRevision(). */
+    public Map<Shader.ShaderType, String> getShaderProgramNamesView() {
+        if (shaderNamesView == null) {
+            shaderNamesView = java.util.Collections.unmodifiableMap(shaderNames);
+        }
+        return shaderNamesView;
+    }
+
+    /** Read-only live view; usage and ownership are in getDrawLayoutRevision(). */
+    public Map<Shader.ShaderType, String> getShaderProgramLanguagesView() {
+        if (shaderLanguagesView == null) {
+            shaderLanguagesView = java.util.Collections.unmodifiableMap(shaderLanguages);
+        }
+        return shaderLanguagesView;
+    }
+
+    /** Read-only live view; usage and ownership are in getDrawLayoutRevision(). */
+    public List<UniformBinding> getWorldBindingsView() {
+        if (worldBindingsView == null) {
+            worldBindingsView = java.util.Collections.unmodifiableList(worldBinds);
+        }
+        return worldBindingsView;
     }
 
     public ShaderGenerationInfo getShaderGenerationInfo() {
@@ -831,6 +976,7 @@ public class TechniqueDef implements Savable, Cloneable {
     }
 
     public void setShaderGenerationInfo(ShaderGenerationInfo shaderGenerationInfo) {
+        publishChange();
         this.shaderGenerationInfo = shaderGenerationInfo;
     }
 
@@ -858,6 +1004,7 @@ public class TechniqueDef implements Savable, Cloneable {
      * @param lightSpace the light space
      */
     public void setLightSpace(LightSpace lightSpace) {
+        publishChange();
         this.lightSpace = lightSpace;
     }
 
@@ -907,6 +1054,7 @@ public class TechniqueDef implements Savable, Cloneable {
         }
 
         clone.worldBinds = new ArrayList<>(worldBinds.size());
+        clone.worldBindingsView = null;
         clone.worldBinds.addAll(worldBinds);
 
         return clone;

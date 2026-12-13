@@ -44,6 +44,58 @@ import java.io.IOException;
  * @author Kirill Vainer
  */
 public class RenderState implements Cloneable, Savable {
+    private transient long contentRevision;
+    private transient com.jme3.util.ChangeTracker changes;
+
+    /**
+     * Runtime mutation generation for retained draw dependencies. Compare together
+     * with this object's identity, on its rendering owner thread. Not serialized;
+     * mutations of separately returned objects need their own dependency checks.
+     * <pre>{@code
+     * // 第一步：准备记录时保存对象身份和版本。
+     * long preparedRevision = state.getContentRevision();
+     * // 第二步：版本变化时重新准备；不以此代替 GPU 资源生命周期管理。
+     * boolean rebuild = preparedRevision != state.getContentRevision();
+     * }</pre>
+     * @return generation advanced by mutation APIs; not a content hash
+     */
+    public long getContentRevision() {
+        return contentRevision;
+    }
+
+    /**
+     * Lazily observes changes for owner-thread retained rendering. Listeners must
+     * only mark records dirty, and must be removed when those records retire.
+     * Clones and deserialized instances do not inherit subscriptions. Reading the
+     * state does not publish, and no tracker is allocated until this method is used.
+     * <pre>{@code
+     * // 第一步：在准备缓存时订阅一次。
+     * var changes = source.getChangeTracker();
+     * boolean[] dirty = {false};
+     * Runnable invalidate = () -> dirty[0] = true;
+     * changes.addListener(invalidate);
+     * // 第二步：通过 setter 修改；下一次准备绘制时统一消费 dirty。
+     * source.setDepthWrite(false);
+     * // 第三步：缓存销毁时解绑；重新创建缓存时重新订阅。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @return this source's mutation tracker
+     */
+    public com.jme3.util.ChangeTracker getChangeTracker() {
+        if (changes == null) {
+            changes = new com.jme3.util.ChangeTracker();
+        }
+        return changes;
+    }
+
+    private void publishChange() {
+        contentRevision++;
+        if (changes != null) {
+            changes.invalidate();
+        }
+    }
+
+
 
     /**
      * The <code>DEFAULT</code> render state is the one used by default
@@ -539,6 +591,7 @@ public class RenderState implements Cloneable, Savable {
 
     @Override
     public void read(JmeImporter im) throws IOException {
+        publishChange();
         InputCapsule ic = im.getCapsule(this);
         wireframe = ic.readBoolean("wireframe", false);
         cullMode = ic.readEnum("cullMode", FaceCullMode.class, FaceCullMode.Back);
@@ -592,10 +645,58 @@ public class RenderState implements Cloneable, Savable {
     @Override
     public RenderState clone() {
         try {
-            return (RenderState) super.clone();
+            RenderState clone = (RenderState) super.clone();
+            clone.changes = null;
+            return clone;
         } catch (CloneNotSupportedException ex) {
             throw new AssertionError();
         }
+    }
+
+    /**
+     * Compares every state value and merge override flag, ignoring revision and
+     * cached hashes. Unlike {@link #equals(Object)}, this also compares inactive
+     * fields, which may affect a later merge. No mutation or allocation occurs.
+     * Read both objects on their owning thread without concurrent mutation.
+     * <pre>{@code
+     * // 第一步：在准备绘制时保存状态；仍按原有方式使用 RenderState。
+     * RenderState saved = material.getAdditionalRenderState().clone();
+     * // 第二步：版本变化后区分重复赋值与实际配置变化。
+     * boolean unchanged = saved.hasSameConfiguration(material.getAdditionalRenderState());
+     * // 第三步：只有配置一致才复用；false 时重新准备。此检查默认不启用任何缓存。
+     * }</pre>
+     * @param other state to compare, or null
+     * @return true when all values and override flags match
+     */
+    public boolean hasSameConfiguration(RenderState other) {
+        return other != null
+                && wireframe == other.wireframe && applyWireFrame == other.applyWireFrame
+                && cullMode == other.cullMode && applyCullMode == other.applyCullMode
+                && depthWrite == other.depthWrite && applyDepthWrite == other.applyDepthWrite
+                && depthTest == other.depthTest && applyDepthTest == other.applyDepthTest
+                && colorWrite == other.colorWrite && applyColorWrite == other.applyColorWrite
+                && blendEquation == other.blendEquation && blendEquationAlpha == other.blendEquationAlpha
+                && blendMode == other.blendMode && applyBlendMode == other.applyBlendMode
+                && Float.floatToIntBits(offsetFactor) == Float.floatToIntBits(other.offsetFactor)
+                && Float.floatToIntBits(offsetUnits) == Float.floatToIntBits(other.offsetUnits)
+                && offsetEnabled == other.offsetEnabled && applyPolyOffset == other.applyPolyOffset
+                && stencilTest == other.stencilTest && applyStencilTest == other.applyStencilTest
+                && Float.floatToIntBits(lineWidth) == Float.floatToIntBits(other.lineWidth)
+                && applyLineWidth == other.applyLineWidth
+                && depthFunc == other.depthFunc && applyDepthFunc == other.applyDepthFunc
+                && frontStencilStencilFailOperation == other.frontStencilStencilFailOperation
+                && frontStencilDepthFailOperation == other.frontStencilDepthFailOperation
+                && frontStencilDepthPassOperation == other.frontStencilDepthPassOperation
+                && backStencilStencilFailOperation == other.backStencilStencilFailOperation
+                && backStencilDepthFailOperation == other.backStencilDepthFailOperation
+                && backStencilDepthPassOperation == other.backStencilDepthPassOperation
+                && frontStencilFunction == other.frontStencilFunction
+                && backStencilFunction == other.backStencilFunction
+                && frontStencilReference == other.frontStencilReference
+                && backStencilReference == other.backStencilReference
+                && frontStencilMask == other.frontStencilMask && backStencilMask == other.backStencilMask
+                && sfactorRGB == other.sfactorRGB && dfactorRGB == other.dfactorRGB
+                && sfactorAlpha == other.sfactorAlpha && dfactorAlpha == other.dfactorAlpha;
     }
 
     /**
@@ -740,8 +841,13 @@ public class RenderState implements Cloneable, Savable {
      * @param colorWrite Set to true to enable color writing.
      */
     public void setColorWrite(boolean colorWrite) {
+        boolean changed = !applyColorWrite || this.colorWrite != colorWrite;
         applyColorWrite = true;
         this.colorWrite = colorWrite;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -758,8 +864,13 @@ public class RenderState implements Cloneable, Savable {
      * @param cullMode the face culling mode.
      */
     public void setFaceCullMode(FaceCullMode cullMode) {
+        boolean changed = !applyCullMode || this.cullMode != cullMode;
         applyCullMode = true;
         this.cullMode = cullMode;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -778,8 +889,13 @@ public class RenderState implements Cloneable, Savable {
      * to disable blending.
      */
     public void setBlendMode(BlendMode blendMode) {
+        boolean changed = !applyBlendMode || this.blendMode != blendMode;
         applyBlendMode = true;
         this.blendMode = blendMode;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -799,7 +915,12 @@ public class RenderState implements Cloneable, Savable {
      * @param blendEquation The {@link BlendEquation} to use.
      */
     public void setBlendEquation(BlendEquation blendEquation) {
+        boolean changed = this.blendEquation != blendEquation;
         this.blendEquation = blendEquation;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -819,7 +940,12 @@ public class RenderState implements Cloneable, Savable {
      * @param blendEquationAlpha The {@link BlendEquationAlpha} to use.
      */
     public void setBlendEquationAlpha(BlendEquationAlpha blendEquationAlpha) {
+        boolean changed = this.blendEquationAlpha != blendEquationAlpha;
         this.blendEquationAlpha = blendEquationAlpha;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -838,11 +964,17 @@ public class RenderState implements Cloneable, Savable {
      * @param dfactorAlpha The destination blend factor for the alpha component.
      */
     public void setCustomBlendFactors(BlendFunc sfactorRGB, BlendFunc dfactorRGB, BlendFunc sfactorAlpha, BlendFunc dfactorAlpha) {
+        boolean changed = !(this.sfactorRGB == sfactorRGB && this.dfactorRGB == dfactorRGB
+                && this.sfactorAlpha == sfactorAlpha && this.dfactorAlpha == dfactorAlpha);
        this.sfactorRGB = sfactorRGB;
        this.dfactorRGB = dfactorRGB;
        this.sfactorAlpha = sfactorAlpha;
        this.dfactorAlpha = dfactorAlpha;
-       cachedHashCode = -1;
+       contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
+        cachedHashCode = -1;
     }
 
 
@@ -857,8 +989,13 @@ public class RenderState implements Cloneable, Savable {
      * @param depthTest Enable or disable depth testing.
      */
     public void setDepthTest(boolean depthTest) {
+        boolean changed = !applyDepthTest || this.depthTest != depthTest;
         applyDepthTest = true;
         this.depthTest = depthTest;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -872,8 +1009,13 @@ public class RenderState implements Cloneable, Savable {
      * @param depthWrite True to enable writing to the depth buffer.
      */
     public void setDepthWrite(boolean depthWrite) {
+        boolean changed = !applyDepthWrite || this.depthWrite != depthWrite;
         applyDepthWrite = true;
         this.depthWrite = depthWrite;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -887,8 +1029,13 @@ public class RenderState implements Cloneable, Savable {
      * @param wireframe True to enable wireframe mode.
      */
     public void setWireframe(boolean wireframe) {
+        boolean changed = !applyWireFrame || this.wireframe != wireframe;
         applyWireFrame = true;
         this.wireframe = wireframe;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -905,6 +1052,8 @@ public class RenderState implements Cloneable, Savable {
      * @param units scales the minimum resolvable depth buffer value
      */
     public void setPolyOffset(float factor, float units) {
+        boolean changed = !(applyPolyOffset && ((factor == 0 && units == 0 && !offsetEnabled)
+                || ((factor != 0 || units != 0) && offsetEnabled && offsetFactor == factor && offsetUnits == units)));
         applyPolyOffset = true;
         if (factor == 0 && units == 0) {
             offsetEnabled = false;
@@ -912,6 +1061,10 @@ public class RenderState implements Cloneable, Savable {
             offsetEnabled = true;
             offsetFactor = factor;
             offsetUnits = units;
+        }
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
         }
         cachedHashCode = -1;
     }    
@@ -951,6 +1104,14 @@ public class RenderState implements Cloneable, Savable {
             StencilOperation _backStencilDepthPassOperation,
             TestFunction _frontStencilFunction,
             TestFunction _backStencilFunction) {
+        boolean changed = !(applyStencilTest && stencilTest == enabled
+                && frontStencilStencilFailOperation == _frontStencilStencilFailOperation
+                && frontStencilDepthFailOperation == _frontStencilDepthFailOperation
+                && frontStencilDepthPassOperation == _frontStencilDepthPassOperation
+                && backStencilStencilFailOperation == _backStencilStencilFailOperation
+                && backStencilDepthFailOperation == _backStencilDepthFailOperation
+                && backStencilDepthPassOperation == _backStencilDepthPassOperation
+                && frontStencilFunction == _frontStencilFunction && backStencilFunction == _backStencilFunction);
 
         stencilTest = enabled;
         applyStencilTest = true;
@@ -962,6 +1123,10 @@ public class RenderState implements Cloneable, Savable {
         this.backStencilDepthPassOperation = _backStencilDepthPassOperation;
         this.frontStencilFunction = _frontStencilFunction;
         this.backStencilFunction = _backStencilFunction;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -973,9 +1138,14 @@ public class RenderState implements Cloneable, Savable {
      * @see RenderState#setDepthTest(boolean) 
      * @param depthFunc the depth comparison function
      */
-    public void setDepthFunc(TestFunction depthFunc) {       
+    public void setDepthFunc(TestFunction depthFunc) {
+        boolean changed = !applyDepthFunc || this.depthFunc != depthFunc;
         applyDepthFunc = true;
         this.depthFunc = depthFunc;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -999,8 +1169,13 @@ public class RenderState implements Cloneable, Savable {
         if (!Float.isFinite(lineWidth) || lineWidth < 1f) {
             throw new IllegalArgumentException("lineWidth must be greater than or equal to 1.0");
         }
+        boolean changed = !applyLineWidth || this.lineWidth != lineWidth;
         this.lineWidth = lineWidth;
         this.applyLineWidth = true;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -1171,7 +1346,12 @@ public class RenderState implements Cloneable, Savable {
      * @param frontStencilMask the desired bitmask (default=0x7fffffff)
      */
     public void setFrontStencilMask(int frontStencilMask) {
+        boolean changed = this.frontStencilMask != frontStencilMask;
         this.frontStencilMask = frontStencilMask;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -1181,7 +1361,12 @@ public class RenderState implements Cloneable, Savable {
      * @param backStencilMask the desired bitmask (default=0x7fffffff)
      */
     public void setBackStencilMask(int backStencilMask) {
+        boolean changed = this.backStencilMask != backStencilMask;
         this.backStencilMask = backStencilMask;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -1191,7 +1376,12 @@ public class RenderState implements Cloneable, Savable {
      * @param frontStencilReference the desired reference (default=0x0)
      */
     public void setFrontStencilReference(int frontStencilReference) {
+        boolean changed = this.frontStencilReference != frontStencilReference;
         this.frontStencilReference = frontStencilReference;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -1201,7 +1391,12 @@ public class RenderState implements Cloneable, Savable {
      * @param backStencilReference the desired bitmask (default=0x0)
      */
     public void setBackStencilReference(int backStencilReference) {
+        boolean changed = this.backStencilReference != backStencilReference;
         this.backStencilReference = backStencilReference;
+        contentRevision++;
+        if (changed && changes != null) {
+            changes.invalidate();
+        }
         cachedHashCode = -1;
     }
 
@@ -1667,11 +1862,13 @@ public class RenderState implements Cloneable, Savable {
         } else {
             state.lineWidth = lineWidth;
         }
+        state.publishChange();
         state.cachedHashCode = -1;
         return state;
     }
 
     public void set(RenderState state) {
+        publishChange();
         wireframe = state.wireframe;
         cullMode = state.cullMode;
         depthWrite = state.depthWrite;
@@ -1722,6 +1919,12 @@ public class RenderState implements Cloneable, Savable {
      * @param state state to copy from
      */
     public RenderState copyFrom(RenderState state) {
+        if (changes != null && hasSameConfiguration(state)) {
+            contentRevision++;
+            cachedHashCode = state.cachedHashCode;
+            return this;
+        }
+        publishChange();
         this.applyBlendMode = state.applyBlendMode;
         this.applyColorWrite = state.applyColorWrite;
         this.applyCullMode = state.applyCullMode;

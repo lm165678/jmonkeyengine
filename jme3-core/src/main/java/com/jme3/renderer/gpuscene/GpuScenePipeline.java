@@ -92,7 +92,7 @@ import java.util.*;
  * // 第一步：手动接管视口时创建管线；普通应用使用 AppSettings 自动策略即可。
  * GpuScenePipeline pipeline = new GpuScenePipeline(assetManager, models);
  * renderManager.setPipeline(viewPort, pipeline);
- * // 第二步：显式启用 GPU 实例剔除和间接绘制；需要 OpenGL 4.3，否则走原队列。
+ * // 第二步：显式启用 GPU 实例剔除和间接绘制；需要计算、存储缓冲和间接绘制能力，否则走原队列。
  * pipeline.setEnabled(true);
  * pipeline.setMaxDistance(200); // 0 禁用距离剔除，按包围球最近距离判断。
  * pipeline.setMinPixels(2); // 0 禁用屏幕尺寸剔除。
@@ -147,7 +147,13 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 }
             }
             parameterHash = parameterHash(material);
-            parameters = snapshot.getParams().toArray(new com.jme3.material.MatParam[0]);
+            // Keep the source slot order. A restored binding usually returns to
+            // the same slot, so stable inputs need no per-parameter hash lookup.
+            com.jme3.util.ListMap<String, com.jme3.material.MatParam> values = material.getParamsMap();
+            parameters = new com.jme3.material.MatParam[values.size()];
+            for (int i = 0; i < parameters.length; i++) {
+                parameters[i] = snapshot.getParam(values.getKey(i));
+            }
         }
 
         boolean changed(Material material) {
@@ -160,15 +166,21 @@ public final class GpuScenePipeline implements OpaquePipeline {
             // The editor restores its temporary material bindings after each frame.
             // Compare the effective values so reapplying them does not rebuild the mesh buffers.
             // Each render pass selects its own active technique.
+            com.jme3.util.ListMap<String, com.jme3.material.MatParam> values = material.getParamsMap();
             if (snapshot.isTransparent() != material.isTransparent()
                     || snapshot.isReceivesShadows() != material.isReceivesShadows()
                     || snapshot.isBindlessTextures() != material.isBindlessTextures()
-                    || snapshot.getParams().size() != material.getParams().size()) {
+                    || parameters.length != values.size()) {
                 return true;
             }
             int currentHash = 0;
-            for (com.jme3.material.MatParam parameter : parameters) {
-                com.jme3.material.MatParam current = material.getParam(parameter.getName());
+            boolean trackedSlots = values.getContentRevision() >= 0;
+            for (int i = 0; i < parameters.length; i++) {
+                com.jme3.material.MatParam parameter = parameters[i];
+                com.jme3.material.MatParam current = trackedSlots ? values.getValue(i) : null;
+                if (current == null || !parameter.getName().equals(current.getName())) {
+                    current = values.get(parameter.getName());
+                }
                 if (current == null || parameter.getVarType() != current.getVarType()
                         || !Objects.deepEquals(parameter.getValue(), current.getValue())) {
                     return true;
@@ -192,8 +204,10 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
         private static int parameterHash(Material material) {
             int hash = 0;
-            for (com.jme3.material.MatParam parameter : material.getParams()) {
-                hash += parameter.hashCode();
+            // Read by index: do not expose a mutable collection view just to hash.
+            com.jme3.util.ListMap<String, com.jme3.material.MatParam> values = material.getParamsMap();
+            for (int i = 0; i < values.size(); i++) {
+                hash += values.getValue(i).hashCode();
             }
             return hash;
         }
@@ -810,7 +824,31 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
     /** @return whether enabled and the current backend supports the GPU path */
     public boolean isActive() {
-        return enabled && manager != null && manager.getRenderer().getCaps().contains(Caps.OpenGL43);
+        return enabled && manager != null && supportsBackend(manager.getRenderer());
+    }
+
+    /**
+     * Checks the base backend capabilities used by automatic and manual GPU Scene.
+     * OpenGL4.3 retains its existing eligibility; other backends must advertise the
+     * individual compute, storage, instancing, indirect and GLSL input contracts.
+     * Bindless textures and indirect-count compaction have additional optional
+     * checks. This does not certify every material or mesh as eligible.
+     * <pre>{@code
+     * // 第一步：在渲染线程检查当前后端，不能用 OpenGL 版本代替通用能力。
+     * boolean supported = GpuScenePipeline.supportsBackend(renderer);
+     * // 第二步：启用后检查 isActive；不支持的模型仍走原队列。
+     * pipeline.setEnabled(supported);
+     * // 第三步：关闭后恢复原提交路径。
+     * pipeline.setEnabled(false);
+     * }</pre>
+     * @param renderer renderer to inspect on its owning thread
+     * @return whether the base GPU Scene operations are available
+     */
+    public static boolean supportsBackend(Renderer renderer) {
+        EnumSet<Caps> caps = renderer.getCaps();
+        return caps.contains(Caps.OpenGL43) || caps.contains(Caps.ComputeShader)
+                && caps.contains(Caps.ShaderStorageBufferObject) && caps.contains(Caps.MeshInstancing)
+                && caps.contains(Caps.IndirectDraw) && caps.contains(Caps.GLSL430);
     }
 
     /**

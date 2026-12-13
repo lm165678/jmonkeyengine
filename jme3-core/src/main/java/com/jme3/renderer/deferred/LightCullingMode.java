@@ -43,7 +43,7 @@ public enum LightCullingMode {
     None,
     /** Build tile light lists on the CPU. */
     CPU,
-    /** Request OpenGL 4.3/SSBO compute culling; fall back to CPU if unavailable. */
+    /** Request compute/SSBO culling (including legacy OpenGL 4.3); fall back to CPU if unavailable. */
     GPU,
     /** Prefer GPU culling when supported and within the SSBO budget, otherwise CPU. */
     Auto

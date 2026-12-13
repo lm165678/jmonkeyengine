@@ -118,6 +118,7 @@ public final class TestTemporalAA extends SimpleApplication {
                 // Update late in the frame, as SkinningControl and MorphControl do.
                 if ("skin".equals(deformation)) {
                     bone.setTranslation(deformationShift, 0, 0);
+                    moving.getMaterial().getParam("BoneMatrices").markValueUpdated();
                 } else if ("morph".equals(deformation)) {
                     moving.getMaterial().setParam("MorphWeights", com.jme3.shader.VarType.FloatArray,
                             new float[]{deformationShift});
@@ -223,6 +224,10 @@ public final class TestTemporalAA extends SimpleApplication {
                 moving.setLocalTranslation(0, 0, 0);
                 moving.setLocalRotation(new Quaternion().fromAngleAxis(.25f, Vector3f.UNIT_Z));
                 bone.loadIdentity();
+                if ("skin".equals(deformation)) {
+                    // Publish mutable matrix-array edits before retained drawing.
+                    moving.getMaterial().getParam("BoneMatrices").markValueUpdated();
+                }
                 deformationShift = 0;
                 if ("morph".equals(deformation)) {
                     moving.getMaterial().setParam("MorphWeights", com.jme3.shader.VarType.FloatArray, new float[]{0});
@@ -265,6 +270,7 @@ public final class TestTemporalAA extends SimpleApplication {
             }
             if ("skin".equals(deformation)) {
                 bone.setTranslation(shift, 0, 0);
+                moving.getMaterial().getParam("BoneMatrices").markValueUpdated();
             } else if ("morph".equals(deformation)) {
                 moving.getMaterial().setParam("MorphWeights", com.jme3.shader.VarType.FloatArray, new float[]{shift});
             } else {

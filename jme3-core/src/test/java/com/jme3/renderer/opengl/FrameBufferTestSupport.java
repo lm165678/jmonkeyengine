@@ -135,6 +135,10 @@ abstract class FrameBufferTestSupport {
         int readFramebuffer;
         int blitDrawFramebuffer = -1;
         int blitReadFramebuffer = -1;
+        int[] blitCoordinates;
+        int blitMask;
+        boolean failNextBlit;
+        boolean srgbEnabled;
         int activeTextureUnit;
         int framebufferStatus = GLFbo.GL_FRAMEBUFFER_COMPLETE_EXT;
         boolean failNextStorage;
@@ -293,6 +297,7 @@ abstract class FrameBufferTestSupport {
                 case "glDisable":
                     if ((Integer) args[0] == GLExt.GL_FRAMEBUFFER_SRGB_EXT) {
                         srgbChanges++;
+                        srgbEnabled = method.getName().equals("glEnable");
                     }
                     return null;
                 case "glViewport":
@@ -305,6 +310,15 @@ abstract class FrameBufferTestSupport {
                 case "glBlitFramebufferEXT":
                     blitDrawFramebuffer = drawFramebuffer;
                     blitReadFramebuffer = readFramebuffer;
+                    blitCoordinates = new int[8];
+                    for (int i = 0; i < blitCoordinates.length; i++) {
+                        blitCoordinates[i] = (Integer) args[i];
+                    }
+                    blitMask = (Integer) args[8];
+                    if (failNextBlit) {
+                        failNextBlit = false;
+                        throw new RendererException("Injected framebuffer copy failure");
+                    }
                     return null;
                 default:
                     if (method.getReturnType() == void.class) {

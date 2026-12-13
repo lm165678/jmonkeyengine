@@ -47,8 +47,11 @@ import java.nio.ByteBuffer;
 
 /**
  * Native FSR1/FSR2, render-scale, AA restoration and native-size GUI regression.
- * Requires LWJGL3 OpenGL4.3 and float render targets. Run --verify or Gradle
- * upscalingSmoke. Checks all four render paths; success prints UPSCALING_GPU_PASS.
+ * Requires float render targets and LWJGL3 OpenGL 4.3 (default), or Vulkan
+ * with extended storage image formats. Run jme3test.post.TestUpscaling --verify
+ * or Gradle upscalingSmoke. Add --vulkan with jme3-vulkan on the classpath
+ * to select Vulkan. Checks all four render paths without interactive input.
+ * Success prints UPSCALING_GPU_PASS.
  * Includes both FSR2 opaque velocity modes, moving geometry/current-minus-previous
  * motion, disocclusion and alpha
  * preservation, plus a static edge ROI warmed for 64 frames and sampled for 32
@@ -93,7 +96,8 @@ public class TestUpscaling extends SimpleApplication {
     public static void main(String[] args) {
         TestUpscaling app = new TestUpscaling();
         AppSettings settings = new AppSettings(true);
-        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        settings.setRenderer(java.util.Arrays.asList(args).contains("--vulkan")
+                ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(256, 192);
         settings.setAudioRenderer(null);
         settings.setGammaCorrection(false);

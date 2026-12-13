@@ -53,6 +53,10 @@ import java.nio.*;
  * <li>Component - A component represents the parts inside an element.
  * For a 3D vector, a single component is one of the dimensions, X, Y or Z.</li>
  * </ul>
+ * Layout setters notify {@link #addUpdateListener} observers when their value
+ * changes, without scheduling a data upload or changing {@link #getDataRevision()}.
+ * Observers must invalidate prepared input bindings and rebuild on the owning
+ * thread; ordinary applications continue to use the same setters.
  */
 public class VertexBuffer extends NativeObject implements Savable, Cloneable {
     /**
@@ -429,7 +433,10 @@ public class VertexBuffer extends NativeObject implements Savable, Cloneable {
      * after which the data is sent to the GPU.
      */
     public void setOffset(int offset) {
-        this.offset = offset;
+        if (this.offset != offset) {
+            this.offset = offset;
+            notifyUpdateListeners();
+        }
     }
 
     /**
@@ -451,7 +458,10 @@ public class VertexBuffer extends NativeObject implements Savable, Cloneable {
      * @param stride the stride (in bytes) for the data
      */
     public void setStride(int stride) {
-        this.stride = stride;
+        if (this.stride != stride) {
+            this.stride = stride;
+            notifyUpdateListeners();
+        }
     }
 
     /**
@@ -538,7 +548,10 @@ public class VertexBuffer extends NativeObject implements Savable, Cloneable {
      * every integer by 2^32.
      */
     public void setNormalized(boolean normalized) {
-        this.normalized = normalized;
+        if (this.normalized != normalized) {
+            this.normalized = normalized;
+            notifyUpdateListeners();
+        }
     }
 
     /**
@@ -557,10 +570,14 @@ public class VertexBuffer extends NativeObject implements Savable, Cloneable {
      * @param instanced true for instanced, false for not instanced
      */
     public void setInstanced(boolean instanced) {
+        int previous = instanceSpan;
         if (instanced && instanceSpan == 0) {
             instanceSpan = 1;
         } else if (!instanced) {
             instanceSpan = 0;
+        }
+        if (previous != instanceSpan) {
+            notifyUpdateListeners();
         }
     }
 
@@ -581,7 +598,10 @@ public class VertexBuffer extends NativeObject implements Savable, Cloneable {
      * @param i the desired number of instances per element
      */
     public void setInstanceSpan(int i) {
-        this.instanceSpan = i;
+        if (this.instanceSpan != i) {
+            this.instanceSpan = i;
+            notifyUpdateListeners();
+        }
     }
 
     public int getInstanceSpan() {
@@ -1185,6 +1205,9 @@ public class VertexBuffer extends NativeObject implements Savable, Cloneable {
     @Override
     public void read(JmeImporter im) throws IOException {
         InputCapsule ic = im.getCapsule(this);
+        // A caller may import into an existing source; invalidate before any
+        // fields change, including when a later read fails partway through.
+        setUpdateNeeded();
         components = ic.readInt("components", 0);
         usage = ic.readEnum("usage", Usage.class, Usage.Dynamic);
         bufType = ic.readEnum("buffer_type", Type.class, null);

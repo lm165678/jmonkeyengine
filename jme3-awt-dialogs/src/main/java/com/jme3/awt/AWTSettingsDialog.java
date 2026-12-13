@@ -38,6 +38,7 @@ import com.jme3.system.Platform;
 
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Method;
 import java.net.MalformedURLException;
@@ -66,12 +67,18 @@ import javax.swing.*;
  * backend using Display Scale. Borderless fullscreen uses the desktop mode.
  * Select exclusive fullscreen to change the monitor resolution and refresh rate.
  * The dialog keeps the existing borderless default and preserves custom display
- * scale values. HDR falls back to SDR if the backend or display cannot support it.
+ * scale values. RGI selects OpenGL or Vulkan; the adjacent selector preserves
+ * that backend's version selection. Existing OpenGL/ANGLE defaults stay intact.
+ * Vulkan requires the optional module; unsupported API versions fail at startup.
+ * On Windows, both backends accept an HDR request. The display must support
+ * scRGB and have HDR enabled. Unsupported configurations fall back to SDR.
  * Call the blocking dialog from outside the Swing EDT, before starting the app.
  * <pre>{@code
  * // 第一步：设置初始窗口大小；已有偏好可在对话框中重新选择。
  * AppSettings settings = new AppSettings(true);
  * settings.setWindowSize(1280, 720);
+ * // RGI 与 API 下拉框分别选择 OpenGL/Vulkan 及对应版本，默认仍沿用传入设置。
+ * // Windows 下启用伽马校正后可勾选 HDR 显示输出。取消勾选即可恢复 SDR。
  * // 第二步：选择独占全屏时，分辨率和刷新率才会切换显示器模式。
  * settings.setFullscreenMode(AppSettings.FULLSCREEN_MODE_EXCLUSIVE_FULLSCREEN);
  * // 第三步：确认后启动；取消不会把对话框中的修改复制回 settings。
@@ -152,6 +159,9 @@ public final class AWTSettingsDialog extends JFrame {
     private JComboBox<String> displayFreqCombo = null;
     private JComboBox<String> antialiasCombo = null;
     private JComboBox<String> rendererCombo = null;
+    private JComboBox<String> rgiCombo;
+    private String lastGlRenderer;
+    private String lastVkRenderer;
     private JComboBox<DisplayScaleModeOption> displayScaleModeCombo = null;
     private JLabel icon = null;
     private int selection = 0;
@@ -435,6 +445,48 @@ public final class AWTSettingsDialog extends JFrame {
         toFront();
     }
 
+    // Keep the installed look and feel's layout metrics and keyboard handling.
+    private static JButton actionButton(String text, boolean primary) {
+        JButton button = new JButton(text) {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                ButtonModel state = getModel();
+                boolean pressed = state.isArmed() && state.isPressed();
+                boolean hover = state.isRollover();
+                Graphics2D g = (Graphics2D) graphics.create();
+                try {
+                    int width = getWidth();
+                    int height = getHeight();
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    Shape clip = g.getClip();
+                    if (primary) {
+                        g.setColor(new Color(pressed ? 0x174C91 : hover ? 0x3378CC : 0x2466B7));
+                        g.fillRoundRect(0, 0, width, height, 10, 10);
+                    } else {
+                        g.clip(new RoundRectangle2D.Float(0, 0, width, height, 10, 10));
+                    }
+                    super.paintComponent(g);
+                    g.setClip(clip);
+                    g.setColor(new Color(primary ? 0x1E589D : hover ? 0x6290C4 : 0xAAB6C5));
+                    g.drawRoundRect(0, 0, width - 1, height - 1, 10, 10);
+                    if (hasFocus()) {
+                        g.setColor(primary ? Color.WHITE : new Color(0x2466B7));
+                        g.drawRoundRect(2, 2, width - 5, height - 5, 7, 7);
+                    }
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+        button.setForeground(primary ? Color.WHITE : new Color(0x25364B));
+        button.setContentAreaFilled(!primary);
+        button.setOpaque(false);
+        button.setBorderPainted(false);
+        button.setFocusPainted(false);
+        button.setRolloverEnabled(true);
+        return button;
+    }
+
     /**
      * <code>init</code> creates the components to use the dialog.
      */
@@ -458,8 +510,8 @@ public final class AWTSettingsDialog extends JFrame {
         setTitle(MessageFormat.format(resourceBundle.getString("frame.title"), source.getTitle()));
 
         // The buttons...
-        JButton ok = new JButton(resourceBundle.getString("button.ok"));
-        JButton cancel = new JButton(resourceBundle.getString("button.cancel"));
+        JButton ok = actionButton(resourceBundle.getString("button.ok"), true);
+        JButton cancel = actionButton(resourceBundle.getString("button.cancel"), false);
 
         icon = new JLabel(imageFile != null ? new ImageIcon(imageFile) : null);
 
@@ -490,6 +542,10 @@ public final class AWTSettingsDialog extends JFrame {
         antialiasCombo.addKeyListener(aListener);
         rendererCombo = setUpRendererChooser();
         rendererCombo.addKeyListener(aListener);
+        rgiCombo = new JComboBox<>(new String[] {"OpenGL", "Vulkan"});
+        rgiCombo.setSelectedItem(source.isVulkanRenderer() ? "Vulkan" : "OpenGL");
+        rgiCombo.addKeyListener(aListener);
+        rgiCombo.addActionListener(event -> changeRgiSelection());
         displayScaleModeCombo = setUpDisplayScaleModeChooser();
         displayScaleModeCombo.addKeyListener(aListener);
         fullscreenBox = new JCheckBox(resourceBundle.getString("checkbox.fullscreen"));
@@ -606,7 +662,11 @@ public final class AWTSettingsDialog extends JFrame {
         gbc.gridy = 4;
         gbc.gridwidth = linux ? 1 : 3;
         gbc.anchor = GridBagConstraints.WEST;
-        mainPanel.add(rendererCombo, gbc);
+        JPanel graphicsSelection = new JPanel(new BorderLayout(4, 0));
+        graphicsSelection.add(rgiCombo, BorderLayout.WEST);
+        graphicsSelection.add(new JLabel("API"), BorderLayout.CENTER);
+        graphicsSelection.add(rendererCombo, BorderLayout.EAST);
+        mainPanel.add(graphicsSelection, gbc);
 
         if (linux) {
             gbc = new GridBagConstraints();
@@ -638,7 +698,9 @@ public final class AWTSettingsDialog extends JFrame {
         gbc.gridy = 6;
         gbc.anchor = GridBagConstraints.EAST;
         mainPanel.add(new JLabel(resourceBundle.getString("label.fullscreenMode")), gbc);
+        gbc = new GridBagConstraints();
         gbc.gridx = 1;
+        gbc.gridy = 6;
         gbc.gridwidth = 3;
         gbc.anchor = GridBagConstraints.WEST;
         mainPanel.add(fullscreenModeCombo, gbc);
@@ -879,6 +941,34 @@ public final class AWTSettingsDialog extends JFrame {
 
     private JComboBox<String> setUpRendererChooser() {
         JComboBox<String> rendererBox = new JComboBox<>();
+        String currentRenderer = source.getRenderer();
+        lastGlRenderer = source.isVulkanRenderer() ? AppSettings.LWJGL_OPENGL43 : currentRenderer;
+        lastVkRenderer = source.isVulkanRenderer() ? currentRenderer : AppSettings.VULKAN_10;
+        populateRendererChoices(rendererBox, source.isVulkanRenderer(), currentRenderer);
+        return rendererBox;
+    }
+
+    private void changeRgiSelection() {
+        String current = (String) rendererCombo.getSelectedItem();
+        if (current != null && current.startsWith("Vulkan-")) {
+            lastVkRenderer = current;
+        } else if (current != null) {
+            lastGlRenderer = current;
+        }
+        boolean vulkan = "Vulkan".equals(rgiCombo.getSelectedItem());
+        populateRendererChoices(rendererCombo, vulkan, vulkan ? lastVkRenderer : lastGlRenderer);
+    }
+
+    private void populateRendererChoices(JComboBox<String> rendererBox, boolean vulkan, String selected) {
+        rendererBox.removeAllItems();
+        if (vulkan) {
+            for (String renderer : new String[] {AppSettings.VULKAN_10, AppSettings.VULKAN_11,
+                    AppSettings.VULKAN_12, AppSettings.VULKAN_13, AppSettings.VULKAN_14}) {
+                rendererBox.addItem(renderer);
+            }
+            rendererBox.setSelectedItem(selected);
+            return;
+        }
         Set<String> renderers = new LinkedHashSet<>(Arrays.asList(
                 AppSettings.ANGLE_GLES3,
                 AppSettings.LWJGL_OPENGL32,
@@ -890,15 +980,13 @@ public final class AWTSettingsDialog extends JFrame {
                 AppSettings.LWJGL_OPENGL44,
                 AppSettings.LWJGL_OPENGL45
         ));
-        String currentRenderer = source.getRenderer();
-        if (currentRenderer != null) {
-            renderers.add(currentRenderer);
+        if (selected != null) {
+            renderers.add(selected);
         }
         for (String renderer : renderers) {
             rendererBox.addItem(renderer);
         }
-        rendererBox.setSelectedItem(currentRenderer);
-        return rendererBox;
+        rendererBox.setSelectedItem(selected);
     }
 
     private JComboBox<DisplayScaleModeOption> setUpDisplayScaleModeChooser() {

@@ -1,0 +1,325 @@
+{
+  "scope": "Source audit only except explicitly executed CPU mains. Not a runtime or renderer pass for unexecuted entries.",
+  "entries": [
+    {
+      "name": "jme3test.TestChooser",
+      "source": "jme3-examples/src/main/java/jme3test/TestChooser.java",
+      "source_sha256": "9da45001b22c66531fa841622078c040fac059f05aab58e4953c7bf5c49fc4e8",
+      "scope": "example_launcher",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.TestChooserCli",
+      "source": "jme3-examples/src/main/java/jme3test/TestChooserCli.java",
+      "source_sha256": "a170c2dd127bd3a2a593d30df3d53d28ee55b38307177b5d8fcd085296bb4ffc",
+      "scope": "example_launcher",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.animation.TestMaskedAnimationLayers",
+      "source": "jme3-examples/src/main/java/jme3test/animation/TestMaskedAnimationLayers.java",
+      "source_sha256": "931588500580f1ce12041d06378ef7b8ae567f0788c9a0adc2f594a461d6870e",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.TestApplication",
+      "source": "jme3-examples/src/main/java/jme3test/app/TestApplication.java",
+      "source_sha256": "555160b9e71e77a7edde22f0cadf67cc4a0c925ebc70e3671cab611ad7b4adf0",
+      "scope": "legacy_application_or_window_lifecycle",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.TestBareBonesApp",
+      "source": "jme3-examples/src/main/java/jme3test/app/TestBareBonesApp.java",
+      "source_sha256": "d794879f696df83548c504aaf66be70bc92a85c066bda57a8e28f29e637cd73b",
+      "scope": "legacy_application_or_window_lifecycle",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.TestCloneSpatial",
+      "source": "jme3-examples/src/main/java/jme3test/app/TestCloneSpatial.java",
+      "source_sha256": "be86d2efcec2995faf37055c7f25c632d25cbe39fceb93603f5712aec8a51631",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.TestCloner",
+      "source": "jme3-examples/src/main/java/jme3test/app/TestCloner.java",
+      "source_sha256": "a69c03a42faa53703937302773a219523ede07d34ab21746136a6087986a415d",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.TestContextRestart",
+      "source": "jme3-examples/src/main/java/jme3test/app/TestContextRestart.java",
+      "source_sha256": "4cbb661a09bca6c1d9b3aa7e3c8f9e4d76eaf6615ee64ee028ae5d5bf31b88f4",
+      "scope": "legacy_application_or_window_lifecycle",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.TestCustomAppSettings",
+      "source": "jme3-examples/src/main/java/jme3test/app/TestCustomAppSettings.java",
+      "source_sha256": "e2ddbadb715a37c2350180f2416d62f69803902984210c1b395cd9bec971ec1e",
+      "scope": "dedicated_main_required",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.TestIDList",
+      "source": "jme3-examples/src/main/java/jme3test/app/TestIDList.java",
+      "source_sha256": "b8fb8274c0bb234bbb99cad1edae5ff8bb0bda2def6f460d63a6293f5887fdec",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.TestTempVars",
+      "source": "jme3-examples/src/main/java/jme3test/app/TestTempVars.java",
+      "source_sha256": "7a278c2d6a82d21320acbfea6118ec8dda4a2bd7061daab385e4a1a92d541a85",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.app.state.TestAppStates",
+      "source": "jme3-examples/src/main/java/jme3test/app/state/TestAppStates.java",
+      "source_sha256": "2f0d713ab5e04fb70dc8f56bb2eafa003707f980ce12e31851f22bcfe88b3817",
+      "scope": "legacy_application_or_window_lifecycle",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.asset.TestAssetCache",
+      "source": "jme3-examples/src/main/java/jme3test/asset/TestAssetCache.java",
+      "source_sha256": "ee960e4fdbbe5a83265f87e325c0cfece0e2af65526fc5b086f5ecf690079a85",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.audio.TestMusicPlayer",
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestMusicPlayer.java",
+      "source_sha256": "70881df505742a3eebbf94f19295125bb711f82ea25cd34aaf091254309a4a7a",
+      "scope": "awt_gui_or_audio",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.awt.TestCanvas",
+      "source": "jme3-examples/src/main/java/jme3test/awt/TestCanvas.java",
+      "source_sha256": "68e774064b2d2838be98888953e35e5e4e482b0e61d6b2b7ec4cb74742e483d2",
+      "scope": "awt_gui_or_audio",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.bounding.TestRayCollision",
+      "source": "jme3-examples/src/main/java/jme3test/bounding/TestRayCollision.java",
+      "source_sha256": "17803fd330111b8a7ce2be693829637f8d7cefb57a998a7c52bb723fea15fef9",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.gpuDrivenRendering.BakeGpuDrivenLods",
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/BakeGpuDrivenLods.java",
+      "source_sha256": "031d27f9ce4ce61020255b5a109d9c8f683d1490fe5c0690ec5c6ae0def486da",
+      "scope": "dedicated_main_required",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.gpuDrivenRendering.TestBindlessRendering",
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestBindlessRendering.java",
+      "source_sha256": "c7aebae5ecfa3abcc1e7b31829d119ba469b0595e310ecc828359110a215a0ab",
+      "scope": "delegated_entry_with_additional_options",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.gpuDrivenRendering.TestCommandCompaction",
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestCommandCompaction.java",
+      "source_sha256": "a84b5c428315d03c1f1d62739f787cd1df82b9e2ecc24b1fffe8e35c67e2f021",
+      "scope": "delegated_entry_with_additional_options",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.gpuDrivenRendering.TestMaterialMerging",
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestMaterialMerging.java",
+      "source_sha256": "b78427d759a979190b95258dd120e758dfc6092712e01e199ba781d2de05b65d",
+      "scope": "delegated_entry_with_additional_options",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.gpuDrivenRendering.TestMultiDrawIndirect",
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestMultiDrawIndirect.java",
+      "source_sha256": "1db4cbb2bfe04fd237bbca7cfe987bfdb81e43e74f4343acdd208e37131ab6e2",
+      "scope": "delegated_entry_with_additional_options",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.light.TestGiProbeProjection",
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiProbeProjection.java",
+      "source_sha256": "07b8e784132626021b8824debc8d81669db6da507f2d7c8077a0f992b2d6514b",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.light.TestGiSmoothBlending",
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiSmoothBlending.java",
+      "source_sha256": "dd44eb45912de36c671a6164198b3337df0a15cf2477b45f87c8dd38058c6991",
+      "scope": "delegated_entry_with_additional_options",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.light.TestGiSurfaceProbes",
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiSurfaceProbes.java",
+      "source_sha256": "47b7ac3019f71cb56d12836d4d3e7e2b12270a47d886b9836515d2c35242249f",
+      "scope": "delegated_entry_with_additional_options",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.light.TestHalfResolutionProbeGi",
+      "source": "jme3-examples/src/main/java/jme3test/light/TestHalfResolutionProbeGi.java",
+      "source_sha256": "91429549c4d65d039ed6764e2b28d9e4197a31fc167d2c332e4f712d963fdc6c",
+      "scope": "delegated_entry_with_additional_options",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.material.TestMaterialCompare",
+      "source": "jme3-examples/src/main/java/jme3test/material/TestMaterialCompare.java",
+      "source_sha256": "0b24ef71299752cb61ca6d595ea89923bf8f095424af211a2d72c98856c68abe",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.math.TestHalfFloat",
+      "source": "jme3-examples/src/main/java/jme3test/math/TestHalfFloat.java",
+      "source_sha256": "f75811d8aad4ab1c24a554fd9c446fe84a25ae8aa542a786e5475f1d75754585",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestChatClient",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestChatClient.java",
+      "source_sha256": "9510c5a320f2a8ed038d7d28052b0e6a6556a25a70a0c6d8485073417200111e",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestChatClientAndServer",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestChatClientAndServer.java",
+      "source_sha256": "b2e2b7ffca3e5df614530ee76593da3d999bb0a3cbe23f2cb0e51fa13c6df8cf",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestChatServer",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestChatServer.java",
+      "source_sha256": "89b5e538daf20239b534334ec0a0fa18b43db81c72afc160eacad46667023a4c",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestLatency",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestLatency.java",
+      "source_sha256": "ddbec41fd1ba04b6c1dc45874d9aef7adba2d2ab2e6862feef4d3eee4302ee92",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestMessages",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestMessages.java",
+      "source_sha256": "1219f6053be5f7f4ae47a95c82aaf956e6d32c33201bddfefa9a9be764b9ae32",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestNetworkStress",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestNetworkStress.java",
+      "source_sha256": "a5261c3917a1f4b78877f62b5953455884c2eeee03ef70acafb54716740ed277",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestRemoteCall",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestRemoteCall.java",
+      "source_sha256": "828637f0ade54180f52c5d13bac68f558ad59ff4f5c7405142eb22b75628ff09",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestSerialization",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestSerialization.java",
+      "source_sha256": "b00d10b877c2a3daf03b0d4df773d03f3d5a4c035dd29d944ac32eede330c7aa",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.network.TestThroughput",
+      "source": "jme3-examples/src/main/java/jme3test/network/TestThroughput.java",
+      "source_sha256": "9bf0cbb8cb074aec3a8e588bb02911b25731d4dd0f3e6acdf2a2e17fdfe2c760",
+      "scope": "network_not_renderer",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.renderpath.RenderPathSmoke",
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/RenderPathSmoke.java",
+      "source_sha256": "196f2fb66a0282bc0ad2434a904637243a3aaa642e867dc7eeb0aa894505aecd",
+      "scope": "dedicated_main_required",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.sdf.TestSdfBakeData",
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSdfBakeData.java",
+      "source_sha256": "1edf065745b09e6654f0ac9e5556546c65fd979f403960f26d7fb19c16f1cb80",
+      "scope": "cpu_main_executed",
+      "runtime_tested": true,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.sdf.TestSponzaSdf",
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSponzaSdf.java",
+      "source_sha256": "a4cc16ff59033166f2a793236cab53b2565fe6fcc4d2c5dcbbee49d2e374366b",
+      "scope": "dedicated_main_required",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    },
+    {
+      "name": "jme3test.stress.TestParallelTangentGeneration",
+      "source": "jme3-examples/src/main/java/jme3test/stress/TestParallelTangentGeneration.java",
+      "source_sha256": "c994d62230197207b97379c30773990bdce2d10deddecc7026ecaef03446014f",
+      "scope": "dedicated_main_required",
+      "runtime_tested": false,
+      "renderer_acceptance": false
+    }
+  ]
+}

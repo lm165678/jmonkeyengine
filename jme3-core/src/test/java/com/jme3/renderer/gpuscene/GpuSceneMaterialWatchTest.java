@@ -81,4 +81,29 @@ public class GpuSceneMaterialWatchTest {
         material.setBoolean("GiEnabled", false);
         assertTrue(watch.changed(material));
     }
+
+    @Test
+    public void restoredParameterOrderKeepsValuesAndDetectsLaterEdits() {
+        Material material = material();
+        GpuScenePipeline.MaterialWatch watch = new GpuScenePipeline.MaterialWatch(material);
+        material.clearParam("GiBias");
+        material.setFloat("GiBias", 0.05f);
+        assertFalse("Equivalent bindings may occupy different slots", watch.changed(material));
+        material.setFloat("GiBias", 0.2f);
+        assertTrue("The reordered slot still tracks its value", watch.changed(material));
+    }
+
+    @Test
+    public void escapedMapReplacementUsesTheLiveMapping() {
+        Material material = material();
+        GpuScenePipeline.MaterialWatch watch = new GpuScenePipeline.MaterialWatch(material);
+        for (java.util.Map.Entry<String, com.jme3.material.MatParam> entry : material.getParamsMap().entrySet()) {
+            if (entry.getKey().equals("GiBias")) {
+                entry.setValue(new com.jme3.material.MatParam(VarType.Float, "GiBias", 0.3f));
+            }
+        }
+        // Publish the material edit; escaped map writes are not tracked setters.
+        material.setBoolean("GiEnabled", false);
+        assertTrue(watch.changed(material));
+    }
 }

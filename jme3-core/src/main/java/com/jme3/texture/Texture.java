@@ -320,6 +320,30 @@ public abstract class Texture implements CloneableSmartAsset, Savable, Cloneable
     private MagFilter magnificationFilter = MagFilter.Bilinear;
     private ShadowCompareMode shadowCompareMode = ShadowCompareMode.Off;
     private int anisotropicFilter;
+    private transient com.jme3.util.ChangeTracker changes;
+
+    /**
+     * Returns owner-thread image-selection and sampler change notifications.
+     * Image pixels have their own Image.setUpdateNeeded()/disposal notifications.
+     * Clones have independent subscriptions. Custom texture implementations must
+     * call notifyChanged() after storing the new state in their setters, or use
+     * ordinary field validation. Callbacks observe the committed sampling state.
+     * See {@link com.jme3.util.ChangeTracker} for registration/disposal examples.
+     * @return lazily allocated tracker; access and mutation stay on the owner thread
+     */
+    public final com.jme3.util.ChangeTracker getChangeTracker() {
+        if (changes == null) {
+            changes = new com.jme3.util.ChangeTracker();
+        }
+        return changes;
+    }
+
+    /** Invalidates cached sampling state after changing the source or sampler. */
+    protected final void notifyChanged() {
+        if (changes != null) {
+            changes.invalidate();
+        }
+    }
 
     /**
      * @return A cloned Texture object.
@@ -327,7 +351,9 @@ public abstract class Texture implements CloneableSmartAsset, Savable, Cloneable
     @Override
     public Texture clone(){
         try {
-            return (Texture) super.clone();
+            Texture clone = (Texture) super.clone();
+            clone.changes = null;
+            return clone;
         } catch (CloneNotSupportedException ex) {
             throw new AssertionError();
         }
@@ -358,7 +384,10 @@ public abstract class Texture implements CloneableSmartAsset, Savable, Cloneable
             throw new IllegalArgumentException(
                     "minificationFilter can not be null.");
         }
-        this.minificationFilter = minificationFilter;
+        if (this.minificationFilter != minificationFilter) {
+            this.minificationFilter = minificationFilter;
+            notifyChanged();
+        }
         if (minificationFilter.usesMipMapLevels() && image != null && !image.isGeneratedMipmapsRequired() && !image.hasMipmaps()) {
             image.setNeedGeneratedMipmaps();
         }
@@ -382,7 +411,10 @@ public abstract class Texture implements CloneableSmartAsset, Savable, Cloneable
             throw new IllegalArgumentException(
                     "magnificationFilter can not be null.");
         }
-        this.magnificationFilter = magnificationFilter;
+        if (this.magnificationFilter != magnificationFilter) {
+            this.magnificationFilter = magnificationFilter;
+            notifyChanged();
+        }
     }
 
     /**
@@ -405,7 +437,10 @@ public abstract class Texture implements CloneableSmartAsset, Savable, Cloneable
             throw new IllegalArgumentException(
                     "compareMode can not be null.");
         }
-        this.shadowCompareMode = compareMode;
+        if (this.shadowCompareMode != compareMode) {
+            this.shadowCompareMode = compareMode;
+            notifyChanged();
+        }
     }
 
     /**
@@ -415,7 +450,10 @@ public abstract class Texture implements CloneableSmartAsset, Savable, Cloneable
      *            the image that defines the texture.
      */
     public void setImage(Image image) {
-        this.image = image;
+        if (this.image != image) {
+            this.image = image;
+            notifyChanged();
+        }
 
         // Test if mipmap generation required.
         setMinFilter(getMinFilter());
@@ -503,7 +541,11 @@ public abstract class Texture implements CloneableSmartAsset, Savable, Cloneable
      *            the anisotropic filtering level for this texture.
      */
     public void setAnisotropicFilter(int level) {
-        anisotropicFilter = Math.max(0, level);
+        int next = Math.max(0, level);
+        if (anisotropicFilter != next) {
+            anisotropicFilter = next;
+            notifyChanged();
+        }
     }
 
     @Override
@@ -608,6 +650,7 @@ public abstract class Texture implements CloneableSmartAsset, Savable, Cloneable
                 MinFilter.BilinearNoMipMaps);
         capsule.write(magnificationFilter, "magnificationFilter",
                 MagFilter.Bilinear);
+        notifyChanged();
     }
 
     @Override

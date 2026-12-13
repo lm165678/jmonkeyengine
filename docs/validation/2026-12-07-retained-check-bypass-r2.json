@@ -1,0 +1,491 @@
+{
+  "summary": {
+    "reference": {
+      "fps": 983.6787771377608,
+      "frame_ms": 1.016592025,
+      "individual_fps": [
+        1019.6460090871668,
+        950.1625219738148
+      ]
+    },
+    "baseline": {
+      "fps": 926.8420406281208,
+      "frame_ms": 1.0789325,
+      "individual_fps": [
+        917.1621359957742,
+        936.7284519014856
+      ]
+    },
+    "skip": {
+      "fps": 1001.301215962674,
+      "frame_ms": 0.9987004749999999,
+      "individual_fps": [
+        1015.4081587944019,
+        987.580874232267
+      ]
+    }
+  },
+  "comparison": {
+    "skipped_vs_normal_ms": 0.08023202500000015,
+    "skipped_vs_normal_fps": 74.45917533455315,
+    "skipped_vs_gl_fps": 17.62243882491316,
+    "gl_control_spread_fps": 69.483487113352
+  },
+  "runs": [
+    {
+      "label": "opengl-reference-a-r2",
+      "backend": "opengl",
+      "variant": "reference",
+      "repeat": "a",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 0.98073252,
+          "median_ms": 0.9185,
+          "p95_ms": 1.2761,
+          "p99_ms": 1.5731
+        },
+        "cpu-submit": {
+          "mean_ms": 0.97715241,
+          "median_ms": 0.9156,
+          "p95_ms": 1.2688,
+          "p99_ms": 1.5636
+        },
+        "platform-gap": {
+          "mean_ms": 0.00358011,
+          "median_ms": 0.0027,
+          "p95_ms": 0.0079,
+          "p99_ms": 0.0111
+        }
+      },
+      "workload": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[571847, 650541, 377, 96, 30, 21, 0, 237, 219, 0, 29, 20, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    },
+    {
+      "label": "vulkan-baseline-a-r2",
+      "backend": "vulkan",
+      "variant": "baseline",
+      "repeat": "a",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.09031976,
+          "median_ms": 0.9953,
+          "p95_ms": 1.5122,
+          "p99_ms": 1.8449
+        },
+        "cpu-submit": {
+          "mean_ms": 1.07923785,
+          "median_ms": 0.9852,
+          "p95_ms": 1.4967,
+          "p99_ms": 1.8187
+        },
+        "platform-gap": {
+          "mean_ms": 0.01108191,
+          "median_ms": 0.0098,
+          "p95_ms": 0.0172,
+          "p99_ms": 0.0229
+        }
+      },
+      "workload": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    },
+    {
+      "label": "vulkan-skip-a-r2",
+      "backend": "vulkan",
+      "variant": "skip",
+      "repeat": "a",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 0.98482565,
+          "median_ms": 0.9086,
+          "p95_ms": 1.3577,
+          "p99_ms": 1.6577
+        },
+        "cpu-submit": {
+          "mean_ms": 0.97418263,
+          "median_ms": 0.89885,
+          "p95_ms": 1.3419,
+          "p99_ms": 1.6394
+        },
+        "platform-gap": {
+          "mean_ms": 0.01064302,
+          "median_ms": 0.0094,
+          "p95_ms": 0.0167,
+          "p99_ms": 0.0226
+        }
+      },
+      "workload": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    },
+    {
+      "label": "vulkan-skip-b-r2",
+      "backend": "vulkan",
+      "variant": "skip",
+      "repeat": "b",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.0125753,
+          "median_ms": 0.9293,
+          "p95_ms": 1.4259,
+          "p99_ms": 1.7486
+        },
+        "cpu-submit": {
+          "mean_ms": 1.00149129,
+          "median_ms": 0.9193,
+          "p95_ms": 1.4104,
+          "p99_ms": 1.7284
+        },
+        "platform-gap": {
+          "mean_ms": 0.01108401,
+          "median_ms": 0.0098,
+          "p95_ms": 0.0176,
+          "p99_ms": 0.0235
+        }
+      },
+      "workload": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    },
+    {
+      "label": "vulkan-baseline-b-r2",
+      "backend": "vulkan",
+      "variant": "baseline",
+      "repeat": "b",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.06754524,
+          "median_ms": 0.9767,
+          "p95_ms": 1.4744,
+          "p99_ms": 1.7663
+        },
+        "cpu-submit": {
+          "mean_ms": 1.05623955,
+          "median_ms": 0.96675,
+          "p95_ms": 1.4597,
+          "p99_ms": 1.7441
+        },
+        "platform-gap": {
+          "mean_ms": 0.01130569,
+          "median_ms": 0.0099,
+          "p95_ms": 0.0175,
+          "p99_ms": 0.0227
+        }
+      },
+      "workload": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    },
+    {
+      "label": "opengl-reference-b-r2",
+      "backend": "opengl",
+      "variant": "reference",
+      "repeat": "b",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.05245153,
+          "median_ms": 0.9979,
+          "p95_ms": 1.3839,
+          "p99_ms": 1.6727
+        },
+        "cpu-submit": {
+          "mean_ms": 1.04822357,
+          "median_ms": 0.9946,
+          "p95_ms": 1.3747,
+          "p99_ms": 1.6611
+        },
+        "platform-gap": {
+          "mean_ms": 0.00422796,
+          "median_ms": 0.0032,
+          "p95_ms": 0.0091,
+          "p99_ms": 0.0129
+        }
+      },
+      "workload": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[571847, 650541, 377, 96, 30, 21, 0, 237, 219, 0, 29, 20, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    }
+  ],
+  "captures": {
+    ".rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 16298,
+        "maxChannelError": 230,
+        "differingBytes": 25910
+      }
+    },
+    "-check-1.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15122,
+        "maxChannelError": 227,
+        "differingBytes": 24250
+      }
+    },
+    "-check-5.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15264,
+        "maxChannelError": 243,
+        "differingBytes": 24281
+      }
+    },
+    "-check-9.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 14834,
+        "maxChannelError": 226,
+        "differingBytes": 23591
+      }
+    },
+    "-check-13.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15669,
+        "maxChannelError": 242,
+        "differingBytes": 25095
+      }
+    },
+    "-check-17.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 14730,
+        "maxChannelError": 249,
+        "differingBytes": 23337
+      }
+    },
+    "-check-21.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15589,
+        "maxChannelError": 231,
+        "differingBytes": 24132
+      }
+    },
+    "-check-25.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 17444,
+        "maxChannelError": 239,
+        "differingBytes": 27211
+      }
+    },
+    "-check-29.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15203,
+        "maxChannelError": 226,
+        "differingBytes": 23886
+      }
+    }
+  },
+  "unchangedCaptures": true,
+  "sourceHashes": {
+    "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanLegacyAdapter.java": "984cbeb307f3f5deb4d8fdfe451226b9c5f5dcfdc12616f93933e3f711596bc7",
+    "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanRetainedMaterial.java": "17c03c5303ae6f12c4f7bcea0bbe58b413b15686c26160026a09df344071d2c4",
+    "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanSampledState.java": "b506c241ad44f7cddfd5ca578de57bbde3599b4cccdb90b89f55d61a938c58f3",
+    "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanVertexSnapshot.java": "9bfe05ab18cf96bd0afc0db9b04efcb917c281f700e2e98ec54bb25910169205",
+    "tools/rgi/RgiSceneBenchmark.java": "019eafbe4d52319929175b8348ed9bcadf059abb0bb3c868bd2028c5d24e7037"
+  },
+  "diagnosticPatchSha256": "3ddc989302e6302e74bb026e02c4d2a96457cd03f488540791bb59d7fee2c11e",
+  "notes": [
+    "Scene6 Forward moving amplitude0.125;640x360 offscreen;8000warmup/10000sample;gpuTiming=false.",
+    "Both backends RGIBypass=true. VK uses2workers;parallelPasses/reusePassCommands/reusePassDispatch/submitOnWorker=true.",
+    "Combined bypass includes material parameter validation. Activated after4000completed frames, before measured interval.",
+    "Only isolated build copies changed. Real camera/GI/shadow updates, packing/uploads, draw counts and GPU lifecycle kept.",
+    "This bypass assumes stable cache dependencies; not safe for general material/resource edits and not a production feature.",
+    "9images per process captured after timing. Known GL/VK differences remain; require zero new difference against ordinary VK.",
+    "FPS derived from total measured frame time, not reciprocal median. No GPU-duration or window-presentation claim."
+  ]
+}

@@ -63,8 +63,11 @@ final class GpuDrivenFeatureBenchmark extends SimpleApplication {
 
     static void launch(boolean bindless, String[] args) {
         GpuDrivenFeatureBenchmark app = new GpuDrivenFeatureBenchmark(bindless);
+        boolean vulkan = false;
         for (String arg : args) {
-            if (arg.startsWith("--count=")) {
+            if (arg.equals("--vulkan")) {
+                vulkan = true;
+            } else if (arg.startsWith("--count=")) {
                 app.count = Integer.parseInt(arg.substring(8));
             } else if (arg.startsWith("--frames=")) {
                 app.measureFrames = Integer.parseInt(arg.substring(9));
@@ -88,7 +91,7 @@ final class GpuDrivenFeatureBenchmark extends SimpleApplication {
             throw new IllegalArgumentException("Require at least 100000 models and 120 measured frames");
         }
         AppSettings settings = new AppSettings(true);
-        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        settings.setRenderer(vulkan ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(1280, 720);
         settings.setVSync(false);
         settings.setAudioRenderer(null);
@@ -311,18 +314,27 @@ final class GpuDrivenFeatureBenchmark extends SimpleApplication {
                 throw new AssertionError("Feature changed visible workload");
             }
             int changed = 0;
+            int exactChanged = 0;
+            int maxDelta = 0;
             for (int i = 0; i < image.capacity(); i += 4) {
+                int pixelDelta = 0;
                 for (int channel = 0; channel < 3; channel++) {
-                    if (Math.abs((image.get(i + channel) & 255) - (reference.get(i + channel) & 255)) > 12) {
-                        changed++;
-                        break;
-                    }
+                    int delta = Math.abs((image.get(i + channel) & 255) - (reference.get(i + channel) & 255));
+                    pixelDelta = Math.max(pixelDelta, delta);
+                }
+                if (pixelDelta > 12) {
+                    changed++;
+                }
+                if (pixelDelta != 0) {
+                    exactChanged++;
+                    maxDelta = Math.max(maxDelta, pixelDelta);
                 }
             }
             if (changed > cam.getWidth() * cam.getHeight() / 100) {
                 throw new AssertionError("Feature image mismatch: " + changed);
             }
-            System.out.println("FEATURE_IMAGE_PASS changedPixels=" + changed);
+            System.out.println("FEATURE_IMAGE_PASS changedPixels=" + changed
+                    + " exactChangedPixels=" + exactChanged + " maxChannelDelta=" + maxDelta);
         }
         double[] sorted = times.clone();
         Arrays.sort(sorted);

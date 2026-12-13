@@ -385,7 +385,9 @@ public class LwjglCanvas extends LwjglWindow implements JmeCanvasContext, Runnab
         }
         /** (non-Javadoc) */
         public void deleteContext() {
-            platformCanvas.deleteContext(context);
+            if (context != NULL && !platformCanvas.deleteContext(context)) {
+                throw new IllegalStateException("Failed to destroy the canvas GL context");
+            }
         }
 
         /**
@@ -527,6 +529,7 @@ public class LwjglCanvas extends LwjglWindow implements JmeCanvasContext, Runnab
         while (true) {
             if (needResize.getAndSet(false)) {
                 settings.setResolution(framebufferWidth, framebufferHeight);
+                updatePresentationSurface(false);
                 listener.reshape(framebufferWidth, framebufferHeight);
                 listener.reshape(framebufferWidth, framebufferHeight, framebufferWidth, framebufferHeight);
             }
@@ -536,16 +539,19 @@ public class LwjglCanvas extends LwjglWindow implements JmeCanvasContext, Runnab
                     LOGGER.log(Level.FINE, "LWJGX: Destroying display ..");
 
                     try {
+                        preservePresentationForRestart();
                         if (renderer != null) {
                             renderer.invalidateState();
                             renderer.cleanup();
                         }
 
                         canvas.lock();
-                        canvas.releaseContext();
-                        canvas.deleteContext();
+                        destroyContextWithDebugCallback(() -> {
+                            canvas.releaseContext();
+                            canvas.deleteContext();
+                            canvas.context = NULL;
+                        });
                         canvas.doDisposeCanvas();
-                        canvas.context = NULL;
                     } finally {
                         canvas.unlock();
                         renderable.set(false);
@@ -568,6 +574,7 @@ public class LwjglCanvas extends LwjglWindow implements JmeCanvasContext, Runnab
                         LOGGER.log(Level.FINE, "AWT: Creating display ..");
                         createContext(settings);
                         reinitContext();
+                        initializePresentation();
 
                         listener.gainFocus();
                     }
@@ -585,13 +592,7 @@ public class LwjglCanvas extends LwjglWindow implements JmeCanvasContext, Runnab
                 if (renderable.get() && canvas.hasContext() && canvas.isValid()) {
                     try {
                         if (allowSwapBuffers && autoFlush) {
-                            // calls swap buffers | lock, etc.
-                            try {
-                                canvas.lock();
-                                canvas.swapBuffers();
-                            } finally {
-                                canvas.unlock();
-                            }
+                            getRGIPresent().present();
                         }
                     } catch (Throwable ex) {
                         listener.handleError("Error while swapping buffers", ex);
@@ -659,6 +660,20 @@ public class LwjglCanvas extends LwjglWindow implements JmeCanvasContext, Runnab
         Sync.sync(frameRateLimit);
     }
 
+    @Override
+    protected boolean presentNativeFrame(int syncInterval) {
+        if (syncInterval != (settings.isVSync() ? 1 : 0)) {
+            throw new UnsupportedOperationException("Canvas sync changes require context restart");
+        }
+        try {
+            canvas.lock();
+            canvas.swapBuffers();
+            return true;
+        } finally {
+            canvas.unlock();
+        }
+    }
+
     /**
      * (non-Javadoc)
      * @see com.jme3.system.JmeContext#destroy(boolean)
@@ -710,10 +725,31 @@ public class LwjglCanvas extends LwjglWindow implements JmeCanvasContext, Runnab
      */
     @Override
     protected void destroyContext() {
-        synchronized (lock) {
-            canvas.destroy();
+        Throwable failure = null;
+        try {
+            synchronized (lock) {
+                // Platform destroy releases its drawing surface, not the GL context.
+                releaseDebugCallback();
+                canvas.destroy();
+            }
+        } catch (RuntimeException | Error problem) {
+            failure = problem;
         }
-        super.destroyContext();
+        try {
+            super.destroyContext();
+        } catch (RuntimeException | Error problem) {
+            if (failure == null) {
+                failure = problem;
+            } else if (failure != problem) {
+                failure.addSuppressed(problem);
+            }
+        }
+        if (failure instanceof Error) {
+            throw (Error) failure;
+        }
+        if (failure != null) {
+            throw (RuntimeException) failure;
+        }
     }
 
     /**

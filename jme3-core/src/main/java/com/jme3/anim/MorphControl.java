@@ -184,6 +184,8 @@ public class MorphControl extends AbstractControl implements Savable {
                 // setting the eight of the merged targets
                 matWeights[nbGPUTargets - 1] = cpuWeightSum;
             }
+            // Publish the edited array; prepared draws do not scan mutable aliases.
+            param2.markValueUpdated();
             geom.setDirtyMorph(false);
         }
     }

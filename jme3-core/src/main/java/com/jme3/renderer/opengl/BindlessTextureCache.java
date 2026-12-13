@@ -71,7 +71,7 @@ final class BindlessTextureCache {
             result.addSource(source.getType(), source.getName() + " [bindless]", code,
                     "#extension GL_ARB_bindless_texture : require\n" + source.getDefines(), source.getLanguage());
         }
-        for (Uniform uniform : original.getBoundUniforms()) {
+        for (Uniform uniform : original.getBoundUniformsView()) {
             result.addUniformBinding(uniform.getBinding());
         }
         variants.put(original, result);

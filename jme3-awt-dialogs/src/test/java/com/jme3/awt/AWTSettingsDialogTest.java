@@ -1,6 +1,8 @@
 package com.jme3.awt;
 
 import com.jme3.system.AppSettings;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.DisplayMode;
 import java.awt.GraphicsEnvironment;
 import java.lang.reflect.Field;
@@ -10,6 +12,7 @@ import java.util.UUID;
 import java.util.prefs.Preferences;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +45,92 @@ class AWTSettingsDialogTest {
     @Test
     void windowedSelectionReplacesSavedWindowSize() throws Exception {
         verifySelectionRoundTrip(false);
+    }
+
+    @Test
+    void graphicsAndFullscreenRowsAlignWithResolution() throws Exception {
+        open(settings(), false);
+        SwingUtilities.invokeAndWait(() -> {
+            for (String backend : new String[]{"OpenGL", "Vulkan"}) {
+                combo("rgiCombo").setSelectedItem(backend);
+                dialog.pack();
+                Container grid = resolutions().getParent();
+                int left = resolutions().getX();
+                assertAligned(grid, "label.resolutions", resolutions(), left);
+                assertAligned(grid, "label.refresh", combo("displayFreqCombo"), left);
+                assertAligned(grid, "label.renderer", combo("rgiCombo"), left);
+                assertAligned(grid, "label.displayScaleMode", combo("displayScaleModeCombo"), left);
+                assertAligned(grid, "label.fullscreenMode", combo("fullscreenModeCombo"), left);
+            }
+        });
+    }
+
+    private void assertAligned(Container grid, String key, JComboBox<?> combo, int left) {
+        String text = dialog.resourceBundle.getString(key);
+        assertEquals(left, SwingUtilities.convertPoint(combo, 0, 0, grid).x, key);
+        for (Component child : grid.getComponents()) {
+            if (child instanceof JLabel && text.equals(((JLabel) child).getText())) {
+                assertEquals(left - 4, child.getX() + child.getWidth(), key);
+                int center = SwingUtilities.convertPoint(combo, 0, combo.getHeight() / 2, grid).y;
+                assertTrue(Math.abs(center - child.getY() - child.getHeight() / 2) <= 1, key);
+                return;
+            }
+        }
+        fail("Missing label " + text);
+    }
+
+    @Test
+    void rgiSwitchRetainsEachApiChoiceAndVulkanSelectionPersists() throws Exception {
+        AppSettings settings = settings();
+        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        open(settings, false);
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals("OpenGL", combo("rgiCombo").getSelectedItem());
+            combo("rendererCombo").setSelectedItem(AppSettings.LWJGL_OPENGL45);
+            combo("rgiCombo").setSelectedItem("Vulkan");
+            combo("rendererCombo").setSelectedItem(AppSettings.VULKAN_13);
+            JCheckBox hdr = (JCheckBox) field("hdrDisplayOutputBox");
+            assertTrue(hdr.isEnabled());
+            hdr.setSelected(true);
+            combo("rgiCombo").setSelectedItem("OpenGL");
+            assertEquals(AppSettings.LWJGL_OPENGL45, combo("rendererCombo").getSelectedItem());
+            assertTrue(hdr.isEnabled());
+            assertTrue(hdr.isSelected());
+            combo("rgiCombo").setSelectedItem("Vulkan");
+            assertEquals(AppSettings.VULKAN_13, combo("rendererCombo").getSelectedItem());
+            resolutions().setSelectedItem("1280 x 720");
+            save();
+            dialog.dispose();
+        });
+        AppSettings restored = settings();
+        open(restored, true);
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(AppSettings.VULKAN_13, restored.getRenderer());
+            assertEquals("Vulkan", combo("rgiCombo").getSelectedItem());
+            assertEquals(AppSettings.VULKAN_13, combo("rendererCombo").getSelectedItem());
+            assertTrue(restored.isHdrDisplayOutput());
+            JCheckBox hdr = (JCheckBox) field("hdrDisplayOutputBox");
+            assertTrue(hdr.isEnabled());
+            assertTrue(hdr.isSelected());
+            hdr.setSelected(false);
+            save();
+            assertFalse(restored.isHdrDisplayOutput());
+        });
+    }
+
+    @Test
+    void changingRgiWithoutApprovalDoesNotMutateSource() throws Exception {
+        AppSettings settings = settings();
+        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        settings.setHdrDisplayOutput(true);
+        open(settings, false);
+        SwingUtilities.invokeAndWait(() -> {
+            combo("rgiCombo").setSelectedItem("Vulkan");
+            combo("rendererCombo").setSelectedItem(AppSettings.VULKAN_12);
+            dialog.dispose();
+        });
+        assertEquals(AppSettings.LWJGL_OPENGL43, settings.getRenderer());
+        assertTrue(settings.isHdrDisplayOutput());
     }
 
     @Test

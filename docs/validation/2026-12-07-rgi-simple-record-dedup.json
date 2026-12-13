@@ -1,0 +1,379 @@
+{
+  "summary": [
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "opengl",
+      "fps": 325.1802338544491,
+      "frame_ms": 3.0752176666666666,
+      "repeats": [
+        337.777,
+        313.489
+      ],
+      "exact": true,
+      "different_bytes": [
+        0,
+        0
+      ],
+      "max_channel_delta": 0
+    },
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "before",
+      "fps": 384.8268716497454,
+      "frame_ms": 2.598571133333333,
+      "repeats": [
+        384.812,
+        384.842
+      ],
+      "exact": true,
+      "different_bytes": [
+        0,
+        0
+      ],
+      "max_channel_delta": 0
+    },
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "after",
+      "fps": 436.2406101662515,
+      "frame_ms": 2.2923129500000003,
+      "repeats": [
+        426.156,
+        446.814
+      ],
+      "exact": true,
+      "different_bytes": [
+        0,
+        0
+      ],
+      "max_channel_delta": 0
+    }
+  ],
+  "runs": [
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "opengl",
+      "run": "a",
+      "label": "simple-record-dedup-opengl-a",
+      "backend": "opengl",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-simple-record-dedup\\simple-record-dedup-opengl-a.args",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-simple-record-dedup/simple-record-dedup-opengl-a",
+      "frames": 3000,
+      "elapsed_ms": 8881.6025,
+      "fps": 337.777,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+      "metrics": {
+        "frame": {
+          "median_ms": 2.919,
+          "p95_ms": 3.2641,
+          "p99_ms": 3.5123
+        },
+        "cpu_submit": {
+          "median_ms": 2.9142,
+          "p95_ms": 3.2536,
+          "p99_ms": 3.498
+        },
+        "platform_gap": {
+          "median_ms": 0.0039,
+          "p95_ms": 0.0131,
+          "p99_ms": 0.0193
+        },
+        "gpu_render": {
+          "median_ms": 2.864864,
+          "p95_ms": 3.48416,
+          "p99_ms": 3.872992
+        }
+      },
+      "log_sha256": "dcf00bdeca430c6576437fbb8456e46c51f89d2f12512aa721bd388c6d1d1d95",
+      "args_sha256": "0058c44669fdcf0191223856d6361af852c356bd9b2e13c4d7fdfe57af460307"
+    },
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "before",
+      "run": "a",
+      "label": "simple-record-dedup-before-a",
+      "backend": "vulkan",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-simple-record-dedup\\before-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-simple-record-dedup\\simple-record-dedup-before-a.args",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-simple-record-dedup/simple-record-dedup-before-a",
+      "frames": 3000,
+      "elapsed_ms": 7796.0129,
+      "fps": 384.812,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+      "metrics": {
+        "frame": {
+          "median_ms": 2.5329,
+          "p95_ms": 3.2325,
+          "p99_ms": 3.7377
+        },
+        "cpu_submit": {
+          "median_ms": 2.478,
+          "p95_ms": 3.164,
+          "p99_ms": 3.6074
+        },
+        "platform_gap": {
+          "median_ms": 0.0469,
+          "p95_ms": 0.0788,
+          "p99_ms": 0.1129
+        },
+        "gpu_render": {
+          "median_ms": 0.055104,
+          "p95_ms": 0.065376,
+          "p99_ms": 0.115712
+        }
+      },
+      "cache": {
+        "hits": 0,
+        "misses": 3200,
+        "submissionBuilds": 3200,
+        "parameterReuses": 22403200,
+        "retainedHits": 22502400,
+        "retainedCaptures": 3200,
+        "materialHits": 0,
+        "materialCaptures": 3200,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      },
+      "log_sha256": "47547a5d2d9c523096c2240112efa4048857b59f38b71fdba46cfcf415a30cf3",
+      "args_sha256": "d430b5f2f96757bbc4fbee82524801e32f3e0a5ceab33efd507a3206c9ea70fb"
+    },
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "after",
+      "run": "a",
+      "label": "simple-record-dedup-after-a",
+      "backend": "vulkan",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-simple-record-dedup\\simple-record-dedup-after-a.args",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-simple-record-dedup/simple-record-dedup-after-a",
+      "frames": 3000,
+      "elapsed_ms": 7039.6762,
+      "fps": 426.156,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+      "metrics": {
+        "frame": {
+          "median_ms": 2.2808,
+          "p95_ms": 2.934,
+          "p99_ms": 3.3042
+        },
+        "cpu_submit": {
+          "median_ms": 2.2315,
+          "p95_ms": 2.8621,
+          "p99_ms": 3.2099
+        },
+        "platform_gap": {
+          "median_ms": 0.0457,
+          "p95_ms": 0.079,
+          "p99_ms": 0.1062
+        },
+        "gpu_render": {
+          "median_ms": 0.054496,
+          "p95_ms": 0.063552,
+          "p99_ms": 0.07248
+        }
+      },
+      "cache": {
+        "hits": 0,
+        "misses": 3200,
+        "submissionBuilds": 3200,
+        "parameterReuses": 22403200,
+        "retainedHits": 22502400,
+        "retainedCaptures": 3200,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      },
+      "log_sha256": "e1171ffd7efc710a6eb797bf76d538940724804d2231044a8431650cfc7b194b",
+      "args_sha256": "9cf6edc5fc0bf5d19908458175b2ba7c737a2c9b35c193158b4181ab8aeb7021"
+    },
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "after",
+      "run": "b",
+      "label": "simple-record-dedup-after-b",
+      "backend": "vulkan",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-simple-record-dedup\\simple-record-dedup-after-b.args",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-simple-record-dedup/simple-record-dedup-after-b",
+      "frames": 3000,
+      "elapsed_ms": 6714.2015,
+      "fps": 446.814,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+      "metrics": {
+        "frame": {
+          "median_ms": 2.1766,
+          "p95_ms": 2.7364,
+          "p99_ms": 3.0764
+        },
+        "cpu_submit": {
+          "median_ms": 2.1277,
+          "p95_ms": 2.6709,
+          "p99_ms": 2.9884
+        },
+        "platform_gap": {
+          "median_ms": 0.0429,
+          "p95_ms": 0.0745,
+          "p99_ms": 0.0952
+        },
+        "gpu_render": {
+          "median_ms": 0.053184,
+          "p95_ms": 0.062944,
+          "p99_ms": 0.068704
+        }
+      },
+      "cache": {
+        "hits": 0,
+        "misses": 3200,
+        "submissionBuilds": 3200,
+        "parameterReuses": 22403200,
+        "retainedHits": 22502400,
+        "retainedCaptures": 3200,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      },
+      "log_sha256": "b126ab6a347d152de6d6d47283802b8db3a99f3d730ce6048bd8704eb508e905",
+      "args_sha256": "3e553cb57aee1217a945e4a62f1c6a7fa010c61b72426731fb590efb0d20f70d"
+    },
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "before",
+      "run": "b",
+      "label": "simple-record-dedup-before-b",
+      "backend": "vulkan",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-simple-record-dedup\\before-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-simple-record-dedup\\simple-record-dedup-before-b.args",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-simple-record-dedup/simple-record-dedup-before-b",
+      "frames": 3000,
+      "elapsed_ms": 7795.4139,
+      "fps": 384.842,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+      "metrics": {
+        "frame": {
+          "median_ms": 2.5292,
+          "p95_ms": 3.2239,
+          "p99_ms": 3.5982
+        },
+        "cpu_submit": {
+          "median_ms": 2.4826,
+          "p95_ms": 3.1624,
+          "p99_ms": 3.517
+        },
+        "platform_gap": {
+          "median_ms": 0.0436,
+          "p95_ms": 0.0755,
+          "p99_ms": 0.1097
+        },
+        "gpu_render": {
+          "median_ms": 0.053024,
+          "p95_ms": 0.064064,
+          "p99_ms": 0.106176
+        }
+      },
+      "cache": {
+        "hits": 0,
+        "misses": 3200,
+        "submissionBuilds": 3200,
+        "parameterReuses": 22403200,
+        "retainedHits": 22502400,
+        "retainedCaptures": 3200,
+        "materialHits": 0,
+        "materialCaptures": 3200,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      },
+      "log_sha256": "915dcfabdd3a5318e5dfe0542781caf0fb510e4e4520b6790e3c06d3abe0ba95",
+      "args_sha256": "ddf8fee21e5dc19952bf9e6d7e8dba40829b63f1193d9c2617033a767ffb84b3"
+    },
+    {
+      "scene": "draw3200-moving-0125",
+      "variant": "opengl",
+      "run": "b",
+      "label": "simple-record-dedup-opengl-b",
+      "backend": "opengl",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-simple-record-dedup\\simple-record-dedup-opengl-b.args",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-simple-record-dedup/simple-record-dedup-opengl-b",
+      "frames": 3000,
+      "elapsed_ms": 9569.7035,
+      "fps": 313.489,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+      "metrics": {
+        "frame": {
+          "median_ms": 3.0003,
+          "p95_ms": 4.4069,
+          "p99_ms": 6.7931
+        },
+        "cpu_submit": {
+          "median_ms": 2.9947,
+          "p95_ms": 4.3913,
+          "p99_ms": 6.7743
+        },
+        "platform_gap": {
+          "median_ms": 0.0044,
+          "p95_ms": 0.0166,
+          "p99_ms": 0.0242
+        },
+        "gpu_render": {
+          "median_ms": 2.964544,
+          "p95_ms": 4.456416,
+          "p99_ms": 6.73712
+        }
+      },
+      "log_sha256": "418556df7315c8666b93fdc192a784cab7071c57616725152b20bdec54de3e15",
+      "args_sha256": "dc17afd8715236b5e9afaa249607615ddd416bbd1903dab09043353bd30e7bda"
+    }
+  ],
+  "configuration": {
+    "width": 640,
+    "height": 360,
+    "path": "Forward",
+    "output": "offscreen",
+    "warmup": 4000,
+    "samples": 3000,
+    "draws": 3200,
+    "camera_amplitude": 0.125,
+    "rgiBypass": true,
+    "recordingThreads": 2,
+    "recordingBatchDraws": 512,
+    "retainedGeometry": true
+  },
+  "change": "Do not retain a redundant material-input snapshot for an existing complete simple Draw.",
+  "baseline_classes": "build\\rgi-simple-record-dedup\\before-vulkan",
+  "engine_head": "86c712f656a2362e55901656c5512f08a433ddea plus workspace",
+  "validation": {
+    "vulkan_tests": 137,
+    "mutation_frames": 48,
+    "environment_probe_worker_frames": 72,
+    "cached_environment_matches_ordinary_vulkan": true
+  },
+  "notes": [
+    "Two interleaved repetitions per variant; preserved before Vulkan classes, same current core classes.",
+    "Historical default-worker Vulkan425.889FPS is reproduced; the prior decrease to389FPS was not solely machine state.",
+    "This fixture has no window presentation; CPU submit and GPU interval metrics are recorded separately.",
+    "GPU timestamp intervals may include idle waits and must not be interpreted as isolated shader time.",
+    "Scene6 remains below GL and has pre-existing pixel mismatches; no full-backend acceptance claimed.",
+    "No shader algorithm changes, SDK build, commit or push."
+  ]
+}

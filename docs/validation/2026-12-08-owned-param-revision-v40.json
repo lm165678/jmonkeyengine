@@ -1,0 +1,34 @@
+{
+  "status": "retained_in_worktree_acceptance_open",
+  "change": "Read existing MatParam setter revision for owned parameters without installing an additional listener; compare values when the source object or revision changes",
+  "scene6": {
+    "configuration": "Forward 640x360 offscreen, moving camera 0.125, 8000 warmup, 10000 samples, gpuTiming=false, ABBA",
+    "opengl_throughput_fps": [1010.335, 981.595],
+    "vulkan_baseline_throughput_fps": [885.426, 887.503],
+    "vulkan_candidate_throughput_fps": [899.724, 885.244],
+    "vulkan_baseline_cpu_submit_median_ms": [1.0136, 1.0204],
+    "vulkan_candidate_cpu_submit_median_ms": [1.001, 1.0063],
+    "pixel_comparison": "Nine moving-camera captures byte-for-byte identical for each candidate run against first Vulkan baseline"
+  },
+  "draw3200": {
+    "configuration": "Forward 640x360 offscreen, moving camera 0.125, 3000 warmup, 5000 samples, ABBA",
+    "vulkan_baseline_throughput_fps": [268.063, 286.69],
+    "vulkan_candidate_throughput_fps": [286.297, 277.942],
+    "pixel_comparison": "Available main RGBA output identical; fixture produced no intermediate check frames"
+  },
+  "correctness": "Engine candidate compiled; 529 selected JUnit tests passed; 3200-material/16-parameter and 32-material mutation bursts completed with zero reported measured-loop allocations",
+  "jfr_diagnostic": {
+    "baseline_vulkan_main_samples": 984,
+    "baseline_validate_inputs_leaf_samples": 30,
+    "candidate_vulkan_main_samples": 956,
+    "candidate_validate_inputs_leaf_samples": 12,
+    "interpretation": "Sampling evidence only; not a millisecond attribution or FPS acceptance"
+  },
+  "limitations": "Machine throughput drift changed the ABBA direction. Scene6 Vulkan remains below OpenGL. Offscreen runs did not time GPU rendering or Windows presentation.",
+  "raw": [
+    "build/rgi-input-invalidation-v40-ab/",
+    "build/rgi-input-invalidation-v40-draw-ab/",
+    "build/rgi-input-invalidation-v40-jfr/",
+    "build/rgi-scene6-paired-jfr-v39/"
+  ]
+}

@@ -74,7 +74,7 @@ public class SdlMouseInput implements MouseInput, SdlEventListener {
     private final Queue<MouseButtonEvent> mouseButtonEvents = new ArrayDeque<>();
     private final Vector2f inputScale = new Vector2f(1f, 1f);
 
-    private final LwjglWindow context;
+    private final SdlInputHost context;
     private RawInputListener listener;
 
     private long[] currentCursor;
@@ -99,6 +99,11 @@ public class SdlMouseInput implements MouseInput, SdlEventListener {
     private boolean initialized;
 
     public SdlMouseInput(final LwjglWindow context) {
+        this((SdlInputHost) context);
+    }
+
+    /** Internal backend-neutral constructor; native operations stay on the host thread. */
+    public SdlMouseInput(final SdlInputHost context) {
         this.context = context;
     }
 

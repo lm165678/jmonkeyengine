@@ -1,0 +1,122 @@
+{
+  "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+  "source_hashes": {
+    "tools/rgi/RgiExampleSmoke.java": "3f1b3e9e25bfae3013d8cb53d143f0a047a1a1abb6894ea58d8b5b8bedb507f2",
+    "jme3-examples/src/main/java/jme3test/post/TestRenderToCubemap.java": "d8a1e595eadd8480499bb468c6e79193eb678e962c9fe15d71c2a6f3fd260223",
+    "jme3-examples/src/main/java/jme3test/terrain/TerrainGridSerializationTest.java": "95c42fc55c215b4fb5f76ab04a29a6b1152a432c8c282f7297a1218ec3daec03"
+  },
+  "examples": {
+    "jme3test.post.TestRenderToCubemap": {
+      "opengl": {
+        "exit": 0,
+        "smoke_pass": true,
+        "terrain_tile_warnings": 0,
+        "distinct_rgb_by_frame": {
+          "60": 1814,
+          "120": 1337,
+          "180": 792
+        }
+      },
+      "vulkan": {
+        "exit": 0,
+        "smoke_pass": true,
+        "terrain_tile_warnings": 0,
+        "distinct_rgb_by_frame": {
+          "60": 1,
+          "120": 1,
+          "180": 1
+        }
+      },
+      "captures": [
+        {
+          "frame": 60,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": false,
+          "changed_channels": 59017,
+          "max_difference": 204,
+          "mean_difference": 32.619677734375
+        },
+        {
+          "frame": 120,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": false,
+          "changed_channels": 63385,
+          "max_difference": 204,
+          "mean_difference": 34.798831380208334
+        },
+        {
+          "frame": 180,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": false,
+          "changed_channels": 56484,
+          "max_difference": 204,
+          "mean_difference": 35.010524088541665
+        }
+      ],
+      "pixel_pass": false
+    },
+    "jme3test.terrain.TerrainGridSerializationTest": {
+      "opengl": {
+        "exit": 0,
+        "smoke_pass": true,
+        "terrain_tile_warnings": 8,
+        "distinct_rgb_by_frame": {
+          "60": 659,
+          "120": 682,
+          "180": 687
+        }
+      },
+      "vulkan": {
+        "exit": 0,
+        "smoke_pass": true,
+        "terrain_tile_warnings": 8,
+        "distinct_rgb_by_frame": {
+          "60": 1,
+          "120": 1,
+          "180": 706
+        }
+      },
+      "captures": [
+        {
+          "frame": 60,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": false,
+          "changed_channels": 185718,
+          "max_difference": 237,
+          "mean_difference": 99.81850911458334
+        },
+        {
+          "frame": 120,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": false,
+          "changed_channels": 195885,
+          "max_difference": 237,
+          "mean_difference": 105.40249674479166
+        },
+        {
+          "frame": 180,
+          "exact": false,
+          "nonuniform_gl": true,
+          "nonuniform_vk": true,
+          "changed_channels": 104415,
+          "max_difference": 2,
+          "mean_difference": 0.34017252604166665
+        }
+      ],
+      "pixel_pass": false
+    }
+  },
+  "complete": true,
+  "capture_config": {
+    "width": 320,
+    "height": 240,
+    "hideGui": true,
+    "jme.vulkan.retainedGeometry": true,
+    "jme.vulkan.parallelPasses": true
+  }
+}

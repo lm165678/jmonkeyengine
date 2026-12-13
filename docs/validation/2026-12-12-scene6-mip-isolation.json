@@ -1,0 +1,553 @@
+{
+  "scope": "Finite deterministic Scene6 image isolation only. Timing output is not FPS acceptance. Fog disabled equally; only loaded material textures modified. Source textures only; no authored shader changes. No performance conclusion.",
+  "runs": {
+    "unchanged": {
+      "opengl": {
+        "exit": 0,
+        "texture_diagnostic": []
+      },
+      "vulkan": {
+        "exit": 0,
+        "texture_diagnostic": []
+      },
+      "pixels": {
+        "exact": false,
+        "different_rgb_pixels": 6716,
+        "max_channel_delta": 230,
+        "mean_channel_delta": 0.9838953993055556,
+        "gl_sha256": "596d74074d0ed2e7bb2aecb1e86b8c69c6d08ea9fd12937f004531187c9f6597",
+        "vk_sha256": "5541044e8d233462c16fd9c1b13976d42e82ecd474f7c88c5411207e7a17e7bc",
+        "channel_stats": {
+          "R": {
+            "changed": 3971,
+            "max_abs": 78,
+            "mean_abs": 0.040477430555555555
+          },
+          "G": {
+            "changed": 3865,
+            "max_abs": 67,
+            "mean_abs": 0.03819444444444445
+          },
+          "B": {
+            "changed": 4089,
+            "max_abs": 81,
+            "mean_abs": 0.03910590277777778
+          },
+          "A": {
+            "changed": 12191,
+            "max_abs": 230,
+            "mean_abs": 3.8178038194444444
+          }
+        },
+        "max_channel_delta_includes_alpha": true
+      }
+    },
+    "noAnisotropy": {
+      "opengl": {
+        "exit": 0,
+        "texture_diagnostic": [
+          "MATERIAL_TEXTURE_DIAGNOSTIC mode=noAnisotropy unique=69 changed=69 skipped=0 acceptance=false"
+        ]
+      },
+      "vulkan": {
+        "exit": 0,
+        "texture_diagnostic": [
+          "MATERIAL_TEXTURE_DIAGNOSTIC mode=noAnisotropy unique=69 changed=69 skipped=0 acceptance=false"
+        ]
+      },
+      "pixels": {
+        "exact": false,
+        "different_rgb_pixels": 6716,
+        "max_channel_delta": 230,
+        "mean_channel_delta": 0.9838953993055556,
+        "gl_sha256": "596d74074d0ed2e7bb2aecb1e86b8c69c6d08ea9fd12937f004531187c9f6597",
+        "vk_sha256": "5541044e8d233462c16fd9c1b13976d42e82ecd474f7c88c5411207e7a17e7bc",
+        "channel_stats": {
+          "R": {
+            "changed": 3971,
+            "max_abs": 78,
+            "mean_abs": 0.040477430555555555
+          },
+          "G": {
+            "changed": 3865,
+            "max_abs": 67,
+            "mean_abs": 0.03819444444444445
+          },
+          "B": {
+            "changed": 4089,
+            "max_abs": 81,
+            "mean_abs": 0.03910590277777778
+          },
+          "A": {
+            "changed": 12191,
+            "max_abs": 230,
+            "mean_abs": 3.8178038194444444
+          }
+        },
+        "max_channel_delta_includes_alpha": true
+      }
+    },
+    "suppliedMips": {
+      "opengl": {
+        "exit": 0,
+        "texture_diagnostic": [
+          "MATERIAL_TEXTURE_DIAGNOSTIC mode=suppliedMips unique=69 changed=0 skipped=69 acceptance=false"
+        ]
+      },
+      "vulkan": {
+        "exit": 0,
+        "texture_diagnostic": [
+          "MATERIAL_TEXTURE_DIAGNOSTIC mode=suppliedMips unique=69 changed=0 skipped=69 acceptance=false"
+        ]
+      },
+      "pixels": {
+        "exact": false,
+        "different_rgb_pixels": 6716,
+        "max_channel_delta": 230,
+        "mean_channel_delta": 0.9838953993055556,
+        "gl_sha256": "596d74074d0ed2e7bb2aecb1e86b8c69c6d08ea9fd12937f004531187c9f6597",
+        "vk_sha256": "5541044e8d233462c16fd9c1b13976d42e82ecd474f7c88c5411207e7a17e7bc",
+        "channel_stats": {
+          "R": {
+            "changed": 3971,
+            "max_abs": 78,
+            "mean_abs": 0.040477430555555555
+          },
+          "G": {
+            "changed": 3865,
+            "max_abs": 67,
+            "mean_abs": 0.03819444444444445
+          },
+          "B": {
+            "changed": 4089,
+            "max_abs": 81,
+            "mean_abs": 0.03910590277777778
+          },
+          "A": {
+            "changed": 12191,
+            "max_abs": 230,
+            "mean_abs": 3.8178038194444444
+          }
+        },
+        "max_channel_delta_includes_alpha": true
+      }
+    },
+    "noMips": {
+      "opengl": {
+        "exit": 0,
+        "texture_diagnostic": [
+          "MATERIAL_TEXTURE_DIAGNOSTIC mode=noMips unique=69 changed=69 skipped=0 acceptance=false"
+        ]
+      },
+      "vulkan": {
+        "exit": 0,
+        "texture_diagnostic": [
+          "MATERIAL_TEXTURE_DIAGNOSTIC mode=noMips unique=69 changed=69 skipped=0 acceptance=false"
+        ]
+      },
+      "pixels": {
+        "exact": false,
+        "different_rgb_pixels": 5593,
+        "max_channel_delta": 128,
+        "mean_channel_delta": 0.3208539496527778,
+        "gl_sha256": "47d939d3d20a562a539b371f940887c384a5179560ba5c532c9181052f68db7e",
+        "vk_sha256": "2a30ebfc8f275528b5a653d5ca733eae741623076cfe755747a4c8091c28e560",
+        "channel_stats": {
+          "R": {
+            "changed": 3381,
+            "max_abs": 67,
+            "mean_abs": 0.036779513888888886
+          },
+          "G": {
+            "changed": 3306,
+            "max_abs": 67,
+            "mean_abs": 0.03411892361111111
+          },
+          "B": {
+            "changed": 3606,
+            "max_abs": 69,
+            "mean_abs": 0.036006944444444446
+          },
+          "A": {
+            "changed": 6327,
+            "max_abs": 128,
+            "mean_abs": 1.1765104166666667
+          }
+        },
+        "max_channel_delta_includes_alpha": true
+      }
+    }
+  },
+  "complete": true,
+  "inventory": {
+    "both_apis_unique_textures": 69,
+    "already_supplied_mip_chains": 69,
+    "new_cpu_chains_generated": 0,
+    "evidence": "build/rgi-scene6-texture-inventory/summary.json"
+  },
+  "invalid_initial_attempt": {
+    "directory": "build/rgi-scene6-texture-isolation",
+    "reason": "Published testdata jar shadowed project Models/Sponza/Sponza.j3o in Vulkan runtime classpath. Excluded from conclusions; fixed runtime classpath used for R2."
+  },
+  "native_mip_generation": {
+    "device": "RTX 5080, NVIDIA 621.01",
+    "scope": "64x64 synthetic RGBA8 pattern, automatic complete 7-level chain. Does not establish all formats/devices.",
+    "levels": [
+      {
+        "srgb": false,
+        "level": 0,
+        "changed_channels": 0,
+        "max_abs": 0,
+        "sha256": {
+          "gl-false-0.rgba": "e2ec15337791c3b37de17b686669f82c9342cd02fbc4ff1102d33c8c5b3d4d65",
+          "vk-false-0.rgba": "e2ec15337791c3b37de17b686669f82c9342cd02fbc4ff1102d33c8c5b3d4d65"
+        }
+      },
+      {
+        "srgb": false,
+        "level": 1,
+        "changed_channels": 0,
+        "max_abs": 0,
+        "sha256": {
+          "gl-false-1.rgba": "f2a57d59d85720098bc9d00c943a2df33fa0230301869d0c1dabdf088c05769d",
+          "vk-false-1.rgba": "f2a57d59d85720098bc9d00c943a2df33fa0230301869d0c1dabdf088c05769d"
+        }
+      },
+      {
+        "srgb": false,
+        "level": 2,
+        "changed_channels": 0,
+        "max_abs": 0,
+        "sha256": {
+          "gl-false-2.rgba": "311e98af9d9049f12e6d5170930fb18d283c5b86abd97e4406bf1126b762dbfb",
+          "vk-false-2.rgba": "311e98af9d9049f12e6d5170930fb18d283c5b86abd97e4406bf1126b762dbfb"
+        }
+      },
+      {
+        "srgb": false,
+        "level": 3,
+        "changed_channels": 0,
+        "max_abs": 0,
+        "sha256": {
+          "gl-false-3.rgba": "6132ba18cedab27fe250f7c30782309c021ed66990a26d5bf744effb0a513c68",
+          "vk-false-3.rgba": "6132ba18cedab27fe250f7c30782309c021ed66990a26d5bf744effb0a513c68"
+        }
+      },
+      {
+        "srgb": false,
+        "level": 4,
+        "changed_channels": 0,
+        "max_abs": 0,
+        "sha256": {
+          "gl-false-4.rgba": "f71aba30c5f632ba7f6c793eb57eda0707534f0e949d5b4e9aed57465e200fa2",
+          "vk-false-4.rgba": "f71aba30c5f632ba7f6c793eb57eda0707534f0e949d5b4e9aed57465e200fa2"
+        }
+      },
+      {
+        "srgb": false,
+        "level": 5,
+        "changed_channels": 0,
+        "max_abs": 0,
+        "sha256": {
+          "gl-false-5.rgba": "c71f4fffed8c21f570a5def0159ab882a53bb0d3080842783df9a42b14e0c8c1",
+          "vk-false-5.rgba": "c71f4fffed8c21f570a5def0159ab882a53bb0d3080842783df9a42b14e0c8c1"
+        }
+      },
+      {
+        "srgb": false,
+        "level": 6,
+        "changed_channels": 0,
+        "max_abs": 0,
+        "sha256": {
+          "gl-false-6.rgba": "35c55b39e12bb820cea37dc9184b88488974b5e08c4f1c8a3817025c8cc05d33",
+          "vk-false-6.rgba": "35c55b39e12bb820cea37dc9184b88488974b5e08c4f1c8a3817025c8cc05d33"
+        }
+      },
+      {
+        "srgb": true,
+        "level": 0,
+        "changed_channels": 0,
+        "max_abs": 0,
+        "sha256": {
+          "gl-true-0.rgba": "e2ec15337791c3b37de17b686669f82c9342cd02fbc4ff1102d33c8c5b3d4d65",
+          "vk-true-0.rgba": "e2ec15337791c3b37de17b686669f82c9342cd02fbc4ff1102d33c8c5b3d4d65"
+        }
+      },
+      {
+        "srgb": true,
+        "level": 1,
+        "changed_channels": 204,
+        "max_abs": 1,
+        "sha256": {
+          "gl-true-1.rgba": "7aad45a0c6cbe4f9ec8b67a8716e18bfab136a5d82d54251916cfd61b7bbd4eb",
+          "vk-true-1.rgba": "6c3204943bde76c2be28728277bd2d633a7168a085174585a4a06ecde0d7d5fa"
+        },
+        "gl_blit_exactly_equals_vk_blit": true
+      },
+      {
+        "srgb": true,
+        "level": 2,
+        "changed_channels": 131,
+        "max_abs": 1,
+        "sha256": {
+          "gl-true-2.rgba": "5a2d348915cc69313fc867fade04d9fe7ba20f93be4f12642b94d00d26c0b844",
+          "vk-true-2.rgba": "0a31133d0735d8e6c3ded4a93ec9b70204b5da8c702817d4a111126273306784"
+        },
+        "gl_blit_exactly_equals_vk_blit": true
+      },
+      {
+        "srgb": true,
+        "level": 3,
+        "changed_channels": 49,
+        "max_abs": 1,
+        "sha256": {
+          "gl-true-3.rgba": "debfa56f88272196bd845cbad3579c62ee8a689ca51425aca075d17c3986ebf8",
+          "vk-true-3.rgba": "e9f62b7ec2922255cd35285960b33f221c4f370c3578267890e61d7701f0af10"
+        },
+        "gl_blit_exactly_equals_vk_blit": true
+      },
+      {
+        "srgb": true,
+        "level": 4,
+        "changed_channels": 11,
+        "max_abs": 1,
+        "sha256": {
+          "gl-true-4.rgba": "c49a31a9d3ac7bbd6a47ee3098015738317459ee028b11d30009e3d23302f4f1",
+          "vk-true-4.rgba": "a23430824327a246429fb9f163d123e302367de62feb2adcbdc5c5c9fcc0f037"
+        },
+        "gl_blit_exactly_equals_vk_blit": true
+      },
+      {
+        "srgb": true,
+        "level": 5,
+        "changed_channels": 7,
+        "max_abs": 1,
+        "sha256": {
+          "gl-true-5.rgba": "68c651b45aabec8e4f06acc0a5b9287bf698b0d5f4328bb3d23dcff8f68db2ce",
+          "vk-true-5.rgba": "45a8d0d1523a2158da5a34ccae8d92159e03d3b4e9fc7ef2105eaf3e4f1b9509"
+        },
+        "gl_blit_exactly_equals_vk_blit": true
+      },
+      {
+        "srgb": true,
+        "level": 6,
+        "changed_channels": 3,
+        "max_abs": 1,
+        "sha256": {
+          "gl-true-6.rgba": "85daa15946ed32320139bee09a05ea1693e9cd56508dbd3dbb6f1142486a5456",
+          "vk-true-6.rgba": "99fe15ac84b62bb446e87d59193602c4182156560a29e7e563c97d65afad3cdb"
+        },
+        "gl_blit_exactly_equals_vk_blit": true
+      }
+    ]
+  },
+  "conclusions": [
+    "Linear mip generation exact in this fixture; automatic sRGB generation differs by at most one byte value per channel.",
+    "OpenGL framebuffer blit and Vulkan image blit produce identical sRGB chains in this fixture; OpenGL glGenerateMipmap differs.",
+    "Scene6 loaded material textures already contain mip chains; their import does not use automatic mip generation.",
+    "Disabling loaded material mip sampling leaves RGB differences; generated GI/shadow/postprocess resources remain outside this diagnostic.",
+    "No production fix or strict image-parity acceptance claimed."
+  ],
+  "native_scene_upload": {
+    "images": 69,
+    "levels": 751,
+    "skipped": 0,
+    "mismatched": 0,
+    "scope": "Encoded supplied BC texture bytes, not sampling or BC decode",
+    "log": "build/rgi-scene6-uploaded-mips/run.log"
+  },
+  "user_acceptance_update": "Known specification-permitted API implementation differences need not be fixed; unexplained differences remain pending.",
+  "supplementary": {
+    "rgi-scene6-texture-no-post": {
+      "scope": "Finite deterministic Scene6 image isolation only. Timing output is not FPS acceptance. Fog and saved postprocessing filters disabled equally; only loaded material textures modified.",
+      "runs": {
+        "unchanged": {
+          "opengl": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "vulkan": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "pixels": {
+            "exact": false,
+            "different_rgb_pixels": 1780,
+            "max_channel_delta": 230,
+            "mean_channel_delta": 0.9602267795138889,
+            "gl_sha256": "e3671b08e4bc63ae76c76d35d7ef283bb586ab0dbe5bcc0602ed925966387498",
+            "vk_sha256": "34284e8a740aee0e60e3afcff82441144cce7745baa04c31ad1978e4ba5a5a6f"
+          }
+        }
+      },
+      "complete": true
+    },
+    "rgi-scene6-explicit-no-post": {
+      "scope": "Finite deterministic Scene6 image isolation only. Timing output is not FPS acceptance. Fog and saved postprocessing filters disabled equally; only loaded material textures modified.",
+      "runs": {
+        "unchanged": {
+          "opengl": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "vulkan": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "pixels": {
+            "exact": false,
+            "different_rgb_pixels": 1674,
+            "max_channel_delta": 219,
+            "mean_channel_delta": 0.006027560763888889,
+            "gl_sha256": "13fecdc5cfb5c586e8277114f444102ca7421df99214cf1022ef0d85ebbb3f98",
+            "vk_sha256": "34284e8a740aee0e60e3afcff82441144cce7745baa04c31ad1978e4ba5a5a6f"
+          }
+        }
+      },
+      "complete": true
+    },
+    "rgi-scene6-explicit-no-post-no-shadows": {
+      "scope": "Finite deterministic Scene6 image isolation only. Timing output is not FPS acceptance. Fog and saved postprocessing filters disabled equally; only loaded material textures modified.",
+      "runs": {
+        "unchanged": {
+          "opengl": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "vulkan": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "pixels": {
+            "exact": false,
+            "different_rgb_pixels": 2238,
+            "max_channel_delta": 246,
+            "mean_channel_delta": 0.011714409722222222,
+            "gl_sha256": "97217040f4ae234fbabde642e257577703c022d9cf6b80267c5d85778a32c6a0",
+            "vk_sha256": "e6622f847e3b24f4e2a7c8e7d8c552d06c08fe9fd38119946dae73f741bbcaf6"
+          }
+        }
+      },
+      "complete": true
+    },
+    "rgi-scene6-explicit-no-post-no-normals": {
+      "scope": "Finite deterministic Scene6 image isolation only. Timing output is not FPS acceptance. Fog and saved postprocessing filters disabled equally; only loaded material textures modified.",
+      "runs": {
+        "unchanged": {
+          "opengl": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "vulkan": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "pixels": {
+            "exact": false,
+            "different_rgb_pixels": 550,
+            "max_channel_delta": 32,
+            "mean_channel_delta": 0.001796875,
+            "gl_sha256": "5e5396e5a2c29d32348c1acd3dd4100d4f8625b69021dd2772008eaa97f4f55e",
+            "vk_sha256": "bb1fd67723d27e8e40c48f8e54b526fdbe66a268344dd7cdad744282f9dce0fb"
+          }
+        }
+      },
+      "complete": true
+    },
+    "rgi-scene6-normal-debug": {
+      "scope": "Finite deterministic Scene6 image isolation only. Timing output is not FPS acceptance. Fog and saved postprocessing filters disabled equally; only loaded material textures modified.",
+      "runs": {
+        "unchanged": {
+          "opengl": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "vulkan": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "pixels": {
+            "exact": false,
+            "different_rgb_pixels": 4015,
+            "max_channel_delta": 204,
+            "mean_channel_delta": 0.21893229166666667,
+            "gl_sha256": "9ce8867c8e1496ce643b28682fc226fdf58b4348f7c303c1366e697a35dd567e",
+            "vk_sha256": "7482161718deb4fe3911bef7b71517f29e481aa6ecb2859175c31f0a5804cf3b"
+          }
+        }
+      },
+      "complete": true
+    },
+    "rgi-scene6-normal-debug-no-mips": {
+      "scope": "Finite deterministic Scene6 image isolation only. Timing output is not FPS acceptance. Fog and saved postprocessing filters disabled equally; only loaded material textures modified.",
+      "runs": {
+        "noMips": {
+          "opengl": {
+            "exit": 0,
+            "texture_diagnostic": [
+              "MATERIAL_TEXTURE_DIAGNOSTIC mode=noMips unique=69 changed=69 skipped=0 skipReasons={} acceptance=false"
+            ]
+          },
+          "vulkan": {
+            "exit": 0,
+            "texture_diagnostic": [
+              "MATERIAL_TEXTURE_DIAGNOSTIC mode=noMips unique=69 changed=69 skipped=0 skipReasons={} acceptance=false"
+            ]
+          },
+          "pixels": {
+            "exact": true,
+            "different_rgb_pixels": 0,
+            "max_channel_delta": 0,
+            "mean_channel_delta": 0,
+            "gl_sha256": "2d048830b60972591ad97b1ada7b7947015cf41889109c3642913dd20a56e23d",
+            "vk_sha256": "2d048830b60972591ad97b1ada7b7947015cf41889109c3642913dd20a56e23d"
+          }
+        }
+      },
+      "complete": true
+    },
+    "rgi-scene6-normal-debug-no-discard": {
+      "scope": "Finite deterministic Scene6 image isolation only. Timing output is not FPS acceptance. Fog and saved postprocessing filters disabled equally; only loaded material textures modified.",
+      "runs": {
+        "unchanged": {
+          "opengl": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "vulkan": {
+            "exit": 0,
+            "texture_diagnostic": []
+          },
+          "pixels": {
+            "exact": true,
+            "different_rgb_pixels": 0,
+            "max_channel_delta": 0,
+            "mean_channel_delta": 0,
+            "gl_sha256": "01fd2bc5bce58d69ff829f8d40b0b60503e0a74f6672f063e7a761477b308ac5",
+            "vk_sha256": "01fd2bc5bce58d69ff829f8d40b0b60503e0a74f6672f063e7a761477b308ac5"
+          }
+        }
+      },
+      "complete": true
+    }
+  },
+  "actual_normal_shader_sampling": {
+    "images": 24,
+    "cases": 48,
+    "nonuniform": 48,
+    "mismatches": 0,
+    "log": "build/rgi-scene6-normal-sampling-r2/run.log",
+    "scope": "Axis-aligned Unshaded shader samples; not perspective derivatives, PBR lighting or scene acceptance"
+  },
+  "decoded_readback_caveat": "glGetTexImage compressed decompression versus Vulkan nearest blit are distinct read paths. Their differences do not establish a shader-sampling mismatch; use the Unshaded test instead.",
+  "discard_isolation": {
+    "result": "Both removing mip sampling and separately retaining mip sampling while setting alpha-discard thresholds to zero produce exact whole normal-debug images.",
+    "limit": "Does not establish a production fix or accept every RGB error. Minimal cutout/implicit-LOD fixture pending.",
+    "source": "PBRLightingUtils samples NormalMap after conditional discard; authored shaders unchanged."
+  },
+  "references": [
+    "https://docs.vulkan.org/spec/latest/chapters/shaders.html#shaders-termination",
+    "https://docs.vulkan.org/spec/latest/chapters/textures.html#textures-texel-anisotropic-filtering",
+    "https://wikis.khronos.org/opengl/Texture_Storage#Automatic_mipmap_generation"
+  ]
+}

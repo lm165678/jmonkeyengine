@@ -1,0 +1,131 @@
+{
+  "notes": [
+    "Diagnostic run only: threadCpuTiming=true incurs query overhead; not an FPS acceptance run.",
+    "Windows per-thread CPU measurements are quantized at 15.625ms; aggregate 10000 samples only, per-frame medians and percentiles unusable.",
+    "GameThread CPU time excludes Vulkan workers and any GL driver helper threads; wall minus thread CPU includes waiting/scheduling and measurement granularity, not a pure GPU wait.",
+    "Static and moving runs are sequential, not interleaved repetitions; do not conclude exact movement penalty from these four runs.",
+    "All images unchanged against own-backend references; known cross-API differences remain."
+  ],
+  "runs": [
+    {
+      "label": "opengl-static",
+      "backend": "opengl",
+      "moving": false,
+      "code": 0,
+      "reference": "build\\rgi-shadow-comparison-20261207\\opengl-shadows-on-a.rgba",
+      "pixels": "unchanged to own backend",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.0905598100000007,
+          "nonzero": 10000
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.0827218599999935,
+          "nonzero": 10000
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.007837949999999996,
+          "nonzero": 10000
+        },
+        "thread-cpu": {
+          "count": 10000,
+          "mean_ms": 1.08125,
+          "nonzero": 692
+        }
+      }
+    },
+    {
+      "label": "vulkan-static",
+      "backend": "vulkan",
+      "moving": false,
+      "code": 0,
+      "reference": "build\\rgi-shadow-comparison-20261207\\vulkan-shadows-on-a.rgba",
+      "pixels": "unchanged to own backend",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.1612889099999928,
+          "nonzero": 10000
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.1459974300000015,
+          "nonzero": 10000
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.01529148000000002,
+          "nonzero": 10000
+        },
+        "thread-cpu": {
+          "count": 10000,
+          "mean_ms": 1.125,
+          "nonzero": 720
+        }
+      }
+    },
+    {
+      "label": "vulkan-moving",
+      "backend": "vulkan",
+      "moving": true,
+      "code": 0,
+      "reference": "build\\rgi-hybrid-moving-ab\\scene6-vulkan-candidate-a.rgba",
+      "pixels": "unchanged to own backend",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.1543036100000037,
+          "nonzero": 10000
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.1402123499999948,
+          "nonzero": 10000
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.014091260000000012,
+          "nonzero": 10000
+        },
+        "thread-cpu": {
+          "count": 10000,
+          "mean_ms": 1.134375,
+          "nonzero": 726
+        }
+      }
+    },
+    {
+      "label": "opengl-moving",
+      "backend": "opengl",
+      "moving": true,
+      "code": 0,
+      "reference": "build\\rgi-hybrid-moving-ab\\scene6-opengl-reference-a.rgba",
+      "pixels": "unchanged to own backend",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.1358132399999967,
+          "nonzero": 10000
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.1277720500000084,
+          "nonzero": 10000
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.008041190000000037,
+          "nonzero": 10000
+        },
+        "thread-cpu": {
+          "count": 10000,
+          "mean_ms": 1.1203125,
+          "nonzero": 717
+        }
+      }
+    }
+  ]
+}

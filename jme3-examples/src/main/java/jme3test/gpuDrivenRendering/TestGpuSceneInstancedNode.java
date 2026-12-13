@@ -39,7 +39,8 @@ import java.nio.ByteBuffer;
  * Uses procedural models and writes no scene assets. Runs
  * automatically and exits; no input required. Tests two instance types, exact
  * GPU visible counts, first-frame toggles, edits, custom-data/predicate fallback,
- * simulated missing capabilities, unload, clone, J3O reload, independent camera
+ * simulated missing capabilities (both OpenGL 4.3 and the compute feature
+ * path are masked and restored), unload, clone, J3O reload, independent camera
  * visibility and the original shadow-processor fallback. Blocking pixel
  * and command readback belongs to verification, never the production draw loop.
  * <pre>{@code
@@ -66,6 +67,7 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
     private ByteBuffer reference;
     private int legacyVisible;
     private int frame;
+    private final java.util.EnumSet<Caps> maskedCaps = java.util.EnumSet.noneOf(Caps.class);
     private Camera otherCamera;
     private ViewPort otherView;
     private GpuScenePipeline otherGpu;
@@ -269,10 +271,16 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
             InstancedGeometry.setInstanceCullingFunction(predicate);
         } else if (frame == 26) {
             gpu.setEnabled(false);
-            renderer.getCaps().remove(Caps.OpenGL43);
+            // Disable both capability routes accepted by GpuScenePipeline.supportsBackend().
+            for (Caps cap : java.util.EnumSet.of(Caps.OpenGL43, Caps.ComputeShader)) {
+                if (renderer.getCaps().remove(cap)) {
+                    maskedCaps.add(cap);
+                }
+            }
             gpu.setEnabled(true);
         } else if (frame == 28) {
-            renderer.getCaps().add(Caps.OpenGL43);
+            renderer.getCaps().addAll(maskedCaps);
+            maskedCaps.clear();
             gpu.setEnabled(true);
         } else if (frame == 30) {
             moved.getMaterial().setColor(pbr ? "BaseColor" : "Color", ColorRGBA.Cyan);

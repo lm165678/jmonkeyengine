@@ -657,6 +657,106 @@ public class LwjglGL extends LwjglRender implements GL, GL2, GL3, GL4 {
     }
 
     @Override
+    public void glGetUniformfv(int program, int location, float[] values) {
+        GL20.glGetUniformfv(program, location, values);
+    }
+
+    @Override
+    public void glGetUniformiv(int program, int location, int[] values) {
+        GL20.glGetUniformiv(program, location, values);
+    }
+
+    @Override
+    public String glGetActiveUniform(int program, int index, IntBuffer size, IntBuffer type) {
+        if (size == null || type == null || !size.isDirect() || !type.isDirect()
+                || size.isReadOnly() || type.isReadOnly() || !size.hasRemaining() || !type.hasRemaining()) {
+            throw new IllegalArgumentException("Uniform reflection requires writable direct size/type buffers");
+        }
+        return GL20.glGetActiveUniform(program, index, size, type);
+    }
+
+    @Override
+    public void glGetActiveUniforms(int program, IntBuffer indices, int pname, IntBuffer values) {
+        if (!org.lwjgl.opengl.GL.getCapabilities().OpenGL31) {
+            throw new UnsupportedOperationException("Uniform-property reflection requires OpenGL 3.1");
+        }
+        if (indices == null || values == null || !indices.isDirect() || !values.isDirect()
+                || values.isReadOnly() || !indices.hasRemaining() || values.remaining() < indices.remaining()) {
+            throw new IllegalArgumentException("Uniform reflection requires direct indices and sufficient writable output");
+        }
+        GL31.glGetActiveUniformsiv(program, indices, pname, values);
+    }
+
+    @Override
+    public void glGetProgramInterface(int program, int programInterface, int pname, IntBuffer values) {
+        if (!org.lwjgl.opengl.GL.getCapabilities().OpenGL43) {
+            throw new UnsupportedOperationException("Program-interface reflection requires OpenGL 4.3");
+        }
+        if (values == null || !values.isDirect() || values.isReadOnly() || !values.hasRemaining()) {
+            throw new IllegalArgumentException("Program reflection requires writable direct output");
+        }
+        GL43.glGetProgramInterfaceiv(program, programInterface, pname, values);
+    }
+
+    @Override
+    public void glGetProgramResource(int program, int programInterface, int index,
+            IntBuffer properties, IntBuffer values) {
+        if (!org.lwjgl.opengl.GL.getCapabilities().OpenGL43) {
+            throw new UnsupportedOperationException("Program-resource properties require OpenGL 4.3");
+        }
+        if (properties == null || values == null || !properties.isDirect() || !values.isDirect()
+                || values.isReadOnly() || !properties.hasRemaining()
+                || values.remaining() != properties.remaining()) {
+            throw new IllegalArgumentException("Scalar properties require matching direct input/output buffers");
+        }
+        GL43.glGetProgramResourceiv(program, programInterface, index, properties, null, values);
+    }
+
+    @Override
+    public void glBindBufferRange(int target, int index, int buffer, long offset, long size) {
+        if (!org.lwjgl.opengl.GL.getCapabilities().OpenGL30) {
+            throw new UnsupportedOperationException("Indexed buffer ranges require OpenGL 3.0");
+        }
+        GL30.glBindBufferRange(target, index, buffer, offset, size);
+    }
+
+    private void requireSamplerObjects() {
+        if (!org.lwjgl.opengl.GL.getCapabilities().OpenGL33) {
+            throw new UnsupportedOperationException("Independent samplers require OpenGL 3.3");
+        }
+    }
+
+    @Override
+    public void glGenSamplers(IntBuffer samplers) {
+        requireSamplerObjects();
+        if (samplers == null || !samplers.isDirect() || samplers.isReadOnly() || !samplers.hasRemaining()) {
+            throw new IllegalArgumentException("Sampler creation requires writable direct output");
+        }
+        GL33.glGenSamplers(samplers);
+    }
+
+    @Override
+    public void glDeleteSamplers(IntBuffer samplers) {
+        requireSamplerObjects();
+        if (samplers == null || !samplers.isDirect() || !samplers.hasRemaining()) {
+            throw new IllegalArgumentException("Sampler deletion requires direct input");
+        }
+        GL33.glDeleteSamplers(samplers);
+    }
+
+    @Override
+    public void glSamplerParameteri(int sampler, int pname, int value) {
+        requireSamplerObjects();
+        GL33.glSamplerParameteri(sampler, pname, value);
+    }
+
+    @Override
+    public void glBindSampler(int unit, int sampler) {
+        requireSamplerObjects();
+        GL33.glBindSampler(unit, sampler);
+    }
+
+    @Override
     public void glShaderSource(final int shader, final String[] strings, final IntBuffer length) {
         checkLimit(length);
         GL20.glShaderSource(shader, strings);

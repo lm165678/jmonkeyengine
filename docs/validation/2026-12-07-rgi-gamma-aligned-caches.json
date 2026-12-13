@@ -1,0 +1,664 @@
+{
+  "configuration": "Host GammaCorrection=true; each independent Vulkan renderer explicitly copies host texture linearization before creating shader programs.",
+  "nodes": [
+    {
+      "variant": "ordinary",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=0",
+        "RGI_RETAINED_NODES model=Lighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "RGI_RETAINED_NODES_OK frames=48"
+      ]
+    },
+    {
+      "variant": "cached",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=42",
+        "RGI_RETAINED_NODES model=Lighting hits=24",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "RGI_RETAINED_NODES_OK frames=48",
+        "PREPARED_DRAWS hits=33 misses=5 submissionBuilds=5 parameterReuses=54 retainedHits=0 retainedCaptures=0 materialHits=22 materialCaptures=8 sequenceHits=66 sequenceCaptures=30"
+      ]
+    },
+    {
+      "variant": "workers",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=42",
+        "RGI_RETAINED_NODES model=Lighting hits=24",
+        "RETAINED_RECORDING [112, 0, 112, 2]",
+        "RGI_RETAINED_NODES_OK frames=48",
+        "PREPARED_DRAWS hits=33 misses=5 submissionBuilds=5 parameterReuses=54 retainedHits=0 retainedCaptures=0 materialHits=22 materialCaptures=8 sequenceHits=66 sequenceCaptures=30"
+      ]
+    }
+  ],
+  "nodes_spot": [
+    {
+      "variant": "ordinary",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=0",
+        "RGI_RETAINED_NODES model=Lighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "RGI_RETAINED_NODES_OK frames=48"
+      ]
+    },
+    {
+      "variant": "cached",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=42",
+        "RGI_RETAINED_NODES model=Lighting hits=24",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "RGI_RETAINED_NODES_OK frames=48",
+        "PREPARED_DRAWS hits=33 misses=5 submissionBuilds=5 parameterReuses=54 retainedHits=0 retainedCaptures=0 materialHits=22 materialCaptures=8 sequenceHits=66 sequenceCaptures=30"
+      ]
+    },
+    {
+      "variant": "workers",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=42",
+        "RGI_RETAINED_NODES model=Lighting hits=24",
+        "RETAINED_RECORDING [112, 0, 112, 2]",
+        "RGI_RETAINED_NODES_OK frames=48",
+        "PREPARED_DRAWS hits=33 misses=5 submissionBuilds=5 parameterReuses=54 retainedHits=0 retainedCaptures=0 materialHits=22 materialCaptures=8 sequenceHits=66 sequenceCaptures=30"
+      ]
+    }
+  ],
+  "lighting": [
+    {
+      "mode": "SinglePass",
+      "variant": "ordinary",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-24.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=0",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=0"
+      ]
+    },
+    {
+      "mode": "SinglePass",
+      "variant": "cached",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-24.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72"
+      ]
+    },
+    {
+      "mode": "SinglePass",
+      "variant": "workers",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-24.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72"
+      ]
+    },
+    {
+      "mode": "MultiPass",
+      "variant": "ordinary",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 2,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-26.rgba",
+          "bytes": 2,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-33.rgba",
+          "bytes": 2,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=10 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=16 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=26 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=33 bytes=2 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=MultiPass hits=0",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=0",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=0"
+      ]
+    },
+    {
+      "mode": "MultiPass",
+      "variant": "cached",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 2,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-26.rgba",
+          "bytes": 2,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-33.rgba",
+          "bytes": 2,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=10 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=16 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=26 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=33 bytes=2 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=MultiPass hits=59",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72"
+      ]
+    },
+    {
+      "mode": "MultiPass",
+      "variant": "workers",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 2,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-26.rgba",
+          "bytes": 2,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-33.rgba",
+          "bytes": 2,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=10 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=16 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=26 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=33 bytes=2 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=MultiPass hits=59",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72"
+      ]
+    },
+    {
+      "mode": "StaticPass",
+      "variant": "ordinary",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-24.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=StaticPass hits=0",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=0",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=0"
+      ]
+    },
+    {
+      "mode": "StaticPass",
+      "variant": "cached",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-24.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=StaticPass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72"
+      ]
+    },
+    {
+      "mode": "StaticPass",
+      "variant": "workers",
+      "vk_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-24.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "cache_counters": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=StaticPass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72"
+      ]
+    }
+  ],
+  "environment": [
+    {
+      "variant": "ordinary",
+      "frames": 72,
+      "vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-31.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-PBRLighting-28.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=0",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]"
+      ]
+    },
+    {
+      "variant": "cached",
+      "frames": 72,
+      "vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-31.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-PBRLighting-28.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [0, 0, 0, 0]"
+      ]
+    },
+    {
+      "variant": "workers",
+      "frames": 72,
+      "vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-Lighting-31.rgba",
+          "bytes": 1,
+          "maximum": 1
+        },
+        {
+          "frame": "vk-PBRLighting-28.rgba",
+          "bytes": 1,
+          "maximum": 1
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [384, 0, 384, 2]"
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "path": "build\\rgi-gamma-aligned\\environment\\cached.out.log",
+      "sha256": "070e5ba19746cf47b03468ad71a6493d89652483217dae7b048d26c51636b6bb",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=1 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=31 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=PBRLighting frame=28 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=54",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "PREPARED_DRAWS hits=136 misses=56 submissionBuilds=26 parameterReuses=148 retainedHits=0 retainedCaptures=0 materialHits=111 materialCaptures=33 sequenceHits=144 sequenceCaptures=144"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\environment\\ordinary.out.log",
+      "sha256": "d54c34af056ebe0577525371c46989cff1d5047a35e9cc0d3fdd8cc70c4c9c80",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=1 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=31 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=0",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=PBRLighting frame=28 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\environment\\workers.out.log",
+      "sha256": "3f82c99b95431f7cc9e4d2c002bd6c911aac5519717a7912f7de42a34cd8bbeb",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=1 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=31 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=PBRLighting frame=28 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=54",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [384, 0, 384, 2]",
+        "PREPARED_DRAWS hits=136 misses=56 submissionBuilds=26 parameterReuses=148 retainedHits=0 retainedCaptures=0 materialHits=111 materialCaptures=33 sequenceHits=144 sequenceCaptures=144"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\custom-0.out.log",
+      "sha256": "f03501f0054143d83884b6d0f3b418c36aebcb6290c770c8060f7fa240de5416",
+      "summary": [
+        "RGI_RETAINED_CUSTOM_OK frames=24 cachedCallbacks=20",
+        "PREPARED_DRAWS hits=24 misses=2 submissionBuilds=2 parameterReuses=60 retainedHits=0 retainedCaptures=0 materialHits=0 materialCaptures=0 sequenceHits=35 sequenceCaptures=5"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\custom-2.out.log",
+      "sha256": "f03501f0054143d83884b6d0f3b418c36aebcb6290c770c8060f7fa240de5416",
+      "summary": [
+        "RGI_RETAINED_CUSTOM_OK frames=24 cachedCallbacks=20",
+        "PREPARED_DRAWS hits=24 misses=2 submissionBuilds=2 parameterReuses=60 retainedHits=0 retainedCaptures=0 materialHits=0 materialCaptures=0 sequenceHits=35 sequenceCaptures=5"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\MultiPass-cached.out.log",
+      "sha256": "175436879f3f005200330aeddc37681d40245ca47f05963ef5eb6fc0440aca2c",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=10 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=16 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=26 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=33 bytes=2 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=MultiPass hits=59",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "PREPARED_DRAWS hits=156 misses=24 submissionBuilds=20 parameterReuses=168 retainedHits=0 retainedCaptures=0 materialHits=116 materialCaptures=28 sequenceHits=144 sequenceCaptures=144"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\MultiPass-ordinary.out.log",
+      "sha256": "501ade09631ce0b49608d9e0465444b20b0c4e93004138fa92523ac9b9ebe066",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=10 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=16 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=26 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=33 bytes=2 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=MultiPass hits=0",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=0",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\MultiPass-workers.out.log",
+      "sha256": "6c299f5e6c03f97ba7ff45bd8c2b04583e9c9f98775311521abea13352ab1f0d",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=10 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=16 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=26 bytes=2 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=33 bytes=2 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=MultiPass hits=59",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [0, 144, 0, 0]",
+        "PREPARED_DRAWS hits=156 misses=24 submissionBuilds=20 parameterReuses=168 retainedHits=0 retainedCaptures=0 materialHits=116 materialCaptures=28 sequenceHits=144 sequenceCaptures=144"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\SinglePass-cached.out.log",
+      "sha256": "8c2ef82fe98d3598fecb14853d3581c3f7f44ca1e6218e7fdd3e230e7cd10796",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "PREPARED_DRAWS hits=150 misses=26 submissionBuilds=22 parameterReuses=162 retainedHits=0 retainedCaptures=0 materialHits=114 materialCaptures=30 sequenceHits=144 sequenceCaptures=144"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\SinglePass-ordinary.out.log",
+      "sha256": "3f56d3fb408a763e3653ab888dc92185513b5adc29a8c970f46153262d687b76",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=0",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\SinglePass-workers.out.log",
+      "sha256": "9690a388a90cebc3275fd5d524e5e702439b8b77b216411136efd03ad16186c0",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [0, 144, 0, 0]",
+        "PREPARED_DRAWS hits=150 misses=26 submissionBuilds=22 parameterReuses=162 retainedHits=0 retainedCaptures=0 materialHits=114 materialCaptures=30 sequenceHits=144 sequenceCaptures=144"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\StaticPass-cached.out.log",
+      "sha256": "726775aa797a1419f352e12dc48cd7afad817766bed38d87ef2de9c4607aae7f",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=StaticPass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "PREPARED_DRAWS hits=150 misses=26 submissionBuilds=22 parameterReuses=162 retainedHits=0 retainedCaptures=0 materialHits=114 materialCaptures=30 sequenceHits=144 sequenceCaptures=144"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\StaticPass-ordinary.out.log",
+      "sha256": "c4b44de828f316fa9f4acf706dc22fcbda3ad501a311825a184ad0a3974d98fa",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=StaticPass hits=0",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=0",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=0",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\lighting\\StaticPass-workers.out.log",
+      "sha256": "404961ed21f71c6e80974fe73cbd1a7679abceb4d0f661c882fed737608c09cf",
+      "summary": [
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=9 bytes=1 max=1",
+        "RGI_RETAINED_LIGHTING_DIFFERENCE model=Lighting frame=24 bytes=1 max=1",
+        "RGI_RETAINED_MATERIAL model=Lighting mode=StaticPass hits=57",
+        "RGI_RETAINED_SEQUENCE model=Lighting hits=72",
+        "RGI_RETAINED_MATERIAL model=PBRLighting mode=SinglePass hits=57",
+        "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+        "RETAINED_RECORDING [0, 144, 0, 0]",
+        "PREPARED_DRAWS hits=150 misses=26 submissionBuilds=22 parameterReuses=162 retainedHits=0 retainedCaptures=0 materialHits=114 materialCaptures=30 sequenceHits=144 sequenceCaptures=144"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\materials.out.log",
+      "sha256": "3b2c33b220663880b5e7275b1b8a6ddbfe3714b6d50b1b2a652c13bfefe36359",
+      "summary": [
+        "RGI_LIGHTING_MODEL_OK model=Lighting frames=4",
+        "RGI_LIGHTING_INSTANCES_OK model=Lighting frames=4 instances=2",
+        "RGI_LIGHTING_MODEL_OK model=PBRLighting frames=4",
+        "RGI_LIGHTING_INSTANCES_OK model=PBRLighting frames=4 instances=2",
+        "RGI_LIGHTING_MATERIALS_OK cases=16",
+        "RGI_LAYERED_TEXTURES_OK cubeFaces=6 arrayLayers=6",
+        "RGI_RENDER_TEXTURE_OK frames=4",
+        "RGI_FLOAT_TEXTURES_OK formats=8 modes=3 cases=24",
+        "RGI_VOLUME_TEXTURES_OK formats=2 wrapR=3 filters=3 cases=18",
+        "RGI_VOLUME_UPDATES_OK cases=5 regions=3 lateMip=1",
+        "RGI_PLANAR_UPDATES_OK formats=8 cases=16",
+        "RGI_MULTIPLE_TARGETS_OK color=4 depth=1 frames=3 cases=15",
+        "RGI_ATTACHMENT_REPLACEMENT_OK formats=9 replacements=2 cases=18",
+        "RGI_SHARED_TARGETS_OK frames=3 filters=2 lifetime=1 cases=7",
+        "RGI_SHADOW_SAMPLING_OK hardware=2 filters=4 frames=2 cases=16",
+        "RGI_STORAGE_VOLUMES_OK frames=4 existingMaterial=Integration rgba16f=true emptyStorageCases=2"
+      ]
+    },
+    {
+      "path": "build\\rgi-gamma-aligned\\mutations.out.log",
+      "sha256": "1f37033b5556dcd03d5b9bd768b62e701e4ee89ad24add67da9bdacdd768c038",
+      "summary": [
+        "RGI_RETAINED_GEOMETRY_OK frames=48",
+        "PREPARED_DRAWS hits=23 misses=20 submissionBuilds=16 parameterReuses=26 retainedHits=63 retainedCaptures=35 materialHits=0 materialCaptures=0 sequenceHits=0 sequenceCaptures=0"
+      ]
+    }
+  ],
+  "startup_failures": [
+    "build\\rgi-gamma-aligned\\lighting\\custom-0.err.log.startup-failure-0",
+    "build\\rgi-gamma-aligned\\lighting\\custom-0.exit.startup-failure-0",
+    "build\\rgi-gamma-aligned\\lighting\\custom-0.out.log.startup-failure-0",
+    "build\\rgi-gamma-aligned\\lighting\\custom-2.err.log.startup-failure-0",
+    "build\\rgi-gamma-aligned\\lighting\\custom-2.exit.startup-failure-0",
+    "build\\rgi-gamma-aligned\\lighting\\custom-2.out.log.startup-failure-0",
+    "build\\rgi-gamma-aligned\\lighting\\StaticPass-ordinary.err.log.startup-failure-0",
+    "build\\rgi-gamma-aligned\\lighting\\StaticPass-ordinary.exit.startup-failure-0",
+    "build\\rgi-gamma-aligned\\lighting\\StaticPass-ordinary.out.log.startup-failure-0"
+  ],
+  "notes": [
+    "Node ordinary/cached/actual-worker captures all exactly match GL for both directional and spot groups.",
+    "Lighting/PBR/environment cached Vulkan outputs exactly match ordinary Vulkan; small GL/VK rounding failures remain, listed individually.",
+    "Existing155-case material suite,48-frame mutations and24-frame custom callback variants pass.",
+    "Broad material suite used its default build/rgi-lighting-materials output path; the supplied rgi.material.output property was not recognized. This was corrected to rgi.lighting.output for future invocation.",
+    "Real Scene6 application contexts already apply matching gamma; its known mismatch/performance failures remain unresolved.",
+    "PBRLightingNodes missing Math_saturate compile error remains pending. Authored shaders unchanged.",
+    "139 Vulkan unit tests and14 selected core material/parser tests pass. No SDK build, commit or push."
+  ]
+}

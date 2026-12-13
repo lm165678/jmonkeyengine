@@ -1,0 +1,9 @@
+{
+  "scope": "Scene6 Forward offscreen 640x360 moving camera amplitude 0.125, 8000 warmup and 10000 measured frames, Vulkan production v21, two recording workers, gpuTiming=false, native reuse and worker submission disabled",
+  "order": ["serial A", "parallel A", "parallel B", "serial B"],
+  "throughputFps": [770.639, 828.729, 779.320, 760.363],
+  "cpuSubmitMedianMs": [1.1399, 1.0301, 1.1008, 1.1590],
+  "visual": "Both parallel runs matched serial A byte-for-byte in nine own-backend moving-camera RGBA captures",
+  "conclusion": "Parallel native Pass recording improves Scene6 throughput in both bracketed comparisons (about 58 and 19 FPS). Keep the existing default-on parallelPasses behavior. Its benefit does not eliminate the OpenGL gap or prove complete Vulkan Stage 4 acceptance.",
+  "limits": ["Offscreen results exclude presentation", "The second parallel run experienced a machine-state slowdown; use the bracketed serial run rather than the first pair alone", "Own-backend parity does not establish cross-API image parity"]
+}

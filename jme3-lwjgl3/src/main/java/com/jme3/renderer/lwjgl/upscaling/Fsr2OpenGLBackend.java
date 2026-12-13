@@ -33,32 +33,24 @@ package com.jme3.renderer.lwjgl.upscaling;
 
 import com.jme3.math.Vector2f;
 import com.jme3.renderer.*;
-import com.jme3.renderer.upscaling.TemporalUpscalingBackend;
 import com.jme3.texture.*;
 import com.jme3.util.BufferUtils;
 import org.lwjgl.opengl.*;
 import java.io.*;
 import java.nio.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.regex.*;
 
 /** OpenGL adapter for AMD FSR2's FP32 compute pipeline. */
-public final class Fsr2OpenGLBackend implements TemporalUpscalingBackend {
-    private static final String ROOT = "/Common/FidelityFX/FSR2/";
-    private static final String[] PASSES = {"prepare_reactive", "compute_luminance_pyramid", "reconstruct_previous_depth",
-            "depth_clip", "lock", "accumulate", "rcas"};
-    private final Map<String, Surface> surfaces = new LinkedHashMap<>();
-    private final Map<String, Surface> bindings = new HashMap<>();
+public final class Fsr2OpenGLBackend extends Fsr2Pipeline<Fsr2OpenGLBackend.Surface> {
     private final Map<String, Integer> programs = new LinkedHashMap<>();
     private final Map<String, List<Binding>> uniformBindings = new HashMap<>();
     private final int[] buffers = new int[3];
     private final int[] samplers = new int[2];
-    private int rw, rh, ow, oh, frame, framebuffer;
+    private int framebuffer;
     private Texture2D result;
     private Renderer lastRenderer;
 
-    private static final class Surface {
+    static final class Surface {
         int texture, format, levels;
         Surface(int texture, int format, int levels) {
             this.texture = texture;
@@ -114,102 +106,31 @@ public final class Fsr2OpenGLBackend implements TemporalUpscalingBackend {
     }
 
     @Override
-    public String getAlgorithmId() {
-        return "FSR2";
-    }
-
-    @Override
     public boolean supports(Renderer renderer) {
         return renderer instanceof com.jme3.renderer.opengl.GLRenderer
                 && renderer.getCaps().contains(Caps.OpenGL43);
     }
 
-    private String expand(String file, Set<String> stack) throws IOException {
-        if (file.equals("ffx_fsr2_force16_begin.h") || file.equals("ffx_fsr2_force16_end.h")) {
-            return "";
-        }
-        if (!stack.add(file)) {
-            return "";
-        }
-        String source;
-        try (InputStream stream = getClass().getResourceAsStream(ROOT + file)) {
-            if (stream == null) {
-                throw new FileNotFoundException(file);
-            }
-            source = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        Matcher include = Pattern.compile("(?m)^\\s*#include\\s+\"([^\"]+)\".*$").matcher(source);
-        StringBuffer expanded = new StringBuffer();
-        while (include.find()) {
-            include.appendReplacement(expanded, Matcher.quoteReplacement(expand(include.group(1), stack)));
-        }
-        include.appendTail(expanded);
-        stack.remove(file);
-        return expanded.toString();
-    }
-
     private int compile(String pass) {
-        try {
-            String source = expand("ffx_fsr2_" + pass + "_pass.glsl", new HashSet<>());
-            source = source.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)//.*$", "");
-            source = source.replaceAll("(?m)^\\s*#version.*$", "")
-                    .replaceAll("(?m)^\\s*#extension GL_(GOOGLE_include_directive|EXT_samplerless_texture_functions|EXT_shader_image_load_formatted).*$", "");
-            Matcher layouts = Pattern.compile("layout\\s*\\(([^)]*)\\)").matcher(source);
-            StringBuffer rewritten = new StringBuffer();
-            while (layouts.find()) {
-                List<String> parts = new ArrayList<>();
-                for (String part : layouts.group(1).split(",")) {
-                    if (!part.trim().startsWith("set") && !part.trim().startsWith("binding")) {
-                        parts.add(part.trim());
-                    }
-                }
-                layouts.appendReplacement(rewritten, Matcher.quoteReplacement(parts.isEmpty() ? "" : "layout(" + String.join(",", parts) + ")"));
-            }
-            layouts.appendTail(rewritten);
-            source = rewritten.toString().replaceAll("(?m)^\\s*uniform sampler s_\\w+;", "");
-            source = source.replaceAll("(uniform\\s+u?)texture2D(\\s+)(\\w+)(\\s*;)", "$1sampler2D$2$3$4");
-            Matcher declarations = Pattern.compile("uniform\\s+(u?sampler2D)\\s+(\\w+)\\s*;").matcher(source);
-            StringBuffer samplersSource = new StringBuffer();
-            while (declarations.find()) {
-                declarations.appendReplacement(samplersSource, Matcher.quoteReplacement(declarations.group()
-                        + "\nuniform " + declarations.group(1) + " " + declarations.group(2) + "_linear;"));
-            }
-            declarations.appendTail(samplersSource);
-            source = samplersSource.toString()
-                    .replaceAll("sampler2D\\((\\w+),\\s*s_LinearClamp\\)", "$1_linear")
-                    .replaceAll("sampler2D\\((\\w+),\\s*s_PointClamp\\)", "$1")
-                    .replaceAll("(?m)^(\\s*)(writeonly uniform image2D\\s+rw_upscaled_output;)", "$1layout(rgba16f) $2");
-            source = source.replace("layout(rgba16)", "layout(rgba16f)")
-                    .replaceAll("layout\\(r16f\\)(\\s*writeonly uniform image2D\\s+rw_dilatedDepth)", "layout(r32f)$1");
-            source = source.replace("FfxUInt32 bitfieldInsert(", "FfxUInt32 jmeInsertBits(")
-                    .replace("bitfieldExtract(", "jmeExtractBits(")
-                    .replace("return jmeExtractBits(src, FfxInt32(off), FfxInt32(bits));",
-                            "return bitfieldExtract(src, FfxInt32(off), FfxInt32(bits));");
-            source = "#version 430\n#define FFX_GPU 1\n#define FFX_GLSL 1\n#define FFX_HALF 0\n"
-                    + "#define FFX_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS 1\n"
-                    + "#define FFX_FSR2_OPTION_HDR_COLOR_INPUT 1\n#define FFX_FSR2_OPTION_APPLY_SHARPENING 1\n"
-                    + "#define FFX_FSR2_OPTION_INVERTED_DEPTH 0\n#define FFX_FSR2_OPTION_JITTERED_MOTION_VECTORS 0\n" + source;
-            int shader = GL20.glCreateShader(GL43.GL_COMPUTE_SHADER);
-            GL20.glShaderSource(shader, source);
-            GL20.glCompileShader(shader);
-            if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == 0) {
-                String log = GL20.glGetShaderInfoLog(shader);
-                GL20.glDeleteShader(shader);
-                throw new IllegalStateException("FSR2 " + pass + ": " + log);
-            }
-            int program = GL20.glCreateProgram();
-            GL20.glAttachShader(program, shader);
-            GL20.glLinkProgram(program);
+        String source = shaderSource(pass);
+        int shader = GL20.glCreateShader(GL43.GL_COMPUTE_SHADER);
+        GL20.glShaderSource(shader, source);
+        GL20.glCompileShader(shader);
+        if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == 0) {
+            String log = GL20.glGetShaderInfoLog(shader);
             GL20.glDeleteShader(shader);
-            if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) == 0) {
-                String log = GL20.glGetProgramInfoLog(program);
-                GL20.glDeleteProgram(program);
-                throw new IllegalStateException("FSR2 link " + pass + ": " + log);
-            }
-            return program;
-        } catch (IOException exception) {
-            throw new IllegalStateException("Missing FSR2 shader source", exception);
+            throw new IllegalStateException("FSR2 " + pass + ": " + log);
         }
+        int program = GL20.glCreateProgram();
+        GL20.glAttachShader(program, shader);
+        GL20.glLinkProgram(program);
+        GL20.glDeleteShader(shader);
+        if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) == 0) {
+            String log = GL20.glGetProgramInfoLog(program);
+            GL20.glDeleteProgram(program);
+            throw new IllegalStateException("FSR2 link " + pass + ": " + log);
+        }
+        return program;
     }
 
     private Surface surface(String name, int width, int height, int format, int levels) {
@@ -315,19 +236,16 @@ public final class Fsr2OpenGLBackend implements TemporalUpscalingBackend {
         }
     }
 
-    private void constants(int index, ByteBuffer data) {
+    @Override
+    protected void constants(int index, ByteBuffer data) {
         data.flip();
         GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, buffers[index]);
         GL15.glBufferData(GL31.GL_UNIFORM_BUFFER, data, GL15.GL_DYNAMIC_DRAW);
         GL30.glBindBufferBase(GL31.GL_UNIFORM_BUFFER, index, buffers[index]);
     }
 
-    private void map(String name, Surface surface) {
-        bindings.put("r_" + name, surface);
-        bindings.put("rw_" + name, surface);
-    }
-
-    private void bindExternal(Renderer renderer, String name, Texture2D texture) {
+    @Override
+    protected void bindExternal(Renderer renderer, String name, Texture2D texture) {
         try {
             renderer.setTexture(0, texture);
         } catch (com.jme3.renderer.TextureUnitException exception) {
@@ -336,7 +254,8 @@ public final class Fsr2OpenGLBackend implements TemporalUpscalingBackend {
         map(name, new Surface(texture.getImage().getId(), 0, 1));
     }
 
-    private void dispatch(String name, int x, int y) {
+    @Override
+    protected void dispatch(String name, int x, int y) {
         int program = programs.get(name);
         GL20.glUseProgram(program);
         for (Binding binding : uniformBindings.get(name)) {
@@ -359,24 +278,24 @@ public final class Fsr2OpenGLBackend implements TemporalUpscalingBackend {
     }
 
     @Override
+    protected void beforeDispatch() {
+        clear(surfaces.get("spd_global_atomic"), 0, 1, 1);
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+    }
+
+    @Override
     public Texture2D reconstruct(RenderManager manager, Texture2D color, Texture2D depth,
             Texture2D motion, Texture2D reactive, Texture2D composition, Camera camera,
             Vector2f jitterPixels, float deltaSeconds, int outputWidth, int outputHeight,
             float sharpness, boolean reset) {
         Renderer renderer = manager.getRenderer();
+        if (!supports(renderer)) {
+            throw new UnsupportedOperationException("The FSR2 OpenGL provider requires an OpenGL 4.3 renderer");
+        }
         lastRenderer = renderer;
         int width = color.getImage().getWidth();
         int height = color.getImage().getHeight();
-        if (width < 1 || height < 1 || outputWidth < width || outputHeight < height
-                || color.getImage().getMultiSamples() > 1 || camera.isParallelProjection()) {
-            throw new IllegalArgumentException("FSR2 requires perspective, single-sample inputs and output >= render size");
-        }
-        for (Texture2D input : new Texture2D[]{depth, motion, reactive, composition}) {
-            if (input != null && (input.getImage().getWidth() != width || input.getImage().getHeight() != height
-                    || input.getImage().getMultiSamples() > 1)) {
-                throw new IllegalArgumentException("FSR2 depth, motion and masks must match render dimensions");
-            }
-        }
+        validateInputs(color, depth, motion, reactive, composition, camera, outputWidth, outputHeight);
         int oldFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         try {
             renderer.invalidateState();
@@ -399,77 +318,8 @@ public final class Fsr2OpenGLBackend implements TemporalUpscalingBackend {
                 GL30.glClearBufferfv(GL11.GL_COLOR, 0, new float[]{-1, 1e8f, 0, 0});
                 clear(surfaces.get("reconstructed_previous_nearest_depth"), 1, rw, rh);
             }
-            bindings.clear();
-            for (Map.Entry<String, Surface> item : surfaces.entrySet()) {
-                map(item.getKey(), item.getValue());
-            }
-            int next = frame & 1;
-            map("lock_status", surfaces.get("lock" + (1 - next)));
-            bindings.put("rw_lock_status", surfaces.get("lock" + next));
-            map("internal_upscaled_color", surfaces.get("internal" + (1 - next)));
-            bindings.put("rw_internal_upscaled_color", surfaces.get("internal" + next));
-            map("rcas_input", surfaces.get("internal" + next));
-            map("luma_history", surfaces.get("luma" + (1 - next)));
-            bindings.put("rw_luma_history", surfaces.get("luma" + next));
-            map("dilated_motion_vectors", surfaces.get("motion" + next));
-            map("previous_dilated_motion_vectors", surfaces.get("motion" + (1 - next)));
-            map("reactive_mask", surfaces.get("resolved_reactive"));
-            map("user_reactive", surfaces.get("zero"));
-            bindings.put("rw_reactive_mask", surfaces.get("resolved_reactive"));
-            bindings.put("rw_resolved_motion", surfaces.get("resolved_motion"));
-            map("input_motion_vectors", surfaces.get("resolved_motion"));
-            map("transparency_and_composition_mask", surfaces.get("zero"));
-            bindings.put("rw_img_mip_shading_change", surfaces.get("imgMips"));
-            bindings.put("rw_img_mip_5", surfaces.get("imgMips"));
-            bindExternal(renderer, "input_color_jittered", color);
-            bindExternal(renderer, "input_depth", depth);
-            bindExternal(renderer, "user_motion", motion);
-            if (reactive != null) {
-                bindExternal(renderer, "user_reactive", reactive);
-            }
-            if (composition != null) {
-                bindExternal(renderer, "transparency_and_composition_mask", composition);
-            }
-            ByteBuffer cb = BufferUtils.createByteBuffer(128);
-            for (int value : new int[]{rw, rh, rw, rh, ow, oh, rw, rh, Math.max(1, rw / 32), Math.max(1, rh / 32), 4, frame}) {
-                cb.putInt(value);
-            }
-            float near = camera.getFrustumNear();
-            float far = camera.getFrustumFar();
-            cb.putFloat(far / (far - near)).putFloat(-far * near / (far - near));
-            cb.putFloat(1 / camera.getProjectionMatrix().m00).putFloat(1 / camera.getProjectionMatrix().m11);
-            cb.putFloat(jitterPixels.x).putFloat(jitterPixels.y);
-            cb.putFloat(-1).putFloat(-1);
-            cb.putFloat((float) rw / ow).putFloat((float) rh / oh);
-            cb.putFloat(0).putFloat(0);
-            cb.putFloat(1).putFloat(1).putFloat(1 / camera.getProjectionMatrix().m11);
-            cb.putFloat(Math.max(1, (int) (8.0 * ow * ow / ((double) rw * rw))));
-            cb.putFloat(Math.max(0, Math.min(1, deltaSeconds))).putFloat(1).putFloat(1).putFloat(0);
-            constants(0, cb);
-            int gx = (rw + 63) / 64;
-            int gy = (rh + 63) / 64;
-            ByteBuffer spd = BufferUtils.createByteBuffer(32);
-            spd.putInt(Math.min(12, 31 - Integer.numberOfLeadingZeros(Math.max(rw, rh))))
-                    .putInt(gx * gy).putInt(0).putInt(0).putInt(rw).putInt(rh).putLong(0);
-            constants(1, spd);
-            ByteBuffer rcas = BufferUtils.createByteBuffer(16);
-            rcas.putFloat((float) Math.pow(2, -(2 - 2 * sharpness))).putInt(0).putInt(0).putInt(0);
-            constants(2, rcas);
-            clear(surfaces.get("spd_global_atomic"), 0, 1, 1);
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
-            for (String pass : PASSES) {
-                renderer.pushDebugGroup("FSR2/" + pass);
-                try {
-                    int x = pass.equals("compute_luminance_pyramid") ? gx : pass.equals("rcas") ? (ow + 15) / 16
-                            : pass.equals("accumulate") ? (ow + 7) / 8 : (rw + 7) / 8;
-                    int y = pass.equals("compute_luminance_pyramid") ? gy : pass.equals("rcas") ? (oh + 15) / 16
-                            : pass.equals("accumulate") ? (oh + 7) / 8 : (rh + 7) / 8;
-                    dispatch(pass, x, y);
-                } finally {
-                    renderer.popDebugGroup();
-                }
-            }
-            frame++;
+            execute(renderer, color, depth, motion, reactive, composition, camera,
+                    jitterPixels, deltaSeconds, sharpness);
             return result;
         } finally {
             for (int i = 0; i < 32; i++) {

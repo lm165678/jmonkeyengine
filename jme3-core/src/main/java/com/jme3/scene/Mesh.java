@@ -181,6 +181,7 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
     private float lineWidth = DEFAULT_LINE_WIDTH;
 
     private transient int vertexArrayID = DEFAULT_VERTEX_ARRAY_ID;
+    private transient com.jme3.util.ChangeTracker drawChanges;
 
     private int vertCount = DEFAULT_VERT_COUNT;
     private int elementCount = DEFAULT_ELEMENT_COUNT;
@@ -202,6 +203,39 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
     }
 
     /**
+     * Observes topology, buffer membership, LOD bindings and draw-count edits.
+     * VertexBuffer contents retain their own update notifications. Mutate on the
+     * preparation thread before submitting draws. Do not modify getBuffers() or
+     * getBufferList() directly; use setBuffer/clearBuffer. The tracker is allocated
+     * on first subscription and is not copied to cloned meshes.
+     * <pre>{@code
+     * // 第一步：创建记录时订阅，稳定帧不扫描网格成员。
+     * var changes = mesh.getDrawChanges();
+     * var dirty = new java.util.concurrent.atomic.AtomicBoolean();
+     * Runnable invalidate = () -> dirty.set(true);
+     * changes.addListener(invalidate);
+     * // 第二步：通过网格 API 修改结构；顶点内容通过 updateData 发布。
+     * mesh.setMode(Mesh.Mode.Points);
+     * mesh.updateCounts();
+     * // 第三步：记录销毁时解除订阅。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @return lazily allocated owner-thread structural change source
+     */
+    public com.jme3.util.ChangeTracker getDrawChanges() {
+        if (drawChanges == null) {
+            drawChanges = new com.jme3.util.ChangeTracker();
+        }
+        return drawChanges;
+    }
+
+    private void drawChanged() {
+        if (drawChanges != null) {
+            drawChanges.invalidate();
+        }
+    }
+
+    /**
      * Create a shallow clone of this Mesh. The {@link VertexBuffer vertex
      * buffers} are shared between this and the clone mesh, the rest
      * of the data is cloned.
@@ -212,6 +246,7 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
     public Mesh clone() {
         try {
             Mesh clone = (Mesh) super.clone();
+            clone.drawChanges = null;
             clone.meshBound = meshBound.clone();
             clone.collisionTree = collisionTree != null ? collisionTree : null;
             clone.buffers = buffers.clone();
@@ -239,6 +274,7 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
     public Mesh deepClone() {
         try {
             Mesh clone = (Mesh) super.clone();
+            clone.drawChanges = null;
             clone.meshBound = meshBound != null ? meshBound.clone() : null;
 
             // TODO: Collision tree cloning
@@ -313,6 +349,7 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
     public Mesh jmeClone() {
         try {
             Mesh clone = (Mesh) super.clone();
+            clone.drawChanges = null;
             clone.vertexArrayID = DEFAULT_VERTEX_ARRAY_ID;
             return clone;
         } catch (CloneNotSupportedException ex) {
@@ -529,10 +566,16 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
     /**
      * Set the LOD (level of detail) index buffers on this mesh.
      *
+     * The array is copied; changing the caller's array does not change this
+     * mesh. Call this setter again to publish changed LOD bindings.
+     *
      * @param lodLevels The LOD levels to set
      */
     public void setLodLevels(VertexBuffer[] lodLevels) {
-        this.lodLevels = lodLevels;
+        if (!java.util.Arrays.equals(this.lodLevels, lodLevels)) {
+            this.lodLevels = lodLevels == null ? null : lodLevels.clone();
+            drawChanged();
+        }
     }
 
     /**
@@ -614,7 +657,10 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
      * @see Mode
      */
     public void setMode(Mode mode) {
-        this.mode = mode;
+        if (this.mode != mode) {
+            this.mode = mode;
+            drawChanged();
+        }
         updateCounts();
     }
 
@@ -677,7 +723,10 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
         if (lineWidth < 1f) {
             throw new IllegalArgumentException("lineWidth must be greater than or equal to 1.0");
         }
-        this.lineWidth = lineWidth;
+        if (this.lineWidth != lineWidth) {
+            this.lineWidth = lineWidth;
+            drawChanged();
+        }
     }
 
     /**
@@ -745,6 +794,7 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
         // adding buffer directly so that no update counts is forced
         buffers.put(Type.InterleavedData.ordinal(), allData);
         buffersList.add(allData);
+        drawChanged();
 
         for (int vert = 0; vert < getVertexCount(); vert++) {
             for (int i = 0; i < vbs.size(); i++) {
@@ -843,6 +893,9 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
      * {@link #setInterleaved() interleaved} format.
      */
     public void updateCounts() {
+        int oldVertices = vertCount;
+        int oldElements = elementCount;
+        int oldInstances = instanceCount;
         if (getBuffer(Type.InterleavedData) != null) {
             throw new IllegalStateException("Should update counts before interleave");
         }
@@ -858,6 +911,9 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
             elementCount = computeNumElements(vertCount);
         }
         instanceCount = computeInstanceCount();
+        if (oldVertices != vertCount || oldElements != elementCount || oldInstances != instanceCount) {
+            drawChanged();
+        }
     }
 
     /**
@@ -1084,6 +1140,7 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
 
         buffers.put(vb.getBufferType().ordinal(), vb);
         buffersList.add(vb);
+        drawChanged();
         updateCounts();
     }
 
@@ -1098,6 +1155,7 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
         VertexBuffer vb = buffers.remove(type.ordinal());
         if (vb != null) {
             buffersList.remove(vb);
+            drawChanged();
             updateCounts();
         }
     }
@@ -1545,7 +1603,10 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
      * @param patchVertexCount the desired count
      */
     public void setPatchVertexCount(int patchVertexCount) {
-        this.patchVertexCount = patchVertexCount;
+        if (this.patchVertexCount != patchVertexCount) {
+            this.patchVertexCount = patchVertexCount;
+            drawChanged();
+        }
     }
 
     /**
@@ -1694,6 +1755,7 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
     @Override
     @SuppressWarnings("unchecked")
     public void read(JmeImporter im) throws IOException {
+        drawChanged();
         InputCapsule in = im.getCapsule(this);
         meshBound = (BoundingVolume) in.readSavable("modelBound", null);
         vertCount = in.readInt("vertCount", DEFAULT_VERT_COUNT);

@@ -1,0 +1,103 @@
+{
+  "origins": [
+    {
+      "class": "com.jme3.renderer.vulkan.VulkanDrv",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\renderer\\vulkan\\VulkanDrv.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\renderer\\vulkan\\VulkanDrv.class",
+      "same_origin": true,
+      "sha256": "d33e0dc6b0f360c88744f17fbfed1f9fb153f39e76841550dbf07e806ed07d56",
+      "historical_sha256": "d33e0dc6b0f360c88744f17fbfed1f9fb153f39e76841550dbf07e806ed07d56",
+      "same_current_bytes": true
+    },
+    {
+      "class": "com.jme3.renderer.vulkan.VulkanLegacyAdapter",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\renderer\\vulkan\\VulkanLegacyAdapter.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\renderer\\vulkan\\VulkanLegacyAdapter.class",
+      "same_origin": true,
+      "sha256": "febb884dfbabbc14db64fff3c32966233ce1e709d0f1d82bd843dbe2607661d2",
+      "historical_sha256": "febb884dfbabbc14db64fff3c32966233ce1e709d0f1d82bd843dbe2607661d2",
+      "same_current_bytes": true
+    },
+    {
+      "class": "com.jme3.renderer.vulkan.VulkanRetainedMaterial",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\renderer\\vulkan\\VulkanRetainedMaterial.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\renderer\\vulkan\\VulkanRetainedMaterial.class",
+      "same_origin": true,
+      "sha256": "5fbfeb7728f3cbc1669e3f4e0a7d72ee61884236ba6a220ce8b7f485c16740d9",
+      "historical_sha256": "5fbfeb7728f3cbc1669e3f4e0a7d72ee61884236ba6a220ce8b7f485c16740d9",
+      "same_current_bytes": true
+    },
+    {
+      "class": "com.jme3.renderer.vulkan.VulkanDrawCache",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-baseline-snapshot-20261207\\classes-9\\com\\jme3\\renderer\\vulkan\\VulkanDrawCache.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-baseline-snapshot-20261207\\classes-9\\com\\jme3\\renderer\\vulkan\\VulkanDrawCache.class",
+      "same_origin": true,
+      "sha256": "93c206c07d789d5ab64d5a43ac70eb4b82b9953d0944209344a5fef18589f1f4",
+      "historical_sha256": "93c206c07d789d5ab64d5a43ac70eb4b82b9953d0944209344a5fef18589f1f4",
+      "same_current_bytes": true
+    },
+    {
+      "class": "com.jme3.scene.Mesh",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-baseline-snapshot-20261207\\classes-2\\com\\jme3\\scene\\Mesh.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-baseline-snapshot-20261207\\classes-2\\com\\jme3\\scene\\Mesh.class",
+      "same_origin": true,
+      "sha256": "c79c77c7119df1c110912b056b8ac35d901810b814c5308603ff7c37a0078cd5",
+      "historical_sha256": "c79c77c7119df1c110912b056b8ac35d901810b814c5308603ff7c37a0078cd5",
+      "same_current_bytes": true
+    },
+    {
+      "class": "com.jme3.scene.Geometry",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-baseline-snapshot-20261207\\classes-2\\com\\jme3\\scene\\Geometry.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-baseline-snapshot-20261207\\classes-2\\com\\jme3\\scene\\Geometry.class",
+      "same_origin": true,
+      "sha256": "22cf7c8529fd6542b46767099b0fa61f39f019fb5e4533ca9bf5aa153e231e57",
+      "historical_sha256": "22cf7c8529fd6542b46767099b0fa61f39f019fb5e4533ca9bf5aa153e231e57",
+      "same_current_bytes": true
+    },
+    {
+      "class": "com.jme3.shader.Shader",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\shader\\Shader.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\shader\\Shader.class",
+      "same_origin": true,
+      "sha256": "ddb06a8dcfa968ab622cb6e166a42bae1bc90e3280f131e420d27147281083be",
+      "historical_sha256": "ddb06a8dcfa968ab622cb6e166a42bae1bc90e3280f131e420d27147281083be",
+      "same_current_bytes": true
+    },
+    {
+      "class": "com.jme3.shader.Uniform",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\shader\\Uniform.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\com\\jme3\\shader\\Uniform.class",
+      "same_origin": true,
+      "sha256": "f9974083bfffcefa8c798e8de92b8ef51741ea69bb8703bbfdb927bf58852f07",
+      "historical_sha256": "f9974083bfffcefa8c798e8de92b8ef51741ea69bb8703bbfdb927bf58852f07",
+      "same_current_bytes": true
+    },
+    {
+      "class": "jme3tools.rgi.RgiSceneBenchmark",
+      "historical": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v40\\classes\\jme3tools\\rgi\\RgiSceneBenchmark.class",
+      "current_control": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-input-invalidation-v50-ab\\classes\\jme3tools\\rgi\\RgiSceneBenchmark.class",
+      "same_origin": false,
+      "sha256": "b7b6345f96067586e43990c9e962217b1788818bedfe83b5cb56ea22634554da",
+      "historical_sha256": "7993f0f2421a0a7be9d8b5f104237713da7a5c0902bacb3bde4b0c1ddd953c39",
+      "same_current_bytes": false
+    }
+  ],
+  "effective_property_differences": {
+    "output": [
+      "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-input-invalidation-v40-ab/vulkan-current-a",
+      "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-input-invalidation-v50-ab/vulkan-baseline-a"
+    ],
+    "measurementId": [
+      "vulkan-current-a",
+      "vulkan-baseline-a"
+    ]
+  },
+  "limits": "Identical preserved engine class origins verified now; this does not prove historical hashes without an earlier manifest. Benchmark harness is newly compiled and shared by this round.",
+  "harness_abba": {
+    "capture-a": 820.942,
+    "capture-b": 841.326,
+    "historical-a": 856.012,
+    "historical-b": 765.577
+  },
+  "harness_difference": "Additional capture branch executes readbacks after measured samples; normalized javap diff retained at build/rgi-v50-harness-ab/bytecode.diff. Historical harness itself varies 856.012 to 765.577 FPS in ABBA. This does not isolate an OS cause."
+}

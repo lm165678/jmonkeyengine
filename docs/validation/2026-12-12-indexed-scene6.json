@@ -1,0 +1,233 @@
+{
+  "p02": {
+    "gl-before": {
+      "attempts": [
+        0
+      ],
+      "fps": 336.764,
+      "elapsed_ms": 3563.322,
+      "medians_ms": {
+        "frame": 2.8026,
+        "cpu_submit": 2.1402,
+        "platform_gap": 0.6059,
+        "gpu_render": 0.311968,
+        "window_total": 2.8011,
+        "window_application": 2.1467,
+        "window_final_resolve_blit": 0.0634,
+        "window_swap": 0.4544,
+        "window_post_frame": 0.0041,
+        "window_frame_limit": 0.0005,
+        "window_events": 0.022,
+        "window_hdr_lock": 0.0,
+        "window_hdr_unlock": 0.0,
+        "window_hdr_present": 0.0
+      },
+      "rgba_sha256": "af5c694fc8b77729419fea39873e4b9f05561ac7842bcd464859da810291aa6e",
+      "RGB_vs_historical_GL": {
+        "max": 0,
+        "pixels": 0
+      }
+    },
+    "gl-after": {
+      "attempts": [
+        0
+      ],
+      "fps": 299.711,
+      "elapsed_ms": 4003.8621,
+      "medians_ms": {
+        "frame": 2.6076,
+        "cpu_submit": 1.9967,
+        "platform_gap": 0.5487,
+        "gpu_render": 0.30976,
+        "window_total": 2.5995,
+        "window_application": 1.9986,
+        "window_final_resolve_blit": 0.0581,
+        "window_swap": 0.4087,
+        "window_post_frame": 0.004,
+        "window_frame_limit": 0.0003,
+        "window_events": 0.0205,
+        "window_hdr_lock": 0.0,
+        "window_hdr_unlock": 0.0,
+        "window_hdr_present": 0.0
+      },
+      "rgba_sha256": "af5c694fc8b77729419fea39873e4b9f05561ac7842bcd464859da810291aa6e",
+      "RGB_vs_historical_GL": {
+        "max": 0,
+        "pixels": 0
+      }
+    },
+    "vk-after": {
+      "attempts": [
+        0
+      ],
+      "fps": 391.882,
+      "elapsed_ms": 3062.1495,
+      "medians_ms": {
+        "frame": 2.4752,
+        "cpu_submit": 1.7198,
+        "platform_gap": 0.7315,
+        "gpu_render": 0.319264
+      },
+      "rgba_sha256": "8b399bd2e934d58476d483e0d47b2d5cec51cb7f6448f9cd650459ea0b014f78",
+      "RGB_vs_historical_GL": {
+        "max": 7,
+        "pixels": 279
+      }
+    }
+  },
+  "fps1": {
+    "0-gl-before": {
+      "attempts": [
+        0
+      ],
+      "fps": 132.514,
+      "elapsed_ms": 75463.7072,
+      "medians_ms": {
+        "frame": 7.3162,
+        "cpu_submit": 0.5944,
+        "platform_gap": 6.7037
+      },
+      "rgba_sha256": "4f6bb2444f9c3b2d347655acfbcb86b1cc27b092c4b95eccbd7c0ca645c525d7",
+      "warmup": "WARMUP_WALL_DONE seconds=120.006 rendered_frames=13012 remaining_warmup_frames=2000"
+    },
+    "1-gl-after": {
+      "attempts": [
+        0
+      ],
+      "fps": 133.043,
+      "elapsed_ms": 75163.943,
+      "medians_ms": {
+        "frame": 7.3192,
+        "cpu_submit": 0.7376,
+        "platform_gap": 6.6094
+      },
+      "rgba_sha256": "1f1c2dccb5e59246b185b63e95c5e644d0f38ed47376856b7006fe80bd8c7330",
+      "warmup": "WARMUP_WALL_DONE seconds=120.005 rendered_frames=15653 remaining_warmup_frames=2000"
+    },
+    "2-vk-after": {
+      "attempts": [
+        0
+      ],
+      "fps": 786.364,
+      "elapsed_ms": 12716.7637,
+      "medians_ms": {
+        "frame": 1.2339,
+        "cpu_submit": 0.7162,
+        "platform_gap": 0.4992
+      },
+      "rgba_sha256": "c7c7463119ebd4815554f474d42e1af0548c2381a1c26f00c8236b7b636a8d50",
+      "warmup": "WARMUP_WALL_DONE seconds=120.002 rendered_frames=79902 remaining_warmup_frames=2000"
+    },
+    "3-vk-after": {
+      "attempts": [
+        3221225477,
+        0
+      ],
+      "fps": 636.461,
+      "elapsed_ms": 15711.8696,
+      "medians_ms": {
+        "frame": 1.5855,
+        "cpu_submit": 0.9352,
+        "platform_gap": 0.6396
+      },
+      "rgba_sha256": "4861191557372ded2ebfc57b1028f98f868642447e11742a643f7355b0ae6918",
+      "warmup": "WARMUP_WALL_DONE seconds=120.001 rendered_frames=65983 remaining_warmup_frames=2000"
+    },
+    "4-gl-after": {
+      "attempts": [
+        0
+      ],
+      "fps": 594.563,
+      "elapsed_ms": 16819.07,
+      "medians_ms": {
+        "frame": 1.5562,
+        "cpu_submit": 1.1096,
+        "platform_gap": 0.4209
+      },
+      "rgba_sha256": "001dce5401f3e88c14cab90edb2af660201480e65ccf6ca21dd6e16555ee1563",
+      "warmup": "WARMUP_WALL_DONE seconds=120.000 rendered_frames=49355 remaining_warmup_frames=2000"
+    },
+    "5-gl-before": {
+      "attempts": [
+        0
+      ],
+      "fps": 138.035,
+      "elapsed_ms": 72445.2525,
+      "medians_ms": {
+        "frame": 7.0305,
+        "cpu_submit": 0.5861,
+        "platform_gap": 6.4096
+      },
+      "rgba_sha256": "2591fae63c99e4e6d72c4fb94f93b28aa54fbb493ddddb1cd8339d2dbac7481e",
+      "warmup": "WARMUP_WALL_DONE seconds=120.003 rendered_frames=15730 remaining_warmup_frames=2000"
+    }
+  },
+  "pooled_fps": {
+    "gl-before": 135.218,
+    "gl-after": 217.431,
+    "vk-after": 703.516
+  },
+  "scope": {
+    "scene": "TestScene6.j3o, Forward, 640x360 SDR Display, GPU Scene enabled, Bindless off, bypass true, camera amplitude 0.125, VSync off",
+    "control": "frozen pre-Present GL binaries, build/rgi-present-baseline-20261212, same JVM and assets",
+    "fps1": "sequential ABCCBA, 120s wall warmup + 2000 warmup frames and 10000 measured per process. No GPU queries or window instrumentation. Wall warmup changes the starting camera, so do not compare pixel hashes here. Snapshot of integrated material indexing, before late custom selector guards and additional FSR2 work. Broad run-to-run platform gap variation prevents stable regression claims.",
+    "p02": "500 warmup + 1200 measured, window and GPU diagnostics. platform_gap includes more than Present. Vulkan swap time not independently measured. RGB compares fixed sample positions.",
+    "glfinal": "Isolated GL throughput follow-up with latest frozen classpath, same native Display scene, warmup and sample settings as fps1. No GPU timing or swap probes. Ordered pre, current, current, pre. The first two runs produced no measurements. Treat only complete back-to-back runs as a pair, not a full ABBA series. Linked lightmap overrides in the local Sponza asset reported stale source warnings on both releases."
+  },
+  "glfinal": {
+    "0-gl-before": {
+      "attempts": [
+        0
+      ],
+      "measurement_complete": false,
+      "note": "No complete sample. Excluded regardless of JVM status."
+    },
+    "1-gl-after": {
+      "attempts": [
+        3221225477,
+        0
+      ],
+      "measurement_complete": false,
+      "note": "No complete sample. Excluded regardless of JVM status."
+    },
+    "4-gl-after": {
+      "attempts": [
+        3221225477,
+        0
+      ],
+      "measurement_complete": true,
+      "warmup": "WARMUP_WALL_DONE seconds=120.002 rendered_frames=15227 remaining_warmup_frames=2000",
+      "fps": 130.84,
+      "elapsed_ms": 76429.1533,
+      "medians_ms": {
+        "frame": 7.3806,
+        "cpu_submit": 0.6448,
+        "platform_gap": 6.7133
+      },
+      "percentile95_ms": {
+        "frame": 10.2115,
+        "cpu_submit": 1.0771,
+        "platform_gap": 9.2581
+      }
+    },
+    "5-gl-before": {
+      "attempts": [
+        0
+      ],
+      "measurement_complete": true,
+      "warmup": "WARMUP_WALL_DONE seconds=120.005 rendered_frames=15536 remaining_warmup_frames=2000",
+      "fps": 135.47,
+      "elapsed_ms": 73816.9277,
+      "medians_ms": {
+        "frame": 7.1342,
+        "cpu_submit": 0.5886,
+        "platform_gap": 6.515
+      },
+      "percentile95_ms": {
+        "frame": 9.8372,
+        "cpu_submit": 1.0257,
+        "platform_gap": 8.9258
+      }
+    }
+  }
+}

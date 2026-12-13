@@ -37,16 +37,16 @@ import com.jme3.renderer.Camera;
 import com.jme3.renderer.RenderManager;
 import com.jme3.system.Timer;
 
-import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <code>UniformBindingManager</code> helps {@link RenderManager} to manage
  * {@link UniformBinding uniform bindings}.
- * 
+ *
  * The {@link #updateUniformBindings(com.jme3.shader.Shader)} method will update
  * a given list of uniforms based on the current state
  * of the manager.
- * 
+ *
  * @author Kirill Vainer
  */
 public class UniformBindingManager {
@@ -89,7 +89,18 @@ public class UniformBindingManager {
      * @param shader (not null)
      */
     public void updateUniformBindings(Shader shader) {
-        ArrayList<Uniform> params = shader.getBoundUniforms();
+        updateUniformBindings(shader.getBoundUniformsView());
+    }
+
+    /**
+     * Updates a backend-selected automatic binding list, leaving other values intact.
+     * Consume it on the rendering owner thread after setting the current world and
+     * camera state. See {@link com.jme3.renderer.Renderer#getShaderUniformBindings}
+     * for the complete selection/fallback example. The Shader overload retains the
+     * established behavior of updating every automatic binding.
+     * @param params automatic uniforms selected for this draw, not null
+     */
+    public void updateUniformBindings(List<Uniform> params) {
         for (int i = 0; i < params.size(); i++) {
             Uniform u = params.get(i);
             switch (u.getBinding()) {
@@ -225,7 +236,7 @@ public class UniformBindingManager {
      * Internal use only. Sets the world matrix to use for future
      * rendering. This has no effect unless objects are rendered manually
      * using {@link Material#render(com.jme3.scene.Geometry, com.jme3.renderer.RenderManager) }.
-     * 
+     *
      * @param mat The world matrix to set
      */
     public void setWorldMatrix(Matrix4f mat) {
@@ -235,7 +246,7 @@ public class UniformBindingManager {
     /**
      * Set the timer that should be used to query the time based
      * {@link UniformBinding}s for material world parameters.
-     * 
+     *
      * @param timer The timer to query time world parameters
      */
     public void setTimer(com.jme3.system.Timer timer) {
@@ -262,11 +273,11 @@ public class UniformBindingManager {
         this.viewWidth = viewWidth;
         this.viewHeight = viewHeight;
     }
- 
+
     /**
      *  Internal use only.  Called by the RenderManager at the beginning of a
      *  new application frame.
-     */   
+     */
     public void newFrame() {
         // Avoid per-material Float allocations and lock in the
         // time for this frame to avoid inter-frame drift.

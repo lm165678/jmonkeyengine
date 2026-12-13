@@ -13,6 +13,9 @@
   comparisons, remind the user of the roadmap's P0 Windows presentation
   baseline. Separate frame submission, GPU rendering and presentation before
   attributing frame-time differences to the scene.
+- For UE4 and Godot implementation comparisons, read the local sources at
+  `H:/Sources/UnrealEngine4.27.2` and `H:/Sources/godot-master`; do not use online
+  source copies. Check the local version before attributing behavior to a release.
 - For SDK work, also read the sibling SDK files below. Its `DEV_HANDOFF.md`
   contains the Lemur/dual-GUI and coding/scene Agent backlog. Remind the user of
   relevant pending items when resuming that area. Plans are not implemented

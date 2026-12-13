@@ -77,9 +77,28 @@ import static com.jme3.util.LWJGLBufferAllocator.PROPERTY_CONCURRENT_BUFFER_ALLO
 
 /**
  * A LWJGL implementation of a graphics context.
+ *
+ * <p>Graphics debugging is disabled by default. When enabled on desktop GL
+ * with ARB_debug_output, the context owns a synchronous callback: registration,
+ * detachment and release occur on the current context's thread. Every context
+ * restart installs a fresh callback. Unsupported contexts retain their existing
+ * debug checks without a native callback. Debug-off adds no per-frame work.</p>
+ *
+ * <pre>{@code
+ * // 第一步：在启动前配置；默认 false，性能对照应使用相同设置。
+ * settings.setGraphicsDebug(true);
+ * application.setSettings(settings);
+ * application.start();
+ * // 第二步：无需应用手动注册或释放 GL 回调；窗口线程持有它。
+ * // 第三步：正常 stop/restart 会在旧 context 仍 current 时注销，
+ * // 再释放回调；重建时在新 context 上重新注册。不要跨线程手动释放。
+ * application.stop();
+ * }</pre>
  */
 public abstract class LwjglContext implements JmeContext {
     protected boolean useAngle = false;
+    // Capability of this context, independent of the current window encoder.
+    boolean defaultFramebufferSupportsSrgb;
 
     private static final Logger logger = Logger.getLogger(LwjglContext.class.getName());
     private static final String CONCURRENT_LWJGL_BUFFER_ALLOCATOR_CLASS =
@@ -130,6 +149,51 @@ public abstract class LwjglContext implements JmeContext {
 
     protected Renderer renderer;
     protected SystemListener listener;
+
+    private final LwjglDebugCallbackLifecycle<LwjglGLDebugOutputHandler> debugCallback =
+            new LwjglDebugCallbackLifecycle<>();
+    private static final LwjglDebugCallbackLifecycle.Bridge<LwjglGLDebugOutputHandler> DEBUG_CALLBACK_BRIDGE =
+            new LwjglDebugCallbackLifecycle.Bridge<LwjglGLDebugOutputHandler>() {
+                @Override
+                public void enableSynchronous() {
+                    GL11.glEnable(ARBDebugOutput.GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
+                }
+
+                @Override
+                public LwjglGLDebugOutputHandler create() {
+                    return new LwjglGLDebugOutputHandler();
+                }
+
+                @Override
+                public void register(LwjglGLDebugOutputHandler callback) {
+                    ARBDebugOutput.glDebugMessageCallbackARB(callback, 0);
+                }
+
+                @Override
+                public void unregister() {
+                    ARBDebugOutput.glDebugMessageCallbackARB(null, 0);
+                }
+
+                @Override
+                public void free(LwjglGLDebugOutputHandler callback) {
+                    callback.free();
+                }
+            };
+
+    /**
+     * Detaches the owned callback before native destruction on the context owner.
+     * The supplied action must destroy the currently owned native context before
+     * returning. Failed detachment never frees a still-registered callback; a
+     * successful native destruction then allows release without another GL call.
+     */
+    protected final void destroyContextWithDebugCallback(Runnable nativeDestroy) {
+        debugCallback.destroyContext(nativeDestroy);
+    }
+
+    /** Detaches and releases the callback while the owning context remains current. */
+    protected final void releaseDebugCallback() {
+        debugCallback.close();
+    }
 
     /**
      * Accesses the listener that receives events related to this context.
@@ -251,9 +315,8 @@ public abstract class LwjglContext implements JmeContext {
                     glfbo = (GLFbo) GLTracer.createDesktopGlTracer(glfbo, GLFbo.class);
                 }
 
-                if (capabilities.GL_ARB_debug_output && settings.isGraphicsDebug()) {
-                    ARBDebugOutput.glDebugMessageCallbackARB(new LwjglGLDebugOutputHandler(), 0);
-                }
+                debugCallback.install(settings.isGraphicsDebug(), capabilities.GL_ARB_debug_output,
+                        DEBUG_CALLBACK_BRIDGE);
 
             } else {
                 final GLESCapabilities capabilities = GLES.createCapabilities();
@@ -283,14 +346,17 @@ public abstract class LwjglContext implements JmeContext {
             }
             this.renderer = new GLRenderer(gl, glext, glfbo);
             if (this.settings.isGraphicsDebug()) ((GLRenderer)this.renderer).setDebugEnabled(true);
+        } else if (!useAngle) {
+            final GLCapabilities capabilities = createCapabilities(true);
+            debugCallback.install(settings.isGraphicsDebug(), capabilities.GL_ARB_debug_output,
+                    DEBUG_CALLBACK_BRIDGE);
         }
         this.renderer.initialize();
 
- 
-
-        this.renderer.setMainFrameBufferSrgb(!settings.isShaderSrgbOutput()
-                && (getType() == Type.Display || getType() == Type.Canvas)
-                && settings.isGammaCorrection() && isDefaultFramebufferSrgb());
+        defaultFramebufferSupportsSrgb = (getType() == Type.Display || getType() == Type.Canvas)
+                && settings.isGammaCorrection() && this.renderer.getCaps().contains(Caps.Srgb)
+                && this.renderer.getCaps().contains(Caps.SrgbWriteControl) && isDefaultFramebufferSrgb();
+        this.renderer.setMainFrameBufferSrgb(defaultFramebufferSupportsSrgb && !settings.isShaderSrgbOutput());
         this.renderer.setLinearizeSrgbImages(settings.isGammaCorrection());
 
         if (first) {

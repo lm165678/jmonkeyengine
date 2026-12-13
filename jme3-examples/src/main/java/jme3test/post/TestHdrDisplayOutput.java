@@ -10,6 +10,7 @@ import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
 import com.jme3.post.WorldSettings;
 import com.jme3.post.WorldSettings.DisplayOutput;
+import com.jme3.renderer.rgi.RGIPresent;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -23,16 +24,20 @@ import java.util.Arrays;
 
 /**
  * Shows a linear shadow ramp (bottom) and highlights up to 8x SDR white (top).
- * Native output requires Windows HDR, standalone LWJGL3 desktop OpenGL and
- * floating-point color buffers with WGL_NV_DX_interop2 on the active adapter.
+ * Native output requires Windows HDR and a standalone window. The default
+ * OpenGL path needs WGL_NV_DX_interop2. With jme3-vulkan on the runtime
+ * classpath, add --vulkan to use an FP16 scRGB swapchain instead.
  * Press H to toggle the requested display output.
  * Run {@code gradlew :jme3-examples:hdrDisplayOutputSmoke} on an HDR-enabled display
  * to verify HDR, SDR, and restoration. Pass --verify-sdr to verify automatic
  * fallback on an SDR display, or --fullscreen to exercise fullscreen.
  * Pass --verify-world to verify HDR and SDR overrides from a serialized scene.
+ * For this check on Vulkan, run
+ * {@code gradlew :jme3-examples:hdrDisplayOutputSmoke -PvulkanDisplay -PverifyWorldOutput}.
  *
  * <pre>{@code
- * // 第一步：Windows 开启 HDR，创建独立的 LWJGL3 窗口。
+ * // 第一步：Windows 开启 HDR，选择独立窗口后端。示例默认使用 OpenGL。
+ * settings.setRenderer(AppSettings.VULKAN_10);
  * settings.setGammaCorrection(true);
  * settings.setHdrDisplayOutput(true);
  * app.setSettings(settings);
@@ -63,7 +68,8 @@ public class TestHdrDisplayOutput extends SimpleApplication {
             settings.setFullscreen(true);
         }
         settings.setAudioRenderer(null);
-        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        settings.setRenderer(Arrays.asList(args).contains("--vulkan")
+                ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setGammaCorrection(true);
         settings.setHdrDisplayOutput(!app.verifyWorld);
         app.setSettings(settings);
@@ -110,7 +116,7 @@ public class TestHdrDisplayOutput extends SimpleApplication {
         if (!verify && !verifySdr) {
             return;
         }
-        boolean active = ((LwjglWindow) context).isHdrDisplayOutputActive();
+        boolean active = isHdrActive();
         switch (++frame) {
             case 12:
                 checkOutput(active, !verifySdr);
@@ -130,8 +136,16 @@ public class TestHdrDisplayOutput extends SimpleApplication {
         }
     }
 
+    private boolean isHdrActive() {
+        if (context instanceof LwjglWindow) {
+            return ((LwjglWindow) context).isHdrDisplayOutputActive();
+        }
+        RGIPresent.Surface surface = context.getRGIPresent().getSurface();
+        return surface.backend == RGIPresent.Backend.VULKAN && surface.encoding == RGIPresent.ColorEncoding.SCRGB;
+    }
+
     private void verifyWorldOutput() {
-        boolean active = ((LwjglWindow) context).isHdrDisplayOutputActive();
+        boolean active = isHdrActive();
         switch (++frame) {
             case 12:
                 checkOutput(active, false);

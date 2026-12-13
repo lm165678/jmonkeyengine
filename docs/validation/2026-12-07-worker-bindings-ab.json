@@ -1,0 +1,205 @@
+{
+  "summary": {
+    "reference": {
+      "fps": 1012.8611949747522,
+      "frame_ms": 0.9873021149999999
+    },
+    "candidate": {
+      "fps": 934.39505778271,
+      "frame_ms": 1.07021114
+    },
+    "baseline": {
+      "fps": 951.2412475936093,
+      "frame_ms": 1.05125803
+    }
+  },
+  "runs": [
+    {
+      "label": "opengl-reference-a",
+      "backend": "opengl",
+      "variant": "reference",
+      "repeat": "a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings\\opengl-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings-ab\\opengl-reference-a.args",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean": 0.96376495,
+          "median": 0.9041,
+          "p95": 1.2503
+        },
+        "cpu-submit": {
+          "mean": 0.96011003,
+          "median": 0.9013,
+          "p95": 1.2439
+        },
+        "gpu-render": {
+          "mean": 0.9627396064,
+          "median": 0.416448,
+          "p95": 3.50128
+        },
+        "platform-gap": {
+          "mean": 0.00365492,
+          "median": 0.0027,
+          "p95": 0.008
+        }
+      }
+    },
+    {
+      "label": "vulkan-candidate-a",
+      "backend": "vulkan",
+      "variant": "candidate",
+      "repeat": "a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings-ab\\vulkan-candidate-a.args",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean": 1.06102014,
+          "median": 0.9694,
+          "p95": 1.478
+        },
+        "cpu-submit": {
+          "mean": 1.04925339,
+          "median": 0.9587,
+          "p95": 1.4602
+        },
+        "gpu-render": {
+          "mean": 0.4326672896,
+          "median": 0.425376,
+          "p95": 0.433216
+        },
+        "platform-gap": {
+          "mean": 0.01176675,
+          "median": 0.0103,
+          "p95": 0.0184
+        }
+      }
+    },
+    {
+      "label": "vulkan-baseline-a",
+      "backend": "vulkan",
+      "variant": "baseline",
+      "repeat": "a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-hybrid-final\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings-ab\\vulkan-baseline-a.args",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean": 1.05736791,
+          "median": 0.94735,
+          "p95": 1.5299
+        },
+        "cpu-submit": {
+          "mean": 1.04630137,
+          "median": 0.9376,
+          "p95": 1.5145
+        },
+        "gpu-render": {
+          "mean": 0.425404816,
+          "median": 0.41904,
+          "p95": 0.425952
+        },
+        "platform-gap": {
+          "mean": 0.01106654,
+          "median": 0.0096,
+          "p95": 0.0182
+        }
+      }
+    },
+    {
+      "label": "vulkan-baseline-b",
+      "backend": "vulkan",
+      "variant": "baseline",
+      "repeat": "b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-hybrid-final\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings-ab\\vulkan-baseline-b.args",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean": 1.04514815,
+          "median": 0.95605,
+          "p95": 1.4407
+        },
+        "cpu-submit": {
+          "mean": 1.03398999,
+          "median": 0.9459,
+          "p95": 1.4235
+        },
+        "gpu-render": {
+          "mean": 0.425719216,
+          "median": 0.418784,
+          "p95": 0.426176
+        },
+        "platform-gap": {
+          "mean": 0.01115816,
+          "median": 0.0098,
+          "p95": 0.0178
+        }
+      }
+    },
+    {
+      "label": "vulkan-candidate-b",
+      "backend": "vulkan",
+      "variant": "candidate",
+      "repeat": "b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings-ab\\vulkan-candidate-b.args",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean": 1.07940214,
+          "median": 0.9845,
+          "p95": 1.5249
+        },
+        "cpu-submit": {
+          "mean": 1.06812323,
+          "median": 0.97455,
+          "p95": 1.5089
+        },
+        "gpu-render": {
+          "mean": 0.4297791552,
+          "median": 0.422432,
+          "p95": 0.42864
+        },
+        "platform-gap": {
+          "mean": 0.01127891,
+          "median": 0.0098,
+          "p95": 0.0182
+        }
+      }
+    },
+    {
+      "label": "opengl-reference-b",
+      "backend": "opengl",
+      "variant": "reference",
+      "repeat": "b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings\\opengl-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-worker-bindings-ab\\opengl-reference-b.args",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean": 1.01083928,
+          "median": 0.9495,
+          "p95": 1.3132
+        },
+        "cpu-submit": {
+          "mean": 1.00702579,
+          "median": 0.9466,
+          "p95": 1.3054
+        },
+        "gpu-render": {
+          "mean": 1.0096596704,
+          "median": 0.4152,
+          "p95": 3.726944
+        },
+        "platform-gap": {
+          "mean": 0.00381349,
+          "median": 0.0028,
+          "p95": 0.0085
+        }
+      }
+    }
+  ],
+  "notes": "Scene6 static Forward offscreen 640x360; 8000 warmup, 10000 samples. Bypass=true. 2 native workers. All captures match own-backend saved reference; existing cross-backend differences remain. No presentation acceptance."
+}

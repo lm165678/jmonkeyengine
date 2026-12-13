@@ -18,6 +18,7 @@ import org.lwjgl.opengles.GLES;
 import org.lwjgl.opengles.GLESCapabilities;
 import org.lwjgl.opengles.GLES20;
 import org.lwjgl.opengles.GLES30;
+import org.lwjgl.opengles.GLES31;
 import org.lwjgl.opengles.EXTDisjointTimerQuery;
 import org.lwjgl.system.MemoryUtil;
 
@@ -387,6 +388,106 @@ public class LwjglGLES extends LwjglRender implements GL, GL2, GLES_30, GLExt, G
     @Override
     public int glGetUniformLocation(int program, String name) {
         return GLES20.glGetUniformLocation(program, name);
+    }
+
+    @Override
+    public void glGetUniformfv(int program, int location, float[] values) {
+        GLES20.glGetUniformfv(program, location, values);
+    }
+
+    @Override
+    public void glGetUniformiv(int program, int location, int[] values) {
+        GLES20.glGetUniformiv(program, location, values);
+    }
+
+    @Override
+    public String glGetActiveUniform(int program, int index, IntBuffer size, IntBuffer type) {
+        if (size == null || type == null || !size.isDirect() || !type.isDirect()
+                || size.isReadOnly() || type.isReadOnly() || !size.hasRemaining() || !type.hasRemaining()) {
+            throw new IllegalArgumentException("Uniform reflection requires writable direct size/type buffers");
+        }
+        return GLES20.glGetActiveUniform(program, index, size, type);
+    }
+
+    @Override
+    public void glGetActiveUniforms(int program, IntBuffer indices, int pname, IntBuffer values) {
+        if (!GLES.getCapabilities().GLES30) {
+            throw new UnsupportedOperationException("Uniform-property reflection requires GLES 3.0");
+        }
+        if (indices == null || values == null || !indices.isDirect() || !values.isDirect()
+                || values.isReadOnly() || !indices.hasRemaining() || values.remaining() < indices.remaining()) {
+            throw new IllegalArgumentException("Uniform reflection requires direct indices and sufficient writable output");
+        }
+        GLES30.glGetActiveUniformsiv(program, indices, pname, values);
+    }
+
+    @Override
+    public void glGetProgramInterface(int program, int programInterface, int pname, IntBuffer values) {
+        if (!GLES.getCapabilities().GLES31) {
+            throw new UnsupportedOperationException("Program-interface reflection requires GLES 3.1");
+        }
+        if (values == null || !values.isDirect() || values.isReadOnly() || !values.hasRemaining()) {
+            throw new IllegalArgumentException("Program reflection requires writable direct output");
+        }
+        GLES31.glGetProgramInterfaceiv(program, programInterface, pname, values);
+    }
+
+    @Override
+    public void glGetProgramResource(int program, int programInterface, int index,
+            IntBuffer properties, IntBuffer values) {
+        if (!GLES.getCapabilities().GLES31) {
+            throw new UnsupportedOperationException("Program-resource properties require GLES 3.1");
+        }
+        if (properties == null || values == null || !properties.isDirect() || !values.isDirect()
+                || values.isReadOnly() || !properties.hasRemaining()
+                || values.remaining() != properties.remaining()) {
+            throw new IllegalArgumentException("Scalar properties require matching direct input/output buffers");
+        }
+        GLES31.glGetProgramResourceiv(program, programInterface, index, properties, null, values);
+    }
+
+    @Override
+    public void glBindBufferRange(int target, int index, int buffer, long offset, long size) {
+        if (!GLES.getCapabilities().GLES30) {
+            throw new UnsupportedOperationException("Indexed buffer ranges require GLES 3.0");
+        }
+        GLES30.glBindBufferRange(target, index, buffer, offset, size);
+    }
+
+    private void requireSamplerObjects() {
+        if (!GLES.getCapabilities().GLES30) {
+            throw new UnsupportedOperationException("Independent samplers require GLES 3.0");
+        }
+    }
+
+    @Override
+    public void glGenSamplers(IntBuffer samplers) {
+        requireSamplerObjects();
+        if (samplers == null || !samplers.isDirect() || samplers.isReadOnly() || !samplers.hasRemaining()) {
+            throw new IllegalArgumentException("Sampler creation requires writable direct output");
+        }
+        GLES30.glGenSamplers(samplers);
+    }
+
+    @Override
+    public void glDeleteSamplers(IntBuffer samplers) {
+        requireSamplerObjects();
+        if (samplers == null || !samplers.isDirect() || !samplers.hasRemaining()) {
+            throw new IllegalArgumentException("Sampler deletion requires direct input");
+        }
+        GLES30.glDeleteSamplers(samplers);
+    }
+
+    @Override
+    public void glSamplerParameteri(int sampler, int pname, int value) {
+        requireSamplerObjects();
+        GLES30.glSamplerParameteri(sampler, pname, value);
+    }
+
+    @Override
+    public void glBindSampler(int unit, int sampler) {
+        requireSamplerObjects();
+        GLES30.glBindSampler(unit, sampler);
     }
 
     @Override

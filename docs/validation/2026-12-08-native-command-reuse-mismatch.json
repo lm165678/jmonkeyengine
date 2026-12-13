@@ -1,0 +1,19 @@
+{
+  "scope": "Temporary VulkanParallelRecorder Snapshot.matches diagnostic on Scene6 Forward offscreen, 640x360, moving camera amplitude 0.125, 1000 warmup and 1500 sampled frames, reusePassCommands/reusePassDispatch enabled",
+  "matchReasons": {
+    "resourceGeneration": 710,
+    "packetLengths": 1198,
+    "commandWords": 8218,
+    "passHeaders": 0,
+    "uploadPayload": 0,
+    "exactMatches": 6341
+  },
+  "firstChangedWord": [
+    {"index": 57, "count": 4566, "operation": "DESCRIPTOR", "field": "VkDescriptorSet handle"},
+    {"index": 453, "count": 1310, "operation": "DESCRIPTOR", "field": "VkDescriptorSet handle"},
+    {"index": 3, "count": 880, "operation": "IMAGE_BARRIER", "field": "VkImage handle"},
+    {"index": 167, "count": 806, "operation": "DESCRIPTOR", "field": "VkDescriptorSet handle"}
+  ],
+  "interpretation": "Most rejected complete native command-buffer snapshots first differ at a descriptor-set handle; a smaller group first differs at an image handle in a barrier. This is stronger evidence than treating camera matrix uploads as the sole reason for zero native-buffer reuse. Stable descriptor and image ownership across GPU slots is required before broad native reuse can be expected. A previous parameter-slot-affinity experiment already regressed Scene6 throughput and should not be repeated unchanged.",
+  "limits": ["Temporary diagnostics add CPU overhead and change FPS; the captured FPS is not a performance A/B result", "These are first-mismatch counts; later fields may also differ", "The instrumented source was restored after the diagnostic"]
+}

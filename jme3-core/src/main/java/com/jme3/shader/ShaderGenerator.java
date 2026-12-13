@@ -156,10 +156,9 @@ public abstract class ShaderGenerator {
 
         generateEndOfMainSection(source, info, type);
 
-        //insert imports backward
-        int insertIndex = sourceDeclaration.length();
+        // The loader orders dependencies before their users.
         for (String importSource : imports.values()) {
-            sourceDeclaration.insert(insertIndex, importSource);
+            sourceDeclaration.append(importSource);
         }
 
         sourceDeclaration.append(source);

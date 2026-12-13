@@ -1,0 +1,23 @@
+{
+  "status": "rejected_and_reverted",
+  "workload": "Scene6 Forward, moving camera amplitude 0.125, 640x360 offscreen",
+  "measurement": "8000 warmup frames, 10000 sample frames, gpuTiming=false, ABBA candidate comparison",
+  "change": "Validate a Shader Program's source once per adjacent run of cached material-sequence Draws",
+  "throughput_fps": {
+    "opengl_bracket_a": 1002.273,
+    "vulkan_baseline_a": 903.794,
+    "vulkan_candidate_a": 903.035,
+    "vulkan_candidate_b": 878.413,
+    "vulkan_baseline_b": 888.868,
+    "opengl_bracket_b": 985.122
+  },
+  "cpu_submit_median_ms": {
+    "vulkan_baseline_a": 0.9885,
+    "vulkan_candidate_a": 0.9962,
+    "vulkan_candidate_b": 1.0249,
+    "vulkan_baseline_b": 1.013
+  },
+  "images": "Nine moving-camera candidate captures matched Vulkan baseline A byte-for-byte in both candidate runs",
+  "limitations": "Offscreen measurement; no Windows presentation or whole-frame GPU timestamp in this trial. Machine throughput drifted during the ABBA run.",
+  "source": "build/rgi-input-invalidation-v38-ab/"
+}

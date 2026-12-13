@@ -59,6 +59,9 @@ final class GLBufferReadback implements BufferReadback {
             throw new IllegalStateException("Snapshot is closed or context was lost");
         }
         int status = ext.glClientWaitSync(fence, 0, 0);
+        if (status == 0x911D) {
+            throw new IllegalStateException("GPU readback fence wait failed (GL_WAIT_FAILED)");
+        }
         return status == 0x911A || status == 0x911C;
     }
 
@@ -96,11 +99,13 @@ final class GLBufferReadback implements BufferReadback {
         }
         if (fence != null) {
             ext.glDeleteSync(fence);
+            fence = null;
         }
         if (buffer != 0) {
             scratch.clear();
             scratch.put(buffer).flip();
             gl.glDeleteBuffers(scratch);
+            buffer = 0;
         }
         invalidate();
     }

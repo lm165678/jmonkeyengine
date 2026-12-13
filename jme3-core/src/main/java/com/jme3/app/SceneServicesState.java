@@ -7,6 +7,7 @@ import com.jme3.material.Material;
 import com.jme3.math.Vector3f;
 import com.jme3.post.WorldSettings;
 import com.jme3.post.WorldSettings.DisplayOutput;
+import com.jme3.post.WorldSettings.SdrOutput;
 import com.jme3.renderer.Limits;
 import com.jme3.scene.*;
 import java.util.*;
@@ -73,6 +74,7 @@ public final class SceneServicesState extends AbstractAppState {
     private final com.jme3.post.WorldSettingsRuntime worldSettings = new com.jme3.post.WorldSettingsRuntime();
     private boolean directionalLightmapsActive;
     private DisplayOutput displayOutput = DisplayOutput.Application;
+    private SdrOutput sdrOutput = SdrOutput.APPLICATION;
     private final ScenePhysicsBridge physics = new ScenePhysicsBridge();
     private final SceneServiceCatalog catalog = new SceneServiceCatalog();
     private final Map<GiProbeVolume, Source> sources = new IdentityHashMap<>();
@@ -124,6 +126,19 @@ public final class SceneServicesState extends AbstractAppState {
         app.getViewPort().setProbeGiFullFallback(selected == null || selected.isProbeGiFullFallback());
         worldSettings.sync(selected, app.getAssetManager(), app.getViewPort(), app.getRenderer().getCaps());
         displayOutput = selected == null ? DisplayOutput.Application : selected.getDisplayOutput();
+        sdrOutput = selected == null ? SdrOutput.APPLICATION : selected.getSdrOutput();
+    }
+
+    /**
+     * Returns the winning world's SDR preferences after the scene update.
+     * Detached worlds and disabled services leave application settings intact.
+     * Query on the application thread at the window's output boundary.
+     *
+     * @return the current scene preferences, or the application fallback
+     * @see WorldSettings#setPostProcessing
+     */
+    public SdrOutput getSdrOutput() {
+        return sdrOutput;
     }
 
     private WorldSettings selectWorld() {
@@ -334,6 +349,7 @@ public final class SceneServicesState extends AbstractAppState {
                 app.getViewPort().setProbeGiFullFallback(true);
             }
             displayOutput = DisplayOutput.Application;
+            sdrOutput = SdrOutput.APPLICATION;
             worldSettings.close();
             closeGi();
             clearLightmaps();
@@ -353,6 +369,7 @@ public final class SceneServicesState extends AbstractAppState {
             app.getViewPort().setProbeGiFullFallback(true);
         }
         displayOutput = DisplayOutput.Application;
+        sdrOutput = SdrOutput.APPLICATION;
         worldSettings.close();
         closeGi();
         clearLightmaps();

@@ -76,6 +76,8 @@ public interface GL4 extends GL3 {
      */
     public static final int GL_SHADER_STORAGE_BUFFER = 0x90D2;
     public static final int GL_SHADER_STORAGE_BLOCK = 0x92E6;
+    public static final int GL_UNIFORM_BLOCK = 0x92E2;
+    public static final int GL_BUFFER_DATA_SIZE = 0x9303;
 
     /**
      *  Accepted by the &lt;pname&gt; parameter of GetIntegerv, GetBooleanv,

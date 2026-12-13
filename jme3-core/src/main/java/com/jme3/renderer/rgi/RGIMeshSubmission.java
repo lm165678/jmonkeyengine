@@ -38,11 +38,13 @@ import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.shader.Shader;
 import com.jme3.shader.bufferobject.BufferObject;
+import java.util.Objects;
 
 /**
  * Adapts scene meshes to resource bindings and explicit draw ranges. LOD,
  * Geometry instancing and legacy hybrid meshes are resolved above the backend.
- * One instance belongs to the Renderer, with no per-draw command allocation.
+ * One instance belongs to each Renderer backend route, with no per-draw command
+ * allocation. Switching routes preserves each adapter's pending shader and state.
  */
 final class RGIMeshSubmission {
     private final RGILegacyBackend device;
@@ -57,7 +59,7 @@ final class RGIMeshSubmission {
             throw new IllegalArgumentException("Renderer requires an RGI asset compatibility bridge");
         }
         bridge = (RGILegacyBridge) device;
-        commands = device.RGIGetCommandContext();
+        commands = Objects.requireNonNull(device.RGIGetCommandContext(), "command context");
     }
 
     void prepareState(RenderState next) {
@@ -97,8 +99,7 @@ final class RGIMeshSubmission {
     private void bind(Mesh mesh, VertexBuffer index, VertexBuffer[] instances) {
         pipeline(mesh, mesh.getMode() == Mesh.Mode.Hybrid ? Mesh.Mode.Triangles : mesh.getMode());
         commands.RGISetShaderBindings(bridge.RGILegacyShaderBindings(shader));
-        commands.RGISetVertexInput(bridge.RGILegacyVertexInput(mesh.getBufferList().getArray(),
-                mesh.getBuffer(VertexBuffer.Type.InterleavedData), instances, index));
+        commands.RGISetVertexInput(bridge.RGILegacyVertexInput(mesh, instances, index));
         bridge.RGILegacyDrawState(mesh.getLineWidth());
     }
 
@@ -111,6 +112,10 @@ final class RGIMeshSubmission {
             throw new RendererException("Mesh instancing is not supported by the video hardware");
         }
         VertexBuffer index = indices(mesh, lod);
+        if (bridge.RGILegacyPreparedDraw(shader, state, mesh, lod, instanceCount, instances, index)) {
+            device.RGIGetStatistics().onMeshDrawn(mesh, lod, instanceCount);
+            return;
+        }
         bind(mesh, index, instances);
         device.RGIGetStatistics().onMeshDrawn(mesh, lod, instanceCount);
         if (index == null) {
@@ -140,8 +145,7 @@ final class RGIMeshSubmission {
     void drawIndirect(Mesh mesh, int lod, BufferObject buffer, long offset,
             int drawCount, VertexBuffer[] instances, BufferObject countBuffer,
             BufferObject statisticsBuffer, int[] sourceVertexCounts) {
-        if (!device.RGIGetCaps().contains(Caps.OpenGL43)) {
-            // The legacy capability is checked only in this compatibility adapter.
+        if (!device.RGIGetCaps().contains(Caps.IndirectDraw) && !device.RGIGetCaps().contains(Caps.OpenGL43)) {
             throw new UnsupportedOperationException("Indirect rendering requires the indirect-draw capability");
         }
         if (buffer == null || offset < 0 || (offset & 3) != 0
@@ -161,10 +165,17 @@ final class RGIMeshSubmission {
         if (mesh.getVertexCount() == 0 || mesh.getTriangleCount() == 0) {
             return;
         }
-        bind(mesh, index, instances);
         RGIBuffer counter = countBuffer == null ? null : bridge.RGILegacyBuffer(countBuffer);
         RGIBuffer statistics = statisticsBuffer == null ? null : bridge.RGILegacyBuffer(statisticsBuffer);
-        commands.RGIDrawIndexedIndirect(bridge.RGILegacyBuffer(buffer), offset, drawCount,
+        // Imports may upload or replace storage. Finish them before binding the
+        // draw so explicit backends need not interrupt its newly opened pass.
+        RGIBuffer indirect = bridge.RGILegacyBuffer(buffer);
+        if (bridge.RGILegacyPreparedIndirectDraw(shader, state, mesh, lod, instances,
+                index, indirect, offset, drawCount, counter, statistics, sourceVertexCounts)) {
+            return;
+        }
+        bind(mesh, index, instances);
+        commands.RGIDrawIndexedIndirect(indirect, offset, drawCount,
                 counter, 0, statistics, sourceVertexCounts, mesh.getVertexCount());
     }
 }

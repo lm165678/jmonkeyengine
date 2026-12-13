@@ -1,0 +1,152 @@
+{
+  "scope": "Original TestMonitorApp and jme3test.app.TestContextRestart mains on Windows with actual SDL Display contexts. Selected desktop OpenGL 4.5 or Vulkan 1.0 for each restart, disabled audio, bypassed startup dialog and RGIThread.",
+  "limitations": [
+    "Single physical display only. Monitor actions invoked directly, no OS key injection or multi-monitor validation.",
+    "No pixel, input-device or FPS acceptance.",
+    "The OpenGL TestMonitorApp diagnostic logged a missing org.ngengine.saferalloc.SaferAlloc on the Safer Deallocator thread. The application window assertions and process exit still succeeded."
+  ],
+  "evidence_before": "build/rgi-window-functional-monitor-restart-r1",
+  "evidence_after": "build/rgi-window-functional-monitor-restart-r3",
+  "source_sha256": {
+    "tools\\rgi\\RgiFunctionalMain.java": "22c504ac9b3dfe0fbb3ba5a2abddb980b609da7296f8370e1576035217c898c5",
+    "jme3-examples\\src\\main\\java\\jme3test\\app\\TestMonitorApp.java": "3a57d5e4332d2e8e0c18a86460ed499993cdf87f9dd75ef9698609c1b34eff38",
+    "jme3-examples\\src\\main\\java\\jme3test\\app\\TestContextRestart.java": "4cbb661a09bca6c1d9b3aa7e3c8f9e4d76eaf6615ee64ee028ae5d5bf31b88f4"
+  },
+  "run_config": {
+    "examples": [
+      {
+        "scope": "window",
+        "name": "jme3test.app.TestMonitorApp"
+      },
+      {
+        "scope": "window",
+        "name": "jme3test.app.TestContextRestart"
+      }
+    ],
+    "tool": "tools/rgi/run-functional-backends.py"
+  },
+  "regression": "Before the fix the Vulkan Display delivered only the four-argument resize callback. The original restart example implements the legacy two-argument callback and saw no events. Vulkan now invokes both overloads in desktop OpenGL order.",
+  "unit_check": {
+    "failed": 0,
+    "name": "VulkanOffscreenContextTest",
+    "assertion": "Initial size and restart each produce one four-argument callback and one legacy callback.",
+    "log": "build/rgi-window-reshape-compat-r3/unit.log",
+    "passed": 6
+  },
+  "before": [
+    {
+      "name": "jme3test.app.TestContextRestart",
+      "backend": "opengl",
+      "scope": "window",
+      "exit": 0,
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_RESHAPE width=1440 height=900 fullscreen=false",
+        "FUNCTIONAL_RESHAPE width=2560 height=1440 fullscreen=true",
+        "FUNCTIONAL_RESHAPE width=500 height=400 fullscreen=false",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestContextRestart",
+        "WINDOW_FUNCTION_PASS jme3test.app.TestContextRestart backend=OPENGL"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "window_pass": true
+    },
+    {
+      "name": "jme3test.app.TestContextRestart",
+      "backend": "vulkan",
+      "scope": "window",
+      "exit": 1,
+      "attempts": [
+        1
+      ],
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestContextRestart"
+      ],
+      "error_reported": false,
+      "assertion_failed": true,
+      "window_pass": false
+    }
+  ],
+  "after": [
+    {
+      "name": "jme3test.app.TestMonitorApp",
+      "backend": "opengl",
+      "scope": "window",
+      "exit": 0,
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestMonitorApp",
+        "FUNCTIONAL_DISPLAYS count=1 primary=0 savedIndex=0 savedFullscreen=false",
+        "WINDOW_FUNCTION_PASS jme3test.app.TestMonitorApp backend=OPENGL"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "window_pass": true
+    },
+    {
+      "name": "jme3test.app.TestMonitorApp",
+      "backend": "vulkan",
+      "scope": "window",
+      "exit": 0,
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestMonitorApp",
+        "FUNCTIONAL_DISPLAYS count=1 primary=0 savedIndex=0 savedFullscreen=false",
+        "WINDOW_FUNCTION_PASS jme3test.app.TestMonitorApp backend=VULKAN"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "window_pass": true
+    },
+    {
+      "name": "jme3test.app.TestContextRestart",
+      "backend": "opengl",
+      "scope": "window",
+      "exit": 0,
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_RESHAPE width=1440 height=900 fullscreen=false",
+        "FUNCTIONAL_RESHAPE width=2560 height=1440 fullscreen=true",
+        "FUNCTIONAL_RESHAPE width=500 height=400 fullscreen=false",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestContextRestart",
+        "WINDOW_FUNCTION_PASS jme3test.app.TestContextRestart backend=OPENGL"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "window_pass": true
+    },
+    {
+      "name": "jme3test.app.TestContextRestart",
+      "backend": "vulkan",
+      "scope": "window",
+      "exit": 0,
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_RESHAPE width=1440 height=900 fullscreen=false",
+        "FUNCTIONAL_RESHAPE width=2560 height=1440 fullscreen=true",
+        "FUNCTIONAL_RESHAPE width=500 height=400 fullscreen=false",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.app.TestContextRestart",
+        "WINDOW_FUNCTION_PASS jme3test.app.TestContextRestart backend=VULKAN"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "window_pass": true
+    }
+  ]
+}

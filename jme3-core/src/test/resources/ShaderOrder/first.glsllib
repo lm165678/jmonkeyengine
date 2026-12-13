@@ -1,0 +1,2 @@
+#import "ShaderOrder/common.glsllib"
+float firstValue() { return sharedValue(); }

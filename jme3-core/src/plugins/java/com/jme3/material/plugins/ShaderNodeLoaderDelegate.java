@@ -205,7 +205,8 @@ public class ShaderNodeLoaderDelegate {
     }
 
     /**
-     * reads a variable declaration statement &lt;glslType&gt; &lt;varName&gt;
+     * Reads &lt;glslType&gt; &lt;varName&gt; with an optional default GLSL expression.
+     * Whitespace inside the default expression is preserved.
      *
      * @param statement the statement to parse
      * @return a ShaderNodeVariable extracted from the statement
@@ -214,10 +215,10 @@ public class ShaderNodeLoaderDelegate {
     protected ShaderNodeVariable readVariable(Statement statement) throws IOException {
 
         String line = statement.getLine().trim().replaceAll("\\s*\\[", "[");
-        String[] splitVar = line.split("\\s");
+        String[] splitVar = line.split("\\s+", 3);
 
-        if (splitVar.length > 3) {
-            throw new MatParseException("More than 3 arguments", splitVar.length + "", statement);
+        if (splitVar.length < 2) {
+            throw new MatParseException("a type and variable name", line, statement);
         }
 
         String defaultValue = splitVar.length > 2? splitVar[2] : null;
@@ -500,7 +501,7 @@ public class ShaderNodeLoaderDelegate {
      * @return the corresponding UniformBinding to the WorldParam
      */
     protected UniformBinding findWorldParam(String varName) {
-        for (UniformBinding worldParam : techniqueDef.getWorldBindings()) {
+        for (UniformBinding worldParam : techniqueDef.getWorldBindingsView()) {
             if (varName.equals(worldParam.toString())) {
                 return worldParam;
             }

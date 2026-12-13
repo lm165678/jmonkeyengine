@@ -1,0 +1,324 @@
+{
+  "status": "invalid_for_precise_performance_attribution_due_to_large_stationary_baseline_drift",
+  "scope": "Same-version v71 stationary/moving ABBA; offscreen elapsed throughput, no JFR/GPU timing in ABBA. Profiling run separate.",
+  "camera_abba": {
+    "fixed-a": {
+      "frames": 10000,
+      "mean_ms": 2.4430994200000002,
+      "fps": 409.316,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[179805, 208726, 0, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "NATIVE_PASS_DISPATCH_REUSED count=54267",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=19372",
+        "PREPARED_DRAWS hits=162271 misses=307 submissionBuilds=307 parameterReuses=1 retainedHits=378669 retainedCaptures=67 materialHits=0 materialCaptures=189 sequenceHits=1135827 sequenceCaptures=189 bufferDraws=0"
+      ]
+    },
+    "moving-a": {
+      "frames": 10000,
+      "mean_ms": 2.61454094,
+      "fps": 382.476,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "NATIVE_PASS_DISPATCH_REUSED count=43006",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=30634",
+        "PREPARED_DRAWS hits=135020 misses=27558 submissionBuilds=307 parameterReuses=1173011 retainedHits=378669 retainedCaptures=67 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      ]
+    },
+    "moving-b": {
+      "frames": 10000,
+      "mean_ms": 2.5548244600000003,
+      "fps": 391.416,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "NATIVE_PASS_DISPATCH_REUSED count=43087",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=30553",
+        "PREPARED_DRAWS hits=135024 misses=27554 submissionBuilds=307 parameterReuses=1173011 retainedHits=378669 retainedCaptures=67 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      ]
+    },
+    "fixed-b": {
+      "frames": 10000,
+      "mean_ms": 3.03916294,
+      "fps": 329.038,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[179805, 208726, 0, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "NATIVE_PASS_DISPATCH_REUSED count=54255",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=19384",
+        "PREPARED_DRAWS hits=162271 misses=307 submissionBuilds=307 parameterReuses=1 retainedHits=378669 retainedCaptures=67 materialHits=0 materialCaptures=189 sequenceHits=1135827 sequenceCaptures=189 bufferDraws=0"
+      ]
+    }
+  },
+  "frozen_v67_control": {
+    "class_manifest_verified_before_after": true,
+    "fps": 375.098,
+    "mean_ms": 2.66596796
+  },
+  "diagnostic": {
+    "warning": "Instrumented measured-frame samples, not acceptance FPS. Groups are exclusive by first matching rule; percentages are sampled execution, not frame-time deltas.",
+    "vk-fixed": {
+      "thread_samples": {
+        "jME3 Vulkan Main": 7857,
+        "jME3 Vulkan Recorder 0": 28
+      },
+      "main_exclusive_groups": {
+        "other": 6963,
+        "input_mutation": 183,
+        "native_draw_submit": 150,
+        "parameter_staging": 76,
+        "material_sequence_other": 334,
+        "automatic_matrices": 112,
+        "pass_snapshot_compare": 39
+      },
+      "leaf": [
+        [
+          "java.util.HashMap.getNode",
+          1136
+        ],
+        [
+          "java.util.Objects.deepEquals",
+          397
+        ],
+        [
+          "com.jme3.util.ListMap.keyEq",
+          266
+        ],
+        [
+          "com.jme3.material.Material.clearParam",
+          178
+        ],
+        [
+          "java.util.ArrayList.clear",
+          178
+        ],
+        [
+          "com.jme3.scene.Mesh.isAnimated",
+          149
+        ],
+        [
+          "java.util.IdentityHashMap.get",
+          142
+        ],
+        [
+          "com.jme3.renderer.framegraph.FrameGraph.declarations",
+          135
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanLegacyAdapter.replayMaterialSequence",
+          131
+        ],
+        [
+          "com.jme3.util.SafeArrayList.getArray",
+          129
+        ],
+        [
+          "com.jme3.scene.Spatial.getShadowMode",
+          121
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanMaterialInputs$Parameter.invalidate",
+          120
+        ],
+        [
+          "com.jme3.util.SafeArrayList.createArray",
+          112
+        ],
+        [
+          "java.util.ArrayList.grow",
+          109
+        ],
+        [
+          "com.jme3.renderer.framegraph.FrameGraph.executeProfiled",
+          97
+        ],
+        [
+          "com.jme3.scene.Spatial.getControl",
+          95
+        ],
+        [
+          "java.util.HashMap.putVal",
+          94
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanRetainedMaterial.matchesTracked",
+          92
+        ],
+        [
+          "com.jme3.util.ChangeTracker.invalidate",
+          91
+        ],
+        [
+          "java.util.Objects.equals",
+          88
+        ],
+        [
+          "com.jme3.scene.Geometry.usesResidentProbeLightmap",
+          88
+        ],
+        [
+          "com.jme3.renderer.gpuscene.ShadowCasterBatch.draw",
+          87
+        ],
+        [
+          "com.jme3.shader.UniformBindingManager.updateUniformBindings",
+          85
+        ],
+        [
+          "com.jme3.app.SceneServicesState.prepareRender",
+          80
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanRetainedMaterial$Parameter.matches",
+          76
+        ]
+      ],
+      "main_parks": {},
+      "frame_range": [
+        8001,
+        18000
+      ],
+      "timings_and_counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[179805, 208726, 0, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "THROUGHPUT frames=10000 elapsed_ms=26222.149300 fps=381.357",
+        "RESULT gpu_render count=10000 median_ms=0.429024 p95_ms=0.513088 p99_ms=0.711232 fps=2330.872",
+        "THREAD_CPU_TOTAL count=10000 total_ms=25687.500000 mean_ms=2.568750",
+        "NATIVE_PASS_DISPATCH_REUSED count=54267",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=19372",
+        "PREPARED_DRAWS hits=162271 misses=307 submissionBuilds=307 parameterReuses=1 retainedHits=378669 retainedCaptures=67 materialHits=0 materialCaptures=189 sequenceHits=1135827 sequenceCaptures=189 bufferDraws=0"
+      ]
+    },
+    "vk-moving": {
+      "thread_samples": {
+        "jME3 Vulkan Main": 8205,
+        "jME3 Vulkan Recorder 1": 34,
+        "jME3 Vulkan Recorder 0": 18,
+        "JFR Periodic Tasks": 1
+      },
+      "main_exclusive_groups": {
+        "other": 7152,
+        "automatic_matrices": 148,
+        "parameter_upload": 56,
+        "material_sequence_other": 445,
+        "parameter_staging": 89,
+        "native_draw_submit": 146,
+        "input_mutation": 155,
+        "pass_snapshot_compare": 14
+      },
+      "leaf": [
+        [
+          "java.util.HashMap.getNode",
+          1180
+        ],
+        [
+          "java.util.Objects.deepEquals",
+          406
+        ],
+        [
+          "com.jme3.util.ListMap.keyEq",
+          280
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanLegacyAdapter.replayMaterialSequence",
+          253
+        ],
+        [
+          "com.jme3.material.Material.clearParam",
+          181
+        ],
+        [
+          "java.util.ArrayList.clear",
+          168
+        ],
+        [
+          "java.util.Objects.equals",
+          150
+        ],
+        [
+          "com.jme3.scene.Mesh.isAnimated",
+          147
+        ],
+        [
+          "com.jme3.util.SafeArrayList.getArray",
+          146
+        ],
+        [
+          "com.jme3.scene.Spatial.getShadowMode",
+          121
+        ],
+        [
+          "com.jme3.renderer.framegraph.FrameGraph.declarations",
+          121
+        ],
+        [
+          "java.util.ArrayList.grow",
+          118
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanMaterialInputs$Parameter.invalidate",
+          115
+        ],
+        [
+          "java.util.IdentityHashMap.get",
+          114
+        ],
+        [
+          "com.jme3.shader.UniformBindingManager.updateUniformBindings",
+          107
+        ],
+        [
+          "com.jme3.util.ChangeTracker.invalidate",
+          103
+        ],
+        [
+          "com.jme3.util.ChangeTracker.dispatch",
+          102
+        ],
+        [
+          "com.jme3.util.SafeArrayList.createArray",
+          102
+        ],
+        [
+          "java.util.HashMap.putVal",
+          95
+        ],
+        [
+          "com.jme3.scene.Spatial.getControl",
+          95
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanLegacyAdapter.RGILegacyRetainedGeometry",
+          91
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanRetainedMaterial.matchesTracked",
+          87
+        ],
+        [
+          "com.jme3.renderer.gpuscene.ShadowCasterBatch.draw",
+          83
+        ],
+        [
+          "com.jme3.renderer.vulkan.VulkanDrv.bindPrepared",
+          82
+        ],
+        [
+          "java.util.Arrays.fill",
+          78
+        ]
+      ],
+      "main_parks": {},
+      "frame_range": [
+        8001,
+        18000
+      ],
+      "timings_and_counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "THROUGHPUT frames=10000 elapsed_ms=26888.526900 fps=371.906",
+        "RESULT gpu_render count=10000 median_ms=0.429952 p95_ms=0.509152 p99_ms=0.707712 fps=2325.841",
+        "THREAD_CPU_TOTAL count=10000 total_ms=26093.750000 mean_ms=2.609375",
+        "NATIVE_PASS_DISPATCH_REUSED count=43063",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=30577",
+        "PREPARED_DRAWS hits=135027 misses=27551 submissionBuilds=307 parameterReuses=1173011 retainedHits=378669 retainedCaptures=67 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      ]
+    }
+  },
+  "conclusion": "Unchanged frozen baseline also degraded. New source edits cannot alone explain slowdown. Specific Windows-update causality remains unproven. Profile work counters remain informative; do not treat sampled percentages as exact frame-time deltas."
+}

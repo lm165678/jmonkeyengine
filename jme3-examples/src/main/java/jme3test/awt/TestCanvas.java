@@ -53,6 +53,33 @@ import java.util.logging.Handler;
 import java.util.logging.Logger;
 import javax.swing.*;
 
+/**
+ * Run jme3test.awt.TestCanvas with --vulkan to exercise the optional
+ * jme3-vulkan backend on a desktop supporting Vulkan 1.0 and native AWT
+ * presentation. The default remains OpenGL 3.2. Use Canvas Torture Methods
+ * to hide/show, remove/re-add, move between tabs, resize or stop/restart.
+ * Select the destination tab to resume rendering. Drag to rotate the camera.
+ * Switch back by closing the application and launching without --vulkan.
+ * The automatic native smoke test for the same context is
+ * {@code java -ea -cp <runtime> jme3test.renderer.TestRGIPresent --canvas --vulkan}.
+ *
+ * <pre>{@code
+ * // 第一步：选择渲染后端并创建 Canvas，更新和呈现由引擎线程执行。
+ * AppSettings settings = new AppSettings(true);
+ * settings.setRenderer(AppSettings.VULKAN_10);
+ * app.setSettings(settings);
+ * app.createCanvas();
+ * Canvas view = ((JmeCanvasContext) app.getContext()).getCanvas();
+ * // 第二步：在 EDT 挂载到已创建的容器，再显示并启动。
+ * SwingUtilities.invokeLater(() -> {
+ *     frame.add(view);
+ *     frame.pack();
+ *     frame.setVisible(true);
+ *     app.startCanvas();
+ * });
+ * // 第三步：不再挂载时调用 app.stop(false)，关闭窗口并释放原生资源。
+ * }</pre>
+ */
 public class TestCanvas {
 
     private static JmeCanvasContext context;
@@ -63,6 +90,7 @@ public class TestCanvas {
     private static Container currentPanel;
     private static JTabbedPane tabbedPane;
     private static boolean platformX11 = false;
+    private static boolean vulkan;
     private static final String appClass = "jme3test.post.TestRenderToTexture";
 
     private static void createTabs(){
@@ -217,7 +245,7 @@ public class TestCanvas {
         // Note: Only for Linux and Wayland platforms, select the
         // XWayland or x11 platform (if possible).
         settings.setX11PlatformPreferred(platformX11);
-        settings.setRenderer(AppSettings.LWJGL_OPENGL32);
+        settings.setRenderer(vulkan ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL32);
         settings.setWidth(640);
         settings.setHeight(480);
 
@@ -260,6 +288,7 @@ public class TestCanvas {
     }
 
     public static void main(String[] args){
+        vulkan = java.util.Arrays.asList(args).contains("--vulkan");
         JmeFormatter formatter = new JmeFormatter();
 
         Handler consoleHandler = new ConsoleHandler();

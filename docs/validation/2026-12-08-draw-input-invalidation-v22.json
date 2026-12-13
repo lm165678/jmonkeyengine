@@ -1,0 +1,376 @@
+{
+  "source_directory": "build/rgi-input-invalidation-v22-ab",
+  "config": {
+    "scene": "TestScene6.j3o",
+    "width": 640,
+    "height": 360,
+    "camera_amplitude": 0.125,
+    "warmup": 8000,
+    "samples": 10000,
+    "RGIBypass": true,
+    "gpuTiming": false,
+    "workers": 2,
+    "parallelPasses": true,
+    "reusePassCommands": true,
+    "reusePassDispatch": true,
+    "submitOnWorker": true
+  },
+  "summary": {
+    "opengl-reference": {
+      "frame_ms": 0.98448673,
+      "fps": 1015.7577238242714,
+      "individual_fps": [
+        1037.560187180423,
+        994.8526819661412
+      ],
+      "cpu_submit_ms": 0.98070637
+    },
+    "opengl-current": {
+      "frame_ms": 0.98722047,
+      "fps": 1012.9449605112017,
+      "individual_fps": [
+        995.9013183293496,
+        1030.5821225599384
+      ],
+      "cpu_submit_ms": 0.9834261200000001
+    },
+    "vulkan-baseline": {
+      "frame_ms": 1.0780546800000002,
+      "fps": 927.596733776064,
+      "individual_fps": [
+        929.0714003820749,
+        926.1267410742822
+      ],
+      "cpu_submit_ms": 1.0666877399999999
+    },
+    "vulkan-current": {
+      "frame_ms": 1.1266038,
+      "fps": 887.6234928374997,
+      "individual_fps": [
+        884.7544353447647,
+        890.5112182685027
+      ],
+      "cpu_submit_ms": 1.11476892
+    }
+  },
+  "runs": [
+    {
+      "label": "opengl-reference-a",
+      "backend": "opengl",
+      "variant": "reference",
+      "repeat": "a",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 0.96379951,
+          "median_ms": 0.906,
+          "p95_ms": 1.2434,
+          "p99_ms": 1.4707
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 0.96011199,
+          "median_ms": 0.9031,
+          "p95_ms": 1.2351,
+          "p99_ms": 1.4592
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.00368752,
+          "median_ms": 0.0028,
+          "p95_ms": 0.0079,
+          "p99_ms": 0.011
+        }
+      },
+      "fps": 1037.560187180423,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[571847, 650541, 377, 96, 30, 21, 0, 237, 219, 0, 29, 20, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    },
+    {
+      "label": "opengl-current-a",
+      "backend": "opengl",
+      "variant": "current",
+      "repeat": "a",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.00411555,
+          "median_ms": 0.94875,
+          "p95_ms": 1.3032,
+          "p99_ms": 1.5538
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.00028643,
+          "median_ms": 0.9459,
+          "p95_ms": 1.2946,
+          "p99_ms": 1.5417
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.00382912,
+          "median_ms": 0.0029,
+          "p95_ms": 0.0084,
+          "p99_ms": 0.0116
+        }
+      },
+      "fps": 995.9013183293496,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[571847, 650541, 377, 96, 30, 21, 0, 237, 219, 0, 29, 20, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    },
+    {
+      "label": "vulkan-baseline-a",
+      "backend": "vulkan",
+      "variant": "baseline",
+      "repeat": "a",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.07634354,
+          "median_ms": 0.98455,
+          "p95_ms": 1.4984,
+          "p99_ms": 1.8058
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.06494258,
+          "median_ms": 0.9742500000000001,
+          "p95_ms": 1.4814,
+          "p99_ms": 1.7853
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.01140096,
+          "median_ms": 0.0101,
+          "p95_ms": 0.0176,
+          "p99_ms": 0.023
+        }
+      },
+      "fps": 929.0714003820749,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true",
+        "NATIVE_PASS_DISPATCH_REUSED count=43109",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=30531",
+        "PREPARED_DRAWS hits=135046 misses=45602 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      ]
+    },
+    {
+      "label": "vulkan-current-a",
+      "backend": "vulkan",
+      "variant": "current",
+      "repeat": "a",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.13025712,
+          "median_ms": 1.0226,
+          "p95_ms": 1.61,
+          "p99_ms": 2.0653
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.11866004,
+          "median_ms": 1.0122,
+          "p95_ms": 1.5934,
+          "p99_ms": 2.0368
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.01159708,
+          "median_ms": 0.0103,
+          "p95_ms": 0.018,
+          "p99_ms": 0.0251
+        }
+      },
+      "fps": 884.7544353447647,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true",
+        "NATIVE_PASS_DISPATCH_REUSED count=43049",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=30591",
+        "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      ]
+    },
+    {
+      "label": "vulkan-current-b",
+      "backend": "vulkan",
+      "variant": "current",
+      "repeat": "b",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.12295048,
+          "median_ms": 1.02265,
+          "p95_ms": 1.5599,
+          "p99_ms": 1.8499
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.1108778,
+          "median_ms": 1.0119,
+          "p95_ms": 1.5408,
+          "p99_ms": 1.8339
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.01207268,
+          "median_ms": 0.0107,
+          "p95_ms": 0.0183,
+          "p99_ms": 0.0231
+        }
+      },
+      "fps": 890.5112182685027,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true",
+        "NATIVE_PASS_DISPATCH_REUSED count=43109",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=30531",
+        "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      ]
+    },
+    {
+      "label": "vulkan-baseline-b",
+      "backend": "vulkan",
+      "variant": "baseline",
+      "repeat": "b",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.07976582,
+          "median_ms": 0.98915,
+          "p95_ms": 1.4981,
+          "p99_ms": 1.7968
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.0684329,
+          "median_ms": 0.9788,
+          "p95_ms": 1.4824,
+          "p99_ms": 1.7754
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.01133292,
+          "median_ms": 0.0101,
+          "p95_ms": 0.0174,
+          "p99_ms": 0.0227
+        }
+      },
+      "fps": 926.1267410742822,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[175616, 203769, 0, 87, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true",
+        "NATIVE_PASS_DISPATCH_REUSED count=43102",
+        "NATIVE_PASS_COMMANDS reused=0 recorded=30538",
+        "PREPARED_DRAWS hits=135045 misses=45603 submissionBuilds=351 parameterReuses=1172914 retainedHits=360599 retainedCaptures=18137 materialHits=0 materialCaptures=189 sequenceHits=1129529 sequenceCaptures=189 bufferDraws=0"
+      ]
+    },
+    {
+      "label": "opengl-current-b",
+      "backend": "opengl",
+      "variant": "current",
+      "repeat": "b",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 0.97032539,
+          "median_ms": 0.917,
+          "p95_ms": 1.2422,
+          "p99_ms": 1.4891
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 0.96656581,
+          "median_ms": 0.9141,
+          "p95_ms": 1.2341,
+          "p99_ms": 1.4798
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.0037595799999999998,
+          "median_ms": 0.0028,
+          "p95_ms": 0.0082,
+          "p99_ms": 0.0116
+        }
+      },
+      "fps": 1030.5821225599384,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[571847, 650541, 377, 96, 30, 21, 0, 237, 219, 0, 29, 20, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    },
+    {
+      "label": "opengl-reference-b",
+      "backend": "opengl",
+      "variant": "reference",
+      "repeat": "b",
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean_ms": 1.00517395,
+          "median_ms": 0.9472,
+          "p95_ms": 1.2971,
+          "p99_ms": 1.5554
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean_ms": 1.00130075,
+          "median_ms": 0.9442,
+          "p95_ms": 1.2887,
+          "p99_ms": 1.5455
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean_ms": 0.0038732,
+          "median_ms": 0.0029,
+          "p95_ms": 0.0085,
+          "p99_ms": 0.0119
+        }
+      },
+      "fps": 994.8526819661412,
+      "counters": [
+        "WORKLOAD labels=[Vertices, Triangles, Uniforms, Objects, Shaders (S), Shaders (F), Shaders (M), Textures (S), Textures (F), Textures (M), FrameBuffers (S), FrameBuffers (F), FrameBuffers (M)] values=[571847, 650541, 377, 96, 30, 21, 0, 237, 219, 0, 29, 20, 0]",
+        "SHADOW_BATCH indirectCasters=162 managerEnabled=true disabledByDiagnostic=false",
+        "GPU_SCENE active=true instances=0 batches=0 registrations=1 builds=25 mdi=true"
+      ]
+    }
+  ],
+  "pixels": [
+    {
+      "label": "opengl-current-a",
+      "captures": 9,
+      "exact_to": "opengl-reference-a"
+    },
+    {
+      "label": "vulkan-current-a",
+      "captures": 9,
+      "exact_to": "vulkan-baseline-a"
+    },
+    {
+      "label": "vulkan-current-b",
+      "captures": 9,
+      "exact_to": "vulkan-baseline-a"
+    },
+    {
+      "label": "opengl-current-b",
+      "captures": 9,
+      "exact_to": "opengl-reference-a"
+    }
+  ],
+  "limits": [
+    "Offscreen CPU/frame throughput; no GPU duration or window presentation acceptance.",
+    "Existing GL/VK image mismatches remain; only own-backend equality is established."
+  ]
+}

@@ -163,7 +163,7 @@ public final class SurfaceAttributeCache implements AutoCloseable {
 
     /**
      * Captures on first request; repeated resident requests do no drawing.
-     * Requires OpenGL 3.3 and floating MRTs. Material must own SurfaceCapture technique.
+     * Requires GLSL 3.30 material support and floating MRTs on the selected backend. Material must own SurfaceCapture technique.
      * Always restores the supplied viewport, even when shader compilation fails.
      * @param index layout card index
      * @param manager render manager on its owning thread
@@ -180,9 +180,9 @@ public final class SurfaceAttributeCache implements AutoCloseable {
             return cached;
         }
         Renderer renderer = manager.getRenderer();
-        if (!renderer.getCaps().contains(Caps.OpenGL33) || !renderer.getCaps().contains(Caps.FrameBufferMRT)
+        if (!renderer.getCaps().contains(Caps.GLSL330) || !renderer.getCaps().contains(Caps.FrameBufferMRT)
                 || !renderer.getCaps().contains(Caps.FloatTexture)) {
-            throw new UnsupportedOperationException("Surface capture requires GL3.3 floating MRTs");
+            throw new UnsupportedOperationException("Surface capture requires GLSL330 and floating MRTs");
         }
         // The engine's BoundDrawBuffer parameter is routing state, not an application override.
         int internalOverrides = manager.getPassDrawBufferTargetIdToShaders() ? 1 : 0;

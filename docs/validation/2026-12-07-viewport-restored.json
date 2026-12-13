@@ -1,0 +1,101 @@
+{
+  "engineBase": "86c712f656a2362e55901656c5512f08a433ddea plus working tree",
+  "scope": "Restored parameter-version selection; retained framebuffer viewport fix and queued regression. Not full engine/example acceptance.",
+  "compile": "isolated javac passed",
+  "junit": {
+    "selected": 497,
+    "failed": 0,
+    "log": "build/rgi-viewport-restored/unit-verified.out.log"
+  },
+  "queued": {
+    "workers": [
+      0,
+      1,
+      2,
+      4
+    ],
+    "framesPerWorker": 24,
+    "result": "exact against OpenGL and CPU oracle; same-target/copy viewport preservation passed"
+  },
+  "matrix": [
+    {
+      "label": "mixed",
+      "code": 0,
+      "expected": 0,
+      "verdict": "fixture passed"
+    },
+    {
+      "label": "geometry",
+      "code": 0,
+      "expected": 0,
+      "verdict": "fixture passed"
+    },
+    {
+      "label": "custom",
+      "code": 0,
+      "expected": 0,
+      "verdict": "fixture passed"
+    },
+    {
+      "label": "lighting",
+      "code": 1,
+      "expected": 1,
+      "verdict": "known cross-API pixel mismatch persists; unchanged to own-backend reference, not parity accepted"
+    },
+    {
+      "label": "resources",
+      "code": 0,
+      "expected": 0,
+      "verdict": "fixture passed"
+    },
+    {
+      "label": "workers-0",
+      "code": 0,
+      "expected": 0,
+      "verdict": "fixture passed"
+    },
+    {
+      "label": "workers-1",
+      "code": 0,
+      "expected": 0,
+      "verdict": "fixture passed"
+    },
+    {
+      "label": "workers-4",
+      "code": 0,
+      "expected": 0,
+      "verdict": "fixture passed"
+    },
+    {
+      "label": "Forward",
+      "code": 0,
+      "expected": 0,
+      "verdict": "fixture passed"
+    },
+    {
+      "label": "Deferred",
+      "code": 1,
+      "expected": 1,
+      "verdict": "known cross-API pixel mismatch persists; unchanged to own-backend reference, not parity accepted"
+    },
+    {
+      "label": "TiledDeferredCPU",
+      "code": 1,
+      "expected": 1,
+      "verdict": "known cross-API pixel mismatch persists; unchanged to own-backend reference, not parity accepted"
+    },
+    {
+      "label": "TiledDeferredGPU",
+      "code": 1,
+      "expected": 1,
+      "verdict": "known cross-API pixel mismatch persists; unchanged to own-backend reference, not parity accepted"
+    }
+  ],
+  "knownDifferences": [
+    "Lighting: 2 mismatched frames; 144 own-backend captures unchanged",
+    "Environment: 3 mismatched frames; 144 own-backend captures unchanged",
+    "Deferred/TiledDeferredCPU/TiledDeferredGPU: 1 pixel, 1 channel step in frames 2 and 3"
+  ],
+  "additional": "compute, framebuffer copies, indirect drawing and seven dependency retirement kinds passed; retirement tested on 0/1/2/4 workers",
+  "excluded": "Full Gradle build, all 432 example candidates, window/HDR/SDK acceptance; no SDK build or shader algorithm changes"
+}

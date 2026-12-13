@@ -1,0 +1,14 @@
+{
+  "jme3-core": {
+    "tests": 260,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "jme3-vulkan": {
+    "tests": 145,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

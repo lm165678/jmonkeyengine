@@ -132,7 +132,11 @@ public final class MatParamOverride extends MatParam {
      * @param enabled Whether to enable or disable this override.
      */
     public void setEnabled(boolean enabled) {
+        if (this.enabled == enabled) {
+            return;
+        }
         this.enabled = enabled;
+        notifyChanged();
     }
 
     @Override

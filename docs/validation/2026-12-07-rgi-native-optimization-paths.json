@@ -1,0 +1,994 @@
+{
+  "summary": [
+    {
+      "scene": "Deferred",
+      "variant": "opengl",
+      "fps": 553.2969512923011,
+      "frame_ms": 1.8073477500000001,
+      "repeats": [
+        557.928,
+        548.742
+      ],
+      "exact": true,
+      "different_bytes": [
+        0,
+        0
+      ],
+      "max_channel_delta": 0
+    },
+    {
+      "scene": "Deferred",
+      "variant": "before",
+      "fps": 542.4548784675953,
+      "frame_ms": 1.8434712999999998,
+      "repeats": [
+        527.182,
+        558.639
+      ],
+      "exact": false,
+      "different_bytes": [
+        24608,
+        24608
+      ],
+      "max_channel_delta": 230
+    },
+    {
+      "scene": "Deferred",
+      "variant": "after",
+      "fps": 550.2852747650041,
+      "frame_ms": 1.8172392499999999,
+      "repeats": [
+        530.838,
+        571.212
+      ],
+      "exact": false,
+      "different_bytes": [
+        24608,
+        24608
+      ],
+      "max_channel_delta": 230
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "opengl",
+      "fps": 537.4386432053321,
+      "frame_ms": 1.8606775166666667,
+      "repeats": [
+        535.008,
+        539.892
+      ],
+      "exact": true,
+      "different_bytes": [
+        0,
+        0
+      ],
+      "max_channel_delta": 0
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "before",
+      "fps": 525.2172101424695,
+      "frame_ms": 1.903974166666667,
+      "repeats": [
+        536.798,
+        514.125
+      ],
+      "exact": false,
+      "different_bytes": [
+        24608,
+        24608
+      ],
+      "max_channel_delta": 230
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "after",
+      "fps": 549.8077029232103,
+      "frame_ms": 1.8188177333333333,
+      "repeats": [
+        554.598,
+        545.099
+      ],
+      "exact": false,
+      "different_bytes": [
+        24608,
+        24608
+      ],
+      "max_channel_delta": 230
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "opengl",
+      "fps": 508.32332423527777,
+      "frame_ms": 1.96725185,
+      "repeats": [
+        548.982,
+        473.272
+      ],
+      "exact": true,
+      "different_bytes": [
+        0,
+        0
+      ],
+      "max_channel_delta": 0
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "before",
+      "fps": 530.3640255142222,
+      "frame_ms": 1.8854974166666665,
+      "repeats": [
+        528.37,
+        532.373
+      ],
+      "exact": false,
+      "different_bytes": [
+        24608,
+        24608
+      ],
+      "max_channel_delta": 230
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "after",
+      "fps": 545.5031101087027,
+      "frame_ms": 1.8331701166666667,
+      "repeats": [
+        532.936,
+        558.678
+      ],
+      "exact": false,
+      "different_bytes": [
+        24608,
+        24608
+      ],
+      "max_channel_delta": 230
+    }
+  ],
+  "runs": [
+    {
+      "scene": "Deferred",
+      "variant": "opengl",
+      "run": "a",
+      "label": "native-paths-Deferred-opengl-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-Deferred-opengl-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-Deferred-opengl-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5377.0374,
+      "fps": 557.928,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "494ffa8a5646638e02f6ce9644c5647c1d29096db0f931f5fed885de6e87fd69",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.6584,
+          "p95_ms": 2.4845,
+          "p99_ms": 2.8502
+        },
+        "cpu_submit": {
+          "median_ms": 1.6524,
+          "p95_ms": 2.4717,
+          "p99_ms": 2.8312
+        },
+        "platform_gap": {
+          "median_ms": 0.0059,
+          "p95_ms": 0.0155,
+          "p99_ms": 0.0209
+        },
+        "gpu_render": {
+          "median_ms": 0.398432,
+          "p95_ms": 7.500544,
+          "p99_ms": 9.16928
+        }
+      }
+    },
+    {
+      "scene": "Deferred",
+      "variant": "before",
+      "run": "a",
+      "label": "native-paths-Deferred-before-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-Deferred-before-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-Deferred-before-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\before-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5690.6306,
+      "fps": 527.182,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.7478,
+          "p95_ms": 2.7476,
+          "p99_ms": 3.4109
+        },
+        "cpu_submit": {
+          "median_ms": 1.7018,
+          "p95_ms": 2.6653,
+          "p99_ms": 3.3152
+        },
+        "platform_gap": {
+          "median_ms": 0.0474,
+          "p95_ms": 0.0895,
+          "p99_ms": 0.1161
+        },
+        "gpu_render": {
+          "median_ms": 0.475712,
+          "p95_ms": 0.48176,
+          "p99_ms": 0.663776
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "Deferred",
+      "variant": "after",
+      "run": "a",
+      "label": "native-paths-Deferred-after-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-Deferred-after-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-Deferred-after-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5651.4418,
+      "fps": 530.838,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.7027,
+          "p95_ms": 2.8689,
+          "p99_ms": 3.5226
+        },
+        "cpu_submit": {
+          "median_ms": 1.6535,
+          "p95_ms": 2.7732,
+          "p99_ms": 3.417
+        },
+        "platform_gap": {
+          "median_ms": 0.0466,
+          "p95_ms": 0.0988,
+          "p99_ms": 0.1265
+        },
+        "gpu_render": {
+          "median_ms": 0.435744,
+          "p95_ms": 0.44256,
+          "p99_ms": 0.61552
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "Deferred",
+      "variant": "after",
+      "run": "b",
+      "label": "native-paths-Deferred-after-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-Deferred-after-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-Deferred-after-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5251.9937,
+      "fps": 571.212,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.6315,
+          "p95_ms": 2.5118,
+          "p99_ms": 2.9731
+        },
+        "cpu_submit": {
+          "median_ms": 1.5881,
+          "p95_ms": 2.4346,
+          "p99_ms": 2.8808
+        },
+        "platform_gap": {
+          "median_ms": 0.0429,
+          "p95_ms": 0.0803,
+          "p99_ms": 0.1002
+        },
+        "gpu_render": {
+          "median_ms": 0.432736,
+          "p95_ms": 0.439872,
+          "p99_ms": 0.60224
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "Deferred",
+      "variant": "before",
+      "run": "b",
+      "label": "native-paths-Deferred-before-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-Deferred-before-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-Deferred-before-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\before-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5370.1972,
+      "fps": 558.639,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.6469,
+          "p95_ms": 2.6096,
+          "p99_ms": 3.2058
+        },
+        "cpu_submit": {
+          "median_ms": 1.6018,
+          "p95_ms": 2.5303,
+          "p99_ms": 3.0909
+        },
+        "platform_gap": {
+          "median_ms": 0.045,
+          "p95_ms": 0.0882,
+          "p99_ms": 0.1122
+        },
+        "gpu_render": {
+          "median_ms": 0.474144,
+          "p95_ms": 0.482848,
+          "p99_ms": 0.663904
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "Deferred",
+      "variant": "opengl",
+      "run": "b",
+      "label": "native-paths-Deferred-opengl-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-Deferred-opengl-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-Deferred-opengl-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5467.0491,
+      "fps": 548.742,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "494ffa8a5646638e02f6ce9644c5647c1d29096db0f931f5fed885de6e87fd69",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.6742,
+          "p95_ms": 2.5435,
+          "p99_ms": 3.0679
+        },
+        "cpu_submit": {
+          "median_ms": 1.6675,
+          "p95_ms": 2.5291,
+          "p99_ms": 3.0437
+        },
+        "platform_gap": {
+          "median_ms": 0.0063,
+          "p95_ms": 0.0166,
+          "p99_ms": 0.0223
+        },
+        "gpu_render": {
+          "median_ms": 0.40048,
+          "p95_ms": 7.686528,
+          "p99_ms": 9.3304
+        }
+      }
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "opengl",
+      "run": "a",
+      "label": "native-paths-TiledDeferredCPU-opengl-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredCPU-opengl-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredCPU-opengl-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5607.3957,
+      "fps": 535.008,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "494ffa8a5646638e02f6ce9644c5647c1d29096db0f931f5fed885de6e87fd69",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.7292,
+          "p95_ms": 2.5948,
+          "p99_ms": 3.0927
+        },
+        "cpu_submit": {
+          "median_ms": 1.7219,
+          "p95_ms": 2.582,
+          "p99_ms": 3.0765
+        },
+        "platform_gap": {
+          "median_ms": 0.0064,
+          "p95_ms": 0.0167,
+          "p99_ms": 0.0212
+        },
+        "gpu_render": {
+          "median_ms": 0.404448,
+          "p95_ms": 7.917664,
+          "p99_ms": 9.809472
+        }
+      }
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "before",
+      "run": "a",
+      "label": "native-paths-TiledDeferredCPU-before-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredCPU-before-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredCPU-before-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\before-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5588.6906,
+      "fps": 536.798,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.718,
+          "p95_ms": 2.6827,
+          "p99_ms": 3.1916
+        },
+        "cpu_submit": {
+          "median_ms": 1.673,
+          "p95_ms": 2.6058,
+          "p99_ms": 3.0657
+        },
+        "platform_gap": {
+          "median_ms": 0.0453,
+          "p95_ms": 0.0837,
+          "p99_ms": 0.1087
+        },
+        "gpu_render": {
+          "median_ms": 0.477376,
+          "p95_ms": 0.48384,
+          "p99_ms": 0.646272
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "after",
+      "run": "a",
+      "label": "native-paths-TiledDeferredCPU-after-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredCPU-after-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredCPU-after-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5409.3187,
+      "fps": 554.598,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.6615,
+          "p95_ms": 2.5925,
+          "p99_ms": 3.083
+        },
+        "cpu_submit": {
+          "median_ms": 1.6169,
+          "p95_ms": 2.5164,
+          "p99_ms": 2.9934
+        },
+        "platform_gap": {
+          "median_ms": 0.044,
+          "p95_ms": 0.0846,
+          "p99_ms": 0.1051
+        },
+        "gpu_render": {
+          "median_ms": 0.438688,
+          "p95_ms": 0.44512,
+          "p99_ms": 0.620384
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "after",
+      "run": "b",
+      "label": "native-paths-TiledDeferredCPU-after-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredCPU-after-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredCPU-after-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5503.5877,
+      "fps": 545.099,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.6829,
+          "p95_ms": 2.6574,
+          "p99_ms": 3.2342
+        },
+        "cpu_submit": {
+          "median_ms": 1.6387,
+          "p95_ms": 2.5882,
+          "p99_ms": 3.092
+        },
+        "platform_gap": {
+          "median_ms": 0.0443,
+          "p95_ms": 0.0867,
+          "p99_ms": 0.1123
+        },
+        "gpu_render": {
+          "median_ms": 0.440672,
+          "p95_ms": 0.446944,
+          "p99_ms": 0.612736
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "before",
+      "run": "b",
+      "label": "native-paths-TiledDeferredCPU-before-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredCPU-before-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredCPU-before-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\before-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5835.1544,
+      "fps": 514.125,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.7674,
+          "p95_ms": 2.9978,
+          "p99_ms": 3.582
+        },
+        "cpu_submit": {
+          "median_ms": 1.7111,
+          "p95_ms": 2.9042,
+          "p99_ms": 3.4511
+        },
+        "platform_gap": {
+          "median_ms": 0.0508,
+          "p95_ms": 0.1025,
+          "p99_ms": 0.1286
+        },
+        "gpu_render": {
+          "median_ms": 0.48016,
+          "p95_ms": 0.489152,
+          "p99_ms": 0.67568
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "TiledDeferredCPU",
+      "variant": "opengl",
+      "run": "b",
+      "label": "native-paths-TiledDeferredCPU-opengl-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredCPU-opengl-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredCPU-opengl-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5556.6694,
+      "fps": 539.892,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "494ffa8a5646638e02f6ce9644c5647c1d29096db0f931f5fed885de6e87fd69",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.7115,
+          "p95_ms": 2.5451,
+          "p99_ms": 3.0148
+        },
+        "cpu_submit": {
+          "median_ms": 1.7054,
+          "p95_ms": 2.5323,
+          "p99_ms": 3.0014
+        },
+        "platform_gap": {
+          "median_ms": 0.0061,
+          "p95_ms": 0.0151,
+          "p99_ms": 0.02
+        },
+        "gpu_render": {
+          "median_ms": 0.404512,
+          "p95_ms": 7.866848,
+          "p99_ms": 9.80512
+        }
+      }
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "opengl",
+      "run": "a",
+      "label": "native-paths-TiledDeferredGPU-opengl-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredGPU-opengl-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredGPU-opengl-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5464.6582,
+      "fps": 548.982,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "494ffa8a5646638e02f6ce9644c5647c1d29096db0f931f5fed885de6e87fd69",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.6864,
+          "p95_ms": 2.5034,
+          "p99_ms": 2.9095
+        },
+        "cpu_submit": {
+          "median_ms": 1.6802,
+          "p95_ms": 2.4898,
+          "p99_ms": 2.8946
+        },
+        "platform_gap": {
+          "median_ms": 0.0059,
+          "p95_ms": 0.0148,
+          "p99_ms": 0.0207
+        },
+        "gpu_render": {
+          "median_ms": 0.402912,
+          "p95_ms": 7.372864,
+          "p99_ms": 9.225248
+        }
+      }
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "before",
+      "run": "a",
+      "label": "native-paths-TiledDeferredGPU-before-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredGPU-before-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredGPU-before-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\before-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5677.838,
+      "fps": 528.37,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.7212,
+          "p95_ms": 2.8998,
+          "p99_ms": 3.4435
+        },
+        "cpu_submit": {
+          "median_ms": 1.6722,
+          "p95_ms": 2.8132,
+          "p99_ms": 3.3362
+        },
+        "platform_gap": {
+          "median_ms": 0.0491,
+          "p95_ms": 0.0966,
+          "p99_ms": 0.1221
+        },
+        "gpu_render": {
+          "median_ms": 0.477056,
+          "p95_ms": 0.485952,
+          "p99_ms": 0.67296
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "after",
+      "run": "a",
+      "label": "native-paths-TiledDeferredGPU-after-a",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredGPU-after-a",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredGPU-after-a.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5629.1966,
+      "fps": 532.936,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.7323,
+          "p95_ms": 2.6868,
+          "p99_ms": 3.2615
+        },
+        "cpu_submit": {
+          "median_ms": 1.6853,
+          "p95_ms": 2.6099,
+          "p99_ms": 3.1535
+        },
+        "platform_gap": {
+          "median_ms": 0.0459,
+          "p95_ms": 0.0853,
+          "p99_ms": 0.111
+        },
+        "gpu_render": {
+          "median_ms": 0.44192,
+          "p95_ms": 0.449504,
+          "p99_ms": 0.627776
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "after",
+      "run": "b",
+      "label": "native-paths-TiledDeferredGPU-after-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredGPU-after-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredGPU-after-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5369.8241,
+      "fps": 558.678,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.644,
+          "p95_ms": 2.6038,
+          "p99_ms": 3.1308
+        },
+        "cpu_submit": {
+          "median_ms": 1.5952,
+          "p95_ms": 2.528,
+          "p99_ms": 3.042
+        },
+        "platform_gap": {
+          "median_ms": 0.0451,
+          "p95_ms": 0.0856,
+          "p99_ms": 0.1136
+        },
+        "gpu_render": {
+          "median_ms": 0.437504,
+          "p95_ms": 0.444768,
+          "p99_ms": 0.616512
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "before",
+      "run": "b",
+      "label": "native-paths-TiledDeferredGPU-before-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredGPU-before-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredGPU-before-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\before-main.args",
+      "frames": 3000,
+      "elapsed_ms": 5635.1465,
+      "fps": 532.373,
+      "different_bytes": 24608,
+      "total_bytes": 921600,
+      "max_channel_delta": 230,
+      "rgba_sha256": "16236802b3a7efabef1f82a5217d22f302743eee0bda2504bd2f4974d9b10745",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.707,
+          "p95_ms": 2.8252,
+          "p99_ms": 3.4041
+        },
+        "cpu_submit": {
+          "median_ms": 1.6605,
+          "p95_ms": 2.7466,
+          "p99_ms": 3.2714
+        },
+        "platform_gap": {
+          "median_ms": 0.047,
+          "p95_ms": 0.0901,
+          "p99_ms": 0.1189
+        },
+        "gpu_render": {
+          "median_ms": 0.484384,
+          "p95_ms": 0.493088,
+          "p99_ms": 0.676864
+        }
+      },
+      "cache": {
+        "hits": 576396,
+        "misses": 7326,
+        "submissionBuilds": 296,
+        "parameterReuses": 3,
+        "retainedHits": 7030,
+        "retainedCaptures": 46,
+        "materialHits": 0,
+        "materialCaptures": 0,
+        "sequenceHits": 0,
+        "sequenceCaptures": 0
+      }
+    },
+    {
+      "scene": "TiledDeferredGPU",
+      "variant": "opengl",
+      "run": "b",
+      "label": "native-paths-TiledDeferredGPU-opengl-b",
+      "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-native-optimization-paths/native-paths-TiledDeferredGPU-opengl-b",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-native-optimization-paths\\native-paths-TiledDeferredGPU-opengl-b.args",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+      "frames": 3000,
+      "elapsed_ms": 6338.8529,
+      "fps": 473.272,
+      "different_bytes": 0,
+      "total_bytes": 921600,
+      "max_channel_delta": 0,
+      "rgba_sha256": "494ffa8a5646638e02f6ce9644c5647c1d29096db0f931f5fed885de6e87fd69",
+      "metrics": {
+        "frame": {
+          "median_ms": 1.9935,
+          "p95_ms": 3.0316,
+          "p99_ms": 3.4397
+        },
+        "cpu_submit": {
+          "median_ms": 1.9836,
+          "p95_ms": 3.012,
+          "p99_ms": 3.4116
+        },
+        "platform_gap": {
+          "median_ms": 0.0084,
+          "p95_ms": 0.0194,
+          "p99_ms": 0.025
+        },
+        "gpu_render": {
+          "median_ms": 0.462016,
+          "p95_ms": 9.481408,
+          "p99_ms": 11.56512
+        }
+      }
+    }
+  ],
+  "scope": "Scene6 Deferred/TiledCPU/TiledGPU; before=before upload reuse; after=upload reuse plus short-target direct; excludes subsequent attachment batching",
+  "settings": {
+    "size": [
+      640,
+      360
+    ],
+    "warmup": 4000,
+    "samples": 3000,
+    "rgiBypass": true,
+    "workers": 2,
+    "batch": 512,
+    "retained": true,
+    "presentation": "none/offscreen"
+  },
+  "vulkan_draw_source_sha256": "f6044cf6075320763a083dd4bf6b0b5e95cae05290b6b9b6b0cf7edb5466e375",
+  "result": "All before/after Vulkan images identical; existing GL mismatch24608 channel bytes/max230 remains; Deferred FPS550.285<GL553.297; varying repeated FPS prevents full acceptance"
+}

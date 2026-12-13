@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.jme3.material.RenderState;
 import com.jme3.material.RenderState.BlendEquation;
@@ -96,6 +97,43 @@ public class GlRendererStateInvalidationTest {
         recording.renderer.applyRenderState(state);
         recording.renderer.applyRenderState(state);
         assertTrue(recording.calls.isEmpty(), recording.calls.toString());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Surface.class)
+    public void depthRangeReusesNativeStateAndRestoresAfterExternalInvalidation(Surface surface) {
+        RecordingGl recording = new RecordingGl(surface);
+        recording.calls.clear();
+        recording.renderer.setDepthRange(0f, 1f);
+        recording.renderer.setDepthRange(0f, 1f);
+        assertEquals(1, java.util.Collections.frequency(recording.calls, "glDepthRange"));
+        recording.assertState("glDepthRange", 0d, 1d);
+
+        recording.renderer.setDepthRange(0.25f, 0.75f);
+        recording.renderer.setDepthRange(0.25f, 0.75f);
+        recording.renderer.setDepthRange(0f, 1f);
+        assertEquals(3, java.util.Collections.frequency(recording.calls, "glDepthRange"));
+        recording.assertState("glDepthRange", 0d, 1d);
+
+        recording.gl.glDepthRange(0.4d, 0.6d);
+        recording.renderer.invalidateState();
+        recording.calls.clear();
+        recording.renderer.setDepthRange(0f, 1f);
+        recording.renderer.setDepthRange(0f, 1f);
+        assertEquals(1, java.util.Collections.frequency(recording.calls, "glDepthRange"));
+        recording.assertState("glDepthRange", 0d, 1d);
+    }
+
+    @Test
+    public void failedDepthRangeChangeDoesNotLeaveAValidCachedValue() {
+        RecordingGl recording = new RecordingGl(Surface.DESKTOP);
+        recording.renderer.setDepthRange(0f, 1f);
+        recording.failDepthRange = true;
+        assertThrows(IllegalStateException.class, () -> recording.renderer.setDepthRange(1f, 0f));
+        recording.calls.clear();
+        recording.renderer.setDepthRange(0f, 1f);
+        assertEquals(1, java.util.Collections.frequency(recording.calls, "glDepthRange"));
+        recording.assertState("glDepthRange", 0d, 1d);
     }
 
     @ParameterizedTest
@@ -562,6 +600,7 @@ public class GlRendererStateInvalidationTest {
         private final Map<Integer, Boolean> enables = new HashMap<>();
         private final List<String> calls = new ArrayList<>();
         private final List<Integer> queries = new ArrayList<>();
+        private boolean failDepthRange;
 
         private RecordingGl(Surface surface) {
             this.surface = surface;
@@ -721,6 +760,10 @@ public class GlRendererStateInvalidationTest {
             } else {
                 String key = name.startsWith("glStencil") ? name + ":" + arguments[0] : name;
                 state.put(key, Arrays.asList(arguments));
+            }
+            if (name.equals("glDepthRange") && failDepthRange) {
+                failDepthRange = false;
+                throw new IllegalStateException("Injected failure after changing native depth range");
             }
             return null;
         }

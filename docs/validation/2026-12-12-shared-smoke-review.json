@@ -1,0 +1,1327 @@
+{
+  "scope": "Read-only review of 70 historical double-negative constructor pairs. No new renderer runs, no FPS or pixel acceptance. Source code was checked to interpret exception paths and early stops.",
+  "selection": {
+    "pool": "2026-12-12-inventory-recheck.json / unresolved_by_this_main_subset",
+    "initial": 80,
+    "removed_original_main_followup": [
+      "jme3test.asset.TestGeneratedTextureMapping",
+      "jme3test.light.TestAutomaticSceneServices",
+      "jme3test.light.TestDirectionalProbeLightmap",
+      "jme3test.light.TestGiAdaptiveProbes",
+      "jme3test.light.TestGiBrickStreaming",
+      "jme3test.light.TestGiEnvironmentSpecular",
+      "jme3test.light.TestGiPagedStreaming",
+      "jme3test.light.TestGiProbeCellContinuity",
+      "jme3test.light.TestGiVisibilityFiltering",
+      "jme3test.light.TestSkyVolumeComposition"
+    ],
+    "followup_directory": "build/rgi-inventory-extra-final",
+    "remaining": 70,
+    "historical_logs": "2026-12-12-existing-example-progress.json / latest. Each log path below contains opengl and vulkan subfolders. Line numbers start at 1."
+  },
+  "counts": {
+    "vulkan_only_native_error": 1,
+    "environment": 45,
+    "inconclusive": 13,
+    "shared_failure": 9,
+    "both_reported_success": 2
+  },
+  "strict_gl_pass_and_vk_failure_count": 0,
+  "findings": [
+    "The only Vulkan-only native abort after confirmed GL context initialization is TestAlphaToCoverage. Its original OpenGL run lacks a functional pass marker. Check the new actual-renderer test independently.",
+    "TestIssue2282 and TestGpuSceneStreaming explicitly logged success on both sides. Their own stop calls left the constructor harness waiting.",
+    "Different errors on the two APIs are inconclusive where GL itself failed. Shared environment failures do not establish renderer compatibility.",
+    "Only cases in this historical set are counted. Later fixes and reruns should be reported independently."
+  ],
+  "entries": {
+    "jme3test.renderer.TestAlphaToCoverage": {
+      "group": "vulkan_only_native_error",
+      "reason": "direct_opengl_call",
+      "interpretation": "The GL context initialized. The check stops during simpleInitApp, so no positive GL completion marker is present in the original harness. Vulkan fatally called glEnable through a manually created GLRenderer. Historical evidence predates the change to the active renderer.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.renderer.TestAlphaToCoverage",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:17 * OpenGL Version: 4.5.0 NVIDIA 621.01",
+          "stderr-0.log:20 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:1 FATAL ERROR in native method: [LWJGL] Thread[#36,jME3 Vulkan Main,5,main]: No context is current or a function that is not available in the current context was called. The JVM will abort execution.",
+          "stdout-0.log:2 at org.lwjgl.opengl.GL11C.glEnable(Native Method)",
+          "stdout-0.log:7 at jme3test.renderer.TestAlphaToCoverage.simpleInitApp(TestAlphaToCoverage.java:43)"
+        ]
+      }
+    },
+    "jme3test.renderer.TestAspectFov": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.renderer.TestAspectFov",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    },
+    "jme3test.renderpath.TestDeferredTerrainFeatures": {
+      "group": "inconclusive",
+      "reason": "harness_future_timeout",
+      "interpretation": "The constructor harness timed out on both APIs. No unique renderer fault was logged.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.renderpath.TestDeferredTerrainFeatures",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:20 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:10 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      }
+    },
+    "jme3test.renderpath.TestPBRTerrainRenderPath": {
+      "group": "inconclusive",
+      "reason": "harness_future_timeout",
+      "interpretation": "The constructor harness timed out on both APIs. No unique renderer fault was logged.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.renderpath.TestPBRTerrainRenderPath",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:20 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:10 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      }
+    },
+    "jme3test.terrain.TestAutomaticWorldServices": {
+      "group": "environment",
+      "reason": "missing_asset",
+      "interpretation": "Asset lookup failed on both sides. TestAnimMorphSerialization also timed out on GL after the lookup error.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.terrain.TestAutomaticWorldServices",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 com.jme3.asset.AssetNotFoundException: Scenes/World1.j3o"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 com.jme3.asset.AssetNotFoundException: Scenes/World1.j3o"
+        ]
+      }
+    },
+    "jme3test.terrain.TestTerrainTexturedParity": {
+      "group": "environment",
+      "reason": "asset_configuration",
+      "interpretation": "The original test requires a terrain texture directory and prefix.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.terrain.TestTerrainTexturedParity",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:21 java.lang.IllegalArgumentException: Set -Dterrain.textureFolder and -Dterrain.texturePrefix"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:11 java.lang.IllegalArgumentException: Set -Dterrain.textureFolder and -Dterrain.texturePrefix"
+        ]
+      }
+    },
+    "jme3test.asset.TestOnlineJar": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.asset.TestOnlineJar",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    },
+    "jme3test.asset.TestUrlLoading": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.asset.TestUrlLoading",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    },
+    "jme3test.audio.TestAmbient": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the audio renderer. The example dereferences it.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestAmbient",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.NullPointerException: Cannot invoke \"com.jme3.audio.AudioRenderer.setEnvironment(com.jme3.audio.Environment)\" because \"this.audioRenderer\" is null"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.NullPointerException: Cannot invoke \"com.jme3.audio.AudioRenderer.setEnvironment(com.jme3.audio.Environment)\" because \"this.audioRenderer\" is null"
+        ]
+      }
+    },
+    "jme3test.audio.TestAudioDeviceDisconnect": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the required audio renderer.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestAudioDeviceDisconnect",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      }
+    },
+    "jme3test.audio.TestAudioDirectional": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the required audio renderer.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestAudioDirectional",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      }
+    },
+    "jme3test.audio.TestDoppler": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the required audio renderer.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestDoppler",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      }
+    },
+    "jme3test.audio.TestIssue1761": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestIssue1761",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: web.archive.org"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: web.archive.org"
+        ]
+      }
+    },
+    "jme3test.audio.TestMusicStreaming": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestMusicStreaming",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: web.archive.org"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: web.archive.org"
+        ]
+      }
+    },
+    "jme3test.audio.TestOgg": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the required audio renderer.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestOgg",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      }
+    },
+    "jme3test.audio.TestReverb": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the audio renderer. The example dereferences it.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestReverb",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.NullPointerException: Cannot invoke \"com.jme3.audio.AudioRenderer.setEnvironment(com.jme3.audio.Environment)\" because \"this.audioRenderer\" is null"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.NullPointerException: Cannot invoke \"com.jme3.audio.AudioRenderer.setEnvironment(com.jme3.audio.Environment)\" because \"this.audioRenderer\" is null"
+        ]
+      }
+    },
+    "jme3test.audio.TestWav": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the required audio renderer.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.audio.TestWav",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      }
+    },
+    "jme3test.awt.TestAwtPanels": {
+      "group": "inconclusive",
+      "reason": "process_timeout",
+      "interpretation": "Both processes reached their deadlines. The logs do not establish a renderer-specific fault.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.awt.TestAwtPanels",
+      "opengl": {
+        "exit": "timeout",
+        "evidence": [
+          "Process exit and deadline from inventory result, no matching Java error."
+        ]
+      },
+      "vulkan": {
+        "exit": "timeout",
+        "evidence": [
+          "Process exit and deadline from inventory result, no matching Java error."
+        ]
+      }
+    },
+    "jme3test.bullet.shape.TestGimpactShape": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.shape.TestGimpactShape",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:40 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:30 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestBetterCharacter": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestBetterCharacter",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:58 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:48 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestBoneRagdoll": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestBoneRagdoll",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:100 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:90 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestCollisionListener": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestCollisionListener",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:100 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:90 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestCollisionShapeFactory": {
+      "group": "shared_failure",
+      "reason": "collision_shape_scale",
+      "interpretation": "Both implementations reject a negative scale for MeshCollisionShape. The random scale values differ.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestCollisionShapeFactory",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.IllegalArgumentException: com.jme3.bullet.collision.shapes.MeshCollisionShape cannot be scaled to (-11.177825,-15.099004,-1.0132812)"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.IllegalArgumentException: com.jme3.bullet.collision.shapes.MeshCollisionShape cannot be scaled to (-2.7973857,-2.6411595,-1.7532818)"
+        ]
+      }
+    },
+    "jme3test.bullet.TestFancyCar": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestFancyCar",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:100 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:90 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestHoveringTank": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestHoveringTank",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:33 java.lang.RuntimeException: java.util.concurrent.ExecutionException: java.lang.NoSuchMethodError: 'void jme3test.bullet.PhysicsHoverControl.getLinearVelocity(com.jme3.math.Vector3f)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:51 java.lang.RuntimeException: java.util.concurrent.ExecutionException: java.lang.NoSuchMethodError: 'void jme3test.bullet.PhysicsHoverControl.getLinearVelocity(com.jme3.math.Vector3f)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestIssue1120": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestIssue1120",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:30 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:20 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestIssue2282": {
+      "group": "both_reported_success",
+      "reason": "explicit_success_then_stop",
+      "interpretation": "Both logged the documented success marker and then stopped, before the harness future completed.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestIssue2282",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:2 SUCCESS",
+          "stderr-0.log:20 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:2 SUCCESS",
+          "stderr-0.log:10 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      }
+    },
+    "jme3test.bullet.TestIssue877": {
+      "group": "environment",
+      "reason": "physics_native_linkage",
+      "interpretation": "Bullet native linkage failed with the same signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestIssue877",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:6 Caused by: java.lang.UnsatisfiedLinkError: 'long com.jme3.bullet.CollisionConfiguration.createNative(int, int)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:6 Caused by: java.lang.UnsatisfiedLinkError: 'long com.jme3.bullet.CollisionConfiguration.createNative(int, int)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestPhysicsCar": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestPhysicsCar",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:100 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:90 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestPhysicsCharacter": {
+      "group": "inconclusive",
+      "reason": "different_failures",
+      "interpretation": "GL exited unexpectedly without a Java cause. Vulkan encountered a Bullet method linkage error.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestPhysicsCharacter",
+      "opengl": {
+        "exit": 3221225480,
+        "evidence": [
+          "Process exit and deadline from inventory result, no matching Java error."
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:48 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestPhysicsRayCast": {
+      "group": "environment",
+      "reason": "physics_native_linkage",
+      "interpretation": "Bullet native linkage failed with the same signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestPhysicsRayCast",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:6 Caused by: java.lang.UnsatisfiedLinkError: 'long com.jme3.bullet.CollisionConfiguration.createNative(int, int)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:6 Caused by: java.lang.UnsatisfiedLinkError: 'long com.jme3.bullet.CollisionConfiguration.createNative(int, int)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestQ3": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestQ3",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: storage.googleapis.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: storage.googleapis.com"
+        ]
+      }
+    },
+    "jme3test.bullet.TestRagDoll": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestRagDoll",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:100 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:90 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestRagdollCharacter": {
+      "group": "environment",
+      "reason": "physics_java_linkage",
+      "interpretation": "Both runtimes report a missing Bullet method signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestRagdollCharacter",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:100 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:90 java.lang.NoSuchMethodError: 'void com.jme3.bullet.collision.shapes.MeshCollisionShape.<init>(com.jme3.scene.Mesh)'"
+        ]
+      }
+    },
+    "jme3test.bullet.TestSweepTest": {
+      "group": "environment",
+      "reason": "physics_native_linkage",
+      "interpretation": "Bullet native linkage failed with the same signature.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.bullet.TestSweepTest",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:6 Caused by: java.lang.UnsatisfiedLinkError: 'long com.jme3.bullet.CollisionConfiguration.createNative(int, int)'"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:6 Caused by: java.lang.UnsatisfiedLinkError: 'long com.jme3.bullet.CollisionConfiguration.createNative(int, int)'"
+        ]
+      }
+    },
+    "jme3test.collision.TestRayCasting": {
+      "group": "inconclusive",
+      "reason": "process_timeout",
+      "interpretation": "Both processes reached their deadlines. The logs do not establish a renderer-specific fault.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.collision.TestRayCasting",
+      "opengl": {
+        "exit": "timeout",
+        "evidence": [
+          "Process exit and deadline from inventory result, no matching Java error."
+        ]
+      },
+      "vulkan": {
+        "exit": "timeout",
+        "evidence": [
+          "Process exit and deadline from inventory result, no matching Java error."
+        ]
+      }
+    },
+    "jme3test.export.TestIssue2068": {
+      "group": "inconclusive",
+      "reason": "printed_then_stop",
+      "interpretation": "Both printed the imported user data then called stop. Neither supplies a formal success marker.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.export.TestIssue2068",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:1 UserData for Root Node (Node)",
+          "stdout-0.log:4 map: {map-key=map-value}",
+          "stderr-0.log:20 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:1 UserData for Root Node (Node)",
+          "stdout-0.log:4 map: {map-key=map-value}",
+          "stderr-0.log:10 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      }
+    },
+    "jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode": {
+      "group": "inconclusive",
+      "reason": "different_failures",
+      "interpretation": "GL failed at the simulated unsupported-compute step. Vulkan failed earlier during GPU Scene counter readback. Current VulkanLegacyAdapter.RGIReadBufferData contains suspend(), but these old logs do not retest that change.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:34 Caused by: java.lang.UnsupportedOperationException: Compute requires OpenGL 4.3"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:150 java.lang.IllegalStateException: End the RGI resource pass first",
+          "stderr-0.log:153 at com.jme3.renderer.vulkan.VulkanLegacyAdapter.RGIReadBufferData(VulkanLegacyAdapter.java:2990)",
+          "stderr-0.log:157 at jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode.simpleRender(TestGpuSceneInstancedNode.java:400)"
+        ]
+      }
+    },
+    "jme3test.gpuDrivenRendering.TestGpuSceneSettings": {
+      "group": "inconclusive",
+      "reason": "different_failures",
+      "interpretation": "GL failed after removing OpenGL43. Vulkan failed the expected fallback assertion. Both fixtures used a GL-only capability toggle. GPU Scene also accepts an independent set of compute features.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.gpuDrivenRendering.TestGpuSceneSettings",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:34 Caused by: java.lang.UnsupportedOperationException: Compute requires OpenGL 4.3"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:192 java.lang.AssertionError: Unsupported hardware did not restore Forward"
+        ]
+      }
+    },
+    "jme3test.gpuDrivenRendering.TestGpuSceneStreaming": {
+      "group": "both_reported_success",
+      "reason": "explicit_success_then_stop",
+      "interpretation": "Both logged the same streaming counts and stopped, before the harness future completed.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.gpuDrivenRendering.TestGpuSceneStreaming",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:2 GPU_STREAMING_PASS geometries=100000 removed=1000 fullRegistrations=1 batchBuilds=7",
+          "stderr-0.log:20 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:2 GPU_STREAMING_PASS geometries=100000 removed=1000 fullRegistrations=1 batchBuilds=7",
+          "stderr-0.log:84 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      }
+    },
+    "jme3test.helloworld.HelloAudio": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the required audio renderer.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.helloworld.HelloAudio",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      }
+    },
+    "jme3test.helloworld.HelloCollision": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.helloworld.HelloCollision",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    },
+    "jme3test.input.TestJoystick": {
+      "group": "environment",
+      "reason": "missing_joystick",
+      "interpretation": "Both runs lacked the required input device.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.input.TestJoystick",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.IllegalStateException: Cannot find any joysticks!"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.IllegalStateException: Cannot find any joysticks!"
+        ]
+      }
+    },
+    "jme3test.light.pbr.TestIssue1340": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.light.pbr.TestIssue1340",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: github.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: github.com"
+        ]
+      }
+    },
+    "jme3test.light.pbr.TestIssue1903Core": {
+      "group": "shared_failure",
+      "reason": "example_assertion",
+      "interpretation": "The same assertion failed during example initialization.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.light.pbr.TestIssue1903Core",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.AssertionError",
+          "stderr-0.log:23 at jme3test.light.pbr.TestIssue1903Core.simpleInitApp(TestIssue1903Core.java:69)"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.AssertionError",
+          "stderr-0.log:13 at jme3test.light.pbr.TestIssue1903Core.simpleInitApp(TestIssue1903Core.java:69)"
+        ]
+      }
+    },
+    "jme3test.light.pbr.TestPBRSimple": {
+      "group": "shared_failure",
+      "reason": "ibl_baker_assertion",
+      "interpretation": "Both failed an assertion at the same spherical-harmonics bake location.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.light.pbr.TestPBRSimple",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:25 java.lang.AssertionError",
+          "stderr-0.log:26 at com.jme3.environment.baker.IBLGLEnvBakerLight.bakeSphericalHarmonicsCoefficients(IBLGLEnvBakerLight.java:259)"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:15 java.lang.AssertionError",
+          "stderr-0.log:16 at com.jme3.environment.baker.IBLGLEnvBakerLight.bakeSphericalHarmonicsCoefficients(IBLGLEnvBakerLight.java:259)"
+        ]
+      }
+    },
+    "jme3test.light.pbr.TestPBRValidation": {
+      "group": "shared_failure",
+      "reason": "ibl_baker_assertion",
+      "interpretation": "Both failed an assertion at the same spherical-harmonics bake location.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.light.pbr.TestPBRValidation",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:25 java.lang.AssertionError",
+          "stderr-0.log:26 at com.jme3.environment.baker.IBLGLEnvBakerLight.bakeSphericalHarmonicsCoefficients(IBLGLEnvBakerLight.java:259)"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:15 java.lang.AssertionError",
+          "stderr-0.log:16 at com.jme3.environment.baker.IBLGLEnvBakerLight.bakeSphericalHarmonicsCoefficients(IBLGLEnvBakerLight.java:259)"
+        ]
+      }
+    },
+    "jme3test.light.TestGiProbeVolume": {
+      "group": "shared_failure",
+      "reason": "material_parameter_assertion",
+      "interpretation": "Both rejected the GI receiver material parameter update.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.light.TestGiProbeVolume",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.lang.AssertionError: Illegal mat param update. Problem spatial name: GI receiver 1"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.lang.AssertionError: Illegal mat param update. Problem spatial name: GI receiver 1"
+        ]
+      }
+    },
+    "jme3test.light.TestLightImportParity": {
+      "group": "shared_failure",
+      "reason": "ibl_baker_assertion",
+      "interpretation": "Both failed an assertion at the same spherical-harmonics bake location.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.light.TestLightImportParity",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:25 java.lang.AssertionError",
+          "stderr-0.log:26 at com.jme3.environment.baker.IBLGLEnvBakerLight.bakeSphericalHarmonicsCoefficients(IBLGLEnvBakerLight.java:259)"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:15 java.lang.AssertionError",
+          "stderr-0.log:16 at com.jme3.environment.baker.IBLGLEnvBakerLight.bakeSphericalHarmonicsCoefficients(IBLGLEnvBakerLight.java:259)"
+        ]
+      }
+    },
+    "jme3test.model.anim.TestAnimMorphSerialization": {
+      "group": "environment",
+      "reason": "missing_asset",
+      "interpretation": "Asset lookup failed on both sides. TestAnimMorphSerialization also timed out on GL after the lookup error.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.model.anim.TestAnimMorphSerialization",
+      "opengl": {
+        "exit": "timeout",
+        "evidence": [
+          "stderr-0.log:22 com.jme3.asset.AssetNotFoundException: Models/gltf/zophrac/scene.gltf"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 com.jme3.asset.AssetNotFoundException: Models/gltf/zophrac/scene.gltf"
+        ]
+      }
+    },
+    "jme3test.model.anim.TestAnimSerialization": {
+      "group": "environment",
+      "reason": "save_file_access",
+      "interpretation": "Both runs failed to access the serialized model in the local user profile.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.model.anim.TestAnimSerialization",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:20 java.io.FileNotFoundException: %USERPROFILE%\\.jme3\\newJaime.j3o (拒绝访问。)"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:10 java.io.FileNotFoundException: %USERPROFILE%\\.jme3\\newJaime.j3o (拒绝访问。)"
+        ]
+      }
+    },
+    "jme3test.model.anim.TestBaseAnimSerialization": {
+      "group": "environment",
+      "reason": "save_file_access",
+      "interpretation": "Both runs failed to access the serialized model in the local user profile.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.model.anim.TestBaseAnimSerialization",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:20 java.io.FileNotFoundException: %USERPROFILE%\\.jme3\\test.j3o (拒绝访问。)"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:10 java.io.FileNotFoundException: %USERPROFILE%\\.jme3\\test.j3o (拒绝访问。)"
+        ]
+      }
+    },
+    "jme3test.model.TestGltfLoading": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.model.TestGltfLoading",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    },
+    "jme3test.niftygui.TestNiftyExamples": {
+      "group": "environment",
+      "reason": "missing_asset",
+      "interpretation": "Asset lookup failed on both sides. TestAnimMorphSerialization also timed out on GL after the lookup error.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.niftygui.TestNiftyExamples",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:24 java.lang.RuntimeException: com.jme3.asset.AssetNotFoundException: all/intro.xml"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:14 java.lang.RuntimeException: com.jme3.asset.AssetNotFoundException: all/intro.xml"
+        ]
+      }
+    },
+    "jme3test.niftygui.TestNiftyToMesh": {
+      "group": "environment",
+      "reason": "missing_asset",
+      "interpretation": "Asset lookup failed on both sides. TestAnimMorphSerialization also timed out on GL after the lookup error.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.niftygui.TestNiftyToMesh",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:24 java.lang.RuntimeException: com.jme3.asset.AssetNotFoundException: all/intro.xml"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:14 java.lang.RuntimeException: com.jme3.asset.AssetNotFoundException: all/intro.xml"
+        ]
+      }
+    },
+    "jme3test.post.TestAwtHdrPreview": {
+      "group": "environment",
+      "reason": "main_only_constructor",
+      "interpretation": "The constructor harness requested a no-argument constructor that this example does not have.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.post.TestAwtHdrPreview",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:1 Exception in thread \"main\" java.lang.NoSuchMethodException: jme3test.post.TestAwtHdrPreview.<init>()"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:1 Exception in thread \"main\" java.lang.NoSuchMethodException: jme3test.post.TestAwtHdrPreview.<init>()"
+        ]
+      }
+    },
+    "jme3test.post.TestDefaultShaderOutput": {
+      "group": "shared_failure",
+      "reason": "default_window_target",
+      "interpretation": "Both failed the owned default output assertion under the generic harness. The example original main chooses its own hidden context, outside this check.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.post.TestDefaultShaderOutput",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:20 java.lang.AssertionError: Default window path did not compose into an owned float target"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:10 java.lang.AssertionError: Default window path did not compose into an owned float target"
+        ]
+      }
+    },
+    "jme3test.post.TestMultiplesFilters": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.post.TestMultiplesFilters",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    },
+    "jme3test.post.TestRenderToMemory": {
+      "group": "inconclusive",
+      "reason": "process_timeout",
+      "interpretation": "Both processes reached their deadlines. The logs do not establish a renderer-specific fault.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.post.TestRenderToMemory",
+      "opengl": {
+        "exit": "timeout",
+        "evidence": [
+          "Process exit and deadline from inventory result, no matching Java error."
+        ]
+      },
+      "vulkan": {
+        "exit": "timeout",
+        "evidence": [
+          "Process exit and deadline from inventory result, no matching Java error."
+        ]
+      }
+    },
+    "jme3test.post.TestSoftBloom": {
+      "group": "shared_failure",
+      "reason": "ibl_baker_assertion",
+      "interpretation": "Both failed an assertion at the same spherical-harmonics bake location.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.post.TestSoftBloom",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:25 java.lang.AssertionError",
+          "stderr-0.log:26 at com.jme3.environment.baker.IBLGLEnvBakerLight.bakeSphericalHarmonicsCoefficients(IBLGLEnvBakerLight.java:259)"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:15 java.lang.AssertionError",
+          "stderr-0.log:16 at com.jme3.environment.baker.IBLGLEnvBakerLight.bakeSphericalHarmonicsCoefficients(IBLGLEnvBakerLight.java:259)"
+        ]
+      }
+    },
+    "jme3test.post.TestSSAO2": {
+      "group": "inconclusive",
+      "reason": "harness_future_timeout",
+      "interpretation": "The constructor harness timed out on both APIs. No unique renderer fault was logged.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.post.TestSSAO2",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:20 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:30 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      }
+    },
+    "jme3test.scene.TestSceneIteration": {
+      "group": "inconclusive",
+      "reason": "printed_then_stop",
+      "interpretation": "Both printed the tree then called stop. Neither supplies a formal success marker.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.scene.TestSceneIteration",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:1 Root Node",
+          "stdout-0.log:12 | | bird",
+          "stderr-0.log:20 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stdout-0.log:1 Root Node",
+          "stdout-0.log:12 | | bird",
+          "stderr-0.log:10 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      }
+    },
+    "jme3test.scene.TestSceneLoading": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.scene.TestSceneLoading",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    },
+    "jme3test.sdf.BakePerformanceModels": {
+      "group": "shared_failure",
+      "reason": "bake_validation",
+      "interpretation": "Both reported failure validating the same baked model.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.sdf.BakePerformanceModels",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:27 Caused by: java.lang.IllegalStateException: Bake validation failed: jme3-testdata\\src\\main\\resources\\Models\\Boat\\BakeBoat.j3o"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:15 Caused by: java.lang.IllegalStateException: Bake validation failed: jme3-testdata\\src\\main\\resources\\Models\\Boat\\BakeBoat.j3o"
+        ]
+      }
+    },
+    "jme3test.stress.TestShaderNodesStress": {
+      "group": "inconclusive",
+      "reason": "stress_timeout",
+      "interpretation": "Both produced timing output until the harness timed out. No success assertion was recorded.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.stress.TestShaderNodesStress",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:20 render time : 3180600",
+          "stderr-0.log:50078 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:10 render time : 3876900",
+          "stderr-0.log:38246 Exception in thread \"main\" java.util.concurrent.TimeoutException"
+        ]
+      }
+    },
+    "jme3test.texture.TestShaderImage": {
+      "group": "inconclusive",
+      "reason": "different_failures",
+      "interpretation": "The fragment image shader needs GLSL 420 or an extension on GL. Vulkan rejected non-compute storage images.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.texture.TestShaderImage",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:286 0(239) : error C7532: global type image2D requires \"#version 420\" or later"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:24 Caused by: java.lang.UnsupportedOperationException: Storage images currently require floating compute image2D/array or image3D"
+        ]
+      }
+    },
+    "jme3test.tools.TestSaveGame": {
+      "group": "environment",
+      "reason": "save_dataset",
+      "interpretation": "Both runs failed creating the save dataset. File-system permissions were not independently verified.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.tools.TestSaveGame",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:24 java.lang.IllegalStateException: SaveGame dataset cannot be created"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:14 java.lang.IllegalStateException: SaveGame dataset cannot be created"
+        ]
+      }
+    },
+    "jme3test.water.TestPostWater": {
+      "group": "environment",
+      "reason": "audio_disabled",
+      "interpretation": "RgiExampleSmoke disables the required audio renderer.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.water.TestPostWater",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:24 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:14 java.lang.IllegalStateException: No audio renderer available, make sure call is being performed on render thread."
+        ]
+      }
+    },
+    "jme3test.water.TestPostWaterLake": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.water.TestPostWaterLake",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    },
+    "jme3test.water.TestSceneWater": {
+      "group": "environment",
+      "reason": "network_dns",
+      "interpretation": "Both backends failed to resolve the asset host.",
+      "logs": "build/rgi-existing-example-remaining/jme3test.water.TestSceneWater",
+      "opengl": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:22 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      },
+      "vulkan": {
+        "exit": 1,
+        "evidence": [
+          "stderr-0.log:12 java.net.UnknownHostException: raw.githubusercontent.com"
+        ]
+      }
+    }
+  }
+}

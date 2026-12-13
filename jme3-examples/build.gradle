@@ -36,6 +36,28 @@ tasks.register('rgiVulkanResourceSmoke', JavaExec) {
     workingDir rootProject.projectDir
 }
 
+tasks.register('rgiVulkanDisplayOutputSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn classes, ':jme3-vulkan:classes'
+    classpath = sourceSets.main.runtimeClasspath + configurations.rgiVulkanRuntime
+    mainClass = 'jme3test.renderer.TestVulkanDisplayOutput'
+    args '--verify'
+    jvmArgs '-ea', '--enable-native-access=ALL-UNNAMED'
+    workingDir rootProject.projectDir
+}
+
+tasks.register('rgiSdsmSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn classes, ':jme3-vulkan:classes'
+    classpath = sourceSets.main.runtimeClasspath + configurations.rgiVulkanRuntime
+    mainClass = 'jme3test.renderer.TestRGISdsm'
+    jvmArgs '-ea', '--enable-native-access=ALL-UNNAMED'
+    workingDir rootProject.projectDir
+    if (project.hasProperty('rgiNativeFolder')) {
+        systemProperty 'nativeFolder', project.property('rgiNativeFolder')
+    }
+}
+
 ['generatedTextureMappingDemo', 'generatedTextureMappingSmoke'].each { taskName ->
     tasks.register(taskName, JavaExec) {
         group = taskName.endsWith('Smoke') ? 'verification' : 'application'
@@ -1273,7 +1295,24 @@ tasks.register('hdrDisplayOutputSmoke', JavaExec) {
     dependsOn 'classes'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'jme3test.post.TestHdrDisplayOutput'
-    args '--verify'
+    if (project.hasProperty('vulkanDisplay')) {
+        dependsOn ':jme3-vulkan:classes'
+        classpath += configurations.rgiVulkanRuntime
+        args '--vulkan'
+    }
+    args(project.hasProperty('verifyWorldOutput') ? '--verify-world' : '--verify')
+}
+
+tasks.register('sceneSdrOutputSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.post.TestSceneSdrOutput'
+    if (project.hasProperty('vulkanDisplay')) {
+        dependsOn ':jme3-vulkan:classes'
+        classpath += configurations.rgiVulkanRuntime
+        args '--vulkan'
+    }
 }
 
 tasks.register('awtHdrPreviewSmoke', JavaExec) {

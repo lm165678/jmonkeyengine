@@ -57,6 +57,162 @@ import java.util.EnumSet;
  * @author Kirill Vainer
  */
 public interface Renderer {
+    /** Owner-thread source scope for optional prepared-draw caches; close never waits for the GPU. */
+    interface GeometryScope extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    /**
+     * Supplies a stable source identity for draws issued while rendering one
+     * geometry. RenderManager opens this automatically, including forced-material
+     * and multipass rendering. The default returns null and changes no behavior.
+     * Unsupported/manual draws continue through ordinary preparation. A backend
+     * must still validate effective parameters, resources and dynamic draw state;
+     * source identity alone is not proof that a draw is unchanged.
+     *
+     * <pre>{@code
+     * // 第一步：普通应用继续通过 RenderManager 绘制，无需手工建立 scope。
+     * renderManager.renderGeometry(geometry);
+     * // 第二步：低层集成若直接提交该物体的绘制，在所属线程用 try/finally 恢复来源。
+     * try (Renderer.GeometryScope scope = renderer.beginGeometrySource(geometry)) {
+     *     submitPreparedGeometry();
+     * }
+     * // 第三步：嵌套 scope 按相反顺序关闭；此调用不切换线程或保活 GPU 资源。
+     * }</pre>
+     *
+     * @param geometry source identity, not null
+     * @return owner-thread scope to close in reverse nesting order, or null
+     */
+    default GeometryScope beginGeometrySource(com.jme3.scene.Geometry geometry) {
+        return null;
+    }
+
+    /**
+     * Attempts an optional retained draw before material preparation. RenderManager
+     * calls this inside the geometry scope after setting the world transform.
+     * Return true only after executing the entire ordinary geometry draw, including
+     * statistics. False must leave the ordinary material path available. The
+     * default does nothing; recording backends must opt in independently.
+     *
+     * <p>Called on the rendering owner thread. A cache must validate its material,
+     * technique, pass and resource dependencies and refresh dynamic bindings.
+     * It must not bypass custom material callbacks without an explicit contract.</p>
+     * <pre>{@code
+     * // 第一步：普通调用由 RenderManager 自动尝试缓存，应用无需直接调用此扩展。
+     * renderManager.renderGeometry(geometry);
+     * // 第二步：修改仍使用现有 API；后端必须使旧记录失效或回退普通准备。
+     * geometry.getMaterial().setColor("Color", ColorRGBA.Red);
+     * renderManager.renderGeometry(geometry);
+     * }</pre>
+     * @param geometry current geometry, borrowed for this call
+     * @param manager manager owning the current view and material overrides
+     * @return true if the complete draw was executed
+     */
+    default boolean renderRetainedGeometry(com.jme3.scene.Geometry geometry, RenderManager manager) {
+        return false;
+    }
+
+    /**
+     * Attempts complete material-draw replay after current shader selection.
+     * False starts ordinary preparation; {@link #materialDrawCompleted} is then
+     * called only after the material callback returns successfully. A true result
+     * must execute every draw, preserve callback light-list consumption and update
+     * statistics. Validate stable inputs and refresh dynamic values on the owner
+     * thread. The default does nothing; this is independent of native worker count.
+     * Custom Java callbacks need an explicit TechniqueDrawCache dependency contract.
+     * <pre>{@code
+     * // 第一步：普通应用继续绘制 Geometry，Material 自动调用此后端扩展。
+     * renderManager.renderGeometry(geometry);
+     * // 第二步：修改材质、灯光或资源后照常绘制；旧记录应失效或更新对应数据。
+     * geometry.getMaterial().setFloat("Roughness", 0.4f);
+     * renderManager.renderGeometry(geometry);
+     * // 第三步：关闭后端缓存可恢复普通准备；无需修改应用 shader。
+     * }</pre>
+     * @param geometry borrowed source geometry
+     * @param lights current filtered lights, borrowed for this call
+     * @param manager current render owner/context
+     * @param shader selected shader, including current view variants
+     * @return true only when the complete material draw has executed
+     */
+    default boolean renderRetainedMaterial(com.jme3.scene.Geometry geometry,
+            com.jme3.light.LightList lights, RenderManager manager, Shader shader) {
+        return false;
+    }
+
+    /** Records the pre-lighting texture reservation; owner/lifetime follow renderRetainedMaterial. */
+    default void materialLightingPrepared(Shader shader, com.jme3.material.Material.BindUnits units) {
+    }
+
+    /** Completes a successful ordinary material draw; never called after a callback throws. */
+    default void materialDrawCompleted(Shader shader) {
+    }
+
+    /**
+     * Reuses stable material inputs after ordinary technique/shader selection.
+     * A true result reserves {@code units} and supplies material-owned values to
+     * subsequent draws in the current geometry scope. Automatic uniforms and
+     * the existing lighting callback still execute. The shared Shader's material
+     * uniforms need not be restored; backends must restrict this optimization to
+     * callbacks that do not read or overwrite those uniforms. False leaves the
+     * ordinary preparation path intact. Default disabled; owner thread only.
+     * <pre>{@code
+     * // 第一步：普通应用继续通过 RenderManager 绘制；无需直接调用后端扩展。
+     * renderManager.renderGeometry(geometry);
+     * // 第二步：修改材质或光源后再次绘制，稳定输入失效，动态光照照常更新。
+     * geometry.getMaterial().setFloat("Roughness", 0.6f);
+     * renderManager.renderGeometry(geometry);
+     * // 第三步：后端关闭缓存时返回 false，恢复普通 Material 参数准备。
+     * }</pre>
+     * @param geometry current geometry, borrowed within its source scope
+     * @param manager owner of the view and overrides
+     * @param shader shader selected for this draw, including view variants
+     * @param units output texture/buffer reservation for the lighting callback
+     * @return whether stable material preparation was supplied by the backend
+     */
+    default boolean prepareRetainedMaterial(com.jme3.scene.Geometry geometry, RenderManager manager,
+            Shader shader, com.jme3.material.Material.BindUnits units) {
+        return false;
+    }
+
+    /**
+     * Records the reservation after ordinary material preparation/reset. The
+     * backend may capture inputs on the subsequent draw. Borrowed arguments,
+     * owner thread and fallback follow {@link #prepareRetainedMaterial}.
+     */
+    default void materialInputsPrepared(Shader shader, com.jme3.material.Material.BindUnits units) {
+    }
+
+    /**
+     * Returns the automatic bindings needed by this backend's current program.
+     * The default uses every binding. A backend may return a conservative subset
+     * after compilation, falling back to all bindings for a new/changed program.
+     * This never changes the Shader's bindings or Uniform locations/values.
+     * Call on the rendering owner thread and consume the borrowed list immediately;
+     * do not modify or retain it across draws, backend switches or source changes.
+     * RenderManager applies this automatically; ordinary materials need no setup.
+     *
+     * <pre>{@code
+     * // 第一步：普通应用继续通过 RenderManager 绘制，自动使用后端的有效参数。
+     * renderManager.renderGeometry(geometry);
+     * // 第二步：自定义低层提交在设置相机和世界矩阵后，立即更新所需自动参数。
+     * UniformBindingManager bindingManager = new UniformBindingManager();
+     * bindingManager.setTimer(timer);
+     * bindingManager.newFrame();
+     * bindingManager.setCamera(camera, camera.getViewMatrix(), camera.getProjectionMatrix(),
+     *         camera.getViewProjectionMatrix());
+     * bindingManager.setViewPort(0, 0, camera.getWidth(), camera.getHeight());
+     * bindingManager.setWorldMatrix(geometry.getWorldMatrix());
+     * bindingManager.updateUniformBindings(renderer.getShaderUniformBindings(shader));
+     * // 第三步：切换后端或修改 shader 后重新查询；未知程序默认更新全部参数。
+     * }</pre>
+     * @param shader current shader, not null
+     * @return borrowed, read-only list of automatic bindings
+     */
+    default java.util.List<com.jme3.shader.Uniform> getShaderUniformBindings(Shader shader) {
+        return shader.getBoundUniformsView();
+    }
+
     /**
      * Publishes shader writes for the specified backend-neutral consumer domains.
      * Use {@link com.jme3.renderer.rgi.RGIBarrier} flags; its example documents
@@ -101,6 +257,8 @@ public interface Renderer {
 
     /**
      * Gets the capabilities of the renderer.
+     * The returned set is renderer-owned; callers must not modify it.
+     * Clone it when an independently mutable set is needed.
      *
      * @return The capabilities of the renderer.
      */
@@ -270,7 +428,8 @@ public interface Renderer {
     }
 
     /**
-     * Returns a bindless handle for an uploaded texture. Requires BindlessTextures.
+     * Returns an OpenGL handle for an uploaded texture. Requires BindlessTextures
+     * without BindlessTextureIndices. Use Material.setBindlessTextures for portable sampling.
      * Handle extraction freezes texture/sampler parameters on OpenGL: do not change
      * filters/wrap afterward. Call only on the renderer thread.
      * <pre>{@code
@@ -335,7 +494,15 @@ public interface Renderer {
     }
 
 
-    /** Dispatches the current compute shader and makes SSBO writes visible. */
+    /**
+     * Dispatches the prepared compute shader on a compute-capable backend.
+     * The desktop backends publish SSBO writes for subsequent shader storage
+     * accesses, preserving the existing OpenGL dispatch behavior. Publish writes
+     * with resourceBarrier for other consumer domains (including vertex fetch,
+     * indirect commands and images);
+     * this operation does not wait for GPU completion. See Material.dispatchCompute
+     * for the application-facing, material-owned entry point and usage example.
+     */
     default void dispatchCompute(int groupsX, int groupsY, int groupsZ) {
         throw new UnsupportedOperationException("Compute shaders are unavailable");
     }
@@ -578,6 +745,30 @@ public interface Renderer {
      * @param bo the buffer object to upload.
      */
     public void updateShaderStorageBufferObjectData(BufferObject bo);
+
+    /**
+     * Gives the backend an opportunity to prepare a buffer before the first draw
+     * of a pass. Unlike an explicit upload, this hint may be ignored: ordinary
+     * draw/binding APIs must still ensure that storage is current. The default
+     * implementation and OpenGL retain their usual lazy upload behavior.
+     * Call on the renderer's owning thread after marking CPU edits dirty, before
+     * drawing any batch that reads this buffer. This does not wait for the GPU,
+     * change ownership, or replace barriers for compute-written data. Do not edit
+     * the same buffer concurrently with preparation or command recording.
+     * <pre>{@code
+     * // 第一步：在所属渲染线程填写本 Pass 各批次的命令，并标记修改。
+     * commands.getData().putInt(0, indexCount);
+     * commands.setUpdateNeeded();
+     * // 第二步：绘制前准备所有批次；不支持此提示的后端继续延迟上传。
+     * renderer.prepareBufferObject(commands);
+     * renderer.prepareBufferObject(instanceTransforms);
+     * // 第三步：正常提交绘制；无需开启开关，省略提示即可恢复延迟准备。
+     * renderer.renderMeshIndirect(mesh, 0, commands, 0);
+     * }</pre>
+     * @param buffer buffer whose pending CPU edits may be uploaded now
+     */
+    default void prepareBufferObject(BufferObject buffer) {
+    }
 
     /**
      * Uploads data of the buffer object on the GPU.

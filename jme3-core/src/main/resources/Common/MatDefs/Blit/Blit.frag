@@ -11,7 +11,8 @@ vec3 linearToSrgb(vec3 color) {
     return mix(encodedLow, encodedHigh, step(vec3(0.0031308), linear));
 }
 
-#if defined(SRGB) && defined(OUTPUT_DITHERING)
+// The global SRGB define controls texture decoding, independent of window encoding.
+#if defined(BLIT_SRGB) && defined(OUTPUT_DITHERING)
 // 4x4 Bayer ranks in output pixel coordinates. Center the threshold within one
 // 8-bit code so the pattern preserves the average and leaves exact black alone.
 float outputDither(vec2 pixel) {
@@ -42,7 +43,7 @@ void main() {
     vec4 color = getColor(m_Texture, texCoord);
     #ifdef HDR_DISPLAY_OUTPUT
         gl_FragColor = vec4(mapHdrHighlights(color.rgb), 1.0);
-    #elif defined(SRGB)
+    #elif defined(BLIT_SRGB)
         vec3 encoded = linearToSrgb(color.rgb);
         #ifdef OUTPUT_DITHERING
             encoded = clamp(encoded + outputDither(floor(gl_FragCoord.xy)), 0.0, 1.0);

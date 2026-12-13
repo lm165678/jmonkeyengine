@@ -62,15 +62,39 @@ public final class RGIGlslSource {
 
     /** Returns a versionless body for the normal OpenGL shader-source uploader. */
     public static String RGIForOpenGLBody(String source, boolean vertex) {
-        return prepare(source, false, vertex);
+        return prepare(source, false, vertex, false);
     }
 
-    /** Returns complete Vulkan GLSL 450; entry point main maps OpenGL clip depth. */
+    /**
+     * Returns complete Vulkan GLSL 450; the entry point maps OpenGL clip depth
+     * and initializes point size to1 before application vertex code runs.
+     * Explicit gl_PointSize writes in that code retain precedence.
+     */
     public static String RGIForVulkan(String source, boolean vertex) {
-        return "#version 450\n" + prepare(source, true, vertex);
+        return RGIForVulkan(source, vertex, false);
     }
 
-    private static String prepare(String source, boolean vulkan, boolean vertex) {
+    /**
+     * Backend-only variant for native OpenGL clip-depth support. Set the last
+     * argument only when the matching Vulkan pipeline enables negativeOneToOne;
+     * otherwise use the default shader conversion. Raw SPIR-V pipelines retain
+     * their own coordinate convention. Ordinary Material callers do not use this.
+     * <pre>{@code
+     * // 第一步：查询并启用设备的 depthClipControl 功能。
+     * // 第二步：源码与管线必须使用同一个已启用的开关。
+     * String source = RGIGlslSource.RGIForVulkan(body, true, enabledDepthClipControl);
+     * // 第三步：启用时设置管线 negativeOneToOne=true；未启用时保持默认值。
+     * }</pre>
+     * @param source versionless common shader body
+     * @param vertex whether this is a vertex stage
+     * @param nativeClipDepth whether the pipeline natively accepts [-1,1] depth
+     * @return complete Vulkan GLSL source with exactly one depth mapping
+     */
+    public static String RGIForVulkan(String source, boolean vertex, boolean nativeClipDepth) {
+        return "#version 450\n" + prepare(source, true, vertex, nativeClipDepth);
+    }
+
+    private static String prepare(String source, boolean vulkan, boolean vertex, boolean nativeClipDepth) {
         if (source == null || source.trim().isEmpty() || VERSION.matcher(source).find()) {
             throw new IllegalArgumentException("Common GLSL must be a nonempty body without #version");
         }
@@ -85,8 +109,11 @@ public final class RGIGlslSource {
         }
         result.append("#line 1\n").append(source).append('\n');
         if (vulkan && vertex) {
-            result.append("#undef main\nvoid main() {\n    RGI_SourceMain();\n")
-                    .append("    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n");
+            result.append("#undef main\nvoid main() {\n    gl_PointSize = 1.0;\n    RGI_SourceMain();\n");
+            if (!nativeClipDepth) {
+                result.append("    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n");
+            }
+            result.append("}\n");
         }
         return result.toString();
     }

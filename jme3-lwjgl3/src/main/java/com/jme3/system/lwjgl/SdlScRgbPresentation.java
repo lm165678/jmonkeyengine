@@ -25,6 +25,7 @@ final class SdlScRgbPresentation implements AutoCloseable {
     private final int properties;
     private final long d3dDevice;
     private final long interopDevice;
+    private final LwjglFrameTimingRecorder frameTiming;
     private SDL_Texture texture;
     private long interopTexture;
     private int framebuffer;
@@ -36,6 +37,11 @@ final class SdlScRgbPresentation implements AutoCloseable {
     private float textureHeadroom;
 
     SdlScRgbPresentation(long window, boolean vsync) {
+        this(window, vsync, null);
+    }
+
+    SdlScRgbPresentation(long window, boolean vsync, LwjglFrameTimingRecorder frameTiming) {
+        this.frameTiming = frameTiming;
         if (!GL.getCapabilitiesWGL().WGL_NV_DX_interop2) {
             throw new IllegalStateException("WGL_NV_DX_interop2 is unavailable");
         }
@@ -90,7 +96,12 @@ final class SdlScRgbPresentation implements AutoCloseable {
             allocateTarget(width, height, headroom);
         }
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            requireInterop(wglDXLockObjectsNV(interopDevice, stack.pointers(interopTexture)), "lock shared FP16 texture");
+            long start = startTiming();
+            try {
+                requireInterop(wglDXLockObjectsNV(interopDevice, stack.pointers(interopTexture)), "lock shared FP16 texture");
+            } finally {
+                endTiming(LwjglFrameTiming.Phase.HDR_LOCK, start);
+            }
         }
         locked = true;
         previousFramebuffer = restoreFramebuffer;
@@ -112,8 +123,13 @@ final class SdlScRgbPresentation implements AutoCloseable {
         if (locked) {
             glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer);
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                requireInterop(wglDXUnlockObjectsNV(interopDevice, stack.pointers(interopTexture)),
-                        "unlock shared FP16 texture");
+                long start = startTiming();
+                try {
+                    requireInterop(wglDXUnlockObjectsNV(interopDevice, stack.pointers(interopTexture)),
+                            "unlock shared FP16 texture");
+                } finally {
+                    endTiming(LwjglFrameTiming.Phase.HDR_UNLOCK, start);
+                }
             }
             locked = false;
         }
@@ -123,7 +139,22 @@ final class SdlScRgbPresentation implements AutoCloseable {
         // The OpenGL and SDL texture coordinate systems have opposite Y origins.
         require(SDL_RenderTextureRotated(renderer, texture, null, null, 0, null, SDL_FLIP_VERTICAL),
                 "draw FP16 frame");
-        require(SDL_RenderPresent(renderer), "present scRGB frame");
+        long start = startTiming();
+        try {
+            require(SDL_RenderPresent(renderer), "present scRGB frame");
+        } finally {
+            endTiming(LwjglFrameTiming.Phase.HDR_PRESENT, start);
+        }
+    }
+
+    private long startTiming() {
+        return frameTiming == null ? 0 : frameTiming.startSegment();
+    }
+
+    private void endTiming(LwjglFrameTiming.Phase phase, long start) {
+        if (frameTiming != null) {
+            frameTiming.endSegment(phase, start);
+        }
     }
 
     private void allocateTarget(int width, int height, float headroom) {

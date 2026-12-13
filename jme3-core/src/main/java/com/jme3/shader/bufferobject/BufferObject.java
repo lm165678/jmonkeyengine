@@ -106,6 +106,30 @@ public class BufferObject extends NativeObject implements Savable {
     protected ByteBuffer data = null;
     protected ArrayList<BufferRegion> regions = new ArrayList<BufferRegion>();
     private String name;
+    private transient long dataRevision;
+
+    /**
+     * Returns the revision of CPU storage replacements and update notifications,
+     * independent of the dirty flag consumed by a renderer. This value is not serialized and does not
+     * describe GPU writes. Compare it only together with this object's identity.
+     * CPU writes must still mark the affected regions and call setUpdateNeeded.
+     * Capture and mutation require exclusive access to this buffer.
+     *
+     * <pre>{@code
+     * // 第一步：记录当前 CPU 版本；不以 isUpdateNeeded 判断是否产生新数据。
+     * long previous = buffer.getDataRevision();
+     * // 第二步：修改 CPU 内容，通知整个缓冲需要更新。
+     * buffer.getData().putFloat(0, 0.5f);
+     * buffer.setUpdateNeeded();
+     * // 第三步：录制器据版本变化准备独立上传数据；清 dirty 不会回退版本。
+     * boolean changed = previous != buffer.getDataRevision();
+     * // GPU 写入的存储使用后端资源版本与完成信号，不能靠本计数判断。
+     * }</pre>
+     * @return the CPU storage/update-notification revision
+     */
+    public long getDataRevision() {
+        return dataRevision;
+    }
 
     public BufferObject() {
         super();
@@ -132,7 +156,10 @@ public class BufferObject extends NativeObject implements Savable {
      *            mark all regions for update
      */
     public void setUpdateNeeded(boolean dirtyAll) {
-        if (dirtyAll) markAllRegionsDirty();
+        dataRevision++;
+        if (dirtyAll) {
+            markAllRegionsDirty();
+        }
         updateNeeded = true;
     }
 
@@ -148,20 +175,31 @@ public class BufferObject extends NativeObject implements Savable {
 
 
     /**
-     * Initialize an empty buffer object of the given length
+     * Initialize an empty buffer object of the given length. Replacing storage
+     * advances its CPU revision; call setUpdateNeeded to request a renderer upload.
+     * A failed allocation leaves the old storage available.
      * 
      * @param length expected length of the buffer object
      */
     public void initializeEmpty(int length) {
-        if (data != null) {
-            BufferUtils.destroyDirectBuffer(data);
+        ByteBuffer replacement = BufferUtils.createByteBuffer(length);
+        try {
+            if (data != null) {
+                BufferUtils.destroyDirectBuffer(data);
+            }
+        } catch (RuntimeException | Error failure) {
+            discardReplacement(replacement, failure);
+            throw failure;
         }
-        this.data = BufferUtils.createByteBuffer(length);
+        data = replacement;
+        dataRevision++;
     }
 
 
     /**
-     * Transfer remaining bytes of passed buffer to the internal buffer of this buffer object
+     * Transfer remaining bytes of passed buffer to the internal buffer of this buffer object.
+     * Replacing storage advances its CPU revision; call setUpdateNeeded to request
+     * a renderer upload. The input position is consumed, except for a self-alias.
      * 
      * @param data ByteBuffer containing the data to pass
      */
@@ -170,47 +208,91 @@ public class BufferObject extends NativeObject implements Savable {
             if (this.data != null) {
                 BufferUtils.destroyDirectBuffer(this.data);
                 this.data = null;
+                dataRevision++;
             }
             return;
         }
         ByteBuffer source = data == this.data ? ByteBufferUtils.duplicate(data) : data;
         ByteBuffer oldData = this.data;
 
-        this.data = BufferUtils.createByteBuffer(source.limit() - source.position()).order(source.order());
-        this.data.put(source);
+        ByteBuffer replacement = BufferUtils.createByteBuffer(source.remaining()).order(source.order());
+        try {
+            replacement.put(source);
+            if (oldData != null) {
+                BufferUtils.destroyDirectBuffer(oldData);
+            }
+        } catch (RuntimeException | Error failure) {
+            discardReplacement(replacement, failure);
+            throw failure;
+        }
+        this.data = replacement;
+        dataRevision++;
+    }
 
-        if (oldData != null) {
-            BufferUtils.destroyDirectBuffer(oldData);
+    private static void discardReplacement(ByteBuffer replacement, Throwable failure) {
+        try {
+            BufferUtils.destroyDirectBuffer(replacement);
+        } catch (RuntimeException | Error cleanup) {
+            if (cleanup != failure) {
+                failure.addSuppressed(cleanup);
+            }
         }
     }
 
-
-  
     /**
-     * Rewind and return buffer data
+     * Returns the byte length required by the current data limit and region layout,
+     * without allocating storage, rewinding data, or changing the update revision.
+     * This is a producer-thread sizing query, not a capacity or GPU-content query.
+     * The layout must remain exclusively owned until the subsequent data read.
+     *
+     * <pre>{@code
+     * // 第一步：在生产线程检查完整 CPU 数据的大小，不触发延迟分配。
+     * int bytes = buffer.getDataSize();
+     * // 第二步：先验证预算，再准备并读取数据；getData 保留其 rewind 语义。
+     * if (bytes > maximumUploadBytes) {
+     *     throw new IllegalArgumentException("Upload budget exceeded");
+     * }
+     * ByteBuffer contents = buffer.getData();
+     * }</pre>
+     * @return the required byte length, including any not-yet-allocated regions
+     */
+    public int getDataSize() {
+        long length = data == null ? 0 : data.limit();
+        if (!regions.isEmpty()) {
+            length = Math.max(length, (long) regions.get(regions.size() - 1).getEnd() + 1);
+        }
+        if (length > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Buffer layout exceeds the Java buffer size limit");
+        }
+        return (int) length;
+    }
+
+    /**
+     * Rewind and return buffer data, preparing storage for the region layout if
+     * necessary. Growth preserves all existing bytes from zero to the old limit
+     * and advances the CPU revision. An ordinary rewind does not change it.
      * 
      * @return
      */
     public ByteBuffer getData() {
-        if (regions.size() == 0) {
-            if (data == null) data = BufferUtils.createByteBuffer(0);
-        } else {
-            int regionsEnd = regions.get(regions.size() - 1).getEnd();
-            if (data == null) {
-                data = BufferUtils.createByteBuffer(regionsEnd + 1);
-            } else if (data.limit() <= regionsEnd) {
-                // new buffer
-                ByteBuffer newData = BufferUtils.createByteBuffer(regionsEnd + 1).order(data.order());
-
-                // copy old buffer in new buffer
-                if (newData.limit() < data.limit()) data.limit(newData.limit());
-                newData.put(data);
-
-                // destroy old buffer
+        int length = getDataSize();
+        if (data == null) {
+            data = BufferUtils.createByteBuffer(length);
+            dataRevision++;
+        } else if (data.limit() < length) {
+            ByteBuffer newData = BufferUtils.createByteBuffer(length).order(data.order());
+            try {
+                // Region growth preserves the complete old upload span, not just remaining bytes.
+                ByteBuffer contents = ByteBufferUtils.duplicate(data);
+                contents.rewind();
+                newData.put(contents);
                 BufferUtils.destroyDirectBuffer(data);
-
-                data = newData;
+            } catch (RuntimeException | Error failure) {
+                discardReplacement(newData, failure);
+                throw failure;
             }
+            data = newData;
+            dataRevision++;
         }
         data.rewind();
         return data;
@@ -267,9 +349,16 @@ public class BufferObject extends NativeObject implements Savable {
     }
 
 
+    /**
+     * Forgets the native allocation and schedules a complete CPU re-upload on
+     * the next bind. CPU contents/revision are unchanged. GPU-only writes are
+     * not recoverable through this CPU upload state.
+     */
     @Override
     public void resetObject() {
         this.id = -1;
+        markAllRegionsDirty();
+        super.setUpdateNeeded();
     }
 
     @Override

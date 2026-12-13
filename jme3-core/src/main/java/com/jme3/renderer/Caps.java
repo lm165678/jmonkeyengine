@@ -126,7 +126,13 @@ public enum Caps {
      */
     OpenGL43,
 
-    /** ARB bindless texture handles and residency. */
+    /** Backend supports material-owned compute programs and dispatch. */
+    ComputeShader,
+
+    /** Backend supports GPU-buffer-driven indexed draw commands. */
+    IndirectDraw,
+
+    /** Renderer-managed bindless material textures via GL handles or Vulkan descriptor indices. */
     BindlessTextures,
 
     /** GPU-supplied indexed multi-draw count (ARB_indirect_parameters). */
@@ -536,7 +542,14 @@ public enum Caps {
     /**
      * Supports debugging capabilities
      */
-    GLDebug
+    GLDebug,
+
+    /**
+     * Bindless material variants use a shared descriptor table and ordinary
+     * material inputs. The backend packs indices into retained draw parameters.
+     * See Material.setBindlessTextures for opt-in, fallback and restoration.
+     */
+    BindlessTextureIndices
     ;
 
     /**

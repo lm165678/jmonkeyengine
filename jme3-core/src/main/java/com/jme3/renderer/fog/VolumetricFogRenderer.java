@@ -105,9 +105,25 @@ public final class VolumetricFogRenderer implements AutoCloseable {
         injection.setShaderStorageBufferObject("FogData", data);
     }
 
+    /**
+     * Checks compute, storage-buffer and half-float target support independently
+     * of the graphics API. The OpenGL43 marker remains accepted for older GL
+     * capability providers. This check does not change fog shading or quality.
+     *
+     * <pre>{@code
+     * // 第一步：在应用线程检查实际后端能力，无需伪造 OpenGL 版本标志。
+     * if (VolumetricFogRenderer.isSupported(renderer)) {
+     *     // 第二步：使用原有 WorldSettings 配置；关闭时恢复原有开关即可。
+     *     worldSettings.setVolumetricFogEnabled(true);
+     * }
+     * }</pre>
+     * @param renderer the active backend facade
+     * @return whether the existing fog pipeline can use this backend
+     */
     public static boolean isSupported(Renderer renderer) {
         var caps = renderer.getCaps();
-        return caps.contains(Caps.OpenGL43) && caps.contains(Caps.ShaderStorageBufferObject)
+        return (caps.contains(Caps.ComputeShader) || caps.contains(Caps.OpenGL43))
+                && caps.contains(Caps.ShaderStorageBufferObject)
                 && caps.contains(Caps.HalfFloatColorBufferRGBA);
     }
 

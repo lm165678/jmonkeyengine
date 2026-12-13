@@ -1,5 +1,26 @@
+// Gradle's metadata cache can contain the base jar without any native
+// classifiers. In offline builds resolve this one module from the pinned
+// distribution. Keep the normal Maven coordinates for published consumers.
+if (gradle.startParameter.offline) {
+    repositories {
+        exclusiveContent {
+            forRepository {
+                flatDir {
+                    dirs rootProject.file("native-bundles/shaderc/${libs.versions.lwjgl3.get()}")
+                }
+            }
+            filter {
+                includeModule('org.lwjgl', 'lwjgl-shaderc')
+            }
+        }
+    }
+}
+
 dependencies {
     api project(':jme3-core')
+    // Reuse the bundled SDL window/input distribution; Vulkan creates no GL context.
+    implementation project(':jme3-lwjgl3')
+    implementation libs.lwjgl3.sdl
     implementation libs.lwjgl3.base
     implementation libs.lwjgl3.vulkan
     implementation libs.lwjgl3.shaderc

@@ -1,0 +1,9 @@
+{
+  "scope": "Scene6 Forward offscreen 640x360 moving camera amplitude 0.125, 8000 warmup and 10000 measured frames, production v21 Vulkan, parallelPasses=true, 10 passes per group, native reuse and worker submission disabled",
+  "order": ["2 workers A", "4 workers A", "4 workers B", "2 workers B"],
+  "throughputFps": [837.252, 778.992, 826.587, 796.018],
+  "cpuSubmitMedianMs": [1.0129, 1.1276, 1.0228, 1.0812],
+  "visual": "Both four-worker runs matched two-worker A byte-for-byte in nine own-backend moving-camera RGBA captures",
+  "conclusion": "The first pair strongly regressed with four workers while the second pair reversed direction under machine-state drift. There is no robust benefit supporting a default increase from two to four workers; preserve the current default.",
+  "limits": ["Offscreen results exclude presentation", "Own-backend parity does not establish cross-API image parity"]
+}

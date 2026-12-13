@@ -45,10 +45,15 @@ import com.jme3.input.lwjgl.SdlMouseInput;
 import com.jme3.material.Material;
 import com.jme3.math.Vector2f;
 import com.jme3.post.WorldSettings.DisplayOutput;
+import com.jme3.post.WorldSettings.SdrOutput;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.Limits;
 import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.rgi.RGICustomPresent;
+import com.jme3.renderer.rgi.RGIPresent;
+import com.jme3.renderer.rgi.RGIPresentController;
+import com.jme3.renderer.rgi.RGIPresentDriver;
 import com.jme3.renderer.RendererException;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
@@ -111,7 +116,7 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * @author Daniel Johansson
  * @author Riccardo Balbo
  */
-public abstract class LwjglWindow extends LwjglContext implements Runnable {
+public abstract class LwjglWindow extends LwjglContext implements Runnable, com.jme3.input.lwjgl.SdlInputHost {
     private static final String BLIT_MATERIAL = "Common/MatDefs/Blit/Blit.j3md";
     private static final long SDL_SET_WINDOW_FULLSCREEN_MODE = apiGetFunctionAddress(
             SDL.getLibrary(), "SDL_SetWindowFullscreenMode");
@@ -212,6 +217,16 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     private final AtomicBoolean windowCloseRequested = new AtomicBoolean(false);
 
     private Thread mainThread;
+    private Thread rgiGameThread;
+    private volatile com.jme3.renderer.Renderer rgiProducerRenderer;
+    private volatile com.jme3.renderer.opengl.OpenGLRecordingStream rgiStream;
+    private AppSettings rgiApplicationSettings;
+    private volatile boolean rgiProducerStopped;
+    private volatile Throwable rgiFailure;
+    private final java.util.concurrent.atomic.AtomicReference<int[]> rgiResize = new java.util.concurrent.atomic.AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicReference<Boolean> rgiFocus = new java.util.concurrent.atomic.AtomicReference<>();
+    private int rgiOutputWidth;
+    private int rgiOutputHeight;
 
     private long display = 0L;
     private long window = NULL;
@@ -236,8 +251,14 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     private int oldLogicalHeight;
     private final Vector2f displayScale = new Vector2f(1, 1);
     private Material blitMaterial;
+    private boolean blitShaderSrgb;
+    private boolean blitDither;
     private SdlScRgbPresentation hdrPresentation;
     private boolean hdrPresentationFailed;
+    private RGIPresentController rgiPresent;
+    private RGICustomPresent restartCustomPresent;
+    private boolean hdrPresentPending;
+    private int presentationSyncInterval;
     private volatile boolean hdrDisplayOutputActive;
     private Picture blitGeometry;
     private final Camera blitCamera = new Camera(1, 1);
@@ -252,6 +273,212 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     private boolean blitFramebufferResolveWarningIssued;
     private boolean windowStateChangedSinceLastSwap;
     private boolean windowSizeUpdatePending;
+    private final LwjglFrameTimingRecorder frameTiming = new LwjglFrameTimingRecorder();
+
+    @Override
+    public RGIPresent getRGIPresent() {
+        return rgiPresent;
+    }
+
+    /** Initializes only on the thread owning this native GL context. */
+    protected final void initializePresentation() {
+        if (type == Type.OffscreenSurface) {
+            presentationSyncInterval = settings.isVSync() ? 1 : 0;
+            return;
+        }
+        if (rgiPresent != null) {
+            return;
+        }
+        presentationSyncInterval = settings.isVSync() ? 1 : 0;
+        RGIOpenGLPresentAccess access = new RGIOpenGLPresentAccess() {
+            @Override
+            public long getSdlWindow() {
+                return window;
+            }
+
+            @Override
+            public long getGlContext() {
+                return glContext;
+            }
+        };
+        rgiPresent = new RGIPresentController(new RGIPresentDriver() {
+            @Override
+            public int getSyncInterval() {
+                return settings.isVSync() ? 1 : 0;
+            }
+
+            @Override
+            public FrameBuffer getSourceFrameBuffer() {
+                return blitResolveFramebuffer != null ? blitResolveFramebuffer : blitFramebuffer;
+            }
+
+            @Override
+            public <T> T getNativeAccess(Class<T> type) {
+                return type == RGIOpenGLPresentAccess.class && window != NULL ? type.cast(access) : null;
+            }
+
+            @Override
+            public boolean present(int syncInterval) {
+                return presentNativeFrame(syncInterval);
+            }
+
+            @Override
+            public void awaitIdle() {
+                if (useAngle) {
+                    org.lwjgl.opengles.GLES20.glFinish();
+                } else {
+                    org.lwjgl.opengl.GL11.glFinish();
+                }
+            }
+
+            @Override
+            public void advanceBackbuffer() {
+                // GL has no separately acquired host backbuffer index to advance.
+            }
+
+            @Override
+            public void close() {
+                // Native context/window ownership remains with LwjglWindow.
+            }
+        }, new RGIPresent.Surface(RGIPresent.Backend.OPENGL, getFramebufferWidth(), getFramebufferHeight(),
+                RGIPresent.ColorEncoding.SRGB, 0));
+        RGICustomPresent restore = restartCustomPresent;
+        restartCustomPresent = null;
+        if (restore != null) {
+            rgiPresent.setCustomPresent(restore);
+        }
+    }
+
+    /** Native backend operation behind the shared presentation endpoint. */
+    protected boolean presentNativeFrame(int syncInterval) {
+        if (hdrPresentPending) {
+            if (syncInterval != (settings.isVSync() ? 1 : 0)) {
+                throw new UnsupportedOperationException("This HDR presenter requires its configured sync interval");
+            }
+            hdrPresentation.present();
+            return true;
+        }
+        if (syncInterval != presentationSyncInterval) {
+            if (!SDL_GL_SetSwapInterval(syncInterval)) {
+                throw new IllegalStateException("SDL_GL_SetSwapInterval failed: " + SDL_GetError());
+            }
+            presentationSyncInterval = syncInterval;
+        }
+        long swapStart = frameTiming.startSegment();
+        boolean swapped;
+        try {
+            swapped = SDL_GL_SwapWindow(window);
+        } finally {
+            frameTiming.endSegment(LwjglFrameTiming.Phase.SWAP, swapStart);
+        }
+        if (!swapped) {
+            String error = SDL_GetError();
+            pollEvents(true);
+            if (!isTransientSwapFailure()) {
+                throw new IllegalStateException("SDL_GL_SwapWindow failed: " + error);
+            }
+            LOGGER.log(Level.FINE, "Skipping transient SDL_GL_SwapWindow failure: {0}", error);
+        } else {
+            windowStateChangedSinceLastSwap = false;
+        }
+        return swapped;
+    }
+
+    /** Call on the render thread after native resize; never from an AWT component listener. */
+    protected final void updatePresentationSurface(boolean hdr) {
+        if (rgiPresent == null) {
+            return;
+        }
+        RGIPresent.Surface previous = rgiPresent.getSurface();
+        RGIPresent.ColorEncoding encoding = hdr ? RGIPresent.ColorEncoding.SCRGB : RGIPresent.ColorEncoding.SRGB;
+        int width = getFramebufferWidth();
+        int height = getFramebufferHeight();
+        if (previous.width == width && previous.height == height && previous.encoding == encoding) {
+            return;
+        }
+        rgiPresent.surfaceChanging();
+        rgiPresent.surfaceChanged(new RGIPresent.Surface(RGIPresent.Backend.OPENGL, width, height,
+                encoding, previous.generation + 1));
+    }
+
+    protected final void preservePresentationForRestart() {
+        if (rgiPresent != null) {
+            restartCustomPresent = rgiPresent.getCustomPresent();
+        }
+        destroyPresentation();
+    }
+
+    protected final void destroyPresentation() {
+        if (rgiPresent != null) {
+            RGIPresentController previous = rgiPresent;
+            rgiPresent = null;
+            previous.close();
+        }
+    }
+
+    /**
+     * Enables optional elapsed-time diagnostics for the SDL window loop. Disabled
+     * by default; disabled frames read no diagnostic clock and allocate no timing
+     * objects. Changes may be made from any thread and apply at the next frame
+     * boundary. Existing samples remain available when timing is disabled.
+     *
+     * <p>This measures wall time, including waits, not GPU rendering time. Canvas
+     * implementations with their own AWT loop do not publish these SDL samples.
+     * Initialization, context restart, teardown and incomplete frames are excluded.
+     * Instrumented runs should be compared with equally instrumented baselines.</p>
+     * <pre>{@code
+     * // 第一步：仅对 LWJGL3 的 SDL 窗口启用；不修改 JmeContext 通用接口。
+     * LwjglWindow window = (LwjglWindow) application.getContext();
+     * if (!window.isFrameTimingSupported()) {
+     *     throw new UnsupportedOperationException("SDL window timing is unavailable");
+     * }
+     * boolean previous = window.isFrameTimingEnabled();
+     * window.setFrameTimingEnabled(true);
+     * LwjglFrameTiming sample = new LwjglFrameTiming();
+     * // 第二步：在后续 update 中读取上一个完整帧，复用 sample，按序号去重。
+     * if (window.copyFrameTiming(sample)) {
+     *     long sequence = sample.getSequence();
+     *     long swapNanos = sample.getDurationNanos(LwjglFrameTiming.Phase.SWAP);
+     *     long callbackNanos = sample.getDurationNanos(LwjglFrameTiming.Phase.APPLICATION);
+     * }
+     * // 第三步：采样结束恢复原开关；HDR 子项已包含在 FINAL_RESOLVE_BLIT 中。
+     * window.setFrameTimingEnabled(previous);
+     * }</pre>
+     *
+     * @param enabled true to measure complete subsequent SDL window frames
+     */
+    public void setFrameTimingEnabled(boolean enabled) {
+        if (enabled && !isFrameTimingSupported()) {
+            throw new UnsupportedOperationException("Frame timing requires the SDL window loop, not AWT Canvas");
+        }
+        frameTiming.setEnabled(enabled);
+    }
+
+    /** @return true for the SDL display/offscreen loop, false for the AWT Canvas loop */
+    public boolean isFrameTimingSupported() {
+        return type != Type.Canvas;
+    }
+
+    /** @return the requested setting; a running frame keeps its initial setting */
+    public boolean isFrameTimingEnabled() {
+        return frameTiming.isEnabled();
+    }
+
+    /**
+     * Copies the latest completed measured frame into reusable caller storage.
+     * May be called from any thread. It returns the previous complete frame while
+     * the window is rendering a new one; samples are not a queue and may be skipped
+     * by a slow consumer. A false result leaves the destination unchanged.
+     *
+     * @param destination caller-owned snapshot, not null
+     * @return true if a completed measured frame exists
+     */
+    public boolean copyFrameTiming(LwjglFrameTiming destination) {
+        if (!isFrameTimingSupported()) {
+            throw new UnsupportedOperationException("Frame timing requires the SDL window loop, not AWT Canvas");
+        }
+        return frameTiming.copyTo(destination);
+    }
 
     public LwjglWindow(final JmeContext.Type type) {
         if (!SUPPORTED_TYPES.contains(type)) {
@@ -302,6 +529,9 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
 
     @Override
     public void restart() {
+        if (rgiStream != null) {
+            throw new UnsupportedOperationException("Create a fresh context to restart the initial two-thread offscreen path");
+        }
         if (created.get()) {
             needRestart.set(true);
         } else {
@@ -592,8 +822,13 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             if (logicalWidth != oldLogicalWidth || logicalHeight != oldLogicalHeight
                     || framebufferWidth != oldFramebufferWidth || framebufferHeight != oldFramebufferHeight) {
                 settings.setResolution(logicalWidth, logicalHeight);
-                listener.reshape(logicalWidth, logicalHeight, getRenderFramebufferWidth(), getRenderFramebufferHeight());
-                listener.reshape(logicalWidth, logicalHeight);
+                if (rgiStream == null) {
+                    updatePresentationSurface(hdrDisplayOutputActive);
+                    listener.reshape(logicalWidth, logicalHeight, getRenderFramebufferWidth(), getRenderFramebufferHeight());
+                    listener.reshape(logicalWidth, logicalHeight);
+                } else {
+                    rgiResize.set(new int[]{logicalWidth, logicalHeight, getRenderFramebufferWidth(), getRenderFramebufferHeight()});
+                }
                 oldLogicalWidth = logicalWidth;
                 oldLogicalHeight = logicalHeight;
                 oldFramebufferWidth = framebufferWidth;
@@ -666,7 +901,12 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     }
 
     protected void destroyContext() {
-        Exception failure = null;
+        Throwable failure = null;
+        try {
+            destroyPresentation();
+        } catch (RuntimeException | Error problem) {
+            failure = problem;
+        }
         try {
             destroyHdrPresentation();
             hdrPresentationFailed = false;
@@ -674,16 +914,32 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             if (renderer != null) {
                 renderer.cleanup();
             }
-        } catch (Exception ex) {
-            failure = ex;
+        } catch (RuntimeException | Error ex) {
+            if (failure == null) {
+                failure = ex;
+            } else if (failure != ex) {
+                failure.addSuppressed(ex);
+            }
         }
 
         try {
             if (glContext != NULL) {
-                SDL_GL_DestroyContext(glContext);
-                glContext = NULL;
+                destroyContextWithDebugCallback(() -> {
+                    if (!SDL_GL_DestroyContext(glContext)) {
+                        throw new IllegalStateException("Failed to destroy SDL GL context: " + SDL_GetError());
+                    }
+                    glContext = NULL;
+                });
             }
+        } catch (RuntimeException | Error ex) {
+            if (failure == null) {
+                failure = ex;
+            } else {
+                failure.addSuppressed(ex);
+            }
+        }
 
+        try {
             if (window != NULL) {
                 SDL_DestroyWindow(window);
                 window = NULL;
@@ -693,7 +949,7 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             oldFramebufferHeight = 0;
             oldLogicalWidth = 0;
             oldLogicalHeight = 0;
-        } catch (Exception ex) {
+        } catch (RuntimeException | Error ex) {
             if (failure == null) {
                 failure = ex;
             } else {
@@ -729,6 +985,179 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
         }
     }
 
+    @Override
+    public com.jme3.renderer.Renderer getRenderer() {
+        if (Thread.currentThread() == rgiGameThread && rgiProducerRenderer != null) {
+            return rgiProducerRenderer;
+        }
+        return super.getRenderer();
+    }
+
+    @Override
+    public AppSettings getSettings() {
+        if (Thread.currentThread() == rgiGameThread && rgiApplicationSettings != null) {
+            return rgiApplicationSettings;
+        }
+        return super.getSettings();
+    }
+
+    private void startRgiApplication() {
+        rgiProducerStopped = false;
+        rgiFailure = null;
+        if (!(renderer instanceof com.jme3.renderer.rgi.RGIRenderer)) {
+            throw new UnsupportedOperationException("Two-thread execution requires an RGI device facade");
+        }
+        com.jme3.renderer.rgi.RGIInterface device = ((com.jme3.renderer.rgi.RGIRenderer) renderer).getRGI();
+        if (!(device instanceof com.jme3.renderer.opengl.OpenGLDrv)) {
+            throw new UnsupportedOperationException("This startup path requires OpenGLDrv");
+        }
+        rgiApplicationSettings = new AppSettings(false);
+        rgiApplicationSettings.copyFrom(settings);
+        rgiOutputWidth = getRenderFramebufferWidth();
+        rgiOutputHeight = getRenderFramebufferHeight();
+        rgiResize.set(new int[]{logicalWidth, logicalHeight, rgiOutputWidth, rgiOutputHeight});
+        rgiGameThread = new Thread(this::runRgiApplication, "jME3 GameThread");
+        rgiStream = new com.jme3.renderer.opengl.OpenGLRecordingStream(
+                (com.jme3.renderer.opengl.OpenGLDrv) device, rgiGameThread, null,
+                rgiOutputWidth, rgiOutputHeight,
+                settings.getRgiVertexBudgetMiB() * 1024L * 1024L,
+                settings.getRgiImageBudgetMiB() * 1024L * 1024L);
+        Thread.currentThread().setName("jME3 RGIThread");
+        rgiGameThread.start();
+    }
+
+    /**
+     * Returns the active two-thread stream's observed GPU-completed full-frame
+     * count, or -1 when no such stream is active. Safe from any observation thread;
+     * reading never synchronizes a frame or calls GL. This does not count presents.
+     *
+     * <pre>{@code
+     * // 第一步：应用初始化后，读取当前窗口宿主的完成计数。
+     * long before = window.getRgiCompletedFrameCount();
+     * long startedAt = System.nanoTime();
+     * // 第二步：正常运行后再次读取；-1 表示当前没有双线程流，不能换算帧率。
+     * long after = window.getRgiCompletedFrameCount();
+     * if (before >= 0 && after >= before) {
+     *     double completedFps = (after - before) / ((System.nanoTime() - startedAt) / 1e9);
+     * }
+     * // 生命周期重启后计数重新开始；不要跨上下文重建比较两个样本。
+     * }</pre>
+     *
+     * @return full-frame completion count, or -1 without an active stream
+     */
+    public long getRgiCompletedFrameCount() {
+        com.jme3.renderer.opengl.OpenGLRecordingStream current = rgiStream;
+        return current == null ? -1 : current.getCompletedFrameCount();
+    }
+
+    private void dispatchRgiCallbacks() {
+        int[] dimensions = rgiResize.getAndSet(null);
+        if (dimensions != null) {
+            if (dimensions[2] != rgiOutputWidth || dimensions[3] != rgiOutputHeight) {
+                throw new UnsupportedOperationException("Two-thread output resize requires a new drained context epoch");
+            }
+            rgiApplicationSettings.setResolution(dimensions[0], dimensions[1]);
+            listener.reshape(dimensions[0], dimensions[1], dimensions[2], dimensions[3]);
+            listener.reshape(dimensions[0], dimensions[1]);
+        }
+        Boolean focus = rgiFocus.getAndSet(null);
+        if (focus != null) {
+            if (focus) {
+                listener.gainFocus();
+                timer.reset();
+            } else {
+                listener.loseFocus();
+            }
+        }
+        if (windowCloseRequested.getAndSet(false)) {
+            listener.requestClose(false);
+        }
+    }
+
+    private void runRgiApplication() {
+        boolean initialized = false;
+        try {
+            rgiProducerRenderer = rgiStream.attachProducer();
+            rgiStream.beginFrame();
+            listener.initialize();
+            initialized = true;
+            dispatchRgiCallbacks();
+            rgiStream.endFrame();
+            while (!needClose.get()) {
+                rgiStream.beginFrame();
+                dispatchRgiCallbacks();
+                if (!needClose.get()) {
+                    listener.update();
+                }
+                rgiStream.endFrame();
+                Sync.sync(autoFlush ? rgiApplicationSettings.getFrameRate() : 20);
+            }
+        } catch (Throwable failure) {
+            rgiFailure = failure;
+            needClose.set(true);
+        } finally {
+            try {
+                rgiStream.cancelFrame();
+                if (initialized) {
+                    if (rgiFailure == null) {
+                        rgiStream.beginFrame();
+                        listener.destroy();
+                        rgiStream.endFrame();
+                    } else {
+                        listener.destroy();
+                    }
+                }
+            } catch (Throwable cleanup) {
+                if (rgiFailure == null) {
+                    rgiFailure = cleanup;
+                } else if (rgiFailure != cleanup) {
+                    rgiFailure.addSuppressed(cleanup);
+                }
+            }
+            try {
+                rgiStream.closeProducer();
+            } catch (Throwable cleanup) {
+                if (rgiFailure == null) {
+                    rgiFailure = cleanup;
+                } else if (rgiFailure != cleanup) {
+                    rgiFailure.addSuppressed(cleanup);
+                }
+            }
+            rgiProducerStopped = true;
+            needClose.set(true);
+        }
+        if (rgiFailure != null) {
+            listener.handleError("RGI application execution failed", rgiFailure);
+        }
+    }
+
+    private void finishRgiApplication() {
+        long deadline = System.nanoTime() + 20_000_000_000L;
+        while (!rgiProducerStopped || !rgiStream.isIdle()) {
+            if (System.nanoTime() >= deadline) {
+                throw new IllegalStateException("RGI application did not drain before its shutdown deadline", rgiFailure);
+            }
+            if (rgiStream.getFailure() == null) {
+                rgiStream.pumpOnce();
+            } else {
+                rgiStream.drainGpuCompletions();
+            }
+            Thread.yield();
+        }
+        rgiStream.close();
+        if (rgiFailure == null) {
+            try {
+                rgiGameThread.join(1000);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted waiting for GameThread shutdown", interrupted);
+            }
+            if (rgiGameThread.isAlive()) {
+                throw new IllegalStateException("GameThread remained alive after producer cleanup");
+            }
+        }
+    }
+
     protected boolean initInThread() {
         try {
             if (!JmeSystem.isLowPermissions()) {
@@ -741,6 +1170,18 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             }
 
             timer = new NanoTimer();
+            if (rgiGameThread != null && rgiGameThread.isAlive()) {
+                throw new IllegalStateException("The previous GameThread must stop before creating another context");
+            }
+            rgiStream = null;
+            rgiGameThread = null;
+            rgiProducerRenderer = null;
+            rgiApplicationSettings = null;
+            rgiResize.set(null);
+            rgiFocus.set(null);
+            if (!settings.isRgiBypass() && type != Type.OffscreenSurface) {
+                throw new UnsupportedOperationException("RGI Bypass=false currently requires an OpenGL offscreen context");
+            }
             createContext(settings);
             printContextInitInfo();
 
@@ -762,6 +1203,11 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             return false;
         }
 
+        if (!settings.isRgiBypass()) {
+            startRgiApplication();
+            return true;
+        }
+        initializePresentation();
         listener.initialize();
         updateSizes();
         return true;
@@ -952,9 +1398,6 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             blitMaterial.getAdditionalRenderState().setDepthTest(false);
             blitMaterial.getAdditionalRenderState().setDepthWrite(false);
         }
-        boolean shaderSrgb = useBlitFramebufferShaderSrgbConversion();
-        blitMaterial.setBoolean("Srgb", shaderSrgb);
-        blitMaterial.setBoolean("OutputDithering", shaderSrgb && settings.isSrgbOutputDithering());
 
         if (blitGeometry == null) {
             blitGeometry = new Picture("Blit FrameBuffer");
@@ -976,9 +1419,24 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
         return true;
     }
 
-    private boolean useBlitFramebufferShaderSrgbConversion() {
-        return settings.isGammaCorrection() && renderer != null
-                && (settings.isShaderSrgbOutput() || !renderer.isMainFrameBufferSrgb());
+    // Resolve once after the scene update. Hardware writes and the shader must
+    // agree on the same frame, including attachment and removal of a world.
+    private boolean configureSdrBlit() {
+        SdrOutput output = listener instanceof SimpleApplication
+                ? ((SimpleApplication) listener).getSceneServices().getSdrOutput() : SdrOutput.APPLICATION;
+        boolean gamma = settings.isGammaCorrection();
+        boolean hardware = gamma && defaultFramebufferSupportsSrgb && !output.isShaderSrgbOutput(settings);
+        boolean shader = gamma && !hardware;
+        boolean dither = shader && output.isSrgbOutputDithering(settings);
+        if (shader != blitShaderSrgb) {
+            blitMaterial.setBoolean("Srgb", shader);
+            blitShaderSrgb = shader;
+        }
+        if (dither != blitDither) {
+            blitMaterial.setBoolean("OutputDithering", dither);
+            blitDither = dither;
+        }
+        return hardware;
     }
 
     private void destroyBlitFramebuffer() {
@@ -1000,6 +1458,8 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     private void destroyBlitFramebufferResources() {
         destroyBlitFramebuffer();
         blitMaterial = null;
+        blitShaderSrgb = false;
+        blitDither = false;
         blitGeometry = null;
         reportedCompositionFormat = null;
         blitFramebufferTextureMultisampleWarningIssued = false;
@@ -1072,7 +1532,7 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
         }
         try {
             if (hdrPresentation == null) {
-                hdrPresentation = new SdlScRgbPresentation(window, settings.isVSync());
+                hdrPresentation = new SdlScRgbPresentation(window, settings.isVSync(), frameTiming);
                 restoreOpenGlContext();
             }
             float headroom = hdrPresentation.getHeadroom();
@@ -1091,7 +1551,13 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
                 blitMaterial.clearParam("HdrOutput");
                 hdrPresentation.unbind();
             }
-            hdrPresentation.present();
+            updatePresentationSurface(true);
+            hdrPresentPending = true;
+            try {
+                rgiPresent.present();
+            } finally {
+                hdrPresentPending = false;
+            }
             restoreOpenGlContext();
             if (!hdrDisplayOutputActive) {
                 LOGGER.log(Level.INFO, "LWJGL3 HDR presentation: shared OpenGL/D3D11 FP16 scRGB, SDR white={0}, headroom={1}x",
@@ -1129,7 +1595,7 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
 
         glRenderer.setMainFrameBufferOverride(blitFramebuffer);
         try {
-            listener.update();
+            updateApplication();
             FrameBuffer currentMainFramebuffer = renderer.getCurrentFrameBuffer();
             if (currentMainFramebuffer != blitFramebuffer) {
                 restoreMainFramebuffer = currentMainFramebuffer;
@@ -1138,12 +1604,14 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             glRenderer.setMainFrameBufferOverride(restoreMainFramebuffer);
         }
 
+        long finalBlitStart = frameTiming.startSegment();
         glRenderer.setMainFrameBufferOverride(null);
         Camera previousCamera = renderManager.getCurrentCamera();
         boolean previousSrgb = renderer.isMainFrameBufferSrgb();
         try {
-            if (settings.isShaderSrgbOutput()) {
-                renderer.setMainFrameBufferSrgb(false);
+            boolean hardwareSrgb = configureSdrBlit();
+            if (previousSrgb != hardwareSrgb) {
+                renderer.setMainFrameBufferSrgb(hardwareSrgb);
             }
             if (blitResolveFramebuffer != null) {
                 try {
@@ -1177,8 +1645,18 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             if (previousCamera != null) {
                 renderManager.setCamera(previousCamera, false);
             }
+            frameTiming.endSegment(LwjglFrameTiming.Phase.FINAL_RESOLVE_BLIT, finalBlitStart);
         }
         return true;
+    }
+
+    private void updateApplication() {
+        long start = frameTiming.startSegment();
+        try {
+            listener.update();
+        } finally {
+            frameTiming.endSegment(LwjglFrameTiming.Phase.APPLICATION, start);
+        }
     }
 
     private void reportWindowColorFormats() {
@@ -1203,6 +1681,25 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     }
 
     protected void runLoop() {
+        if (rgiStream != null) {
+            pollEvents(false);
+            if (getRenderFramebufferWidth() != rgiOutputWidth || getRenderFramebufferHeight() != rgiOutputHeight) {
+                rgiFailure = new UnsupportedOperationException("The initial two-thread path requires a fixed offscreen output extent");
+                needClose.set(true);
+            }
+            if (!needClose.get()) {
+                try {
+                    if (!rgiStream.pumpOnce()) {
+                        rgiStream.awaitWork();
+                    }
+                } catch (RuntimeException | Error failure) {
+                    rgiFailure = failure;
+                    needClose.set(true);
+                }
+            }
+            Thread.yield();
+            return;
+        }
         if (needRestart.getAndSet(false)) {
             restartContext();
         }
@@ -1211,52 +1708,67 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
             throw new IllegalStateException();
         }
 
-        pollEvents(true);
-        if (needClose.get() || windowCloseRequested.get()) {
-            return;
-        }
-
-        if (!renderFrameWithBlitFramebuffer()) {
-            destroyHdrPresentation();
-            listener.update();
-        }
-
-        if (renderable.get()) {
-            try {
-                if ((type != Type.Canvas) && allowSwapBuffers && autoFlush && !hdrDisplayOutputActive) {
-                    if (!SDL_GL_SwapWindow(window)) {
-                        String error = SDL_GetError();
-                        pollEvents(true);
-                        if (!isTransientSwapFailure()) {
-                            throw new IllegalStateException("SDL_GL_SwapWindow failed: " + error);
-                        }
-                        LOGGER.log(Level.FINE, "Skipping transient SDL_GL_SwapWindow failure: {0}", error);
-                    } else {
-                        windowStateChangedSinceLastSwap = false;
-                    }
-                }
-            } catch (Throwable ex) {
-                renderable.set(false);
-                needClose.set(true);
-                listener.handleError("Error while swapping buffers", ex);
+        frameTiming.beginFrame();
+        boolean completed = false;
+        try {
+            pollEvents(true);
+            if (needClose.get() || windowCloseRequested.get()) {
                 return;
             }
-        }
 
-        if (renderer != null) {
-            renderer.postFrame();
-        }
-
-        if (autoFlush) {
-            if (frameRateLimit != getSettings().getFrameRate()) {
-                setFrameRateLimit(getSettings().getFrameRate());
+            if (!renderFrameWithBlitFramebuffer()) {
+                destroyHdrPresentation();
+                updateApplication();
             }
-        } else if (frameRateLimit != 20) {
-            setFrameRateLimit(20);
-        }
 
-        Sync.sync(frameRateLimit);
-        pollEvents(true);
+            if (renderable.get()) {
+                try {
+                    if ((type != Type.Canvas) && allowSwapBuffers && autoFlush && !hdrDisplayOutputActive) {
+                        if (type == Type.OffscreenSurface) {
+                            // A hidden offscreen SDL window retains its legacy
+                            // swap behavior without exposing a Display endpoint.
+                            presentNativeFrame(settings.isVSync() ? 1 : 0);
+                        } else {
+                            updatePresentationSurface(false);
+                            rgiPresent.present();
+                        }
+                    }
+                } catch (Throwable ex) {
+                    renderable.set(false);
+                    needClose.set(true);
+                    listener.handleError("Error while swapping buffers", ex);
+                    return;
+                }
+            }
+
+            if (renderer != null) {
+                long postFrameStart = frameTiming.startSegment();
+                try {
+                    renderer.postFrame();
+                } finally {
+                    frameTiming.endSegment(LwjglFrameTiming.Phase.POST_FRAME, postFrameStart);
+                }
+            }
+
+            if (autoFlush) {
+                if (frameRateLimit != getSettings().getFrameRate()) {
+                    setFrameRateLimit(getSettings().getFrameRate());
+                }
+            } else if (frameRateLimit != 20) {
+                setFrameRateLimit(20);
+            }
+
+            long limitStart = frameTiming.startSegment();
+            try {
+                Sync.sync(frameRateLimit);
+            } finally {
+                frameTiming.endSegment(LwjglFrameTiming.Phase.FRAME_LIMIT, limitStart);
+            }
+            pollEvents(true);
+            completed = true;
+        } finally {
+            frameTiming.endFrame(completed, hdrDisplayOutputActive);
+        }
     }
 
     private boolean isTransientSwapFailure() {
@@ -1268,18 +1780,23 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     }
 
     private void pollEvents(boolean dispatchToInputs) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            SDL_Event event = SDL_Event.malloc(stack);
-            while (SDL_PollEvent(event)) {
-                handleWindowEvent(event);
-                if (dispatchToInputs) {
-                    dispatchSDLEvent(event);
+        long start = frameTiming.startSegment();
+        try {
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                SDL_Event event = SDL_Event.malloc(stack);
+                while (SDL_PollEvent(event)) {
+                    handleWindowEvent(event);
+                    if (dispatchToInputs) {
+                        dispatchSDLEvent(event);
+                    }
                 }
             }
-        }
-        if (windowSizeUpdatePending) {
-            windowSizeUpdatePending = false;
-            updateSizes(created.get() && dispatchToInputs);
+            if (windowSizeUpdatePending) {
+                windowSizeUpdatePending = false;
+                updateSizes(created.get() && dispatchToInputs);
+            }
+        } finally {
+            frameTiming.endSegment(LwjglFrameTiming.Phase.EVENTS, start);
         }
     }
 
@@ -1304,8 +1821,12 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
                     break;
                 }
                 if (!wasActive) {
-                    listener.gainFocus();
-                    timer.reset();
+                    if (rgiStream == null) {
+                        listener.gainFocus();
+                        timer.reset();
+                    } else {
+                        rgiFocus.set(true);
+                    }
                     wasActive = true;
                 }
                 break;
@@ -1314,7 +1835,11 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
                     break;
                 }
                 if (wasActive) {
-                    listener.loseFocus();
+                    if (rgiStream == null) {
+                        listener.loseFocus();
+                    } else {
+                        rgiFocus.set(false);
+                    }
                     wasActive = false;
                 }
                 break;
@@ -1369,6 +1894,7 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
 
     protected void restartContext() {
         try {
+            preservePresentationForRestart();
             destroyContext();
             createContext(settings);
         } catch (Exception ex) {
@@ -1376,6 +1902,7 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
         }
 
         reinitContext();
+        initializePresentation();
         updateSizes();
 
         if (keyInput != null && keyInput.isInitialized() && keyInput instanceof SdlKeyInput) {
@@ -1393,15 +1920,53 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     }
 
     protected void deinitInThread() {
-        listener.destroy();
-        destroyContext();
-        super.internalDestroy();
-
-        if ((SDL_WasInit(SDL_WINDOW_SUBSYSTEM_FLAGS) & SDL_WINDOW_SUBSYSTEM_FLAGS) != 0) {
-            SDL_QuitSubSystem(SDL_WINDOW_SUBSYSTEM_FLAGS);
+        Throwable failure = null;
+        try {
+            destroyPresentation();
+        } catch (RuntimeException | Error problem) {
+            failure = problem;
+        }
+        try {
+            if (rgiStream == null) {
+                listener.destroy();
+            } else {
+                finishRgiApplication();
+            }
+        } catch (RuntimeException | Error problem) {
+            failure = combineCleanupFailure(failure, problem);
+        }
+        try {
+            destroyContext();
+        } catch (RuntimeException | Error problem) {
+            failure = combineCleanupFailure(failure, problem);
+        }
+        try {
+            super.internalDestroy();
+        } catch (RuntimeException | Error problem) {
+            failure = combineCleanupFailure(failure, problem);
+        }
+        try {
+            if ((SDL_WasInit(SDL_WINDOW_SUBSYSTEM_FLAGS) & SDL_WINDOW_SUBSYSTEM_FLAGS) != 0) {
+                SDL_QuitSubSystem(SDL_WINDOW_SUBSYSTEM_FLAGS);
+            }
+        } catch (RuntimeException | Error problem) {
+            failure = combineCleanupFailure(failure, problem);
+        }
+        if (failure != null) {
+            listener.handleError("Failed to clean up window presentation", failure);
         }
 
         LOGGER.fine("Display destroyed.");
+    }
+
+    private static Throwable combineCleanupFailure(Throwable failure, Throwable next) {
+        if (failure == null) {
+            return next;
+        }
+        if (failure != next) {
+            failure.addSuppressed(next);
+        }
+        return failure;
     }
 
     @Override
@@ -1425,7 +1990,7 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
                 break;
             }
 
-            if (windowCloseRequested.get()) {
+            if (windowCloseRequested.get() && rgiStream == null) {
                 listener.requestClose(false);
             }
         }
@@ -1471,7 +2036,7 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
     public void destroy(boolean waitFor) {
         needClose.set(true);
 
-        if (mainThread == Thread.currentThread()) {
+        if (mainThread == Thread.currentThread() || rgiGameThread == Thread.currentThread()) {
             return;
         }
 

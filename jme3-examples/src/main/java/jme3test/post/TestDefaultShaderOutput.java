@@ -53,7 +53,7 @@ import org.lwjgl.opengl.GL30;
  * settings.setGammaCorrection(true);
  * settings.setShaderSrgbOutput(true);
  * // 第二步：正常绘制场景和 GUI，窗口在全部视口完成后编码。
- * // 第三步：需要硬件优先兼容模式时，启动前设 false，或修改后 restart。
+ * // 第三步：独立窗口可在应用线程设为 false 来优先使用硬件。显式的场景输出选项优先。
  * }</pre>
  */
 public class TestDefaultShaderOutput extends SimpleApplication {

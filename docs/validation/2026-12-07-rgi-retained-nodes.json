@@ -1,0 +1,1427 @@
+{
+  "rgi-retained-nodes": [
+    {
+      "variant": "ordinary",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-0.rgba",
+          "bytes": 3966,
+          "maximum": 247
+        },
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 3927,
+          "maximum": 250
+        },
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 4197,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-11.rgba",
+          "bytes": 4212,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-12.rgba",
+          "bytes": 4251,
+          "maximum": 146
+        },
+        {
+          "frame": "vk-Lighting-13.rgba",
+          "bytes": 4305,
+          "maximum": 137
+        },
+        {
+          "frame": "vk-Lighting-14.rgba",
+          "bytes": 4335,
+          "maximum": 129
+        },
+        {
+          "frame": "vk-Lighting-15.rgba",
+          "bytes": 4350,
+          "maximum": 127
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 4383,
+          "maximum": 96
+        },
+        {
+          "frame": "vk-Lighting-17.rgba",
+          "bytes": 4425,
+          "maximum": 98
+        },
+        {
+          "frame": "vk-Lighting-18.rgba",
+          "bytes": 4449,
+          "maximum": 101
+        },
+        {
+          "frame": "vk-Lighting-19.rgba",
+          "bytes": 4461,
+          "maximum": 103
+        },
+        {
+          "frame": "vk-Lighting-2.rgba",
+          "bytes": 3927,
+          "maximum": 251
+        },
+        {
+          "frame": "vk-Lighting-20.rgba",
+          "bytes": 4473,
+          "maximum": 158
+        },
+        {
+          "frame": "vk-Lighting-21.rgba",
+          "bytes": 4500,
+          "maximum": 161
+        },
+        {
+          "frame": "vk-Lighting-22.rgba",
+          "bytes": 4524,
+          "maximum": 164
+        },
+        {
+          "frame": "vk-Lighting-23.rgba",
+          "bytes": 4545,
+          "maximum": 167
+        },
+        {
+          "frame": "vk-Lighting-3.rgba",
+          "bytes": 3939,
+          "maximum": 251
+        },
+        {
+          "frame": "vk-Lighting-4.rgba",
+          "bytes": 3897,
+          "maximum": 236
+        },
+        {
+          "frame": "vk-Lighting-5.rgba",
+          "bytes": 3900,
+          "maximum": 238
+        },
+        {
+          "frame": "vk-Lighting-6.rgba",
+          "bytes": 3852,
+          "maximum": 239
+        },
+        {
+          "frame": "vk-Lighting-7.rgba",
+          "bytes": 3870,
+          "maximum": 240
+        },
+        {
+          "frame": "vk-Lighting-8.rgba",
+          "bytes": 4077,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 4125,
+          "maximum": 252
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=0",
+        "RGI_RETAINED_NODES model=Lighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]"
+      ],
+      "log_sha256": "3e149eb6e90f365d7cafcdbd328b9474efcc85d827f590818a68df5baaf5527f",
+      "captures_sha256": {
+        "gl-Lighting-0.rgba": "65e980d9888665c9de6994d9cac1ec77a04e5815f90a43f8479a6f56f44a9c4a",
+        "gl-Lighting-1.rgba": "2cae19ff788ed76fc82dca0bd1ec0662a8f8d5fdee758017224925c12a95aa02",
+        "gl-Lighting-10.rgba": "919ec7c6932eab68e7fff31a5c266ce3cfdb8260fca607edf610084c7209e54b",
+        "gl-Lighting-11.rgba": "58efc75ac0af3e8a6f3aa1173d43c496a64ce7df6ad6908cbc96066a27085cd4",
+        "gl-Lighting-12.rgba": "1b160a4c2743bacbf5c4b43d5635c9c22815f9b51d72eaaa43be3544b8022657",
+        "gl-Lighting-13.rgba": "d4b0662ad189ffc442895cf7b2f8b04c3f3b6d407e32ba0a95aaf9ecfd1d370c",
+        "gl-Lighting-14.rgba": "84d2194cc67334de5d5b474e4a71b22ec05f2eca2c499c0fc9e114d09d60253b",
+        "gl-Lighting-15.rgba": "386664a9c9e676eb2cea8b44d3b5353a0661fe275864c1e89a89262e4e554a78",
+        "gl-Lighting-16.rgba": "6b2de68a755d61a13d1f9573a0e8dee2b40caf74aeb4018ceca54b77d37cc746",
+        "gl-Lighting-17.rgba": "ff00aba83c7bfc29a8707008a53c22d5b68d870dedd2359ec1b3908e874cd16a",
+        "gl-Lighting-18.rgba": "97206f6683e54c0b0bc196c48efde376524b2fe1983915d7bc78fe792cb678b5",
+        "gl-Lighting-19.rgba": "c8116faf639e5b73629d1ff12088ed1bb26172cffc56dcab96c84cdca42cccb1",
+        "gl-Lighting-2.rgba": "51299062d2ada31dce08dedb0cc299aa76e71df96c84f9878fcee97029a3dbfb",
+        "gl-Lighting-20.rgba": "04727058e91f663844819b802070acd05482312df07e2effba821fa056d06eb2",
+        "gl-Lighting-21.rgba": "0d9919d6d7b6e6779ff8751a58669115af5e00ca74b688b4cd17125d6438f669",
+        "gl-Lighting-22.rgba": "985ecb2298d3380251e013ca08b988ed75ea350e9f43be3badffc9e1156cb7da",
+        "gl-Lighting-23.rgba": "e890cc44537a79b3111082db894b8b24c53459ef84b0b5cf8a887d12ce86d6eb",
+        "gl-Lighting-3.rgba": "89871e99c7c2e67789bf83f5f641dbeb2c1475a9868bfc65c7ae22804d69c839",
+        "gl-Lighting-4.rgba": "f8c7f928233f16d6fba1d8212205f4cb4883f756ecaa38d7918437a2424393b6",
+        "gl-Lighting-5.rgba": "56035d42c793baaae34e2e0c470be48cf5b98b71e7cad2f4670151cf727b95f1",
+        "gl-Lighting-6.rgba": "47da22414051e0efb3c97a438773c40dabdadee813694cac26ff6957a14a1776",
+        "gl-Lighting-7.rgba": "5290b361f0bda8ed8b94cdecab928169a25da10d1b2f9749147533b458074c0f",
+        "gl-Lighting-8.rgba": "a03581ed59a945a191268c09895c05a7d9dbefa3d8f3b754edf533618e2d9324",
+        "gl-Lighting-9.rgba": "2be67c9d8659b31f4bc7e10e420205de3d512c561ea4107b3484052e4acde60e",
+        "gl-Unshaded-0.rgba": "9a797e9fa6a5ce421ffa86999064d962c778c7bba4a8308ddf9a9d374a30fd2c",
+        "gl-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "gl-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "gl-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "gl-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "gl-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "gl-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "gl-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "gl-Unshaded-16.rgba": "0403c093b0d6e1f189c6c36463529f476ca48d52a500f8f62f8fdf893e37e950",
+        "gl-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "gl-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "gl-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "gl-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "gl-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "gl-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "gl-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "gl-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "gl-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "gl-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "gl-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "gl-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "gl-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "gl-Unshaded-8.rgba": "0f06239f3fef002766c155ba5d502ac6a37bf49fb4e648f1a92221353b5cada4",
+        "gl-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e",
+        "vk-Lighting-0.rgba": "e8947969fe8a964d695d1fd8f15faf5ae20504cab1ed765b289df6514ea2a214",
+        "vk-Lighting-1.rgba": "374693d8f712db65395a880aee1e2d8137566486d0c9788bd9468bff246660ac",
+        "vk-Lighting-10.rgba": "21be8e32eb6e07a37f3b2b53cec9938a2fe39bb0d3bed72324a069e58b4d7700",
+        "vk-Lighting-11.rgba": "353fa9b6ddd73559b4f143232f0073c876c57018ec67ff381ee0f826578e2536",
+        "vk-Lighting-12.rgba": "bacf437f1d6897f18350ec7a03b0d281cb4d7cf030cfd50fd3936488df8c1446",
+        "vk-Lighting-13.rgba": "af2acdab2a7d4096b150a6e671a9852d7b3aedac1bdbadc21759de40d52f892f",
+        "vk-Lighting-14.rgba": "8d6d90c8bbafdafcb300556f50fc29d7951c622647e668b26d9a329ec8307de7",
+        "vk-Lighting-15.rgba": "aa18288a75896722322eb356e40dd3075cc84cdd275a542d5a4f030fc55209b4",
+        "vk-Lighting-16.rgba": "46201a3334557a176fe5bee226b2bd4a71d8d39bf66935b4ab0b7e5586de1875",
+        "vk-Lighting-17.rgba": "f0c00e045fb49dae6808db7f5b860241787c4ba4d3cb1765f8db37e97e7e69be",
+        "vk-Lighting-18.rgba": "b9e36f504dbc9b8ec0173b60a77aed31d92a74712fa2a1291cce0a48ce1775bb",
+        "vk-Lighting-19.rgba": "37e124062a73b2fb51e6c176ec7caa1262516a68ebd6c1b78050a6ef7270bb28",
+        "vk-Lighting-2.rgba": "89a27eb842505629c7f5a63cf1478a59cc88bf9c9a9da7b6903ed96e20e0928d",
+        "vk-Lighting-20.rgba": "a6eceed6de95237ef208e165d283ae40140fa4792e70999d60c74b13e3f592a4",
+        "vk-Lighting-21.rgba": "552149acce68c066cb7a104381f2d6220e91c75fb4b511dbf26ec84a1ba397e5",
+        "vk-Lighting-22.rgba": "12f04b3cfef5d84d8b563025bc3e4e7ddb90cef81ac8aeffbf464789272ce6f1",
+        "vk-Lighting-23.rgba": "9c69deff69b251cf4bf830316527b31888ef5956963cb172b87e29b4687a9ffa",
+        "vk-Lighting-3.rgba": "cba62561c17863a0ead95ce64b48ca9839b6d28bfa82596bb37a7c4a1f4b3051",
+        "vk-Lighting-4.rgba": "46c5e0e08dd5cc7b4eb85a70232f545b021eb6d07bbb5609ce4e523281788be8",
+        "vk-Lighting-5.rgba": "2961320433e2506726281fc2b0d225fb85c125d3e4a86113e076e2f0207d3460",
+        "vk-Lighting-6.rgba": "14bcd1ad5647cab536dee11ce58bf6451c88866b1ae5063725d33ea91fd0f382",
+        "vk-Lighting-7.rgba": "b35c7092bae91b596cc2d7c97ac07a5f25c97beaf658840ff2055e600f6f5530",
+        "vk-Lighting-8.rgba": "125ed41b961e4c77c96da3fb660b78c62c36ee75886e19c6046754d3cd5be174",
+        "vk-Lighting-9.rgba": "45b99f8f4ee61b4398607e7a9826d78f6926fa5c4536b36ff23cbf040481e35d",
+        "vk-Unshaded-0.rgba": "9a797e9fa6a5ce421ffa86999064d962c778c7bba4a8308ddf9a9d374a30fd2c",
+        "vk-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "vk-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "vk-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "vk-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "vk-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "vk-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "vk-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "vk-Unshaded-16.rgba": "0403c093b0d6e1f189c6c36463529f476ca48d52a500f8f62f8fdf893e37e950",
+        "vk-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "vk-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "vk-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "vk-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "vk-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "vk-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "vk-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "vk-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "vk-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "vk-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "vk-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "vk-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "vk-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "vk-Unshaded-8.rgba": "0f06239f3fef002766c155ba5d502ac6a37bf49fb4e648f1a92221353b5cada4",
+        "vk-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e"
+      }
+    },
+    {
+      "variant": "cached",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-0.rgba",
+          "bytes": 3966,
+          "maximum": 247
+        },
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 3927,
+          "maximum": 250
+        },
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 4197,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-11.rgba",
+          "bytes": 4212,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-12.rgba",
+          "bytes": 4251,
+          "maximum": 146
+        },
+        {
+          "frame": "vk-Lighting-13.rgba",
+          "bytes": 4305,
+          "maximum": 137
+        },
+        {
+          "frame": "vk-Lighting-14.rgba",
+          "bytes": 4335,
+          "maximum": 129
+        },
+        {
+          "frame": "vk-Lighting-15.rgba",
+          "bytes": 4350,
+          "maximum": 127
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 4383,
+          "maximum": 96
+        },
+        {
+          "frame": "vk-Lighting-17.rgba",
+          "bytes": 4425,
+          "maximum": 98
+        },
+        {
+          "frame": "vk-Lighting-18.rgba",
+          "bytes": 4449,
+          "maximum": 101
+        },
+        {
+          "frame": "vk-Lighting-19.rgba",
+          "bytes": 4461,
+          "maximum": 103
+        },
+        {
+          "frame": "vk-Lighting-2.rgba",
+          "bytes": 3927,
+          "maximum": 251
+        },
+        {
+          "frame": "vk-Lighting-20.rgba",
+          "bytes": 4473,
+          "maximum": 158
+        },
+        {
+          "frame": "vk-Lighting-21.rgba",
+          "bytes": 4500,
+          "maximum": 161
+        },
+        {
+          "frame": "vk-Lighting-22.rgba",
+          "bytes": 4524,
+          "maximum": 164
+        },
+        {
+          "frame": "vk-Lighting-23.rgba",
+          "bytes": 4545,
+          "maximum": 167
+        },
+        {
+          "frame": "vk-Lighting-3.rgba",
+          "bytes": 3939,
+          "maximum": 251
+        },
+        {
+          "frame": "vk-Lighting-4.rgba",
+          "bytes": 3897,
+          "maximum": 236
+        },
+        {
+          "frame": "vk-Lighting-5.rgba",
+          "bytes": 3900,
+          "maximum": 238
+        },
+        {
+          "frame": "vk-Lighting-6.rgba",
+          "bytes": 3852,
+          "maximum": 239
+        },
+        {
+          "frame": "vk-Lighting-7.rgba",
+          "bytes": 3870,
+          "maximum": 240
+        },
+        {
+          "frame": "vk-Lighting-8.rgba",
+          "bytes": 4077,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 4125,
+          "maximum": 252
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=42",
+        "RGI_RETAINED_NODES model=Lighting hits=24",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "PREPARED_DRAWS hits=33 misses=5 submissionBuilds=5 parameterReuses=54 retainedHits=0 retainedCaptures=0 materialHits=22 materialCaptures=8 sequenceHits=66 sequenceCaptures=30"
+      ],
+      "log_sha256": "a5b75af1c9b0105d0123609d29e8778d4257f2931d40217e0ea8d8fe0a64c01e",
+      "captures_sha256": {
+        "gl-Lighting-0.rgba": "65e980d9888665c9de6994d9cac1ec77a04e5815f90a43f8479a6f56f44a9c4a",
+        "gl-Lighting-1.rgba": "2cae19ff788ed76fc82dca0bd1ec0662a8f8d5fdee758017224925c12a95aa02",
+        "gl-Lighting-10.rgba": "919ec7c6932eab68e7fff31a5c266ce3cfdb8260fca607edf610084c7209e54b",
+        "gl-Lighting-11.rgba": "58efc75ac0af3e8a6f3aa1173d43c496a64ce7df6ad6908cbc96066a27085cd4",
+        "gl-Lighting-12.rgba": "1b160a4c2743bacbf5c4b43d5635c9c22815f9b51d72eaaa43be3544b8022657",
+        "gl-Lighting-13.rgba": "d4b0662ad189ffc442895cf7b2f8b04c3f3b6d407e32ba0a95aaf9ecfd1d370c",
+        "gl-Lighting-14.rgba": "84d2194cc67334de5d5b474e4a71b22ec05f2eca2c499c0fc9e114d09d60253b",
+        "gl-Lighting-15.rgba": "386664a9c9e676eb2cea8b44d3b5353a0661fe275864c1e89a89262e4e554a78",
+        "gl-Lighting-16.rgba": "6b2de68a755d61a13d1f9573a0e8dee2b40caf74aeb4018ceca54b77d37cc746",
+        "gl-Lighting-17.rgba": "ff00aba83c7bfc29a8707008a53c22d5b68d870dedd2359ec1b3908e874cd16a",
+        "gl-Lighting-18.rgba": "97206f6683e54c0b0bc196c48efde376524b2fe1983915d7bc78fe792cb678b5",
+        "gl-Lighting-19.rgba": "c8116faf639e5b73629d1ff12088ed1bb26172cffc56dcab96c84cdca42cccb1",
+        "gl-Lighting-2.rgba": "51299062d2ada31dce08dedb0cc299aa76e71df96c84f9878fcee97029a3dbfb",
+        "gl-Lighting-20.rgba": "04727058e91f663844819b802070acd05482312df07e2effba821fa056d06eb2",
+        "gl-Lighting-21.rgba": "0d9919d6d7b6e6779ff8751a58669115af5e00ca74b688b4cd17125d6438f669",
+        "gl-Lighting-22.rgba": "985ecb2298d3380251e013ca08b988ed75ea350e9f43be3badffc9e1156cb7da",
+        "gl-Lighting-23.rgba": "e890cc44537a79b3111082db894b8b24c53459ef84b0b5cf8a887d12ce86d6eb",
+        "gl-Lighting-3.rgba": "89871e99c7c2e67789bf83f5f641dbeb2c1475a9868bfc65c7ae22804d69c839",
+        "gl-Lighting-4.rgba": "f8c7f928233f16d6fba1d8212205f4cb4883f756ecaa38d7918437a2424393b6",
+        "gl-Lighting-5.rgba": "56035d42c793baaae34e2e0c470be48cf5b98b71e7cad2f4670151cf727b95f1",
+        "gl-Lighting-6.rgba": "47da22414051e0efb3c97a438773c40dabdadee813694cac26ff6957a14a1776",
+        "gl-Lighting-7.rgba": "5290b361f0bda8ed8b94cdecab928169a25da10d1b2f9749147533b458074c0f",
+        "gl-Lighting-8.rgba": "a03581ed59a945a191268c09895c05a7d9dbefa3d8f3b754edf533618e2d9324",
+        "gl-Lighting-9.rgba": "2be67c9d8659b31f4bc7e10e420205de3d512c561ea4107b3484052e4acde60e",
+        "gl-Unshaded-0.rgba": "9a797e9fa6a5ce421ffa86999064d962c778c7bba4a8308ddf9a9d374a30fd2c",
+        "gl-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "gl-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "gl-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "gl-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "gl-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "gl-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "gl-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "gl-Unshaded-16.rgba": "0403c093b0d6e1f189c6c36463529f476ca48d52a500f8f62f8fdf893e37e950",
+        "gl-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "gl-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "gl-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "gl-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "gl-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "gl-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "gl-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "gl-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "gl-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "gl-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "gl-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "gl-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "gl-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "gl-Unshaded-8.rgba": "0f06239f3fef002766c155ba5d502ac6a37bf49fb4e648f1a92221353b5cada4",
+        "gl-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e",
+        "vk-Lighting-0.rgba": "e8947969fe8a964d695d1fd8f15faf5ae20504cab1ed765b289df6514ea2a214",
+        "vk-Lighting-1.rgba": "374693d8f712db65395a880aee1e2d8137566486d0c9788bd9468bff246660ac",
+        "vk-Lighting-10.rgba": "21be8e32eb6e07a37f3b2b53cec9938a2fe39bb0d3bed72324a069e58b4d7700",
+        "vk-Lighting-11.rgba": "353fa9b6ddd73559b4f143232f0073c876c57018ec67ff381ee0f826578e2536",
+        "vk-Lighting-12.rgba": "bacf437f1d6897f18350ec7a03b0d281cb4d7cf030cfd50fd3936488df8c1446",
+        "vk-Lighting-13.rgba": "af2acdab2a7d4096b150a6e671a9852d7b3aedac1bdbadc21759de40d52f892f",
+        "vk-Lighting-14.rgba": "8d6d90c8bbafdafcb300556f50fc29d7951c622647e668b26d9a329ec8307de7",
+        "vk-Lighting-15.rgba": "aa18288a75896722322eb356e40dd3075cc84cdd275a542d5a4f030fc55209b4",
+        "vk-Lighting-16.rgba": "46201a3334557a176fe5bee226b2bd4a71d8d39bf66935b4ab0b7e5586de1875",
+        "vk-Lighting-17.rgba": "f0c00e045fb49dae6808db7f5b860241787c4ba4d3cb1765f8db37e97e7e69be",
+        "vk-Lighting-18.rgba": "b9e36f504dbc9b8ec0173b60a77aed31d92a74712fa2a1291cce0a48ce1775bb",
+        "vk-Lighting-19.rgba": "37e124062a73b2fb51e6c176ec7caa1262516a68ebd6c1b78050a6ef7270bb28",
+        "vk-Lighting-2.rgba": "89a27eb842505629c7f5a63cf1478a59cc88bf9c9a9da7b6903ed96e20e0928d",
+        "vk-Lighting-20.rgba": "a6eceed6de95237ef208e165d283ae40140fa4792e70999d60c74b13e3f592a4",
+        "vk-Lighting-21.rgba": "552149acce68c066cb7a104381f2d6220e91c75fb4b511dbf26ec84a1ba397e5",
+        "vk-Lighting-22.rgba": "12f04b3cfef5d84d8b563025bc3e4e7ddb90cef81ac8aeffbf464789272ce6f1",
+        "vk-Lighting-23.rgba": "9c69deff69b251cf4bf830316527b31888ef5956963cb172b87e29b4687a9ffa",
+        "vk-Lighting-3.rgba": "cba62561c17863a0ead95ce64b48ca9839b6d28bfa82596bb37a7c4a1f4b3051",
+        "vk-Lighting-4.rgba": "46c5e0e08dd5cc7b4eb85a70232f545b021eb6d07bbb5609ce4e523281788be8",
+        "vk-Lighting-5.rgba": "2961320433e2506726281fc2b0d225fb85c125d3e4a86113e076e2f0207d3460",
+        "vk-Lighting-6.rgba": "14bcd1ad5647cab536dee11ce58bf6451c88866b1ae5063725d33ea91fd0f382",
+        "vk-Lighting-7.rgba": "b35c7092bae91b596cc2d7c97ac07a5f25c97beaf658840ff2055e600f6f5530",
+        "vk-Lighting-8.rgba": "125ed41b961e4c77c96da3fb660b78c62c36ee75886e19c6046754d3cd5be174",
+        "vk-Lighting-9.rgba": "45b99f8f4ee61b4398607e7a9826d78f6926fa5c4536b36ff23cbf040481e35d",
+        "vk-Unshaded-0.rgba": "9a797e9fa6a5ce421ffa86999064d962c778c7bba4a8308ddf9a9d374a30fd2c",
+        "vk-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "vk-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "vk-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "vk-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "vk-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "vk-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "vk-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "vk-Unshaded-16.rgba": "0403c093b0d6e1f189c6c36463529f476ca48d52a500f8f62f8fdf893e37e950",
+        "vk-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "vk-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "vk-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "vk-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "vk-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "vk-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "vk-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "vk-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "vk-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "vk-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "vk-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "vk-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "vk-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "vk-Unshaded-8.rgba": "0f06239f3fef002766c155ba5d502ac6a37bf49fb4e648f1a92221353b5cada4",
+        "vk-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e"
+      }
+    },
+    {
+      "variant": "workers",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-0.rgba",
+          "bytes": 3966,
+          "maximum": 247
+        },
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 3927,
+          "maximum": 250
+        },
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 4197,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-11.rgba",
+          "bytes": 4212,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-12.rgba",
+          "bytes": 4251,
+          "maximum": 146
+        },
+        {
+          "frame": "vk-Lighting-13.rgba",
+          "bytes": 4305,
+          "maximum": 137
+        },
+        {
+          "frame": "vk-Lighting-14.rgba",
+          "bytes": 4335,
+          "maximum": 129
+        },
+        {
+          "frame": "vk-Lighting-15.rgba",
+          "bytes": 4350,
+          "maximum": 127
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 4383,
+          "maximum": 96
+        },
+        {
+          "frame": "vk-Lighting-17.rgba",
+          "bytes": 4425,
+          "maximum": 98
+        },
+        {
+          "frame": "vk-Lighting-18.rgba",
+          "bytes": 4449,
+          "maximum": 101
+        },
+        {
+          "frame": "vk-Lighting-19.rgba",
+          "bytes": 4461,
+          "maximum": 103
+        },
+        {
+          "frame": "vk-Lighting-2.rgba",
+          "bytes": 3927,
+          "maximum": 251
+        },
+        {
+          "frame": "vk-Lighting-20.rgba",
+          "bytes": 4473,
+          "maximum": 158
+        },
+        {
+          "frame": "vk-Lighting-21.rgba",
+          "bytes": 4500,
+          "maximum": 161
+        },
+        {
+          "frame": "vk-Lighting-22.rgba",
+          "bytes": 4524,
+          "maximum": 164
+        },
+        {
+          "frame": "vk-Lighting-23.rgba",
+          "bytes": 4545,
+          "maximum": 167
+        },
+        {
+          "frame": "vk-Lighting-3.rgba",
+          "bytes": 3939,
+          "maximum": 251
+        },
+        {
+          "frame": "vk-Lighting-4.rgba",
+          "bytes": 3897,
+          "maximum": 236
+        },
+        {
+          "frame": "vk-Lighting-5.rgba",
+          "bytes": 3900,
+          "maximum": 238
+        },
+        {
+          "frame": "vk-Lighting-6.rgba",
+          "bytes": 3852,
+          "maximum": 239
+        },
+        {
+          "frame": "vk-Lighting-7.rgba",
+          "bytes": 3870,
+          "maximum": 240
+        },
+        {
+          "frame": "vk-Lighting-8.rgba",
+          "bytes": 4077,
+          "maximum": 252
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 4125,
+          "maximum": 252
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=42",
+        "RGI_RETAINED_NODES model=Lighting hits=24",
+        "RETAINED_RECORDING [112, 0, 112, 2]",
+        "PREPARED_DRAWS hits=33 misses=5 submissionBuilds=5 parameterReuses=54 retainedHits=0 retainedCaptures=0 materialHits=22 materialCaptures=8 sequenceHits=66 sequenceCaptures=30"
+      ],
+      "log_sha256": "3963da1e6692ec8eb04c65552339495c7fe3a4e42ee374f694be3188fb88f0d1",
+      "captures_sha256": {
+        "gl-Lighting-0.rgba": "65e980d9888665c9de6994d9cac1ec77a04e5815f90a43f8479a6f56f44a9c4a",
+        "gl-Lighting-1.rgba": "2cae19ff788ed76fc82dca0bd1ec0662a8f8d5fdee758017224925c12a95aa02",
+        "gl-Lighting-10.rgba": "919ec7c6932eab68e7fff31a5c266ce3cfdb8260fca607edf610084c7209e54b",
+        "gl-Lighting-11.rgba": "58efc75ac0af3e8a6f3aa1173d43c496a64ce7df6ad6908cbc96066a27085cd4",
+        "gl-Lighting-12.rgba": "1b160a4c2743bacbf5c4b43d5635c9c22815f9b51d72eaaa43be3544b8022657",
+        "gl-Lighting-13.rgba": "d4b0662ad189ffc442895cf7b2f8b04c3f3b6d407e32ba0a95aaf9ecfd1d370c",
+        "gl-Lighting-14.rgba": "84d2194cc67334de5d5b474e4a71b22ec05f2eca2c499c0fc9e114d09d60253b",
+        "gl-Lighting-15.rgba": "386664a9c9e676eb2cea8b44d3b5353a0661fe275864c1e89a89262e4e554a78",
+        "gl-Lighting-16.rgba": "6b2de68a755d61a13d1f9573a0e8dee2b40caf74aeb4018ceca54b77d37cc746",
+        "gl-Lighting-17.rgba": "ff00aba83c7bfc29a8707008a53c22d5b68d870dedd2359ec1b3908e874cd16a",
+        "gl-Lighting-18.rgba": "97206f6683e54c0b0bc196c48efde376524b2fe1983915d7bc78fe792cb678b5",
+        "gl-Lighting-19.rgba": "c8116faf639e5b73629d1ff12088ed1bb26172cffc56dcab96c84cdca42cccb1",
+        "gl-Lighting-2.rgba": "51299062d2ada31dce08dedb0cc299aa76e71df96c84f9878fcee97029a3dbfb",
+        "gl-Lighting-20.rgba": "04727058e91f663844819b802070acd05482312df07e2effba821fa056d06eb2",
+        "gl-Lighting-21.rgba": "0d9919d6d7b6e6779ff8751a58669115af5e00ca74b688b4cd17125d6438f669",
+        "gl-Lighting-22.rgba": "985ecb2298d3380251e013ca08b988ed75ea350e9f43be3badffc9e1156cb7da",
+        "gl-Lighting-23.rgba": "e890cc44537a79b3111082db894b8b24c53459ef84b0b5cf8a887d12ce86d6eb",
+        "gl-Lighting-3.rgba": "89871e99c7c2e67789bf83f5f641dbeb2c1475a9868bfc65c7ae22804d69c839",
+        "gl-Lighting-4.rgba": "f8c7f928233f16d6fba1d8212205f4cb4883f756ecaa38d7918437a2424393b6",
+        "gl-Lighting-5.rgba": "56035d42c793baaae34e2e0c470be48cf5b98b71e7cad2f4670151cf727b95f1",
+        "gl-Lighting-6.rgba": "47da22414051e0efb3c97a438773c40dabdadee813694cac26ff6957a14a1776",
+        "gl-Lighting-7.rgba": "5290b361f0bda8ed8b94cdecab928169a25da10d1b2f9749147533b458074c0f",
+        "gl-Lighting-8.rgba": "a03581ed59a945a191268c09895c05a7d9dbefa3d8f3b754edf533618e2d9324",
+        "gl-Lighting-9.rgba": "2be67c9d8659b31f4bc7e10e420205de3d512c561ea4107b3484052e4acde60e",
+        "gl-Unshaded-0.rgba": "9a797e9fa6a5ce421ffa86999064d962c778c7bba4a8308ddf9a9d374a30fd2c",
+        "gl-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "gl-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "gl-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "gl-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "gl-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "gl-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "gl-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "gl-Unshaded-16.rgba": "0403c093b0d6e1f189c6c36463529f476ca48d52a500f8f62f8fdf893e37e950",
+        "gl-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "gl-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "gl-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "gl-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "gl-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "gl-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "gl-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "gl-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "gl-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "gl-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "gl-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "gl-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "gl-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "gl-Unshaded-8.rgba": "0f06239f3fef002766c155ba5d502ac6a37bf49fb4e648f1a92221353b5cada4",
+        "gl-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e",
+        "vk-Lighting-0.rgba": "e8947969fe8a964d695d1fd8f15faf5ae20504cab1ed765b289df6514ea2a214",
+        "vk-Lighting-1.rgba": "374693d8f712db65395a880aee1e2d8137566486d0c9788bd9468bff246660ac",
+        "vk-Lighting-10.rgba": "21be8e32eb6e07a37f3b2b53cec9938a2fe39bb0d3bed72324a069e58b4d7700",
+        "vk-Lighting-11.rgba": "353fa9b6ddd73559b4f143232f0073c876c57018ec67ff381ee0f826578e2536",
+        "vk-Lighting-12.rgba": "bacf437f1d6897f18350ec7a03b0d281cb4d7cf030cfd50fd3936488df8c1446",
+        "vk-Lighting-13.rgba": "af2acdab2a7d4096b150a6e671a9852d7b3aedac1bdbadc21759de40d52f892f",
+        "vk-Lighting-14.rgba": "8d6d90c8bbafdafcb300556f50fc29d7951c622647e668b26d9a329ec8307de7",
+        "vk-Lighting-15.rgba": "aa18288a75896722322eb356e40dd3075cc84cdd275a542d5a4f030fc55209b4",
+        "vk-Lighting-16.rgba": "46201a3334557a176fe5bee226b2bd4a71d8d39bf66935b4ab0b7e5586de1875",
+        "vk-Lighting-17.rgba": "f0c00e045fb49dae6808db7f5b860241787c4ba4d3cb1765f8db37e97e7e69be",
+        "vk-Lighting-18.rgba": "b9e36f504dbc9b8ec0173b60a77aed31d92a74712fa2a1291cce0a48ce1775bb",
+        "vk-Lighting-19.rgba": "37e124062a73b2fb51e6c176ec7caa1262516a68ebd6c1b78050a6ef7270bb28",
+        "vk-Lighting-2.rgba": "89a27eb842505629c7f5a63cf1478a59cc88bf9c9a9da7b6903ed96e20e0928d",
+        "vk-Lighting-20.rgba": "a6eceed6de95237ef208e165d283ae40140fa4792e70999d60c74b13e3f592a4",
+        "vk-Lighting-21.rgba": "552149acce68c066cb7a104381f2d6220e91c75fb4b511dbf26ec84a1ba397e5",
+        "vk-Lighting-22.rgba": "12f04b3cfef5d84d8b563025bc3e4e7ddb90cef81ac8aeffbf464789272ce6f1",
+        "vk-Lighting-23.rgba": "9c69deff69b251cf4bf830316527b31888ef5956963cb172b87e29b4687a9ffa",
+        "vk-Lighting-3.rgba": "cba62561c17863a0ead95ce64b48ca9839b6d28bfa82596bb37a7c4a1f4b3051",
+        "vk-Lighting-4.rgba": "46c5e0e08dd5cc7b4eb85a70232f545b021eb6d07bbb5609ce4e523281788be8",
+        "vk-Lighting-5.rgba": "2961320433e2506726281fc2b0d225fb85c125d3e4a86113e076e2f0207d3460",
+        "vk-Lighting-6.rgba": "14bcd1ad5647cab536dee11ce58bf6451c88866b1ae5063725d33ea91fd0f382",
+        "vk-Lighting-7.rgba": "b35c7092bae91b596cc2d7c97ac07a5f25c97beaf658840ff2055e600f6f5530",
+        "vk-Lighting-8.rgba": "125ed41b961e4c77c96da3fb660b78c62c36ee75886e19c6046754d3cd5be174",
+        "vk-Lighting-9.rgba": "45b99f8f4ee61b4398607e7a9826d78f6926fa5c4536b36ff23cbf040481e35d",
+        "vk-Unshaded-0.rgba": "9a797e9fa6a5ce421ffa86999064d962c778c7bba4a8308ddf9a9d374a30fd2c",
+        "vk-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "vk-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "vk-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "vk-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "vk-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "vk-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "vk-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "vk-Unshaded-16.rgba": "0403c093b0d6e1f189c6c36463529f476ca48d52a500f8f62f8fdf893e37e950",
+        "vk-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "vk-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "vk-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "vk-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "vk-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "vk-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "vk-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "vk-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "vk-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "vk-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "vk-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "vk-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "vk-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "vk-Unshaded-8.rgba": "0f06239f3fef002766c155ba5d502ac6a37bf49fb4e648f1a92221353b5cada4",
+        "vk-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e"
+      }
+    }
+  ],
+  "rgi-retained-nodes-spot": [
+    {
+      "variant": "ordinary",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-0.rgba",
+          "bytes": 3930,
+          "maximum": 74
+        },
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 3927,
+          "maximum": 76
+        },
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 4197,
+          "maximum": 84
+        },
+        {
+          "frame": "vk-Lighting-11.rgba",
+          "bytes": 4212,
+          "maximum": 83
+        },
+        {
+          "frame": "vk-Lighting-12.rgba",
+          "bytes": 4251,
+          "maximum": 97
+        },
+        {
+          "frame": "vk-Lighting-13.rgba",
+          "bytes": 4305,
+          "maximum": 93
+        },
+        {
+          "frame": "vk-Lighting-14.rgba",
+          "bytes": 4335,
+          "maximum": 89
+        },
+        {
+          "frame": "vk-Lighting-15.rgba",
+          "bytes": 4350,
+          "maximum": 85
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 3534,
+          "maximum": 79
+        },
+        {
+          "frame": "vk-Lighting-17.rgba",
+          "bytes": 4336,
+          "maximum": 72
+        },
+        {
+          "frame": "vk-Lighting-18.rgba",
+          "bytes": 4448,
+          "maximum": 68
+        },
+        {
+          "frame": "vk-Lighting-19.rgba",
+          "bytes": 4461,
+          "maximum": 65
+        },
+        {
+          "frame": "vk-Lighting-2.rgba",
+          "bytes": 3927,
+          "maximum": 77
+        },
+        {
+          "frame": "vk-Lighting-20.rgba",
+          "bytes": 4473,
+          "maximum": 88
+        },
+        {
+          "frame": "vk-Lighting-21.rgba",
+          "bytes": 4500,
+          "maximum": 85
+        },
+        {
+          "frame": "vk-Lighting-22.rgba",
+          "bytes": 4524,
+          "maximum": 83
+        },
+        {
+          "frame": "vk-Lighting-23.rgba",
+          "bytes": 4545,
+          "maximum": 80
+        },
+        {
+          "frame": "vk-Lighting-3.rgba",
+          "bytes": 3939,
+          "maximum": 78
+        },
+        {
+          "frame": "vk-Lighting-4.rgba",
+          "bytes": 3897,
+          "maximum": 72
+        },
+        {
+          "frame": "vk-Lighting-5.rgba",
+          "bytes": 3900,
+          "maximum": 73
+        },
+        {
+          "frame": "vk-Lighting-6.rgba",
+          "bytes": 3852,
+          "maximum": 73
+        },
+        {
+          "frame": "vk-Lighting-7.rgba",
+          "bytes": 3870,
+          "maximum": 74
+        },
+        {
+          "frame": "vk-Lighting-8.rgba",
+          "bytes": 4044,
+          "maximum": 86
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 4125,
+          "maximum": 85
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=0",
+        "RGI_RETAINED_NODES model=Lighting hits=0",
+        "RETAINED_RECORDING [0, 0, 0, 0]"
+      ],
+      "log_sha256": "3e149eb6e90f365d7cafcdbd328b9474efcc85d827f590818a68df5baaf5527f",
+      "captures_sha256": {
+        "gl-Lighting-0.rgba": "1b1877eb0b6842a9e4d879a995b84b28e9e981ec635c2ec8ea14f86166d8c126",
+        "gl-Lighting-1.rgba": "77ce623a63419cea3abcc3ac75d6aabfe4e851e621329205d02b6c512c577497",
+        "gl-Lighting-10.rgba": "de751443898a5f1d9f583245f589958838263b7af93d44fe982e9a712d19c074",
+        "gl-Lighting-11.rgba": "e6a0e8dba8d922b23dbfc69f84b922a8d0162758d4aedd10e3085523f601eef6",
+        "gl-Lighting-12.rgba": "2b6fab2531f1294bde85a5313ff7e0d21ef5f0cfb4a6b986c1443ea9ea34c6f5",
+        "gl-Lighting-13.rgba": "42a497e03a5e68e876afb02958b24d8696263fd1a4f4388df33f21e8dabd68a2",
+        "gl-Lighting-14.rgba": "4a0e9040747cc3e24dacda3ed62772c86f78d73aacdaf32e7343a5530291f6e8",
+        "gl-Lighting-15.rgba": "032ce9e1aa4c0688e7d6eba7efdd100e144bc0093caab6b4ad51efd5a4b4f16a",
+        "gl-Lighting-16.rgba": "f9a3f99921b4602c9d7ea804b448e095583a7d0e4856b828aeb6ec784b395d5a",
+        "gl-Lighting-17.rgba": "d976595fa3531cec35bd8fbc020383642373551361097a60bff347d8dec578c5",
+        "gl-Lighting-18.rgba": "9a24dd2ed27049327ca40fca6ec519f1ef9ef9e3ebdd1d5d61b47e02d960a6d1",
+        "gl-Lighting-19.rgba": "49c817018736499e7f79be4a8c3bb28577fe20491872fb0220cd475a407d53d1",
+        "gl-Lighting-2.rgba": "4f28957d9ba895e8f66ac1587f36480795005af00c0aed967b95da1fa995ed16",
+        "gl-Lighting-20.rgba": "cda99808b4cbeac05163e8803bdd4dfacc3b43cb8e7cbed2ec48314e70483d06",
+        "gl-Lighting-21.rgba": "ce29a368f075cf191a1948493332b4e31bef85993655bfc71bfecf40937728fc",
+        "gl-Lighting-22.rgba": "c3b7aefcae51b4e790ff81de692da6a57edd04315626d6a5f0b303719eba5901",
+        "gl-Lighting-23.rgba": "a9ad7067a8ec047625ecb269c33fa984e94d0aaa3a448e76739600482f4b5077",
+        "gl-Lighting-3.rgba": "9592666184716c8a47182257a19f1cc6afe8a4a2ebdaa65eafd672d560850cf4",
+        "gl-Lighting-4.rgba": "7fced2615a25517aa33d0f2f85a2e337b11f14c4f3395c26c7aa8dab77c50dc6",
+        "gl-Lighting-5.rgba": "ff9fd0b38f950438696139360e0b679f627bdf138fe9628474dac2ad157839e0",
+        "gl-Lighting-6.rgba": "ed44faf91899e84eabb2ed76376b42fb6ed652eb649c3e9c742444c4fd6253f7",
+        "gl-Lighting-7.rgba": "8b9126c68ea68174790765f50bfc4b5681457b3bfdb3b3e46bd55153f4af7103",
+        "gl-Lighting-8.rgba": "9a3cbdfb3eda548240e336a16d1190681a4d9a56563f5529adf8c64f9753feda",
+        "gl-Lighting-9.rgba": "f8781b322a778888d72e89c865edd98f79d64d1e9d36028058aaca97e079ca9f",
+        "gl-Unshaded-0.rgba": "933d2e1b3344c72f41adb54beb9eb0e900a9e314d80d9539923b22139f11a66f",
+        "gl-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "gl-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "gl-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "gl-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "gl-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "gl-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "gl-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "gl-Unshaded-16.rgba": "f4f76a8c89f7e7ae4fcdac65916c91af7c3cc0bab08489a660d2ab481a7d7278",
+        "gl-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "gl-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "gl-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "gl-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "gl-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "gl-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "gl-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "gl-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "gl-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "gl-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "gl-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "gl-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "gl-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "gl-Unshaded-8.rgba": "a0981b81d0cccb9491c5aacea78924a9744962740c789bfa885bb700aec73e80",
+        "gl-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e",
+        "vk-Lighting-0.rgba": "0c12111558570a2aed700674ca5afa62d8ae0ad68599570a00e323488e6a3f10",
+        "vk-Lighting-1.rgba": "cc93b4234c2be36913ab74e28ca12851db5ba5a56873fd779edc27a16b01c6f4",
+        "vk-Lighting-10.rgba": "74e1b3db03fc1b513598e15542ff14af960e10742777f50ecd719fc6856ef2f1",
+        "vk-Lighting-11.rgba": "592a086e196a84562499c8be41b28a63f8de7459b885b653e8e3534b80fbde07",
+        "vk-Lighting-12.rgba": "897559cae8e288ed3bcca5ace6d607cfd9e31318676d099517ba2b185566e953",
+        "vk-Lighting-13.rgba": "dfeadaf6072528c6f49287ceb9462c2c0b23802ee029eabb8dd903e456a9e637",
+        "vk-Lighting-14.rgba": "1b9f2095ebc88245523c722502c96b5f71b0e1b55390ba9125e0c6543b7ac1ca",
+        "vk-Lighting-15.rgba": "c9c30faa3b28ec1289d56262dbcd9b108378b72a38974e71857fce9801a6f3b2",
+        "vk-Lighting-16.rgba": "bf87045855e199464fadf5a943a41730c8d9ea48b7eff8ebf0edb5d59fb3130f",
+        "vk-Lighting-17.rgba": "e78289bb7b6cbab6d172baaf8c5542239c833728ab5813fdd44f480c24bb05a4",
+        "vk-Lighting-18.rgba": "1cb05904a187c887bd6d147e6c27a8088509a3da6e130e1370c53e4b86c8e404",
+        "vk-Lighting-19.rgba": "372c68f732cd8967ffb1b8b80b7081f3eadd29ecbde7b1c92f831b51164d38e5",
+        "vk-Lighting-2.rgba": "59b0b3d67f136b5cdfc43b7c29813401e8bb884c89c9a5744dbc144bfbad6a06",
+        "vk-Lighting-20.rgba": "f970461ed29033618fe510f4196a4a6ef528735458a1b9dae2f4b6d6f317d5f6",
+        "vk-Lighting-21.rgba": "2d6ec0bda6d3fb84174025d6fa8fbde45a09efbd3d999e1a825cfce860f8de40",
+        "vk-Lighting-22.rgba": "4ef67bfbe101e846af872e4bb4cd433100ef7576a55e23806fcfd00dda47c55c",
+        "vk-Lighting-23.rgba": "36859c3fc756538ef65bd90dd5798142a0f927883f757ecce540fce46d72c926",
+        "vk-Lighting-3.rgba": "ef6759890ab7aa7a30e20cbe5c67ee551470d6113804777ae694fe98bf176007",
+        "vk-Lighting-4.rgba": "b78d90c199e17526ac1c19deebd209f6f34743f66678cac8a82c1337d1ac915b",
+        "vk-Lighting-5.rgba": "f1973f5a46af6e60e580be4d80de9b53ed3aa78af010cb9f922079af8f2b50dc",
+        "vk-Lighting-6.rgba": "364c3030cd289b011a485f6cfc75e51c00e3900286d74050832aabc3ae05c684",
+        "vk-Lighting-7.rgba": "eecd81721bb94500fd5290cef02bb09eaccac9bb49e960e893604ecf2a4766a0",
+        "vk-Lighting-8.rgba": "db36761f05d229546a3c5ac620850c84835f7351376cbe03cfe69fb6d373a109",
+        "vk-Lighting-9.rgba": "3441e544f56e9678734d89aaecf55bf455a5ecf49548e7e2a532ad949963d991",
+        "vk-Unshaded-0.rgba": "933d2e1b3344c72f41adb54beb9eb0e900a9e314d80d9539923b22139f11a66f",
+        "vk-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "vk-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "vk-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "vk-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "vk-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "vk-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "vk-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "vk-Unshaded-16.rgba": "f4f76a8c89f7e7ae4fcdac65916c91af7c3cc0bab08489a660d2ab481a7d7278",
+        "vk-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "vk-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "vk-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "vk-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "vk-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "vk-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "vk-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "vk-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "vk-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "vk-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "vk-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "vk-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "vk-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "vk-Unshaded-8.rgba": "a0981b81d0cccb9491c5aacea78924a9744962740c789bfa885bb700aec73e80",
+        "vk-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e"
+      }
+    },
+    {
+      "variant": "cached",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-0.rgba",
+          "bytes": 3930,
+          "maximum": 74
+        },
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 3927,
+          "maximum": 76
+        },
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 4197,
+          "maximum": 84
+        },
+        {
+          "frame": "vk-Lighting-11.rgba",
+          "bytes": 4212,
+          "maximum": 83
+        },
+        {
+          "frame": "vk-Lighting-12.rgba",
+          "bytes": 4251,
+          "maximum": 97
+        },
+        {
+          "frame": "vk-Lighting-13.rgba",
+          "bytes": 4305,
+          "maximum": 93
+        },
+        {
+          "frame": "vk-Lighting-14.rgba",
+          "bytes": 4335,
+          "maximum": 89
+        },
+        {
+          "frame": "vk-Lighting-15.rgba",
+          "bytes": 4350,
+          "maximum": 85
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 3534,
+          "maximum": 79
+        },
+        {
+          "frame": "vk-Lighting-17.rgba",
+          "bytes": 4336,
+          "maximum": 72
+        },
+        {
+          "frame": "vk-Lighting-18.rgba",
+          "bytes": 4448,
+          "maximum": 68
+        },
+        {
+          "frame": "vk-Lighting-19.rgba",
+          "bytes": 4461,
+          "maximum": 65
+        },
+        {
+          "frame": "vk-Lighting-2.rgba",
+          "bytes": 3927,
+          "maximum": 77
+        },
+        {
+          "frame": "vk-Lighting-20.rgba",
+          "bytes": 4473,
+          "maximum": 88
+        },
+        {
+          "frame": "vk-Lighting-21.rgba",
+          "bytes": 4500,
+          "maximum": 85
+        },
+        {
+          "frame": "vk-Lighting-22.rgba",
+          "bytes": 4524,
+          "maximum": 83
+        },
+        {
+          "frame": "vk-Lighting-23.rgba",
+          "bytes": 4545,
+          "maximum": 80
+        },
+        {
+          "frame": "vk-Lighting-3.rgba",
+          "bytes": 3939,
+          "maximum": 78
+        },
+        {
+          "frame": "vk-Lighting-4.rgba",
+          "bytes": 3897,
+          "maximum": 72
+        },
+        {
+          "frame": "vk-Lighting-5.rgba",
+          "bytes": 3900,
+          "maximum": 73
+        },
+        {
+          "frame": "vk-Lighting-6.rgba",
+          "bytes": 3852,
+          "maximum": 73
+        },
+        {
+          "frame": "vk-Lighting-7.rgba",
+          "bytes": 3870,
+          "maximum": 74
+        },
+        {
+          "frame": "vk-Lighting-8.rgba",
+          "bytes": 4044,
+          "maximum": 86
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 4125,
+          "maximum": 85
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=42",
+        "RGI_RETAINED_NODES model=Lighting hits=24",
+        "RETAINED_RECORDING [0, 0, 0, 0]",
+        "PREPARED_DRAWS hits=33 misses=5 submissionBuilds=5 parameterReuses=54 retainedHits=0 retainedCaptures=0 materialHits=22 materialCaptures=8 sequenceHits=66 sequenceCaptures=30"
+      ],
+      "log_sha256": "a5b75af1c9b0105d0123609d29e8778d4257f2931d40217e0ea8d8fe0a64c01e",
+      "captures_sha256": {
+        "gl-Lighting-0.rgba": "1b1877eb0b6842a9e4d879a995b84b28e9e981ec635c2ec8ea14f86166d8c126",
+        "gl-Lighting-1.rgba": "77ce623a63419cea3abcc3ac75d6aabfe4e851e621329205d02b6c512c577497",
+        "gl-Lighting-10.rgba": "de751443898a5f1d9f583245f589958838263b7af93d44fe982e9a712d19c074",
+        "gl-Lighting-11.rgba": "e6a0e8dba8d922b23dbfc69f84b922a8d0162758d4aedd10e3085523f601eef6",
+        "gl-Lighting-12.rgba": "2b6fab2531f1294bde85a5313ff7e0d21ef5f0cfb4a6b986c1443ea9ea34c6f5",
+        "gl-Lighting-13.rgba": "42a497e03a5e68e876afb02958b24d8696263fd1a4f4388df33f21e8dabd68a2",
+        "gl-Lighting-14.rgba": "4a0e9040747cc3e24dacda3ed62772c86f78d73aacdaf32e7343a5530291f6e8",
+        "gl-Lighting-15.rgba": "032ce9e1aa4c0688e7d6eba7efdd100e144bc0093caab6b4ad51efd5a4b4f16a",
+        "gl-Lighting-16.rgba": "f9a3f99921b4602c9d7ea804b448e095583a7d0e4856b828aeb6ec784b395d5a",
+        "gl-Lighting-17.rgba": "d976595fa3531cec35bd8fbc020383642373551361097a60bff347d8dec578c5",
+        "gl-Lighting-18.rgba": "9a24dd2ed27049327ca40fca6ec519f1ef9ef9e3ebdd1d5d61b47e02d960a6d1",
+        "gl-Lighting-19.rgba": "49c817018736499e7f79be4a8c3bb28577fe20491872fb0220cd475a407d53d1",
+        "gl-Lighting-2.rgba": "4f28957d9ba895e8f66ac1587f36480795005af00c0aed967b95da1fa995ed16",
+        "gl-Lighting-20.rgba": "cda99808b4cbeac05163e8803bdd4dfacc3b43cb8e7cbed2ec48314e70483d06",
+        "gl-Lighting-21.rgba": "ce29a368f075cf191a1948493332b4e31bef85993655bfc71bfecf40937728fc",
+        "gl-Lighting-22.rgba": "c3b7aefcae51b4e790ff81de692da6a57edd04315626d6a5f0b303719eba5901",
+        "gl-Lighting-23.rgba": "a9ad7067a8ec047625ecb269c33fa984e94d0aaa3a448e76739600482f4b5077",
+        "gl-Lighting-3.rgba": "9592666184716c8a47182257a19f1cc6afe8a4a2ebdaa65eafd672d560850cf4",
+        "gl-Lighting-4.rgba": "7fced2615a25517aa33d0f2f85a2e337b11f14c4f3395c26c7aa8dab77c50dc6",
+        "gl-Lighting-5.rgba": "ff9fd0b38f950438696139360e0b679f627bdf138fe9628474dac2ad157839e0",
+        "gl-Lighting-6.rgba": "ed44faf91899e84eabb2ed76376b42fb6ed652eb649c3e9c742444c4fd6253f7",
+        "gl-Lighting-7.rgba": "8b9126c68ea68174790765f50bfc4b5681457b3bfdb3b3e46bd55153f4af7103",
+        "gl-Lighting-8.rgba": "9a3cbdfb3eda548240e336a16d1190681a4d9a56563f5529adf8c64f9753feda",
+        "gl-Lighting-9.rgba": "f8781b322a778888d72e89c865edd98f79d64d1e9d36028058aaca97e079ca9f",
+        "gl-Unshaded-0.rgba": "933d2e1b3344c72f41adb54beb9eb0e900a9e314d80d9539923b22139f11a66f",
+        "gl-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "gl-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "gl-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "gl-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "gl-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "gl-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "gl-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "gl-Unshaded-16.rgba": "f4f76a8c89f7e7ae4fcdac65916c91af7c3cc0bab08489a660d2ab481a7d7278",
+        "gl-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "gl-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "gl-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "gl-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "gl-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "gl-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "gl-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "gl-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "gl-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "gl-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "gl-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "gl-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "gl-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "gl-Unshaded-8.rgba": "a0981b81d0cccb9491c5aacea78924a9744962740c789bfa885bb700aec73e80",
+        "gl-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e",
+        "vk-Lighting-0.rgba": "0c12111558570a2aed700674ca5afa62d8ae0ad68599570a00e323488e6a3f10",
+        "vk-Lighting-1.rgba": "cc93b4234c2be36913ab74e28ca12851db5ba5a56873fd779edc27a16b01c6f4",
+        "vk-Lighting-10.rgba": "74e1b3db03fc1b513598e15542ff14af960e10742777f50ecd719fc6856ef2f1",
+        "vk-Lighting-11.rgba": "592a086e196a84562499c8be41b28a63f8de7459b885b653e8e3534b80fbde07",
+        "vk-Lighting-12.rgba": "897559cae8e288ed3bcca5ace6d607cfd9e31318676d099517ba2b185566e953",
+        "vk-Lighting-13.rgba": "dfeadaf6072528c6f49287ceb9462c2c0b23802ee029eabb8dd903e456a9e637",
+        "vk-Lighting-14.rgba": "1b9f2095ebc88245523c722502c96b5f71b0e1b55390ba9125e0c6543b7ac1ca",
+        "vk-Lighting-15.rgba": "c9c30faa3b28ec1289d56262dbcd9b108378b72a38974e71857fce9801a6f3b2",
+        "vk-Lighting-16.rgba": "bf87045855e199464fadf5a943a41730c8d9ea48b7eff8ebf0edb5d59fb3130f",
+        "vk-Lighting-17.rgba": "e78289bb7b6cbab6d172baaf8c5542239c833728ab5813fdd44f480c24bb05a4",
+        "vk-Lighting-18.rgba": "1cb05904a187c887bd6d147e6c27a8088509a3da6e130e1370c53e4b86c8e404",
+        "vk-Lighting-19.rgba": "372c68f732cd8967ffb1b8b80b7081f3eadd29ecbde7b1c92f831b51164d38e5",
+        "vk-Lighting-2.rgba": "59b0b3d67f136b5cdfc43b7c29813401e8bb884c89c9a5744dbc144bfbad6a06",
+        "vk-Lighting-20.rgba": "f970461ed29033618fe510f4196a4a6ef528735458a1b9dae2f4b6d6f317d5f6",
+        "vk-Lighting-21.rgba": "2d6ec0bda6d3fb84174025d6fa8fbde45a09efbd3d999e1a825cfce860f8de40",
+        "vk-Lighting-22.rgba": "4ef67bfbe101e846af872e4bb4cd433100ef7576a55e23806fcfd00dda47c55c",
+        "vk-Lighting-23.rgba": "36859c3fc756538ef65bd90dd5798142a0f927883f757ecce540fce46d72c926",
+        "vk-Lighting-3.rgba": "ef6759890ab7aa7a30e20cbe5c67ee551470d6113804777ae694fe98bf176007",
+        "vk-Lighting-4.rgba": "b78d90c199e17526ac1c19deebd209f6f34743f66678cac8a82c1337d1ac915b",
+        "vk-Lighting-5.rgba": "f1973f5a46af6e60e580be4d80de9b53ed3aa78af010cb9f922079af8f2b50dc",
+        "vk-Lighting-6.rgba": "364c3030cd289b011a485f6cfc75e51c00e3900286d74050832aabc3ae05c684",
+        "vk-Lighting-7.rgba": "eecd81721bb94500fd5290cef02bb09eaccac9bb49e960e893604ecf2a4766a0",
+        "vk-Lighting-8.rgba": "db36761f05d229546a3c5ac620850c84835f7351376cbe03cfe69fb6d373a109",
+        "vk-Lighting-9.rgba": "3441e544f56e9678734d89aaecf55bf455a5ecf49548e7e2a532ad949963d991",
+        "vk-Unshaded-0.rgba": "933d2e1b3344c72f41adb54beb9eb0e900a9e314d80d9539923b22139f11a66f",
+        "vk-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "vk-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "vk-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "vk-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "vk-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "vk-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "vk-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "vk-Unshaded-16.rgba": "f4f76a8c89f7e7ae4fcdac65916c91af7c3cc0bab08489a660d2ab481a7d7278",
+        "vk-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "vk-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "vk-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "vk-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "vk-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "vk-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "vk-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "vk-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "vk-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "vk-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "vk-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "vk-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "vk-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "vk-Unshaded-8.rgba": "a0981b81d0cccb9491c5aacea78924a9744962740c789bfa885bb700aec73e80",
+        "vk-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e"
+      }
+    },
+    {
+      "variant": "workers",
+      "ordinary_vulkan_exact": true,
+      "gl_differences": [
+        {
+          "frame": "vk-Lighting-0.rgba",
+          "bytes": 3930,
+          "maximum": 74
+        },
+        {
+          "frame": "vk-Lighting-1.rgba",
+          "bytes": 3927,
+          "maximum": 76
+        },
+        {
+          "frame": "vk-Lighting-10.rgba",
+          "bytes": 4197,
+          "maximum": 84
+        },
+        {
+          "frame": "vk-Lighting-11.rgba",
+          "bytes": 4212,
+          "maximum": 83
+        },
+        {
+          "frame": "vk-Lighting-12.rgba",
+          "bytes": 4251,
+          "maximum": 97
+        },
+        {
+          "frame": "vk-Lighting-13.rgba",
+          "bytes": 4305,
+          "maximum": 93
+        },
+        {
+          "frame": "vk-Lighting-14.rgba",
+          "bytes": 4335,
+          "maximum": 89
+        },
+        {
+          "frame": "vk-Lighting-15.rgba",
+          "bytes": 4350,
+          "maximum": 85
+        },
+        {
+          "frame": "vk-Lighting-16.rgba",
+          "bytes": 3534,
+          "maximum": 79
+        },
+        {
+          "frame": "vk-Lighting-17.rgba",
+          "bytes": 4336,
+          "maximum": 72
+        },
+        {
+          "frame": "vk-Lighting-18.rgba",
+          "bytes": 4448,
+          "maximum": 68
+        },
+        {
+          "frame": "vk-Lighting-19.rgba",
+          "bytes": 4461,
+          "maximum": 65
+        },
+        {
+          "frame": "vk-Lighting-2.rgba",
+          "bytes": 3927,
+          "maximum": 77
+        },
+        {
+          "frame": "vk-Lighting-20.rgba",
+          "bytes": 4473,
+          "maximum": 88
+        },
+        {
+          "frame": "vk-Lighting-21.rgba",
+          "bytes": 4500,
+          "maximum": 85
+        },
+        {
+          "frame": "vk-Lighting-22.rgba",
+          "bytes": 4524,
+          "maximum": 83
+        },
+        {
+          "frame": "vk-Lighting-23.rgba",
+          "bytes": 4545,
+          "maximum": 80
+        },
+        {
+          "frame": "vk-Lighting-3.rgba",
+          "bytes": 3939,
+          "maximum": 78
+        },
+        {
+          "frame": "vk-Lighting-4.rgba",
+          "bytes": 3897,
+          "maximum": 72
+        },
+        {
+          "frame": "vk-Lighting-5.rgba",
+          "bytes": 3900,
+          "maximum": 73
+        },
+        {
+          "frame": "vk-Lighting-6.rgba",
+          "bytes": 3852,
+          "maximum": 73
+        },
+        {
+          "frame": "vk-Lighting-7.rgba",
+          "bytes": 3870,
+          "maximum": 74
+        },
+        {
+          "frame": "vk-Lighting-8.rgba",
+          "bytes": 4044,
+          "maximum": 86
+        },
+        {
+          "frame": "vk-Lighting-9.rgba",
+          "bytes": 4125,
+          "maximum": 85
+        }
+      ],
+      "counters": [
+        "RGI_RETAINED_NODES model=Unshaded hits=42",
+        "RGI_RETAINED_NODES model=Lighting hits=24",
+        "RETAINED_RECORDING [112, 0, 112, 2]",
+        "PREPARED_DRAWS hits=33 misses=5 submissionBuilds=5 parameterReuses=54 retainedHits=0 retainedCaptures=0 materialHits=22 materialCaptures=8 sequenceHits=66 sequenceCaptures=30"
+      ],
+      "log_sha256": "3963da1e6692ec8eb04c65552339495c7fe3a4e42ee374f694be3188fb88f0d1",
+      "captures_sha256": {
+        "gl-Lighting-0.rgba": "1b1877eb0b6842a9e4d879a995b84b28e9e981ec635c2ec8ea14f86166d8c126",
+        "gl-Lighting-1.rgba": "77ce623a63419cea3abcc3ac75d6aabfe4e851e621329205d02b6c512c577497",
+        "gl-Lighting-10.rgba": "de751443898a5f1d9f583245f589958838263b7af93d44fe982e9a712d19c074",
+        "gl-Lighting-11.rgba": "e6a0e8dba8d922b23dbfc69f84b922a8d0162758d4aedd10e3085523f601eef6",
+        "gl-Lighting-12.rgba": "2b6fab2531f1294bde85a5313ff7e0d21ef5f0cfb4a6b986c1443ea9ea34c6f5",
+        "gl-Lighting-13.rgba": "42a497e03a5e68e876afb02958b24d8696263fd1a4f4388df33f21e8dabd68a2",
+        "gl-Lighting-14.rgba": "4a0e9040747cc3e24dacda3ed62772c86f78d73aacdaf32e7343a5530291f6e8",
+        "gl-Lighting-15.rgba": "032ce9e1aa4c0688e7d6eba7efdd100e144bc0093caab6b4ad51efd5a4b4f16a",
+        "gl-Lighting-16.rgba": "f9a3f99921b4602c9d7ea804b448e095583a7d0e4856b828aeb6ec784b395d5a",
+        "gl-Lighting-17.rgba": "d976595fa3531cec35bd8fbc020383642373551361097a60bff347d8dec578c5",
+        "gl-Lighting-18.rgba": "9a24dd2ed27049327ca40fca6ec519f1ef9ef9e3ebdd1d5d61b47e02d960a6d1",
+        "gl-Lighting-19.rgba": "49c817018736499e7f79be4a8c3bb28577fe20491872fb0220cd475a407d53d1",
+        "gl-Lighting-2.rgba": "4f28957d9ba895e8f66ac1587f36480795005af00c0aed967b95da1fa995ed16",
+        "gl-Lighting-20.rgba": "cda99808b4cbeac05163e8803bdd4dfacc3b43cb8e7cbed2ec48314e70483d06",
+        "gl-Lighting-21.rgba": "ce29a368f075cf191a1948493332b4e31bef85993655bfc71bfecf40937728fc",
+        "gl-Lighting-22.rgba": "c3b7aefcae51b4e790ff81de692da6a57edd04315626d6a5f0b303719eba5901",
+        "gl-Lighting-23.rgba": "a9ad7067a8ec047625ecb269c33fa984e94d0aaa3a448e76739600482f4b5077",
+        "gl-Lighting-3.rgba": "9592666184716c8a47182257a19f1cc6afe8a4a2ebdaa65eafd672d560850cf4",
+        "gl-Lighting-4.rgba": "7fced2615a25517aa33d0f2f85a2e337b11f14c4f3395c26c7aa8dab77c50dc6",
+        "gl-Lighting-5.rgba": "ff9fd0b38f950438696139360e0b679f627bdf138fe9628474dac2ad157839e0",
+        "gl-Lighting-6.rgba": "ed44faf91899e84eabb2ed76376b42fb6ed652eb649c3e9c742444c4fd6253f7",
+        "gl-Lighting-7.rgba": "8b9126c68ea68174790765f50bfc4b5681457b3bfdb3b3e46bd55153f4af7103",
+        "gl-Lighting-8.rgba": "9a3cbdfb3eda548240e336a16d1190681a4d9a56563f5529adf8c64f9753feda",
+        "gl-Lighting-9.rgba": "f8781b322a778888d72e89c865edd98f79d64d1e9d36028058aaca97e079ca9f",
+        "gl-Unshaded-0.rgba": "933d2e1b3344c72f41adb54beb9eb0e900a9e314d80d9539923b22139f11a66f",
+        "gl-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "gl-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "gl-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "gl-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "gl-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "gl-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "gl-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "gl-Unshaded-16.rgba": "f4f76a8c89f7e7ae4fcdac65916c91af7c3cc0bab08489a660d2ab481a7d7278",
+        "gl-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "gl-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "gl-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "gl-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "gl-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "gl-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "gl-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "gl-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "gl-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "gl-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "gl-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "gl-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "gl-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "gl-Unshaded-8.rgba": "a0981b81d0cccb9491c5aacea78924a9744962740c789bfa885bb700aec73e80",
+        "gl-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e",
+        "vk-Lighting-0.rgba": "0c12111558570a2aed700674ca5afa62d8ae0ad68599570a00e323488e6a3f10",
+        "vk-Lighting-1.rgba": "cc93b4234c2be36913ab74e28ca12851db5ba5a56873fd779edc27a16b01c6f4",
+        "vk-Lighting-10.rgba": "74e1b3db03fc1b513598e15542ff14af960e10742777f50ecd719fc6856ef2f1",
+        "vk-Lighting-11.rgba": "592a086e196a84562499c8be41b28a63f8de7459b885b653e8e3534b80fbde07",
+        "vk-Lighting-12.rgba": "897559cae8e288ed3bcca5ace6d607cfd9e31318676d099517ba2b185566e953",
+        "vk-Lighting-13.rgba": "dfeadaf6072528c6f49287ceb9462c2c0b23802ee029eabb8dd903e456a9e637",
+        "vk-Lighting-14.rgba": "1b9f2095ebc88245523c722502c96b5f71b0e1b55390ba9125e0c6543b7ac1ca",
+        "vk-Lighting-15.rgba": "c9c30faa3b28ec1289d56262dbcd9b108378b72a38974e71857fce9801a6f3b2",
+        "vk-Lighting-16.rgba": "bf87045855e199464fadf5a943a41730c8d9ea48b7eff8ebf0edb5d59fb3130f",
+        "vk-Lighting-17.rgba": "e78289bb7b6cbab6d172baaf8c5542239c833728ab5813fdd44f480c24bb05a4",
+        "vk-Lighting-18.rgba": "1cb05904a187c887bd6d147e6c27a8088509a3da6e130e1370c53e4b86c8e404",
+        "vk-Lighting-19.rgba": "372c68f732cd8967ffb1b8b80b7081f3eadd29ecbde7b1c92f831b51164d38e5",
+        "vk-Lighting-2.rgba": "59b0b3d67f136b5cdfc43b7c29813401e8bb884c89c9a5744dbc144bfbad6a06",
+        "vk-Lighting-20.rgba": "f970461ed29033618fe510f4196a4a6ef528735458a1b9dae2f4b6d6f317d5f6",
+        "vk-Lighting-21.rgba": "2d6ec0bda6d3fb84174025d6fa8fbde45a09efbd3d999e1a825cfce860f8de40",
+        "vk-Lighting-22.rgba": "4ef67bfbe101e846af872e4bb4cd433100ef7576a55e23806fcfd00dda47c55c",
+        "vk-Lighting-23.rgba": "36859c3fc756538ef65bd90dd5798142a0f927883f757ecce540fce46d72c926",
+        "vk-Lighting-3.rgba": "ef6759890ab7aa7a30e20cbe5c67ee551470d6113804777ae694fe98bf176007",
+        "vk-Lighting-4.rgba": "b78d90c199e17526ac1c19deebd209f6f34743f66678cac8a82c1337d1ac915b",
+        "vk-Lighting-5.rgba": "f1973f5a46af6e60e580be4d80de9b53ed3aa78af010cb9f922079af8f2b50dc",
+        "vk-Lighting-6.rgba": "364c3030cd289b011a485f6cfc75e51c00e3900286d74050832aabc3ae05c684",
+        "vk-Lighting-7.rgba": "eecd81721bb94500fd5290cef02bb09eaccac9bb49e960e893604ecf2a4766a0",
+        "vk-Lighting-8.rgba": "db36761f05d229546a3c5ac620850c84835f7351376cbe03cfe69fb6d373a109",
+        "vk-Lighting-9.rgba": "3441e544f56e9678734d89aaecf55bf455a5ecf49548e7e2a532ad949963d991",
+        "vk-Unshaded-0.rgba": "933d2e1b3344c72f41adb54beb9eb0e900a9e314d80d9539923b22139f11a66f",
+        "vk-Unshaded-1.rgba": "75df97c734cc031a7d430dff2f4dba573a02628d9b577cbbf226d98505006dae",
+        "vk-Unshaded-10.rgba": "bfe568946aa326c17adb23e16606aeaa9371a935f0f86ebd5a65a63b07048d6e",
+        "vk-Unshaded-11.rgba": "c9d31e47e7caa2755b4d4cc4e4d2a3393112763a48c82f8b02860f8189f88bbd",
+        "vk-Unshaded-12.rgba": "116ac85cbb7fb37fb60acb83abc8c3c63e8194b94ee0c8b6493b055341567c13",
+        "vk-Unshaded-13.rgba": "8eb2c3babe23f551f3fa83a598cee4bbbf729bd3d3e81854545c84128df3cdb0",
+        "vk-Unshaded-14.rgba": "891926b81c7a5e0a17dd35c86c8cec01002133b01504d1b6a38d91534a92d582",
+        "vk-Unshaded-15.rgba": "79dee2ad176588a759d38d72248db3b2995036fc71ad0b6d55cb26430e223a73",
+        "vk-Unshaded-16.rgba": "f4f76a8c89f7e7ae4fcdac65916c91af7c3cc0bab08489a660d2ab481a7d7278",
+        "vk-Unshaded-17.rgba": "448ffd251c74addbbffb41389deb9cadd469f948d9812a2247be3d0c49761e84",
+        "vk-Unshaded-18.rgba": "96d12c519af30b03502d1b083e74dfdd8aaeeaaf7bfcb52708cbf5a55a9195fd",
+        "vk-Unshaded-19.rgba": "adaacc08093324b3dc2df4e1c079f773e3277dc3ad8aec9d9a9bc432b9007c07",
+        "vk-Unshaded-2.rgba": "8106c8af3fe94bc67b3b29ab61d872ca94146373653359648f3d28dfa52ed48a",
+        "vk-Unshaded-20.rgba": "2d725cdb96a968cb64a31ac13b9c02e6153539076a0d7b1875fd05ca7f62a2ce",
+        "vk-Unshaded-21.rgba": "687fa2d6111f0e3be6dd111193fa49ff9516e26fc3d94e73bb260d46ffe0f6ae",
+        "vk-Unshaded-22.rgba": "a7d1feb06b265738cc92b2dd59b25d68aa009b563cad0fbc7e9092b043a1e983",
+        "vk-Unshaded-23.rgba": "21bc064785eff67cef0d1f5276ef22f0bbedabd56241d072239650d60bc50c57",
+        "vk-Unshaded-3.rgba": "f7a6d46128bb6f5afd1ac8afc4ee84bc2606fe818a3a966368b6be22706616d0",
+        "vk-Unshaded-4.rgba": "cf68b1d1be1286e5fb760c62c8e6f24674c18da873c15488f404465bbbb5df61",
+        "vk-Unshaded-5.rgba": "9c44b0c71a156ebfb42e69b94b1225bd5d58ee8c79276bb25a96dcce8b5fcd7a",
+        "vk-Unshaded-6.rgba": "2365952cb2e7f7d5c42e509ba6cd105b2535a51ca434d9b6ec98af9a231e7424",
+        "vk-Unshaded-7.rgba": "8eb8b17c5ea088719777a9225e2e6a08634b307ac8aa73746edcdb0b85bca3d1",
+        "vk-Unshaded-8.rgba": "a0981b81d0cccb9491c5aacea78924a9744962740c789bfa885bb700aec73e80",
+        "vk-Unshaded-9.rgba": "77e8092e0affdf6b223cfed8b9c0d3f8ef85307c2202c2deb067e34b543d7b2e"
+      }
+    }
+  ],
+  "jme3-vulkan_tests": {
+    "tests": 139,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "jme3-core_tests": {
+    "tests": 14,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "changes": [
+    "Generated Shader Nodes can retain complete ordered draws after normal variant selection; pre-Material reuse remains conservative.",
+    "Node variable parsing preserves whitespace in default expressions; no authored shader edits.",
+    "Captured light WorldParameters remain callback-owned, not replaced by uninitialized automatic values."
+  ],
+  "remaining": [
+    "Unshaded nodes match GL exactly; Lighting nodes differ in all24 frames in ordinaryVK and unchanged in cached serial/workers.",
+    "Spot-cone control still differs, so zero-vector directional spot calculations do not explain all GL/VK differences.",
+    "PBRLightingNodes fails ordinary GL compilation with missing Math_saturate; it is not included in the48-frame successful cache comparison.",
+    "No full node-material GL/VK acceptance, no full backend or performance acceptance."
+  ],
+  "failures": [
+    {
+      "path": "build\\rgi-retained-nodes\\ordinary-parser-failure.err.log",
+      "sha256": "5ba4c29e4ebf1323e77e7d23d31833ff0ac1a1005ea51baf2e073c5d5f4db237"
+    },
+    {
+      "path": "build\\rgi-retained-nodes\\ordinary-pbr-source-failure.err.log",
+      "sha256": "a75b0940d45af80cf1a3307ba6fa9e17b6b70cf6835156770b308c49b6a5c5b2"
+    },
+    {
+      "path": "build\\rgi-retained-nodes\\cached-light-binding-failure.err.log",
+      "sha256": "58bcb59355e8bd8d45184541bdc526b96e23c9b0637ce55cbddd2b7e3b89a5ba"
+    }
+  ]
+}

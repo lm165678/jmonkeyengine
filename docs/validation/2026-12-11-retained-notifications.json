@@ -1,0 +1,1356 @@
+{
+  "status": "acceptance_open",
+  "engine": "v64 compiled, 591 selected tests passed, graphics mutations verified; FPS collecting; no SDK build",
+  "correctness": {
+    "selected_junit_passed": 542,
+    "geometry": {
+      "frames": 48,
+      "workers": [
+        0,
+        2
+      ],
+      "mesh_variants": [
+        "Box",
+        "base Mesh"
+      ],
+      "gl_vk_exact": true
+    },
+    "lighting": {
+      "own_vk_exact_frames_per_mode": 72,
+      "modes": [
+        "SinglePass + environment",
+        "MultiPass"
+      ],
+      "existing_gl_vk_mismatch_frames": [
+        3,
+        4
+      ]
+    },
+    "scene6": {
+      "own_vk_exact_frames_per_run": 9
+    }
+  },
+  "draw3200": {
+    "opengl-baseline-a": {
+      "fps": 314.89,
+      "frame_ms": 3.17571688
+    },
+    "opengl-baseline-b": {
+      "fps": 309.632,
+      "frame_ms": 3.2296418399999998
+    },
+    "vulkan-baseline-a": {
+      "fps": 433.084,
+      "frame_ms": 2.30902266
+    },
+    "vulkan-baseline-b": {
+      "fps": 428.212,
+      "frame_ms": 2.33529224
+    },
+    "vulkan-current-a": {
+      "fps": 426.559,
+      "frame_ms": 2.3443427800000003
+    },
+    "vulkan-current-b": {
+      "fps": 410.523,
+      "frame_ms": 2.43591666
+    }
+  },
+  "limits": "FPS are actual throughput, offscreen, gpuTiming=false; CPU submit includes waits. No independent GPU duration or Windows presentation measurement.",
+  "draw3200_own_vk_exact_frames_per_run": 9,
+  "scene6_v53": {
+    "opengl-baseline-a": {
+      "fps": 966.032,
+      "frame_ms": 1.03516265
+    },
+    "opengl-baseline-b": {
+      "fps": 945.674,
+      "frame_ms": 1.0574473599999998
+    },
+    "vulkan-baseline-a": {
+      "fps": 826.06,
+      "frame_ms": 1.21056636
+    },
+    "vulkan-baseline-b": {
+      "fps": 784.771,
+      "frame_ms": 1.27425682
+    },
+    "vulkan-current-a": {
+      "fps": 850.558,
+      "frame_ms": 1.17569936
+    },
+    "vulkan-current-b": {
+      "fps": 869.147,
+      "frame_ms": 1.1505530000000002
+    }
+  },
+  "v53_correctness": {
+    "selected_junit_passed": 573,
+    "geometry_gl_vk_exact_frames": 48,
+    "workers": [
+      0,
+      2
+    ],
+    "lighting_own_vk_exact_frames_per_mode": 72,
+    "existing_cross_api_mismatch_frames": [
+      3,
+      4
+    ]
+  },
+  "pending_candidate": {
+    "candidate": "v59 source edits, not compiled yet",
+    "change": "remove redundant shared material -> perDraw override notification; lazily create optional MaterialInputs publication tracker",
+    "validation": "v58 FPS currently running; no compilation during measurements"
+  },
+  "allocation_check": "Uninstrumented child JVM: 50000 unchanged matches allocate 0 bytes; initial in-suite 7.2 MB was Mockito inline instrumentation, confirmed by JFR. This does not claim zero total frame cost.",
+  "v57_correctness": {
+    "selected_junit_passed": 580,
+    "geometry_frames": 48,
+    "mesh_variants": [
+      "Box",
+      "base Mesh"
+    ],
+    "workers": [
+      0,
+      2
+    ],
+    "geometry_gl_vk_exact": true,
+    "cache_pressure": {
+      "meshes": 1100,
+      "frames": 4,
+      "gl_vk_exact": true,
+      "unchanged_rebuilds": 0,
+      "native_buffer_deletion_rebuilds": 1
+    },
+    "material_compute": "compute16 / graphicsStorage4 / ubo4 / alias8 exact; workers0/2",
+    "vertex_streams": "Vulkan topology6 CPU oracle; workers0/2",
+    "parallel_passes": "32 frames x 24 passes exact CPU oracle; workers0/2",
+    "lighting": "72 frames/mode match old Vulkan; existing GL/VK3/4 failures unchanged",
+    "stable_match_allocations": {
+      "calls": 50000,
+      "bytes": 0
+    },
+    "parameter_publication_burst": {
+      "parameters": 2048,
+      "notifications_each": 3,
+      "batches": 64,
+      "bytes": 0,
+      "scope": "notification/validation loop, not real draw-rebuild or frame latency"
+    }
+  },
+  "v57_six_check_coverage": [
+    {
+      "old_bypass": "VulkanRetainedMaterial.matches",
+      "replacement": "capture-time technique/render-state/layout/material/mesh subscriptions; shared parameters validate on publications; aggregate validity checks on replay",
+      "remaining": "variant selection, LOD/mirrored/view policy and legacy exposed/custom inputs; not a single universal dirty flag"
+    },
+    {
+      "old_bypass": "sequence per-Draw structural prevalidation",
+      "replacement": "validate common structure at capture; standard tracked sequence reuses counts/topology and tests selected state once",
+      "remaining": "custom Mesh accessors use compatibility validation; automatic/GPU state still processed"
+    },
+    {
+      "old_bypass": "currentRetainedTextures",
+      "replacement": "removed Image-to-native-handle polling; native storage replacement invalidates owning Draw",
+      "remaining": "GPU sampling readiness and RT conflicts"
+    },
+    {
+      "old_bypass": "sequence sampled Image-to-ImportedTexture lookup",
+      "replacement": "capture-time native texture watchers invalidate sequence on replacement",
+      "remaining": "live shadow replacement remains dynamic"
+    },
+    {
+      "old_bypass": "VulkanSampledState.matches",
+      "replacement": "standard stable sequence samples subscribe once and omit sample matcher; custom/live inputs keep fallback",
+      "remaining": "custom Texture fields without notifications"
+    },
+    {
+      "old_bypass": "VulkanVertexSnapshot.matches member/layout scan",
+      "replacement": "Mesh-owned inputs track membership and buffer changes; stable path aggregate flags and identities, no member traversal",
+      "remaining": "raw mutable attribute/instance arrays and custom VertexBuffer fields keep conservative matching"
+    }
+  ],
+  "v57_lifetime_fix": "Input lookup eviction previously queued a still-retained native vertex input for destruction; retirement now happens only on final owner release. 1100-mesh regression catches this.",
+  "scene6_v56": {
+    "opengl-baseline-a": {
+      "fps": 931.614,
+      "frame_ms": 1.0734055
+    },
+    "opengl-baseline-b": {
+      "fps": 826.995,
+      "frame_ms": 1.20919723
+    },
+    "vulkan-baseline-a": {
+      "fps": 775.474,
+      "frame_ms": 1.2895339
+    },
+    "vulkan-baseline-b": {
+      "fps": 852.197,
+      "frame_ms": 1.17343778
+    },
+    "vulkan-current-a": {
+      "fps": 806.968,
+      "frame_ms": 1.23920701
+    },
+    "vulkan-current-b": {
+      "fps": 868.076,
+      "frame_ms": 1.15197245
+    }
+  },
+  "draw3200_v56": {
+    "opengl-baseline-a": {
+      "fps": 295.498,
+      "frame_ms": 3.384117
+    },
+    "opengl-baseline-b": {
+      "fps": 316.822,
+      "frame_ms": 3.1563456999999997
+    },
+    "vulkan-baseline-a": {
+      "fps": 393.331,
+      "frame_ms": 2.5423892
+    },
+    "vulkan-baseline-b": {
+      "fps": 406.983,
+      "frame_ms": 2.4571038
+    },
+    "vulkan-current-a": {
+      "fps": 415.604,
+      "frame_ms": 2.4061364000000003
+    },
+    "vulkan-current-b": {
+      "fps": 445.899,
+      "frame_ms": 2.24266094
+    }
+  },
+  "scene6_v57": {
+    "opengl-baseline-a": {
+      "fps": 947.02,
+      "frame_ms": 1.05594436,
+      "unsafe_active": false
+    },
+    "opengl-baseline-b": {
+      "fps": 940.379,
+      "frame_ms": 1.0634006999999999,
+      "unsafe_active": false
+    },
+    "vulkan-baseline-a": {
+      "fps": 850.962,
+      "frame_ms": 1.17514125,
+      "unsafe_active": false
+    },
+    "vulkan-baseline-b": {
+      "fps": 827.539,
+      "frame_ms": 1.2084025999999999,
+      "unsafe_active": false
+    },
+    "vulkan-current-a": {
+      "fps": 858.452,
+      "frame_ms": 1.16488685,
+      "unsafe_active": false
+    },
+    "vulkan-current-b": {
+      "fps": 824.898,
+      "frame_ms": 1.21227171,
+      "unsafe_active": false
+    }
+  },
+  "draw3200_v57": {
+    "opengl-baseline-a": {
+      "fps": 309.802,
+      "frame_ms": 3.22786684,
+      "unsafe_active": false
+    },
+    "opengl-baseline-b": {
+      "fps": 302.323,
+      "frame_ms": 3.30771688,
+      "unsafe_active": false
+    },
+    "vulkan-baseline-a": {
+      "fps": 435.614,
+      "frame_ms": 2.29560926,
+      "unsafe_active": false
+    },
+    "vulkan-baseline-b": {
+      "fps": 404.775,
+      "frame_ms": 2.47051102,
+      "unsafe_active": false
+    },
+    "vulkan-current-a": {
+      "fps": 423.696,
+      "frame_ms": 2.3601824799999997,
+      "unsafe_active": false
+    },
+    "vulkan-current-b": {
+      "fps": 430.473,
+      "frame_ms": 2.3230277999999998,
+      "unsafe_active": false
+    }
+  },
+  "unsafe_reference_retest": {
+    "current-a": {
+      "fps": 877.902,
+      "frame_ms": 1.13907889,
+      "unsafe_active": false
+    },
+    "current-b": {
+      "fps": 865.404,
+      "frame_ms": 1.15552925,
+      "unsafe_active": false
+    },
+    "safe-a": {
+      "fps": 820.341,
+      "frame_ms": 1.21900536,
+      "unsafe_active": false
+    },
+    "safe-b": {
+      "fps": 818.959,
+      "frame_ms": 1.22106196,
+      "unsafe_active": false
+    },
+    "unsafe-a": {
+      "fps": 994.643,
+      "frame_ms": 1.00538601,
+      "unsafe_active": true
+    },
+    "unsafe-b": {
+      "fps": 992.342,
+      "frame_ms": 1.00771697,
+      "unsafe_active": true
+    }
+  },
+  "v58_correctness": {
+    "selected_junit_passed": 582,
+    "geometry_gl_vk_exact": true,
+    "cache_pressure": {
+      "meshes": 1100,
+      "frames": 6,
+      "workers": [
+        0,
+        2
+      ],
+      "mass_edit_rebuilds": 1100,
+      "following_stable_rebuilds": 0,
+      "gl_vk_exact": true
+    },
+    "other": "baseMesh48,compute/storage/UBO/alias,vertex6,parallelPasses32x24 passed0/2workers; Lighting72frames/mode matchesoldVK; GL/VK3/4 differences unchanged"
+  },
+  "sampling_correction": "v57 delayed15s JFR only covered warmupframes2..4493/current and1..4311/unsafe, no measured frames; percentages are not steady-state evidence.",
+  "v58_exact_sampling": {
+    "location": "build/rgi-v58-jfr-exact",
+    "frames": [
+      8001,
+      18000
+    ],
+    "current_main_samples": 3792,
+    "unsafe_main_samples": 3450,
+    "findings": "shared material invalidation is broadcast into per-Draw override checks although matchesTracked also consumes materialInputs directly; named-binding map edit queue previously not wired. Inclusive sample categories overlap."
+  },
+  "scene6_v58": {
+    "opengl-baseline-a": {
+      "fps": 964.328,
+      "frame_ms": 1.03699115
+    },
+    "opengl-baseline-b": {
+      "fps": 888.929,
+      "frame_ms": 1.12494913
+    },
+    "vulkan-baseline-a": {
+      "fps": 753.458,
+      "frame_ms": 1.3272137199999998
+    },
+    "vulkan-baseline-b": {
+      "fps": 847.958,
+      "frame_ms": 1.17930328
+    },
+    "vulkan-current-a": {
+      "fps": 813.223,
+      "frame_ms": 1.22967533
+    },
+    "vulkan-current-b": {
+      "fps": 820.054,
+      "frame_ms": 1.21943261
+    }
+  },
+  "scene6_v58_complete": true,
+  "draw3200_v58": {
+    "opengl-baseline-a": {
+      "fps": 312.968,
+      "frame_ms": 3.19521174
+    },
+    "opengl-baseline-b": {
+      "fps": 311.739,
+      "frame_ms": 3.20781644
+    },
+    "vulkan-baseline-a": {
+      "fps": 422.951,
+      "frame_ms": 2.36433904
+    },
+    "vulkan-baseline-b": {
+      "fps": 424.365,
+      "frame_ms": 2.35646226
+    },
+    "vulkan-current-a": {
+      "fps": 424.747,
+      "frame_ms": 2.3543433
+    },
+    "vulkan-current-b": {
+      "fps": 437.684,
+      "frame_ms": 2.28475146
+    }
+  },
+  "draw3200_v58_complete": true,
+  "scene6_v59": {
+    "opengl-baseline-a": {
+      "fps": 933.512,
+      "frame_ms": 1.07122299
+    },
+    "opengl-baseline-b": {
+      "fps": 896.872,
+      "frame_ms": 1.11498667
+    },
+    "vulkan-baseline-a": {
+      "fps": 817.807,
+      "frame_ms": 1.22278241
+    },
+    "vulkan-baseline-b": {
+      "fps": 743.55,
+      "frame_ms": 1.34490013
+    },
+    "vulkan-current-a": {
+      "fps": 746.003,
+      "frame_ms": 1.34047735
+    },
+    "vulkan-current-b": {
+      "fps": 847.174,
+      "frame_ms": 1.18039475
+    }
+  },
+  "scene6_v59_complete": true,
+  "draw3200_v59": {
+    "opengl-baseline-a": {
+      "fps": 307.497,
+      "frame_ms": 3.2520647
+    },
+    "opengl-baseline-b": {
+      "fps": 315.499,
+      "frame_ms": 3.16958052
+    },
+    "vulkan-baseline-a": {
+      "fps": 422.119,
+      "frame_ms": 2.36900106
+    },
+    "vulkan-baseline-b": {
+      "fps": 448.03,
+      "frame_ms": 2.2319937000000003
+    },
+    "vulkan-current-a": {
+      "fps": 417.901,
+      "frame_ms": 2.3929116
+    },
+    "vulkan-current-b": {
+      "fps": 384.618,
+      "frame_ms": 2.5999856
+    }
+  },
+  "draw3200_v59_complete": true,
+  "v59_correctness": {
+    "selected_junit_passed": 583,
+    "geometry_gl_vk_exact_frames": 48,
+    "cache_pressure_meshes": 1100,
+    "cache_pressure_frames": 6,
+    "workers": [
+      0,
+      2
+    ],
+    "own_vk_lighting_exact_frames_per_mode": 72,
+    "existing_cross_api_mismatch_frames": [
+      3,
+      4
+    ]
+  },
+  "v60_correctness": {
+    "selected_junit_passed": 584,
+    "geometry_gl_vk_exact_frames": 48,
+    "cache_pressure_meshes": 1100,
+    "cache_pressure_frames": 6,
+    "workers": [
+      0,
+      2
+    ],
+    "own_vk_lighting_exact_frames_per_mode": 72,
+    "existing_cross_api_mismatch_frames": [
+      3,
+      4
+    ]
+  },
+  "v61_correctness": {
+    "selected_junit_passed": 585,
+    "geometry_gl_vk_exact_frames": 48,
+    "cache_pressure_meshes": 1100,
+    "cache_pressure_frames": 6,
+    "workers": [
+      0,
+      2
+    ],
+    "own_vk_lighting_exact_frames_per_mode": 72,
+    "existing_cross_api_mismatch_frames": [
+      3,
+      4
+    ]
+  },
+  "v61_changes": [
+    "Reuse the existing input dependency latch for mesh and override resources; remove duplicate native subscriptions and thread/generation checks.",
+    "Owned MatParam replacements use named-binding notifications without allocating a second per-value ChangeTracker.",
+    "Remove redundant material input event revisions; the shared dirty latch and deduplicated changed-name queue determine validation."
+  ],
+  "subscription_audit_v59": {
+    "retained_records": 400,
+    "unique_shared_input_snapshots": 85,
+    "materials": 84,
+    "named_bindings": 2024,
+    "subscriptions": 2033,
+    "maximum_listeners_per_binding": 2,
+    "conclusion": "No large per-binding listener fanout demonstrated. Do not attribute the gap to hundreds of listeners per material."
+  },
+  "pending": "Scene6 moving-camera long-frame run694.402 FPS retained as failure. Do not blame OS without frame-aligned evidence. Cross-API Lighting3/4frames still unresolved. Stage4/all-example/Windows presentation acceptance remains open.",
+  "scene6_v61": {
+    "opengl-baseline-a": {
+      "fps": 898.25,
+      "frame_ms": 1.1132757
+    },
+    "opengl-baseline-b": {
+      "fps": 860.208,
+      "frame_ms": 1.16251014
+    },
+    "vulkan-baseline-a": {
+      "fps": 789.184,
+      "frame_ms": 1.26713111
+    },
+    "vulkan-baseline-b": {
+      "fps": 814.011,
+      "frame_ms": 1.2284849599999998
+    },
+    "vulkan-current-a": {
+      "fps": 819.636,
+      "frame_ms": 1.22005397
+    },
+    "vulkan-current-b": {
+      "fps": 813.065,
+      "frame_ms": 1.22991374
+    }
+  },
+  "draw3200_v61": {
+    "opengl-baseline-a": {
+      "fps": 271.244,
+      "frame_ms": 3.68672204
+    },
+    "opengl-baseline-b": {
+      "fps": 301.327,
+      "frame_ms": 3.3186552600000003
+    },
+    "vulkan-baseline-a": {
+      "fps": 412.355,
+      "frame_ms": 2.42509366
+    },
+    "vulkan-baseline-b": {
+      "fps": 405.093,
+      "frame_ms": 2.46856872
+    },
+    "vulkan-current-a": {
+      "fps": 433.878,
+      "frame_ms": 2.3047942999999997
+    },
+    "vulkan-current-b": {
+      "fps": 421.932,
+      "frame_ms": 2.3700511200000003
+    }
+  },
+  "unsafe_reference_v61": {
+    "current-a": {
+      "fps": 804.784,
+      "frame_ms": 1.24256868
+    },
+    "current-b": {
+      "fps": 704.145,
+      "frame_ms": 1.42016272
+    },
+    "safe-a": {
+      "fps": 829.934,
+      "frame_ms": 1.2049146800000001
+    },
+    "safe-b": {
+      "fps": 792.916,
+      "frame_ms": 1.2611670400000001
+    },
+    "unsafe-a": {
+      "fps": 938.286,
+      "frame_ms": 1.06577265
+    },
+    "unsafe-b": {
+      "fps": 934.521,
+      "frame_ms": 1.07006688
+    }
+  },
+  "v61_match_isolation": {
+    "0-a": {
+      "fps": 810.378,
+      "frame_ms": 1.2339919099999999
+    },
+    "0-b": {
+      "fps": 846.862,
+      "frame_ms": 1.1808302400000001
+    },
+    "1-a": {
+      "fps": 904.74,
+      "frame_ms": 1.10528947
+    },
+    "1-b": {
+      "fps": 914.316,
+      "frame_ms": 1.0937142
+    },
+    "2-a": {
+      "fps": 775.775,
+      "frame_ms": 1.28903353
+    },
+    "2-b": {
+      "fps": 791.533,
+      "frame_ms": 1.26337104
+    }
+  },
+  "v61_material_consumption_audit": {
+    "counters": {
+      "auditCalls": 677729,
+      "auditValidations": 669435,
+      "auditChecked": 4793437,
+      "auditFallbacks": 0,
+      "auditAdoptions": 4566591
+    },
+    "tracked_material_snapshots": 85,
+    "untracked_material_snapshots": 0,
+    "warning": "Diagnostic counters cover warmup and short sampling together; not FPS acceptance or timed stage costs. Frequent scoped parameter replacement, not untracked full-map scanning."
+  },
+  "v62_correctness": {
+    "selected_junit_passed": 587,
+    "geometry_gl_vk_exact_frames": 48,
+    "cache_pressure_meshes": 1100,
+    "cache_pressure_frames": 6,
+    "workers": [
+      0,
+      2
+    ],
+    "own_vk_lighting_exact_frames_per_mode": 72,
+    "existing_cross_api_mismatch_frames": [
+      3,
+      4
+    ]
+  },
+  "scene6_v62": {
+    "opengl-baseline-a": {
+      "fps": 895.49,
+      "frame_ms": 1.11670652
+    },
+    "opengl-baseline-b": {
+      "fps": 915.911,
+      "frame_ms": 1.09180965
+    },
+    "vulkan-baseline-a": {
+      "fps": 822.147,
+      "frame_ms": 1.21632732
+    },
+    "vulkan-baseline-b": {
+      "fps": 713.21,
+      "frame_ms": 1.40211212
+    },
+    "vulkan-current-a": {
+      "fps": 804.477,
+      "frame_ms": 1.24304346
+    },
+    "vulkan-current-b": {
+      "fps": 469.782,
+      "frame_ms": 2.1286483499999997
+    }
+  },
+  "draw3200_v62": {
+    "opengl-baseline-a": {
+      "fps": 276.185,
+      "frame_ms": 3.62075822
+    },
+    "opengl-baseline-b": {
+      "fps": 286.388,
+      "frame_ms": 3.4917680200000003
+    },
+    "vulkan-baseline-a": {
+      "fps": 421.904,
+      "frame_ms": 2.37020566
+    },
+    "vulkan-baseline-b": {
+      "fps": 402.653,
+      "frame_ms": 2.48352794
+    },
+    "vulkan-current-a": {
+      "fps": 436.574,
+      "frame_ms": 2.29056436
+    },
+    "vulkan-current-b": {
+      "fps": 427.5,
+      "frame_ms": 2.33917908
+    }
+  },
+  "unsafe_reference_v62": {
+    "current-a": {
+      "fps": 812.75,
+      "frame_ms": 1.2303911299999999
+    },
+    "current-b": {
+      "fps": 782.39,
+      "frame_ms": 1.27813426
+    },
+    "safe-a": {
+      "fps": 830.505,
+      "frame_ms": 1.20408713
+    },
+    "safe-b": {
+      "fps": 729.242,
+      "frame_ms": 1.37128676
+    },
+    "unsafe-a": {
+      "fps": 923.021,
+      "frame_ms": 1.08339946
+    },
+    "unsafe-b": {
+      "fps": 921.626,
+      "frame_ms": 1.0850393200000001
+    }
+  },
+  "v63_changes": [
+    "Tracked named inputs reconcile their captured value on mutation callbacks; Draw consumption uses an invalid-count aggregate, no changed-parameter scan.",
+    "Standard texture wrap setters now publish after committing values; deserialization also publishes final wrap/image state. This fixes two regression failures exposed by synchronous reconciliation.",
+    "No shader or protected lighting algorithm edits. Existing custom/exposed-input fallback and GPU hazards remain."
+  ],
+  "v63_correctness": {
+    "junit_passed": 589,
+    "stable_matching_allocations_bytes": 0,
+    "mutation_burst": {
+      "parameters": 2048,
+      "edits_per_parameter": 3,
+      "batches": 64,
+      "allocation_bytes": 0,
+      "median_ns": 78500,
+      "p95_ns": 86800,
+      "max_ns": 113700
+    },
+    "geometry": "48 frames exact GL/VK with 0/2 workers, base Mesh and regular shapes",
+    "pressure": "1100 meshes, 6 frames, 0/2 workers; combined mass mutation 1100 rebuilds then 0",
+    "lighting": "72 frames/mode current VK exact old VK; existing 3 SinglePass / 4 MultiPass GL-VK mismatch frames unchanged",
+    "storage": "compute16/storage4/ubo4/alias8, vertex topologies6, parallelPasses32x24 pass 0/2 workers"
+  },
+  "scene6_v63": {
+    "opengl-baseline-a": {
+      "fps": 919.587,
+      "frame_ms": 1.08744467
+    },
+    "opengl-baseline-b": {
+      "fps": 884.244,
+      "frame_ms": 1.13090918
+    },
+    "vulkan-baseline-a": {
+      "fps": 729.776,
+      "frame_ms": 1.37028406
+    },
+    "vulkan-baseline-b": {
+      "fps": 791.284,
+      "frame_ms": 1.26376862
+    },
+    "vulkan-current-a": {
+      "fps": 817.615,
+      "frame_ms": 1.22306995
+    },
+    "vulkan-current-b": {
+      "fps": 805.814,
+      "frame_ms": 1.24098066
+    }
+  },
+  "draw3200_v63": {
+    "opengl-baseline-a": {
+      "fps": 275.082,
+      "frame_ms": 3.6352766000000005
+    },
+    "opengl-baseline-b": {
+      "fps": 293.622,
+      "frame_ms": 3.4057401400000002
+    },
+    "vulkan-baseline-a": {
+      "fps": 368.289,
+      "frame_ms": 2.71525698
+    },
+    "vulkan-baseline-b": {
+      "fps": 402.043,
+      "frame_ms": 2.48729912
+    },
+    "vulkan-current-a": {
+      "fps": 331.915,
+      "frame_ms": 3.01282334
+    },
+    "vulkan-current-b": {
+      "fps": 412.762,
+      "frame_ms": 2.4227054800000003
+    }
+  },
+  "unsafe_reference_v63": {
+    "current-a": {
+      "fps": 778.779,
+      "frame_ms": 1.28406175
+    },
+    "current-b": {
+      "fps": 834.926,
+      "frame_ms": 1.19771149
+    },
+    "safe-a": {
+      "fps": 819.11,
+      "frame_ms": 1.22083669
+    },
+    "safe-b": {
+      "fps": 834.536,
+      "frame_ms": 1.19827093
+    },
+    "unsafe-a": {
+      "fps": 862.627,
+      "frame_ms": 1.15925018
+    },
+    "unsafe-b": {
+      "fps": 858.028,
+      "frame_ms": 1.1654636699999998
+    }
+  },
+  "v63_recapture_audit": {
+    "log": "build/rgi-v63-recapture-audit/audit.out.log",
+    "frames": [
+      8001,
+      8010
+    ],
+    "geometry": "filter full screen quad",
+    "material": "ApplyExposure",
+    "changed_parameter": "Exposure",
+    "cause": "Real alternating history texture, not a stable material false positive. Old unsafe bypass keeps stale sampled binding; converged frames can conceal this."
+  },
+  "v64_correctness": {
+    "junit_passed": 591,
+    "sampled_variants": "40 exact frames with 0/2 workers; 24 alternating frames create only2records,16 new bindings remain <=4records",
+    "geometry": "48 exact frames with standard Box and base Mesh, 0/2 workers",
+    "pressure": "1100 meshes,6frames,0/2 workers; combined mutation1100 rebuilds then0",
+    "lighting": "72frames/mode exactoldVK; existing3/4 crossAPI mismatched frames unchanged",
+    "mutation_burst": {
+      "allocation_bytes": 0,
+      "median_ns": 70000,
+      "p95_ns": 74400,
+      "max_ns": 101200
+    }
+  },
+  "scene6_v64": {
+    "opengl-baseline-a": {
+      "fps": 910.167,
+      "frame_ms": 1.09869959
+    },
+    "opengl-baseline-b": {
+      "fps": 936.801,
+      "frame_ms": 1.0674625500000001
+    },
+    "vulkan-baseline-a": {
+      "fps": 842.373,
+      "frame_ms": 1.18712318
+    },
+    "vulkan-baseline-b": {
+      "fps": 857.896,
+      "frame_ms": 1.16564288
+    },
+    "vulkan-current-a": {
+      "fps": 719.2,
+      "frame_ms": 1.39043451
+    },
+    "vulkan-current-b": {
+      "fps": 811.254,
+      "frame_ms": 1.23265995
+    }
+  },
+  "draw3200_v64": {
+    "opengl-baseline-a": {
+      "fps": 296.382,
+      "frame_ms": 3.374026
+    },
+    "opengl-baseline-b": {
+      "fps": 316.847,
+      "frame_ms": 3.1561022000000003
+    },
+    "vulkan-baseline-a": {
+      "fps": 414.482,
+      "frame_ms": 2.41264806
+    },
+    "vulkan-baseline-b": {
+      "fps": 412.715,
+      "frame_ms": 2.42298026
+    },
+    "vulkan-current-a": {
+      "fps": 441.374,
+      "frame_ms": 2.2656542600000003
+    },
+    "vulkan-current-b": {
+      "fps": 449.231,
+      "frame_ms": 2.22602488
+    }
+  },
+  "v64_capture_reduction": {
+    "v63_captures": 18098,
+    "v64_captures": 67,
+    "warmup_frames": 8000,
+    "sample_frames": 10000,
+    "capture_frames": 33
+  },
+  "v65_correctness": {
+    "unit_successful": 592,
+    "unit_failed": 0,
+    "geometry_mutation_frames": 48,
+    "sampled_variant_frames": 40,
+    "workers": [
+      0,
+      2
+    ],
+    "pressure_meshes": 1100,
+    "lighting_frames_per_mode": 72,
+    "lighting_exact_old_vulkan": true,
+    "existing_cross_api_mismatch_frames": {
+      "SinglePass": 3,
+      "MultiPass": 4
+    },
+    "fps_status": "collecting; no acceptance"
+  },
+  "scene6_v65": {
+    "opengl-baseline-a": {
+      "fps": 781.105,
+      "frame_ms": 1.28023771
+    },
+    "opengl-baseline-b": {
+      "fps": 944.381,
+      "frame_ms": 1.05889499
+    },
+    "vulkan-baseline-a": {
+      "fps": 529.186,
+      "frame_ms": 1.8896950799999999
+    },
+    "vulkan-baseline-b": {
+      "fps": 693.274,
+      "frame_ms": 1.44243025
+    },
+    "vulkan-current-a": {
+      "fps": 881.652,
+      "frame_ms": 1.13423404
+    },
+    "vulkan-current-b": {
+      "fps": 891.999,
+      "frame_ms": 1.12107705
+    }
+  },
+  "scene6_v65_pixels": "All nine current/old Vulkan captures per run byte-identical; not a claim of universal cross-API parity.",
+  "draw3200_v65": {
+    "opengl-baseline-a": {
+      "fps": 298.292,
+      "frame_ms": 3.35242088
+    },
+    "opengl-baseline-b": {
+      "fps": 288.39,
+      "frame_ms": 3.4675229
+    },
+    "vulkan-baseline-a": {
+      "fps": 420.124,
+      "frame_ms": 2.38025244
+    },
+    "vulkan-baseline-b": {
+      "fps": 374.696,
+      "frame_ms": 2.6688327000000003
+    },
+    "vulkan-current-a": {
+      "fps": 451.218,
+      "frame_ms": 2.21622324
+    },
+    "vulkan-current-b": {
+      "fps": 455.11,
+      "frame_ms": 2.19727054
+    }
+  },
+  "draw3200_v65_pixels": "All nine current/old Vulkan captures per run byte-identical; not a claim of universal cross-API parity.",
+  "scene6_v65_static": {
+    "opengl-baseline-a": {
+      "fps": 925.251,
+      "frame_ms": 1.0807878199999998
+    },
+    "opengl-baseline-b": {
+      "fps": 968.982,
+      "frame_ms": 1.03201111
+    },
+    "vulkan-baseline-a": {
+      "fps": 887.724,
+      "frame_ms": 1.12647687
+    },
+    "vulkan-baseline-b": {
+      "fps": 857.872,
+      "frame_ms": 1.16567559
+    },
+    "vulkan-current-a": {
+      "fps": 921.633,
+      "frame_ms": 1.08503035
+    },
+    "vulkan-current-b": {
+      "fps": 802.998,
+      "frame_ms": 1.24533375
+    }
+  },
+  "v65_original_reference": {
+    "current-a": {
+      "fps": 750.026,
+      "frame_ms": 1.33328708
+    },
+    "current-b": {
+      "fps": 893.053,
+      "frame_ms": 1.11975437
+    },
+    "safe-a": {
+      "fps": 880.741,
+      "frame_ms": 1.13540802
+    },
+    "safe-b": {
+      "fps": 813.511,
+      "frame_ms": 1.22923953
+    },
+    "unsafe-a": {
+      "fps": 544.335,
+      "frame_ms": 1.8371042700000002
+    },
+    "unsafe-b": {
+      "fps": 971.891,
+      "frame_ms": 1.0289222
+    }
+  },
+  "scene6_v66": {
+    "opengl-baseline-a": {
+      "fps": 933.149,
+      "frame_ms": 1.07164017
+    },
+    "opengl-baseline-b": {
+      "fps": 889.207,
+      "frame_ms": 1.1245977500000002
+    },
+    "vulkan-baseline-a": {
+      "fps": 836.705,
+      "frame_ms": 1.19516475
+    },
+    "vulkan-baseline-b": {
+      "fps": 807.914,
+      "frame_ms": 1.2377547500000001
+    },
+    "vulkan-current-a": {
+      "fps": 850.593,
+      "frame_ms": 1.17564984
+    },
+    "vulkan-current-b": {
+      "fps": 828.359,
+      "frame_ms": 1.20720644
+    }
+  },
+  "v66_correctness": {
+    "unit_successful": 593,
+    "unit_failed": 0,
+    "geometry_frames": 48,
+    "sampled_variants_frames": 40,
+    "pressure_meshes": 1100,
+    "workers": [
+      0,
+      2
+    ],
+    "lighting_frames_per_mode": 72,
+    "lighting_exact_old_vulkan": true,
+    "existing_cross_api_mismatches": [
+      3,
+      4
+    ],
+    "note": "Foreign mismatching MatParam replacement restoration now observed. Repeated edits coalesce; invalid parameters are not rescanned on unrelated changes."
+  },
+  "draw3200_v66": {
+    "opengl-baseline-a": {
+      "fps": 308.799,
+      "frame_ms": 3.23834746
+    },
+    "opengl-baseline-b": {
+      "fps": 313.642,
+      "frame_ms": 3.18834558
+    },
+    "vulkan-baseline-a": {
+      "fps": 416.966,
+      "frame_ms": 2.39827718
+    },
+    "vulkan-baseline-b": {
+      "fps": 380.848,
+      "frame_ms": 2.6257173
+    },
+    "vulkan-current-a": {
+      "fps": 449.069,
+      "frame_ms": 2.2268314399999998
+    },
+    "vulkan-current-b": {
+      "fps": 464.49,
+      "frame_ms": 2.15289782
+    }
+  },
+  "scene6_v66_static": {
+    "opengl-baseline-a": {
+      "fps": 922.512,
+      "frame_ms": 1.0839964
+    },
+    "opengl-baseline-b": {
+      "fps": 935.175,
+      "frame_ms": 1.06931857
+    },
+    "vulkan-baseline-a": {
+      "fps": 908.447,
+      "frame_ms": 1.10078001
+    },
+    "vulkan-baseline-b": {
+      "fps": 844.145,
+      "frame_ms": 1.18463009
+    },
+    "vulkan-current-a": {
+      "fps": 940.838,
+      "frame_ms": 1.06288183
+    },
+    "vulkan-current-b": {
+      "fps": 932.1,
+      "frame_ms": 1.0728467199999998
+    }
+  },
+  "v66_thread_cpu_diagnostic": {
+    "current-a": {
+      "fps": 845.614,
+      "frame_ms": 1.18257212,
+      "main_thread_cpu_mean_ms": 1.15625
+    },
+    "current-b": {
+      "fps": 837.38,
+      "frame_ms": 1.1942004800000001,
+      "main_thread_cpu_mean_ms": 1.178125
+    },
+    "safe-a": {
+      "fps": 849.917,
+      "frame_ms": 1.17658548,
+      "main_thread_cpu_mean_ms": 1.159375
+    },
+    "safe-b": {
+      "fps": 873.991,
+      "frame_ms": 1.14417686,
+      "main_thread_cpu_mean_ms": 1.123438
+    }
+  },
+  "v66_decision": "Queue coalescing not retained: no demonstrated Scene6 CPU win over eager v65 (1.156250/1.178125 vs1.159375/1.123438 ms), second run regressed. Keep foreign MatParam notification repair; v67 restores eager v65 reconciliation. Native captures and results preserved.",
+  "scene6_v67": {
+    "opengl-baseline-a": {
+      "fps": 968.281,
+      "frame_ms": 1.03275825
+    },
+    "opengl-baseline-b": {
+      "fps": 959.094,
+      "frame_ms": 1.04265049
+    },
+    "vulkan-baseline-a": {
+      "fps": 836.305,
+      "frame_ms": 1.19573555
+    },
+    "vulkan-baseline-b": {
+      "fps": 847.038,
+      "frame_ms": 1.18058518
+    },
+    "vulkan-current-a": {
+      "fps": 881.651,
+      "frame_ms": 1.13423515
+    },
+    "vulkan-current-b": {
+      "fps": 694.402,
+      "frame_ms": 1.44008803
+    }
+  },
+  "scene6_v67_pixels": "All nine current/old Vulkan captures per run byte-identical.",
+  "draw3200_v67": {
+    "opengl-baseline-a": {
+      "fps": 313.99,
+      "frame_ms": 3.18481136
+    },
+    "opengl-baseline-b": {
+      "fps": 316.359,
+      "frame_ms": 3.16097012
+    },
+    "vulkan-baseline-a": {
+      "fps": 432.498,
+      "frame_ms": 2.31215168
+    },
+    "vulkan-baseline-b": {
+      "fps": 409.523,
+      "frame_ms": 2.4418644
+    },
+    "vulkan-current-a": {
+      "fps": 437.941,
+      "frame_ms": 2.28341032
+    },
+    "vulkan-current-b": {
+      "fps": 424.609,
+      "frame_ms": 2.3551060600000002
+    }
+  },
+  "draw3200_v67_pixels": "All nine current/old Vulkan captures per run byte-identical.",
+  "scene6_v67_static": {
+    "opengl-baseline-a": {
+      "fps": 952.34,
+      "frame_ms": 1.0500452
+    },
+    "opengl-baseline-b": {
+      "fps": 927.565,
+      "frame_ms": 1.0780916999999999
+    },
+    "vulkan-baseline-a": {
+      "fps": 880.582,
+      "frame_ms": 1.135612
+    },
+    "vulkan-baseline-b": {
+      "fps": 884.878,
+      "frame_ms": 1.13009992
+    },
+    "vulkan-current-a": {
+      "fps": 896.054,
+      "frame_ms": 1.11600357
+    },
+    "vulkan-current-b": {
+      "fps": 928.814,
+      "frame_ms": 1.07664204
+    }
+  },
+  "scene6_v67_static_pixels": "All nine current/old Vulkan captures per run byte-identical.",
+  "v67_correctness": {
+    "unit_successful": 593,
+    "unit_failed": 0,
+    "geometry_mutation_frames": 48,
+    "sampled_binding_frames": 40,
+    "pressure_meshes": 1100,
+    "workers": [
+      0,
+      2
+    ],
+    "lighting_frames_per_mode": 72,
+    "lighting_exact_old_vulkan": true,
+    "existing_gl_vk_mismatch_frames": {
+      "SinglePass": 3,
+      "MultiPass": 4
+    },
+    "frozen_manifest_verified": true
+  },
+  "v67_decision": "Keep eager mutation reconciliation and foreign replacement subscription repair; discard the v66 parameter queue experiment. Stable Draw input matching adds no parameter walk, subscription churn or queue maintenance. Not literal zero CPU: selection/validity flags, automatic data and GPU hazards remain.",
+  "v67_acceptance": {
+    "standard_six_scans_replaced": true,
+    "custom_untracked_fallback_retained": true,
+    "scene6_fixed_camera_beats_old_both_runs": true,
+    "draw3200_beats_old_both_runs": true,
+    "scene6_moving_passed": false,
+    "all_cross_api_pixels_passed": false,
+    "phase4_complete": false
+  },
+  "host_snapshot_limit": "i7-11700,8cores/16threads; one CPU counter snapshot~155%nominal; GPU snapshotP8/2%occurred outside a known measured frame. These do not establish the cause of the slow run.",
+  "v67_measured_frame_diagnostic": {
+    "warning": "Measured-frame diagnostic with JFR and thread CPU timing; not acceptance FPS. Inclusive samples overlap.",
+    "baseline": {
+      "diagnostic_fps": 781.948,
+      "main_thread_cpu_ms_per_frame": 1.257813,
+      "frame_range": [
+        8001,
+        18000
+      ],
+      "main_execution_samples": 3914,
+      "gc_pause_count": 3,
+      "gc_pause_total_ms": 10.91771,
+      "gc_pause_max_ms": 3.871213
+    },
+    "current": {
+      "diagnostic_fps": 820.551,
+      "main_thread_cpu_ms_per_frame": 1.1875,
+      "frame_range": [
+        8001,
+        18000
+      ],
+      "main_execution_samples": 3708,
+      "gc_pause_count": 36,
+      "gc_pause_total_ms": 28.09031,
+      "gc_pause_max_ms": 1.400792
+    },
+    "original_acceptance_blocks": {
+      "vulkan-baseline-a": {
+        "mean_ms_per_1000_frames": [
+          1.2013706,
+          1.1867974,
+          1.344982,
+          1.1928566,
+          1.165358,
+          1.1775515,
+          1.1665217,
+          1.1925382,
+          1.167082,
+          1.1622975
+        ],
+        "max_ms": 13.0616,
+        "frames_over_5ms": 4
+      },
+      "vulkan-current-a": {
+        "mean_ms_per_1000_frames": [
+          1.150462,
+          1.1333172,
+          1.1215943,
+          1.1392522,
+          1.1401889,
+          1.1273257,
+          1.1342713,
+          1.143712,
+          1.1256268,
+          1.1266011
+        ],
+        "max_ms": 2.9978,
+        "frames_over_5ms": 0
+      },
+      "vulkan-current-b": {
+        "mean_ms_per_1000_frames": [
+          1.1599516,
+          1.6192991,
+          1.6140796,
+          1.7111481,
+          1.4667277,
+          1.7440517,
+          1.4008452,
+          1.4543065,
+          1.1254976,
+          1.1049732
+        ],
+        "max_ms": 8.9413,
+        "frames_over_5ms": 6
+      },
+      "vulkan-baseline-b": {
+        "mean_ms_per_1000_frames": [
+          1.3104758,
+          1.1619497,
+          1.2047173,
+          1.1916024,
+          1.1426856,
+          1.1612167,
+          1.1544879,
+          1.1395241,
+          1.1729935,
+          1.1661988
+        ],
+        "max_ms": 6.3929,
+        "frames_over_5ms": 2
+      }
+    },
+    "interpretation": "Same frozen binaries; current main-thread CPU decreased in this pair. Original sustained slowdown not reproduced; no proven OS cause. Instrumented numbers do not replace acceptance results."
+  }
+}

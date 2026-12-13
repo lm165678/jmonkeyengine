@@ -64,6 +64,62 @@ public class MatParam implements Savable, Cloneable {
     protected String prefixedName;
     protected Object value;
     protected boolean typeCheck = true;
+    private transient com.jme3.util.ChangeTracker changes;
+    transient Material owner;
+
+    /**
+     * Returns owner-thread setter notifications. Mutable values returned by
+     * getValue() are still aliases; their internal writes must be published with
+     * setValue() or markValueUpdated(). Unannounced writes are unsupported.
+     * Clones/deserialized copies have independent subscriptions. See
+     * {@link com.jme3.util.ChangeTracker} for subscription and disposal examples.
+     * @return lazily allocated change tracker
+     */
+    public final com.jme3.util.ChangeTracker getChangeTracker() {
+        if (changes == null) {
+            changes = new com.jme3.util.ChangeTracker();
+        }
+        return changes;
+    }
+
+    /**
+     * Tests whether this live parameter publishes through the given material.
+     * Foreign map insertions and detached references require their own tracker.
+     * Used by prepared-input consumers on the material's owning thread.
+     * @param material material whose live binding is being captured
+     * @return true only for the current owned binding
+     */
+    public final boolean isOwnedBy(Material material) {
+        return owner == material && material != null && material.getParam(name) == this;
+    }
+
+    /** Invalidates prepared dependents after a setter; subclasses must notify too. */
+    protected final void notifyChanged() {
+        if (owner != null && owner.hasTrackedParameterValues()) {
+            owner.parameterValueChanged(this);
+        }
+        if (changes != null) {
+            changes.invalidate();
+        }
+    }
+
+    /**
+     * Publishes in-place numeric edits on the owner thread. Unannounced edits to
+     * the returned color/vector/matrix/array are no longer supported: prepared
+     * draws do not scan their contents. For parameters that select shader defines,
+     * use Material.setParam instead so the technique is updated as well.
+     * <pre>{@code
+     * // 第一步：只读取不需要通知；修改已绑定的可变值后必须主动发布。
+     * MatParam parameter = material.getParam("Color");
+     * ((ColorRGBA) parameter.getValue()).set(0, 1, 0, 1);
+     * // 第二步：此通知使依赖它的缓存失效；禁止只改字段而不通知。
+     * parameter.markValueUpdated();
+     * // 也可直接调用 material.setColor("Color", color)。
+     * }</pre>
+     */
+    public final void markValueUpdated() {
+        notifyChanged();
+    }
 
     /**
      * Create a new material parameter. For internal use only.
@@ -132,8 +188,12 @@ public class MatParam implements Savable, Cloneable {
      * @param name
      */
     void setName(String name) {
+        if (owner != null && owner.hasTrackedParameterValues()) {
+            owner.parameterValueChanged(this);
+        }
         this.name = name;
         this.prefixedName = "m_" + name;
+        notifyChanged();
     }
 
     /**
@@ -142,6 +202,10 @@ public class MatParam implements Savable, Cloneable {
      * Material parameters that are used for material definitions
      * will not have a value, unless there's a default value declared
      * in the definition.
+     *
+     * <p>The returned value is an alias for reading, not an automatically tracked
+     * write interface. After changing its contents, call {@link #markValueUpdated()}
+     * or set the value through Material. Silent in-place mutation is unsupported.</p>
      *
      * @return the value of this material parameter.
      */
@@ -175,7 +239,15 @@ public class MatParam implements Savable, Cloneable {
                 }
             }
         }
+        boolean observed = changes != null || owner != null && owner.hasTrackedParameterValues();
+        boolean unchanged = observed && (value instanceof Float
+                || value instanceof Integer || value instanceof Boolean || value == null)
+                && java.util.Objects.equals(this.value, value);
+        unchanged |= observed && value instanceof Texture && this.value == value;
         this.value = value;
+        if (!unchanged) {
+            notifyChanged();
+        }
     }
 
     /**
@@ -340,6 +412,8 @@ When arrays can be inserted in J3M files
     public MatParam clone() {
         try {
             MatParam param = (MatParam) super.clone();
+            param.changes = null;
+            param.owner = null;
             return param;
         } catch (CloneNotSupportedException ex) {
             throw new AssertionError();
@@ -428,6 +502,7 @@ When arrays can be inserted in J3M files
         }
 
         typeCheck = ic.readBoolean("typeCheck", true);
+        notifyChanged();
     }
 
     @Override

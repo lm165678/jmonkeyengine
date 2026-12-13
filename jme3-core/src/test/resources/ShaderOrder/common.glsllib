@@ -1,0 +1,2 @@
+#extension GL_ARB_shader_texture_lod : enable
+float sharedValue() { return 0.25; }

@@ -103,7 +103,11 @@ public class MatParamTexture extends MatParam {
      * @param colorSpace the desired color space
      */
     public void setColorSpace(ColorSpace colorSpace) {
+        if (this.colorSpace == colorSpace) {
+            return;
+        }
         this.colorSpace = colorSpace;
+        notifyChanged();
     }
 
     @Override

@@ -1,0 +1,1471 @@
+{
+  "engine_head": "86c712f656a2362e55901656c5512f08a433ddea",
+  "sdk_head_read_only": "6017346185e8fb0365ec388dcb82fad4dd419095",
+  "scope": "Engine workspace changes only; no SDK build/launch, commit or push.",
+  "constraints": [
+    "No authored shader or protected lighting algorithm edits.",
+    "No scene-specific optimization branches.",
+    "RGIThread and FrameGraph Draw-list architecture remain deferred."
+  ],
+  "implemented": [
+    "Move material eligibility classification off retained-sequence hits.",
+    "Preselect automatic/global parameter slots and batch adjacent vertex bindings.",
+    "Bounded CPU-upload byte reuse, invalidated on reflected GPU writes.",
+    "Observed short targets use direct primary recording without Java command packets; growing passes remain correct."
+  ],
+  "buffer_upload_comparison": {
+    "summary": [
+      {
+        "scene": "scene6",
+        "variant": "opengl",
+        "fps": 750.3649972317347,
+        "frame_ms": 1.332684765,
+        "repeats": [
+          752.841,
+          747.905
+        ],
+        "exact": true,
+        "different_bytes": [
+          0,
+          0
+        ],
+        "max_channel_delta": 0
+      },
+      {
+        "scene": "scene6",
+        "variant": "before",
+        "fps": 730.0537915314461,
+        "frame_ms": 1.36976208,
+        "repeats": [
+          691.251,
+          773.472
+        ],
+        "exact": false,
+        "different_bytes": [
+          23928,
+          23928
+        ],
+        "max_channel_delta": 230
+      },
+      {
+        "scene": "scene6",
+        "variant": "after",
+        "fps": 771.3861467332733,
+        "frame_ms": 1.29636759,
+        "repeats": [
+          781.343,
+          761.68
+        ],
+        "exact": false,
+        "different_bytes": [
+          23928,
+          23928
+        ],
+        "max_channel_delta": 230
+      }
+    ],
+    "runs": [
+      {
+        "scene": "scene6",
+        "variant": "opengl",
+        "run": "a",
+        "label": "scene6-buffer-upload-opengl-a",
+        "backend": "opengl",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\scene6-buffer-upload-opengl-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-buffer-upload-reuse/scene6-buffer-upload-opengl-a",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+        "frames": 10000,
+        "elapsed_ms": 13283.0129,
+        "fps": 752.841,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.2966,
+            "p95_ms": 1.6523,
+            "p99_ms": 1.8909
+          },
+          "cpu_submit": {
+            "median_ms": 1.293,
+            "p95_ms": 1.6435,
+            "p99_ms": 1.8816
+          },
+          "platform_gap": {
+            "median_ms": 0.0036,
+            "p95_ms": 0.0094,
+            "p99_ms": 0.0127
+          },
+          "gpu_render": {
+            "median_ms": 0.418208,
+            "p95_ms": 5.3984,
+            "p99_ms": 6.147232
+          }
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "before",
+        "run": "a",
+        "label": "scene6-buffer-upload-before-a",
+        "backend": "vulkan",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\scene6-buffer-upload-before-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-buffer-upload-reuse/scene6-buffer-upload-before-a",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\before-main.args",
+        "frames": 10000,
+        "elapsed_ms": 14466.5211,
+        "fps": 691.251,
+        "different_bytes": 23928,
+        "total_bytes": 921600,
+        "max_channel_delta": 230,
+        "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.3079,
+            "p95_ms": 2.2085,
+            "p99_ms": 3.1344
+          },
+          "cpu_submit": {
+            "median_ms": 1.2701,
+            "p95_ms": 2.1304,
+            "p99_ms": 2.9766
+          },
+          "platform_gap": {
+            "median_ms": 0.0378,
+            "p95_ms": 0.0828,
+            "p99_ms": 0.1189
+          },
+          "gpu_render": {
+            "median_ms": 0.471712,
+            "p95_ms": 0.477984,
+            "p99_ms": 0.654208
+          }
+        },
+        "cache": {
+          "hits": 342569,
+          "misses": 18326,
+          "submissionBuilds": 296,
+          "parameterReuses": 3,
+          "retainedHits": 18030,
+          "retainedCaptures": 46,
+          "materialHits": 0,
+          "materialCaptures": 189,
+          "sequenceHits": 1135827,
+          "sequenceCaptures": 189
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "after",
+        "run": "a",
+        "label": "scene6-buffer-upload-after-a",
+        "backend": "vulkan",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\scene6-buffer-upload-after-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-buffer-upload-reuse/scene6-buffer-upload-after-a",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+        "frames": 10000,
+        "elapsed_ms": 12798.4717,
+        "fps": 781.343,
+        "different_bytes": 23928,
+        "total_bytes": 921600,
+        "max_channel_delta": 230,
+        "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.1571,
+            "p95_ms": 1.8667,
+            "p99_ms": 2.2432
+          },
+          "cpu_submit": {
+            "median_ms": 1.119,
+            "p95_ms": 1.8,
+            "p99_ms": 2.1507
+          },
+          "platform_gap": {
+            "median_ms": 0.0365,
+            "p95_ms": 0.0677,
+            "p99_ms": 0.09
+          },
+          "gpu_render": {
+            "median_ms": 0.43008,
+            "p95_ms": 0.435552,
+            "p99_ms": 0.617952
+          }
+        },
+        "cache": {
+          "hits": 342569,
+          "misses": 18326,
+          "submissionBuilds": 296,
+          "parameterReuses": 3,
+          "retainedHits": 18030,
+          "retainedCaptures": 46,
+          "materialHits": 0,
+          "materialCaptures": 189,
+          "sequenceHits": 1135827,
+          "sequenceCaptures": 189
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "after",
+        "run": "b",
+        "label": "scene6-buffer-upload-after-b",
+        "backend": "vulkan",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\scene6-buffer-upload-after-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-buffer-upload-reuse/scene6-buffer-upload-after-b",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+        "frames": 10000,
+        "elapsed_ms": 13128.8801,
+        "fps": 761.68,
+        "different_bytes": 23928,
+        "total_bytes": 921600,
+        "max_channel_delta": 230,
+        "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.1984,
+            "p95_ms": 1.9227,
+            "p99_ms": 2.3556
+          },
+          "cpu_submit": {
+            "median_ms": 1.1588,
+            "p95_ms": 1.8477,
+            "p99_ms": 2.2506
+          },
+          "platform_gap": {
+            "median_ms": 0.0369,
+            "p95_ms": 0.0709,
+            "p99_ms": 0.0936
+          },
+          "gpu_render": {
+            "median_ms": 0.428896,
+            "p95_ms": 0.433632,
+            "p99_ms": 0.617568
+          }
+        },
+        "cache": {
+          "hits": 342569,
+          "misses": 18326,
+          "submissionBuilds": 296,
+          "parameterReuses": 3,
+          "retainedHits": 18030,
+          "retainedCaptures": 46,
+          "materialHits": 0,
+          "materialCaptures": 189,
+          "sequenceHits": 1135827,
+          "sequenceCaptures": 189
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "before",
+        "run": "b",
+        "label": "scene6-buffer-upload-before-b",
+        "backend": "vulkan",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\scene6-buffer-upload-before-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-buffer-upload-reuse/scene6-buffer-upload-before-b",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\before-main.args",
+        "frames": 10000,
+        "elapsed_ms": 12928.7205,
+        "fps": 773.472,
+        "different_bytes": 23928,
+        "total_bytes": 921600,
+        "max_channel_delta": 230,
+        "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.1689,
+            "p95_ms": 1.864,
+            "p99_ms": 2.2451
+          },
+          "cpu_submit": {
+            "median_ms": 1.1308,
+            "p95_ms": 1.7931,
+            "p99_ms": 2.1568
+          },
+          "platform_gap": {
+            "median_ms": 0.0373,
+            "p95_ms": 0.0688,
+            "p99_ms": 0.0904
+          },
+          "gpu_render": {
+            "median_ms": 0.470112,
+            "p95_ms": 0.475552,
+            "p99_ms": 0.656192
+          }
+        },
+        "cache": {
+          "hits": 342569,
+          "misses": 18326,
+          "submissionBuilds": 296,
+          "parameterReuses": 3,
+          "retainedHits": 18030,
+          "retainedCaptures": 46,
+          "materialHits": 0,
+          "materialCaptures": 189,
+          "sequenceHits": 1135827,
+          "sequenceCaptures": 189
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "opengl",
+        "run": "b",
+        "label": "scene6-buffer-upload-opengl-b",
+        "backend": "opengl",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-buffer-upload-reuse\\scene6-buffer-upload-opengl-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-buffer-upload-reuse/scene6-buffer-upload-opengl-b",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+        "frames": 10000,
+        "elapsed_ms": 13370.6824,
+        "fps": 747.905,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.3071,
+            "p95_ms": 1.6661,
+            "p99_ms": 1.9419
+          },
+          "cpu_submit": {
+            "median_ms": 1.3034,
+            "p95_ms": 1.6576,
+            "p99_ms": 1.9299
+          },
+          "platform_gap": {
+            "median_ms": 0.0037,
+            "p95_ms": 0.0096,
+            "p99_ms": 0.0128
+          },
+          "gpu_render": {
+            "median_ms": 0.41744,
+            "p95_ms": 5.42672,
+            "p99_ms": 6.30992
+          }
+        }
+      }
+    ]
+  },
+  "removed_inline_filter_experiment": {
+    "status": "Removed: reduced native calls but did not improve warmed FPS.",
+    "results": {
+      "summary": [
+        {
+          "scene": "scene6",
+          "variant": "opengl",
+          "fps": 746.313379824179,
+          "frame_ms": 1.3399197,
+          "repeats": [
+            742.459,
+            750.208
+          ],
+          "exact": true,
+          "different_bytes": [
+            0,
+            0
+          ],
+          "max_channel_delta": 0
+        },
+        {
+          "scene": "scene6",
+          "variant": "before",
+          "fps": 766.7417779691395,
+          "frame_ms": 1.3042200499999999,
+          "repeats": [
+            759.204,
+            774.431
+          ],
+          "exact": false,
+          "different_bytes": [
+            23928,
+            23928
+          ],
+          "max_channel_delta": 230
+        },
+        {
+          "scene": "scene6",
+          "variant": "after",
+          "fps": 741.1397621537982,
+          "frame_ms": 1.349273175,
+          "repeats": [
+            726.663,
+            756.205
+          ],
+          "exact": false,
+          "different_bytes": [
+            23928,
+            23928
+          ],
+          "max_channel_delta": 230
+        }
+      ],
+      "runs": [
+        {
+          "scene": "scene6",
+          "variant": "opengl",
+          "run": "a",
+          "label": "scene6-inline-state-opengl-a",
+          "backend": "opengl",
+          "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-inline-state\\scene6-inline-state-opengl-a.args",
+          "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-inline-state/scene6-inline-state-opengl-a",
+          "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+          "frames": 10000,
+          "elapsed_ms": 13468.7525,
+          "fps": 742.459,
+          "different_bytes": 0,
+          "total_bytes": 921600,
+          "max_channel_delta": 0,
+          "rgba_sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+          "metrics": {
+            "frame": {
+              "median_ms": 1.3098,
+              "p95_ms": 1.6989,
+              "p99_ms": 1.9779
+            },
+            "cpu_submit": {
+              "median_ms": 1.3058,
+              "p95_ms": 1.6904,
+              "p99_ms": 1.9654
+            },
+            "platform_gap": {
+              "median_ms": 0.0037,
+              "p95_ms": 0.0099,
+              "p99_ms": 0.0132
+            },
+            "gpu_render": {
+              "median_ms": 0.419392,
+              "p95_ms": 5.453312,
+              "p99_ms": 6.4552
+            }
+          }
+        },
+        {
+          "scene": "scene6",
+          "variant": "before",
+          "run": "a",
+          "label": "scene6-inline-state-before-a",
+          "backend": "vulkan",
+          "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-inline-state\\scene6-inline-state-before-a.args",
+          "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-inline-state/scene6-inline-state-before-a",
+          "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-inline-state\\before-main.args",
+          "frames": 10000,
+          "elapsed_ms": 13171.6875,
+          "fps": 759.204,
+          "different_bytes": 23928,
+          "total_bytes": 921600,
+          "max_channel_delta": 230,
+          "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+          "metrics": {
+            "frame": {
+              "median_ms": 1.2065,
+              "p95_ms": 1.9123,
+              "p99_ms": 2.3098
+            },
+            "cpu_submit": {
+              "median_ms": 1.1663,
+              "p95_ms": 1.8431,
+              "p99_ms": 2.2132
+            },
+            "platform_gap": {
+              "median_ms": 0.0364,
+              "p95_ms": 0.0681,
+              "p99_ms": 0.0896
+            },
+            "gpu_render": {
+              "median_ms": 0.430656,
+              "p95_ms": 0.435584,
+              "p99_ms": 0.623232
+            }
+          },
+          "cache": {
+            "hits": 342569,
+            "misses": 18326,
+            "submissionBuilds": 296,
+            "parameterReuses": 3,
+            "retainedHits": 18030,
+            "retainedCaptures": 46,
+            "materialHits": 0,
+            "materialCaptures": 189,
+            "sequenceHits": 1135827,
+            "sequenceCaptures": 189
+          }
+        },
+        {
+          "scene": "scene6",
+          "variant": "after",
+          "run": "a",
+          "label": "scene6-inline-state-after-a",
+          "backend": "vulkan",
+          "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-inline-state\\scene6-inline-state-after-a.args",
+          "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-inline-state/scene6-inline-state-after-a",
+          "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+          "frames": 10000,
+          "elapsed_ms": 13761.5329,
+          "fps": 726.663,
+          "different_bytes": 23928,
+          "total_bytes": 921600,
+          "max_channel_delta": 230,
+          "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+          "metrics": {
+            "frame": {
+              "median_ms": 1.2808,
+              "p95_ms": 1.9912,
+              "p99_ms": 2.3903
+            },
+            "cpu_submit": {
+              "median_ms": 1.2441,
+              "p95_ms": 1.9241,
+              "p99_ms": 2.2959
+            },
+            "platform_gap": {
+              "median_ms": 0.0369,
+              "p95_ms": 0.0682,
+              "p99_ms": 0.0875
+            },
+            "gpu_render": {
+              "median_ms": 0.431264,
+              "p95_ms": 0.435648,
+              "p99_ms": 0.619648
+            }
+          },
+          "cache": {
+            "hits": 342569,
+            "misses": 18326,
+            "submissionBuilds": 296,
+            "parameterReuses": 3,
+            "retainedHits": 18030,
+            "retainedCaptures": 46,
+            "materialHits": 0,
+            "materialCaptures": 189,
+            "sequenceHits": 1135827,
+            "sequenceCaptures": 189
+          }
+        },
+        {
+          "scene": "scene6",
+          "variant": "after",
+          "run": "b",
+          "label": "scene6-inline-state-after-b",
+          "backend": "vulkan",
+          "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-inline-state\\scene6-inline-state-after-b.args",
+          "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-inline-state/scene6-inline-state-after-b",
+          "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+          "frames": 10000,
+          "elapsed_ms": 13223.9306,
+          "fps": 756.205,
+          "different_bytes": 23928,
+          "total_bytes": 921600,
+          "max_channel_delta": 230,
+          "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+          "metrics": {
+            "frame": {
+              "median_ms": 1.1921,
+              "p95_ms": 1.943,
+              "p99_ms": 2.3622
+            },
+            "cpu_submit": {
+              "median_ms": 1.1533,
+              "p95_ms": 1.8744,
+              "p99_ms": 2.2653
+            },
+            "platform_gap": {
+              "median_ms": 0.0373,
+              "p95_ms": 0.0696,
+              "p99_ms": 0.0917
+            },
+            "gpu_render": {
+              "median_ms": 0.430976,
+              "p95_ms": 0.435584,
+              "p99_ms": 0.610784
+            }
+          },
+          "cache": {
+            "hits": 342569,
+            "misses": 18326,
+            "submissionBuilds": 296,
+            "parameterReuses": 3,
+            "retainedHits": 18030,
+            "retainedCaptures": 46,
+            "materialHits": 0,
+            "materialCaptures": 189,
+            "sequenceHits": 1135827,
+            "sequenceCaptures": 189
+          }
+        },
+        {
+          "scene": "scene6",
+          "variant": "before",
+          "run": "b",
+          "label": "scene6-inline-state-before-b",
+          "backend": "vulkan",
+          "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-inline-state\\scene6-inline-state-before-b.args",
+          "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-inline-state/scene6-inline-state-before-b",
+          "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-inline-state\\before-main.args",
+          "frames": 10000,
+          "elapsed_ms": 12912.7135,
+          "fps": 774.431,
+          "different_bytes": 23928,
+          "total_bytes": 921600,
+          "max_channel_delta": 230,
+          "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+          "metrics": {
+            "frame": {
+              "median_ms": 1.1616,
+              "p95_ms": 1.8776,
+              "p99_ms": 2.2679
+            },
+            "cpu_submit": {
+              "median_ms": 1.1237,
+              "p95_ms": 1.8122,
+              "p99_ms": 2.1702
+            },
+            "platform_gap": {
+              "median_ms": 0.0362,
+              "p95_ms": 0.0671,
+              "p99_ms": 0.0876
+            },
+            "gpu_render": {
+              "median_ms": 0.433664,
+              "p95_ms": 0.438304,
+              "p99_ms": 0.61072
+            }
+          },
+          "cache": {
+            "hits": 342569,
+            "misses": 18326,
+            "submissionBuilds": 296,
+            "parameterReuses": 3,
+            "retainedHits": 18030,
+            "retainedCaptures": 46,
+            "materialHits": 0,
+            "materialCaptures": 189,
+            "sequenceHits": 1135827,
+            "sequenceCaptures": 189
+          }
+        },
+        {
+          "scene": "scene6",
+          "variant": "opengl",
+          "run": "b",
+          "label": "scene6-inline-state-opengl-b",
+          "backend": "opengl",
+          "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-inline-state\\scene6-inline-state-opengl-b.args",
+          "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-inline-state/scene6-inline-state-opengl-b",
+          "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+          "frames": 10000,
+          "elapsed_ms": 13329.6415,
+          "fps": 750.208,
+          "different_bytes": 0,
+          "total_bytes": 921600,
+          "max_channel_delta": 0,
+          "rgba_sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+          "metrics": {
+            "frame": {
+              "median_ms": 1.295,
+              "p95_ms": 1.6799,
+              "p99_ms": 1.9491
+            },
+            "cpu_submit": {
+              "median_ms": 1.2912,
+              "p95_ms": 1.6722,
+              "p99_ms": 1.9379
+            },
+            "platform_gap": {
+              "median_ms": 0.0036,
+              "p95_ms": 0.0096,
+              "p99_ms": 0.0131
+            },
+            "gpu_render": {
+              "median_ms": 0.416256,
+              "p95_ms": 5.38736,
+              "p99_ms": 6.387104
+            }
+          }
+        }
+      ]
+    }
+  },
+  "final_comparison": {
+    "summary": [
+      {
+        "scene": "scene6",
+        "variant": "opengl",
+        "fps": 727.1600333328705,
+        "frame_ms": 1.3752130949999999,
+        "repeats": [
+          747.865,
+          707.57
+        ],
+        "exact": true,
+        "different_bytes": [
+          0,
+          0
+        ],
+        "max_channel_delta": 0
+      },
+      {
+        "scene": "scene6",
+        "variant": "before",
+        "fps": 738.6728943685943,
+        "frame_ms": 1.3537792,
+        "repeats": [
+          713.285,
+          765.935
+        ],
+        "exact": false,
+        "different_bytes": [
+          23928,
+          23928
+        ],
+        "max_channel_delta": 230
+      },
+      {
+        "scene": "scene6",
+        "variant": "after",
+        "fps": 767.742812791013,
+        "frame_ms": 1.30251952,
+        "repeats": [
+          792.407,
+          744.567
+        ],
+        "exact": false,
+        "different_bytes": [
+          23928,
+          23928
+        ],
+        "max_channel_delta": 230
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "opengl",
+        "fps": 284.647764758358,
+        "frame_ms": 3.5131138333333336,
+        "repeats": [
+          280.544,
+          288.874
+        ],
+        "exact": true,
+        "different_bytes": [
+          0,
+          0
+        ],
+        "max_channel_delta": 0
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "before",
+        "fps": 383.14057094854377,
+        "frame_ms": 2.6100081166666667,
+        "repeats": [
+          382.891,
+          383.391
+        ],
+        "exact": true,
+        "different_bytes": [
+          0,
+          0
+        ],
+        "max_channel_delta": 0
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "after",
+        "fps": 381.0464740283677,
+        "frame_ms": 2.6243518,
+        "repeats": [
+          381.352,
+          380.742
+        ],
+        "exact": true,
+        "different_bytes": [
+          0,
+          0
+        ],
+        "max_channel_delta": 0
+      }
+    ],
+    "runs": [
+      {
+        "scene": "scene6",
+        "variant": "opengl",
+        "run": "a",
+        "label": "short-pass-direct-scene6-opengl-a",
+        "backend": "opengl",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-scene6-opengl-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-scene6-opengl-a",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+        "frames": 10000,
+        "elapsed_ms": 13371.3938,
+        "fps": 747.865,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.3068,
+            "p95_ms": 1.653,
+            "p99_ms": 1.8996
+          },
+          "cpu_submit": {
+            "median_ms": 1.3029,
+            "p95_ms": 1.6448,
+            "p99_ms": 1.8881
+          },
+          "platform_gap": {
+            "median_ms": 0.0036,
+            "p95_ms": 0.0092,
+            "p99_ms": 0.0123
+          },
+          "gpu_render": {
+            "median_ms": 0.416864,
+            "p95_ms": 5.436992,
+            "p99_ms": 6.171872
+          }
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "before",
+        "run": "a",
+        "label": "short-pass-direct-scene6-before-a",
+        "backend": "vulkan",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-scene6-before-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-scene6-before-a",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\before-main.args",
+        "frames": 10000,
+        "elapsed_ms": 14019.6392,
+        "fps": 713.285,
+        "different_bytes": 23928,
+        "total_bytes": 921600,
+        "max_channel_delta": 230,
+        "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.29,
+            "p95_ms": 2.0436,
+            "p99_ms": 2.6302
+          },
+          "cpu_submit": {
+            "median_ms": 1.2529,
+            "p95_ms": 1.9704,
+            "p99_ms": 2.5158
+          },
+          "platform_gap": {
+            "median_ms": 0.038,
+            "p95_ms": 0.0739,
+            "p99_ms": 0.097
+          },
+          "gpu_render": {
+            "median_ms": 0.432192,
+            "p95_ms": 0.437376,
+            "p99_ms": 0.6184
+          }
+        },
+        "cache": {
+          "hits": 342569,
+          "misses": 18326,
+          "submissionBuilds": 296,
+          "parameterReuses": 3,
+          "retainedHits": 18030,
+          "retainedCaptures": 46,
+          "materialHits": 0,
+          "materialCaptures": 189,
+          "sequenceHits": 1135827,
+          "sequenceCaptures": 189
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "after",
+        "run": "a",
+        "label": "short-pass-direct-scene6-after-a",
+        "backend": "vulkan",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-scene6-after-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-scene6-after-a",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+        "frames": 10000,
+        "elapsed_ms": 12619.773,
+        "fps": 792.407,
+        "different_bytes": 23928,
+        "total_bytes": 921600,
+        "max_channel_delta": 230,
+        "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.1411,
+            "p95_ms": 1.8253,
+            "p99_ms": 2.2278
+          },
+          "cpu_submit": {
+            "median_ms": 1.104,
+            "p95_ms": 1.7599,
+            "p99_ms": 2.1362
+          },
+          "platform_gap": {
+            "median_ms": 0.0363,
+            "p95_ms": 0.0672,
+            "p99_ms": 0.0874
+          },
+          "gpu_render": {
+            "median_ms": 0.428032,
+            "p95_ms": 0.432608,
+            "p99_ms": 0.615872
+          }
+        },
+        "cache": {
+          "hits": 342569,
+          "misses": 18326,
+          "submissionBuilds": 296,
+          "parameterReuses": 3,
+          "retainedHits": 18030,
+          "retainedCaptures": 46,
+          "materialHits": 0,
+          "materialCaptures": 189,
+          "sequenceHits": 1135827,
+          "sequenceCaptures": 189
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "after",
+        "run": "b",
+        "label": "short-pass-direct-scene6-after-b",
+        "backend": "vulkan",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-scene6-after-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-scene6-after-b",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+        "frames": 10000,
+        "elapsed_ms": 13430.6174,
+        "fps": 744.567,
+        "different_bytes": 23928,
+        "total_bytes": 921600,
+        "max_channel_delta": 230,
+        "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.2564,
+            "p95_ms": 1.9256,
+            "p99_ms": 2.3463
+          },
+          "cpu_submit": {
+            "median_ms": 1.2198,
+            "p95_ms": 1.856,
+            "p99_ms": 2.2208
+          },
+          "platform_gap": {
+            "median_ms": 0.0371,
+            "p95_ms": 0.0699,
+            "p99_ms": 0.0912
+          },
+          "gpu_render": {
+            "median_ms": 0.432512,
+            "p95_ms": 0.436512,
+            "p99_ms": 0.612448
+          }
+        },
+        "cache": {
+          "hits": 342569,
+          "misses": 18326,
+          "submissionBuilds": 296,
+          "parameterReuses": 3,
+          "retainedHits": 18030,
+          "retainedCaptures": 46,
+          "materialHits": 0,
+          "materialCaptures": 189,
+          "sequenceHits": 1135827,
+          "sequenceCaptures": 189
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "before",
+        "run": "b",
+        "label": "short-pass-direct-scene6-before-b",
+        "backend": "vulkan",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-scene6-before-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-scene6-before-b",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\before-main.args",
+        "frames": 10000,
+        "elapsed_ms": 13055.9448,
+        "fps": 765.935,
+        "different_bytes": 23928,
+        "total_bytes": 921600,
+        "max_channel_delta": 230,
+        "rgba_sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.2184,
+            "p95_ms": 1.8535,
+            "p99_ms": 2.2083
+          },
+          "cpu_submit": {
+            "median_ms": 1.1793,
+            "p95_ms": 1.79,
+            "p99_ms": 2.1191
+          },
+          "platform_gap": {
+            "median_ms": 0.0367,
+            "p95_ms": 0.0686,
+            "p99_ms": 0.0897
+          },
+          "gpu_render": {
+            "median_ms": 0.434464,
+            "p95_ms": 0.439296,
+            "p99_ms": 0.613184
+          }
+        },
+        "cache": {
+          "hits": 342569,
+          "misses": 18326,
+          "submissionBuilds": 296,
+          "parameterReuses": 3,
+          "retainedHits": 18030,
+          "retainedCaptures": 46,
+          "materialHits": 0,
+          "materialCaptures": 189,
+          "sequenceHits": 1135827,
+          "sequenceCaptures": 189
+        }
+      },
+      {
+        "scene": "scene6",
+        "variant": "opengl",
+        "run": "b",
+        "label": "short-pass-direct-scene6-opengl-b",
+        "backend": "opengl",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-scene6-opengl-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-scene6-opengl-b",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+        "frames": 10000,
+        "elapsed_ms": 14132.8681,
+        "fps": 707.57,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+        "metrics": {
+          "frame": {
+            "median_ms": 1.3543,
+            "p95_ms": 1.8674,
+            "p99_ms": 2.1632
+          },
+          "cpu_submit": {
+            "median_ms": 1.35,
+            "p95_ms": 1.859,
+            "p99_ms": 2.1531
+          },
+          "platform_gap": {
+            "median_ms": 0.0041,
+            "p95_ms": 0.0106,
+            "p99_ms": 0.0139
+          },
+          "gpu_render": {
+            "median_ms": 0.416512,
+            "p95_ms": 5.989376,
+            "p99_ms": 7.31888
+          }
+        }
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "opengl",
+        "run": "a",
+        "label": "short-pass-direct-draw3200-moving-0125-opengl-a",
+        "backend": "opengl",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-draw3200-moving-0125-opengl-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-draw3200-moving-0125-opengl-a",
+        "frames": 3000,
+        "elapsed_ms": 10693.5166,
+        "fps": 280.544,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+        "metrics": {
+          "frame": {
+            "median_ms": 3.47,
+            "p95_ms": 4.1597,
+            "p99_ms": 5.1123
+          },
+          "cpu_submit": {
+            "median_ms": 3.4634,
+            "p95_ms": 4.1449,
+            "p99_ms": 5.1043
+          },
+          "platform_gap": {
+            "median_ms": 0.0058,
+            "p95_ms": 0.0158,
+            "p99_ms": 0.0208
+          },
+          "gpu_render": {
+            "median_ms": 3.419648,
+            "p95_ms": 4.344448,
+            "p99_ms": 5.130848
+          }
+        }
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "before",
+        "run": "a",
+        "label": "short-pass-direct-draw3200-moving-0125-before-a",
+        "backend": "vulkan",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\before-main.args",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-draw3200-moving-0125-before-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-draw3200-moving-0125-before-a",
+        "frames": 3000,
+        "elapsed_ms": 7835.1327,
+        "fps": 382.891,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+        "metrics": {
+          "frame": {
+            "median_ms": 2.5139,
+            "p95_ms": 3.312,
+            "p99_ms": 3.7935
+          },
+          "cpu_submit": {
+            "median_ms": 2.4632,
+            "p95_ms": 3.2361,
+            "p99_ms": 3.6918
+          },
+          "platform_gap": {
+            "median_ms": 0.0478,
+            "p95_ms": 0.0848,
+            "p99_ms": 0.1113
+          },
+          "gpu_render": {
+            "median_ms": 0.089504,
+            "p95_ms": 0.092256,
+            "p99_ms": 0.103744
+          }
+        },
+        "cache": {
+          "hits": 0,
+          "misses": 3200,
+          "submissionBuilds": 3200,
+          "parameterReuses": 22403200,
+          "retainedHits": 22502400,
+          "retainedCaptures": 3200,
+          "materialHits": 0,
+          "materialCaptures": 0,
+          "sequenceHits": 0,
+          "sequenceCaptures": 0
+        }
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "after",
+        "run": "a",
+        "label": "short-pass-direct-draw3200-moving-0125-after-a",
+        "backend": "vulkan",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-draw3200-moving-0125-after-a.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-draw3200-moving-0125-after-a",
+        "frames": 3000,
+        "elapsed_ms": 7866.7508,
+        "fps": 381.352,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+        "metrics": {
+          "frame": {
+            "median_ms": 2.5087,
+            "p95_ms": 3.3512,
+            "p99_ms": 3.8572
+          },
+          "cpu_submit": {
+            "median_ms": 2.4595,
+            "p95_ms": 3.2723,
+            "p99_ms": 3.7372
+          },
+          "platform_gap": {
+            "median_ms": 0.0468,
+            "p95_ms": 0.0851,
+            "p99_ms": 0.1115
+          },
+          "gpu_render": {
+            "median_ms": 0.089536,
+            "p95_ms": 0.092096,
+            "p99_ms": 0.102752
+          }
+        },
+        "cache": {
+          "hits": 0,
+          "misses": 3200,
+          "submissionBuilds": 3200,
+          "parameterReuses": 22403200,
+          "retainedHits": 22502400,
+          "retainedCaptures": 3200,
+          "materialHits": 0,
+          "materialCaptures": 0,
+          "sequenceHits": 0,
+          "sequenceCaptures": 0
+        }
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "after",
+        "run": "b",
+        "label": "short-pass-direct-draw3200-moving-0125-after-b",
+        "backend": "vulkan",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\vulkan-main.args",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-draw3200-moving-0125-after-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-draw3200-moving-0125-after-b",
+        "frames": 3000,
+        "elapsed_ms": 7879.36,
+        "fps": 380.742,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+        "metrics": {
+          "frame": {
+            "median_ms": 2.5216,
+            "p95_ms": 3.3228,
+            "p99_ms": 3.9325
+          },
+          "cpu_submit": {
+            "median_ms": 2.4698,
+            "p95_ms": 3.2493,
+            "p99_ms": 3.7792
+          },
+          "platform_gap": {
+            "median_ms": 0.0477,
+            "p95_ms": 0.0835,
+            "p99_ms": 0.1103
+          },
+          "gpu_render": {
+            "median_ms": 0.089472,
+            "p95_ms": 0.09248,
+            "p99_ms": 0.10384
+          }
+        },
+        "cache": {
+          "hits": 0,
+          "misses": 3200,
+          "submissionBuilds": 3200,
+          "parameterReuses": 22403200,
+          "retainedHits": 22502400,
+          "retainedCaptures": 3200,
+          "materialHits": 0,
+          "materialCaptures": 0,
+          "sequenceHits": 0,
+          "sequenceCaptures": 0
+        }
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "before",
+        "run": "b",
+        "label": "short-pass-direct-draw3200-moving-0125-before-b",
+        "backend": "vulkan",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\before-main.args",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-draw3200-moving-0125-before-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-draw3200-moving-0125-before-b",
+        "frames": 3000,
+        "elapsed_ms": 7824.916,
+        "fps": 383.391,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+        "metrics": {
+          "frame": {
+            "median_ms": 2.5021,
+            "p95_ms": 3.292,
+            "p99_ms": 3.8418
+          },
+          "cpu_submit": {
+            "median_ms": 2.4525,
+            "p95_ms": 3.2214,
+            "p99_ms": 3.7575
+          },
+          "platform_gap": {
+            "median_ms": 0.046,
+            "p95_ms": 0.081,
+            "p99_ms": 0.1029
+          },
+          "gpu_render": {
+            "median_ms": 0.089376,
+            "p95_ms": 0.092,
+            "p99_ms": 0.103872
+          }
+        },
+        "cache": {
+          "hits": 0,
+          "misses": 3200,
+          "submissionBuilds": 3200,
+          "parameterReuses": 22403200,
+          "retainedHits": 22502400,
+          "retainedCaptures": 3200,
+          "materialHits": 0,
+          "materialCaptures": 0,
+          "sequenceHits": 0,
+          "sequenceCaptures": 0
+        }
+      },
+      {
+        "scene": "draw3200-moving-0125",
+        "variant": "opengl",
+        "run": "b",
+        "label": "short-pass-direct-draw3200-moving-0125-opengl-b",
+        "backend": "opengl",
+        "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-frozen-draws\\opengl-main.args",
+        "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-short-pass-direct\\short-pass-direct-draw3200-moving-0125-opengl-b.args",
+        "output": "M:/Sources/JME3Sources/jmonkeyengine/build/rgi-short-pass-direct/short-pass-direct-draw3200-moving-0125-opengl-b",
+        "frames": 3000,
+        "elapsed_ms": 10385.1664,
+        "fps": 288.874,
+        "different_bytes": 0,
+        "total_bytes": 921600,
+        "max_channel_delta": 0,
+        "rgba_sha256": "eaf57f8e15f53cf688c27bcf9b79495061a78ca478117612a77ad9f54a325e36",
+        "metrics": {
+          "frame": {
+            "median_ms": 3.3774,
+            "p95_ms": 4.0027,
+            "p99_ms": 4.7502
+          },
+          "cpu_submit": {
+            "median_ms": 3.3718,
+            "p95_ms": 3.9888,
+            "p99_ms": 4.7294
+          },
+          "platform_gap": {
+            "median_ms": 0.0055,
+            "p95_ms": 0.0155,
+            "p99_ms": 0.0208
+          },
+          "gpu_render": {
+            "median_ms": 3.338784,
+            "p95_ms": 4.15248,
+            "p99_ms": 4.830496
+          }
+        }
+      }
+    ]
+  },
+  "profile_command_counts": {
+    "before_upload_reuse": {
+      "vkCmdBeginRenderPass": 38.0,
+      "vkCmdPipelineBarrier": 98.0,
+      "vkCmdUpdateBuffer": 18.0,
+      "vkCmdBindVertexBuffers": 97.0,
+      "vkCmdBindIndexBuffer": 97.0,
+      "vkCmdSetViewport": 38.0,
+      "vkCmdSetScissor": 34.0
+    },
+    "after_upload_reuse": {
+      "vkCmdBeginRenderPass": 36.0,
+      "vkCmdPipelineBarrier": 74.0,
+      "vkCmdUpdateBuffer": 7.0,
+      "vkCmdBindVertexBuffers": 97.0,
+      "vkCmdBindIndexBuffer": 97.0,
+      "vkCmdSetViewport": 38.0,
+      "vkCmdSetScissor": 34.0
+    }
+  },
+  "correctness": {
+    "vulkan_unit_tests": {
+      "tests": 143,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "native_upload": [
+      "RGI_BUFFER_UPLOAD_REUSE_OK gpuWrites=true partialUpdates=true readonly=true reimport=true"
+    ],
+    "mixed_and_materials": [
+      "RGI_PARALLEL_RECORDING_OK backend=opengl frames=64 draws=20480 colored=10612",
+      "MIXED INLINE/SECONDARY VERIFIED opengl 9",
+      "RGI_PARALLEL_RECORDING_OK backend=serial frames=64 draws=20480 colored=10612",
+      "RGI_PARALLEL_WORKERS published/local/recorded/used=[0, 0, 0, 0]",
+      "MIXED INLINE/SECONDARY VERIFIED serial 9",
+      "RGI_PARALLEL_RECORDING_OK backend=inline frames=64 draws=20480 colored=10612",
+      "RGI_PARALLEL_WORKERS published/local/recorded/used=[0, 1600, 0, 0]",
+      "MIXED INLINE/SECONDARY VERIFIED inline 9",
+      "RGI_PARALLEL_RECORDING_OK backend=mixed frames=64 draws=20480 colored=10612",
+      "RGI_PARALLEL_WORKERS published/local/recorded/used=[1981, 1599, 1981, 2]",
+      "MIXED INLINE/SECONDARY VERIFIED mixed 9",
+      "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+      "FAST HIT VERIFIED lighting-SinglePass-cached 72",
+      "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+      "FAST HIT VERIFIED lighting-SinglePass-workers 72",
+      "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+      "FAST HIT VERIFIED lighting-MultiPass-cached 72",
+      "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+      "FAST HIT VERIFIED lighting-MultiPass-workers 72",
+      "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+      "FAST HIT VERIFIED lighting-StaticPass-cached 72",
+      "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+      "FAST HIT VERIFIED lighting-StaticPass-workers 72",
+      "RGI_RETAINED_NODES_OK frames=48",
+      "FAST HIT VERIFIED nodes-workers 48",
+      "RGI_RETAINED_SEQUENCE model=PBRLighting hits=72",
+      "FAST HIT VERIFIED environment-workers 72",
+      "RGI_RETAINED_CUSTOM_OK frames=24 cachedCallbacks=20",
+      "FAST HIT VERIFIED lighting-custom-0 24",
+      "RGI_RETAINED_CUSTOM_OK frames=24 cachedCallbacks=20",
+      "FAST HIT VERIFIED lighting-custom-2 24",
+      "RGI_SHARED_TARGETS_OK frames=3 filters=2 lifetime=1 cases=7",
+      "RGI_SHADOW_SAMPLING_OK hardware=2 filters=4 frames=2 cases=16",
+      "RGI_STORAGE_VOLUMES_OK frames=4 existingMaterial=Integration rgba16f=true emptyStorageCases=2",
+      "SHORT PASS DIRECT CORRECTNESS COMPLETED"
+    ]
+  },
+  "measurement_rules": {
+    "output": "offscreen; no presentation",
+    "resolution": [
+      640,
+      360
+    ],
+    "path": "Forward",
+    "rgi_bypass": true,
+    "recording_workers": 2,
+    "batch_draws": 512,
+    "prepared_and_retained_geometry": true,
+    "scene6_warmup_samples": [
+      8000,
+      10000
+    ],
+    "moving_3200_warmup_samples": [
+      4000,
+      3000
+    ],
+    "camera_amplitude_3200": 0.125,
+    "order": [
+      "GL-a",
+      "before-a",
+      "after-a",
+      "after-b",
+      "before-b",
+      "GL-b"
+    ],
+    "fps": "total measured frames / elapsed time, not reciprocal median",
+    "gpu_time": "GPU interval can include idle; not pure shader execution",
+    "native_profiling": "Instrumented timings are diagnostic, not FPS acceptance"
+  },
+  "remaining_failures": [
+    "Scene6 retains 23928 differing channel bytes versus OpenGL, maximum channel delta230; unchanged across Vulkan optimizations.",
+    "Existing Lighting/PBR GL/VK rounding failures remain; cached Vulkan matches ordinary Vulkan.",
+    "GL baseline varies across rounds; a favorable pair is not all-scene or all-hardware acceptance.",
+    "Full Stage4 window/SDK/format/example coverage and remaining backend stages are not accepted."
+  ],
+  "source_sha256": {
+    "VulkanDrv.java": "f6044cf6075320763a083dd4bf6b0b5e95cae05290b6b9b6b0cf7edb5466e375",
+    "VulkanLegacyAdapter.java": "a014eb7c370656b97411df74f8ab585ac85af41691300ec0083f2cf40e7ffdd1",
+    "VulkanParallelRecorder.java": "b5b45a392627041d183c50e7cfa6e60f968bbb23a80b2855ac2c18beaa8bc4d3",
+    "VulkanParameterStaging.java": "70048c4a6b40e2c8ae4323fb41b55d15bd501c122ba0b08ce1d6b812103893d9",
+    "VulkanRetainedMaterial.java": "822ad5046fef29031469ed681a6dcfb60bf64abba203c53291b4b5a1f7bc6b5f",
+    "VulkanBufferContents.java": "f1b70b86685df155e53b67daededd8b9ca841df5410439181667aa40c98bc415"
+  }
+}

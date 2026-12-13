@@ -121,6 +121,9 @@ public class TextureCubeMap extends Texture {
      */
     @Override
     public void setWrap(WrapAxis axis, WrapMode mode) {
+        if (axis != null && mode != null && getWrap(axis) == mode) {
+            return;
+        }
         if (mode == null) {
             throw new IllegalArgumentException("mode can not be null.");
         } else if (axis == null) {
@@ -137,6 +140,7 @@ public class TextureCubeMap extends Texture {
                 this.wrapR = mode;
                 break;
         }
+        notifyChanged();
     }
 
     /**
@@ -149,12 +153,16 @@ public class TextureCubeMap extends Texture {
      */
     @Override
     public void setWrap(WrapMode mode) {
+        if (mode != null && wrapS == mode && wrapT == mode && wrapR == mode) {
+            return;
+        }
         if (mode == null) {
             throw new IllegalArgumentException("mode can not be null.");
         }
         this.wrapS = mode;
         this.wrapT = mode;
         this.wrapR = mode;
+        notifyChanged();
     }
 
     /**
@@ -225,5 +233,6 @@ public class TextureCubeMap extends Texture {
         wrapS = capsule.readEnum("wrapS", WrapMode.class, WrapMode.EdgeClamp);
         wrapT = capsule.readEnum("wrapT", WrapMode.class, WrapMode.EdgeClamp);
         wrapR = capsule.readEnum("wrapR", WrapMode.class, WrapMode.EdgeClamp);
+        notifyChanged();
     }
 }

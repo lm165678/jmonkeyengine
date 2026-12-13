@@ -8,6 +8,7 @@ import com.jme3.math.ColorRGBA;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 import com.jme3.scene.control.AbstractControl;
+import com.jme3.system.AppSettings;
 import com.jme3.util.clone.Cloner;
 import java.io.*;
 import java.util.*;
@@ -45,6 +46,42 @@ public final class WorldSettings extends AbstractControl {
         Hdr
     }
 
+    /**
+     * Immutable SDR preferences from the scene's saved post-processing options.
+     * Each missing key follows the live application preference independently.
+     * The destination still determines hardware support and whether SDR encoding
+     * applies. See {@link WorldSettings#setPostProcessing} for usage.
+     */
+    public static final class SdrOutput {
+        /** No scene override, including scenes predating the two options. */
+        public static final SdrOutput APPLICATION = new SdrOutput(null, null);
+
+        private final Boolean shader;
+        private final Boolean dither;
+
+        private SdrOutput(Double shader, Double dither) {
+            this.shader = shader == null ? null : shader != 0.0;
+            this.dither = dither == null ? null : dither != 0.0;
+        }
+
+        private static SdrOutput from(Map<String, Double> options) {
+            Double shader = options.get("ShaderSrgbOutput");
+            Double dither = options.get("SrgbOutputDithering");
+            return shader == null && dither == null ? APPLICATION : new SdrOutput(shader, dither);
+        }
+
+        /** Returns the shader preference before hardware capability fallback. */
+        public boolean isShaderSrgbOutput(AppSettings application) {
+            return shader != null ? shader : application.isShaderSrgbOutput();
+        }
+
+        /** Returns the dither preference. Only the SDR shader encoder applies it. */
+        public boolean isSrgbOutputDithering(AppSettings application) {
+            return dither != null ? dither : application.isSrgbOutputDithering();
+        }
+    }
+
+    private SdrOutput sdrOutput = SdrOutput.APPLICATION;
     private byte[] postProcessing = new byte[0];
     private Map<String, Double> options = new LinkedHashMap<>();
     private int priority;
@@ -478,9 +515,10 @@ public final class WorldSettings extends AbstractControl {
     /**
      * Selects display output independently of the scene's post-processing filters.
      * New settings default to SDR; older files without an output field follow
-     * AppSettings. HDR requires a supported Windows LWJGL3
-     * window and falls back to SDR when unavailable. SimpleApplication uses the
-     * highest-priority world and restores the application setting on detach.
+     * AppSettings. HDR requires a supported standalone LWJGL3 OpenGL or
+     * Vulkan window on Windows and falls back to SDR when unavailable.
+     * SimpleApplication uses the highest-priority world and restores the
+     * application setting on detach.
      * Change the mode on the application thread.
      *
      * <pre>{@code
@@ -502,7 +540,30 @@ public final class WorldSettings extends AbstractControl {
         return displayOutput;
     }
 
-    /** Copies the filter settings as a unit. The snapshot holds no GPU objects. */
+    /**
+     * Copies the filter settings as a unit. The snapshot holds no GPU objects.
+     * SimpleApplication windows use the highest-priority world's saved
+     * ShaderSrgbOutput and SrgbOutputDithering even when its filters are disabled.
+     * Zero means off. Omit a key to inherit that AppSettings preference.
+     * LWJGL3 resolves these at the final blit. Vulkan selects the output
+     * at its next frame boundary. A missing hardware sRGB target falls back
+     * to shader encoding. Dithering applies only during shader encoding.
+     * These options do not change gamma correction, HDR output or capture targets.
+     * <pre>{@code
+     * // 第一步：在应用线程配置场景，SDK 保存的 J3O 已经携带这些选项时可直接加载。
+     * WorldSettings world = new WorldSettings();
+     * Map<String, Double> options = new HashMap<>();
+     * options.put("ShaderSrgbOutput", 1d);
+     * options.put("SrgbOutputDithering", 1d);
+     * world.setPostProcessing(new FilterPostProcessor(assetManager), options);
+     * // 第二步：挂载场景，场景服务下次更新后由窗口应用设置。
+     * Node scene = new Node("World");
+     * scene.addControl(world);
+     * rootNode.attachChild(scene);
+     * // 第三步：之后移除场景，恢复应用设置或下一个生效场景的设置。
+     * scene.removeFromParent();
+     * }</pre>
+     */
     public void setPostProcessing(FilterPostProcessor processor, Map<String, Double> editorOptions)
             throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -510,6 +571,7 @@ public final class WorldSettings extends AbstractControl {
         Map<String, Double> copy = new LinkedHashMap<>(editorOptions);
         postProcessing = bytes.toByteArray();
         options = copy;
+        sdrOutput = SdrOutput.from(copy);
         revision++;
     }
 
@@ -521,6 +583,11 @@ public final class WorldSettings extends AbstractControl {
         BinaryImporter importer = new BinaryImporter();
         importer.setAssetManager(assets);
         return (FilterPostProcessor) importer.load(new ByteArrayInputStream(postProcessing));
+    }
+
+    /** Returns the decoded SDR preferences without scanning the options during rendering. */
+    public SdrOutput getSdrOutput() {
+        return sdrOutput;
     }
 
     public Map<String, Double> getEditorOptions() {
@@ -743,5 +810,6 @@ public final class WorldSettings extends AbstractControl {
         for (int i = 0; i < names.length; i++) {
             options.put(names[i], values[i]);
         }
+        sdrOutput = SdrOutput.from(options);
     }
 }

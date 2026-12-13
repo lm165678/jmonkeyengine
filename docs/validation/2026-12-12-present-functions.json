@@ -1,0 +1,293 @@
+{
+  "scope": "Purpose-specific checks only. No all-example, cross-backend pixel or FPS acceptance.",
+  "vulkan_base": "Exact v67 recorder plus later compatibility/Present fixes; not v71 snapshot pooling.",
+  "workload": "GPU examples request100000model roots/266665geometries, despite historical FEATURE_300K_PASS marker.",
+  "native_vulkan_bindless_supported": false,
+  "shared_remote_call_failure": "Both APIs: Serializer registry locked registering RemoteObjectDefMessage. Excluded, not passed.",
+  "latest": {
+    "jme3test.app.TestBareBonesApp:opengl": {
+      "name": "jme3test.app.TestBareBonesApp",
+      "backend": "opengl",
+      "scope": "legacy",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=OffscreenSurface selected=OffscreenSurface actual=OffscreenSurface",
+        "LEGACY_FUNCTION_PASS jme3test.app.TestBareBonesApp"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-functional-r2"
+    },
+    "jme3test.app.TestBareBonesApp:vulkan": {
+      "name": "jme3test.app.TestBareBonesApp",
+      "backend": "vulkan",
+      "scope": "legacy",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=OffscreenSurface selected=OffscreenSurface actual=OffscreenSurface",
+        "LEGACY_FUNCTION_PASS jme3test.app.TestBareBonesApp"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-functional-r2"
+    },
+    "jme3test.app.state.TestAppStates:opengl": {
+      "name": "jme3test.app.state.TestAppStates",
+      "backend": "opengl",
+      "scope": "legacy",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=OffscreenSurface selected=OffscreenSurface actual=OffscreenSurface",
+        "LEGACY_FUNCTION_PASS jme3test.app.state.TestAppStates"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-gpu-functional-r2"
+    },
+    "jme3test.app.state.TestAppStates:vulkan": {
+      "name": "jme3test.app.state.TestAppStates",
+      "backend": "vulkan",
+      "scope": "legacy",
+      "exit": 0,
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=OffscreenSurface selected=OffscreenSurface actual=OffscreenSurface",
+        "LEGACY_FUNCTION_PASS jme3test.app.state.TestAppStates"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-functional-fixed-r2"
+    },
+    "jme3test.network.TestRemoteCall:opengl": {
+      "name": "jme3test.network.TestRemoteCall",
+      "backend": "opengl",
+      "scope": "network",
+      "exit": "timeout",
+      "markers": [
+        "FUNCTIONAL_ADAPTER Display->OffscreenSurface windowAcceptance=false",
+        "FUNCTIONAL_CONTEXT requested=Display selected=OffscreenSurface actual=OffscreenSurface"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-functional-r2"
+    },
+    "jme3test.network.TestRemoteCall:vulkan": {
+      "name": "jme3test.network.TestRemoteCall",
+      "backend": "vulkan",
+      "scope": "network",
+      "exit": "timeout",
+      "markers": [
+        "FUNCTIONAL_ADAPTER Display->OffscreenSurface windowAcceptance=false",
+        "FUNCTIONAL_CONTEXT requested=Display selected=OffscreenSurface actual=OffscreenSurface"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-functional-r2"
+    },
+    "jme3test.gpuDrivenRendering.TestBindlessRendering:opengl": {
+      "name": "jme3test.gpuDrivenRendering.TestBindlessRendering",
+      "backend": "opengl",
+      "scope": "original",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.gpuDrivenRendering.TestBindlessRendering",
+        "FUNCTIONAL_CAPABILITIES bindless=true indirect=true indirectCount=true",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=12.108 p50=9.795 p95=20.201 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=10.748 p50=9.632 p95=17.433 ms resident=32 MiB=69.6",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=16.550 p50=15.324 p95=21.429 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=16.538 p50=15.560 p95=21.620 ms resident=32 MiB=69.6",
+        "FEATURE_300K_PASS Bindless models=100000"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-gpu-functional-r2"
+    },
+    "jme3test.gpuDrivenRendering.TestBindlessRendering:vulkan": {
+      "name": "jme3test.gpuDrivenRendering.TestBindlessRendering",
+      "backend": "vulkan",
+      "scope": "original",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.gpuDrivenRendering.TestBindlessRendering",
+        "FUNCTIONAL_CAPABILITIES bindless=false indirect=true indirectCount=true",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=19.452 p50=18.447 p95=25.770 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=21.004 p50=19.388 p95=28.757 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Bindless enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=28.925 p50=27.407 p95=40.237 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=Bindless enabled=true motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=26.846 p50=25.394 p95=35.742 ms resident=0 MiB=0.0",
+        "FEATURE_300K_PASS Bindless models=100000"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-gpu-functional-fixed-r1"
+    },
+    "jme3test.gpuDrivenRendering.TestMultiDrawIndirect:opengl": {
+      "name": "jme3test.gpuDrivenRendering.TestMultiDrawIndirect",
+      "backend": "opengl",
+      "scope": "original",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.gpuDrivenRendering.TestMultiDrawIndirect",
+        "FUNCTIONAL_CAPABILITIES bindless=true indirect=true indirectCount=true",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=MDI enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=13.239 p50=12.709 p95=15.470 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=MDI enabled=true motion=false models=100000 geometries=266665 batches=256 draws=256 visible=7044 triangles=2338122 mean=9.916 p50=6.884 p95=17.393 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=MDI enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=16.927 p50=16.297 p95=22.457 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=MDI enabled=true motion=true models=100000 geometries=266665 batches=256 draws=256 visible=7041 triangles=2334336 mean=12.341 p50=12.541 p95=15.469 ms resident=0 MiB=0.0",
+        "FEATURE_300K_PASS MDI models=100000"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-gpu-functional-r2"
+    },
+    "jme3test.gpuDrivenRendering.TestMultiDrawIndirect:vulkan": {
+      "name": "jme3test.gpuDrivenRendering.TestMultiDrawIndirect",
+      "backend": "vulkan",
+      "scope": "original",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.gpuDrivenRendering.TestMultiDrawIndirect",
+        "FUNCTIONAL_CAPABILITIES bindless=false indirect=true indirectCount=true",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=MDI enabled=false motion=false models=100000 geometries=266665 batches=256 draws=1216 visible=7044 triangles=2338122 mean=19.222 p50=18.543 p95=25.185 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=MDI enabled=true motion=false models=100000 geometries=266665 batches=256 draws=256 visible=7044 triangles=2338122 mean=9.238 p50=8.803 p95=12.187 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=MDI enabled=false motion=true models=100000 geometries=266665 batches=256 draws=1216 visible=7041 triangles=2334336 mean=27.295 p50=25.498 p95=38.265 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=MDI enabled=true motion=true models=100000 geometries=266665 batches=256 draws=256 visible=7041 triangles=2334336 mean=13.645 p50=12.974 p95=18.732 ms resident=0 MiB=0.0",
+        "FEATURE_300K_PASS MDI models=100000"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-gpu-functional-fixed-r1"
+    },
+    "jme3test.gpuDrivenRendering.TestCommandCompaction:opengl": {
+      "name": "jme3test.gpuDrivenRendering.TestCommandCompaction",
+      "backend": "opengl",
+      "scope": "original",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.gpuDrivenRendering.TestCommandCompaction",
+        "FUNCTIONAL_CAPABILITIES bindless=true indirect=true indirectCount=true",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Compaction enabled=false motion=false models=100000 geometries=266665 batches=96 draws=96 visible=7044 triangles=2338122 mean=8.811 p50=11.748 p95=17.206 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=657 compaction=true",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=Compaction enabled=true motion=false models=100000 geometries=266665 batches=96 draws=96 visible=7044 triangles=2338122 mean=10.030 p50=9.875 p95=19.684 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Compaction enabled=false motion=true models=100000 geometries=266665 batches=96 draws=96 visible=7041 triangles=2334336 mean=9.442 p50=8.992 p95=15.225 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=657 compaction=true",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=Compaction enabled=true motion=true models=100000 geometries=266665 batches=96 draws=96 visible=7041 triangles=2334336 mean=9.738 p50=9.177 p95=16.417 ms resident=0 MiB=0.0",
+        "FEATURE_300K_PASS Compaction models=100000"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-gpu-functional-r2"
+    },
+    "jme3test.gpuDrivenRendering.TestCommandCompaction:vulkan": {
+      "name": "jme3test.gpuDrivenRendering.TestCommandCompaction",
+      "backend": "vulkan",
+      "scope": "original",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.gpuDrivenRendering.TestCommandCompaction",
+        "FUNCTIONAL_CAPABILITIES bindless=false indirect=true indirectCount=true",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Compaction enabled=false motion=false models=100000 geometries=266665 batches=96 draws=96 visible=7044 triangles=2338122 mean=5.387 p50=5.274 p95=7.694 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=657 compaction=true",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=Compaction enabled=true motion=false models=100000 geometries=266665 batches=96 draws=96 visible=7044 triangles=2338122 mean=6.556 p50=6.706 p95=8.139 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=Compaction enabled=false motion=true models=100000 geometries=266665 batches=96 draws=96 visible=7041 triangles=2334336 mean=11.295 p50=10.778 p95=15.684 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=657 compaction=true",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=Compaction enabled=true motion=true models=100000 geometries=266665 batches=96 draws=96 visible=7041 triangles=2334336 mean=10.977 p50=10.439 p95=15.151 ms resident=0 MiB=0.0",
+        "FEATURE_300K_PASS Compaction models=100000"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-gpu-functional-fixed-r1"
+    },
+    "jme3test.gpuDrivenRendering.TestMaterialMerging:opengl": {
+      "name": "jme3test.gpuDrivenRendering.TestMaterialMerging",
+      "backend": "opengl",
+      "scope": "original",
+      "exit": 0,
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.gpuDrivenRendering.TestMaterialMerging",
+        "FUNCTIONAL_CAPABILITIES bindless=true indirect=true indirectCount=true",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=MaterialMerge enabled=false motion=false models=100000 geometries=266665 batches=256 draws=256 visible=7044 triangles=2338122 mean=9.862 p50=7.236 p95=18.310 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=MaterialMerge enabled=true motion=false models=100000 geometries=266665 batches=96 draws=96 visible=7044 triangles=2338122 mean=9.145 p50=12.956 p95=18.286 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=MaterialMerge enabled=false motion=true models=100000 geometries=266665 batches=256 draws=256 visible=7041 triangles=2334336 mean=11.461 p50=11.231 p95=14.487 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=MaterialMerge enabled=true motion=true models=100000 geometries=266665 batches=96 draws=96 visible=7041 triangles=2334336 mean=9.741 p50=9.567 p95=16.065 ms resident=0 MiB=0.0",
+        "FEATURE_300K_PASS MaterialMerge models=100000"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-gpu-functional-r2"
+    },
+    "jme3test.gpuDrivenRendering.TestMaterialMerging:vulkan": {
+      "name": "jme3test.gpuDrivenRendering.TestMaterialMerging",
+      "backend": "vulkan",
+      "scope": "original",
+      "exit": 0,
+      "attempts": [
+        0
+      ],
+      "markers": [
+        "FUNCTIONAL_CONTEXT requested=Display selected=Display actual=Display",
+        "FUNCTIONAL_MAIN_RETURNED jme3test.gpuDrivenRendering.TestMaterialMerging",
+        "FUNCTIONAL_CAPABILITIES bindless=false indirect=true indirectCount=true",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=MaterialMerge enabled=false motion=false models=100000 geometries=266665 batches=256 draws=256 visible=7044 triangles=2338122 mean=8.629 p50=8.076 p95=12.809 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=MaterialMerge enabled=true motion=false models=100000 geometries=266665 batches=96 draws=96 visible=7044 triangles=2338122 mean=6.406 p50=6.150 p95=7.382 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_BENCH feature=MaterialMerge enabled=false motion=true models=100000 geometries=266665 batches=256 draws=256 visible=7041 triangles=2334336 mean=13.373 p50=12.654 p95=17.663 ms resident=0 MiB=0.0",
+        "COMMANDS submitted=1216 compaction=false",
+        "FEATURE_IMAGE_PASS changedPixels=0",
+        "FEATURE_BENCH feature=MaterialMerge enabled=true motion=true models=100000 geometries=266665 batches=96 draws=96 visible=7041 triangles=2334336 mean=10.408 p50=9.904 p95=13.718 ms resident=0 MiB=0.0",
+        "FEATURE_300K_PASS MaterialMerge models=100000"
+      ],
+      "error_reported": false,
+      "assertion_failed": false,
+      "evidence": "build/rgi-present-functional-fixed-r2"
+    }
+  }
+}

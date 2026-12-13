@@ -63,6 +63,35 @@ import java.util.logging.Logger;
  * @author Kirill Vainer
  */
 public class Geometry extends Spatial {
+    private transient com.jme3.util.ChangeTracker drawBindingChanges;
+
+    /**
+     * Returns lazy notifications for replacement of this geometry's mesh or
+     * material. Equal references, transforms and edits inside those resources do
+     * not publish here; resource contents require their own subscriptions.
+     * Subscribe, mutate and unsubscribe on the scene/render preparation thread.
+     * Listeners are neither cloned nor serialized, and must not render or mutate
+     * the geometry. This API performs no per-frame polling.
+     * <pre>{@code
+     * // 第一步：创建缓存记录时订阅，回调使该物体的缓存失效。
+     * com.jme3.util.ChangeTracker changes = geometry.getDrawBindingChanges();
+     * java.util.concurrent.atomic.AtomicBoolean dirty = new java.util.concurrent.atomic.AtomicBoolean();
+     * Runnable invalidate = () -> dirty.set(true);
+     * changes.addListener(invalidate);
+     * // 第二步：正常替换绑定时自动通知；移动物体不会触发此通知。
+     * geometry.setMesh(replacementMesh);
+     * geometry.setMaterial(replacementMaterial);
+     * // 第三步：缓存淘汰或关闭时解除订阅。
+     * changes.removeListener(invalidate);
+     * }</pre>
+     * @return owner-thread binding replacement notifications
+     */
+    public com.jme3.util.ChangeTracker getDrawBindingChanges() {
+        if (drawBindingChanges == null) {
+            drawBindingChanges = new com.jme3.util.ChangeTracker();
+        }
+        return drawBindingChanges;
+    }
     private transient com.jme3.material.MatParamOverride residentProbeLightmap;
     private transient com.jme3.material.MatParamOverride probeLightmapAtlasInset;
     private transient com.jme3.material.MatParamOverride probeDirectLightmap;
@@ -370,9 +399,13 @@ public class Geometry extends Spatial {
             throw new IllegalArgumentException();
         }
 
+        boolean bindingChanged = this.mesh != mesh;
         this.mesh = mesh;
         if (lodLevel >= mesh.getNumLodLevels()) {
             lodLevel = 0;
+        }
+        if (bindingChanged && drawBindingChanges != null) {
+            drawBindingChanges.invalidate();
         }
         notifySceneChanged(SceneChangeListener.Change.RENDERING);
         setBoundRefresh();
@@ -401,7 +434,11 @@ public class Geometry extends Spatial {
     @Override
     public void setMaterial(Material material) {
         assert SceneGraphThreadWarden.assertOnCorrectThread(this);
+        boolean bindingChanged = this.material != material;
         this.material = material;
+        if (bindingChanged && drawBindingChanges != null) {
+            drawBindingChanges.invalidate();
+        }
         notifySceneChanged(SceneChangeListener.Change.RENDERING);
         nbSimultaneousGPUMorph = -1;
         if (isGrouped()) {
@@ -705,6 +742,7 @@ public class Geometry extends Spatial {
      */
     @Override
     public void cloneFields(Cloner cloner, Object original) {
+        drawBindingChanges = null;
         super.cloneFields(cloner, original);
         residentProbeLightmap = null;
         probeLightmapAtlasInset = null;
@@ -878,6 +916,9 @@ public class Geometry extends Spatial {
 
     @Override
     public void read(JmeImporter im) throws IOException {
+        if (drawBindingChanges != null) {
+            drawBindingChanges.invalidate();
+        }
         super.read(im);
         InputCapsule ic = im.getCapsule(this);
         mesh = (Mesh) ic.readSavable("mesh", null);

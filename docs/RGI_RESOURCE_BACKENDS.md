@@ -21,8 +21,9 @@ render thread. Upload/readback ByteBuffers must be direct; readback storage must
 writable. End a resource pass before issuing legacy material commands, updating
 or destroying resources. A resource cannot be used after destruction or on another
 device. Resize creates a replacement target; it does not mutate an in-flight handle.
-Vertex attributes use locations 0–15; the initial Vulkan descriptor pool supports
-256 concurrently allocated sampled textures.
+The original raw RGIPipeline contract uses locations0–15. Typed Vulkan pipelines
+validate locations/bindings/strides/formats against physical-device limits. Growing
+descriptor-pool pages replace the original fixed256 sampled-texture limit.
 
 ## OpenGL
 
@@ -37,6 +38,58 @@ invalidates handles without attempting to delete stale native names in a new con
 
 ## Vulkan
 
+The optional ordinary `VulkanDrv.RGICreateRenderer()` facade now imports tested
+Unshaded/Lighting/PBRLighting/Sky/texture-array materials, matrix instance streams,
+structured UBOs and material-owned compute SSBOs/images. TestRGILightingMaterials has155
+exact images including cube/array/volume and float textures, subregion updates,
+write/sample/rewrite targets, mixed float MRT, depth sampling/replacement and
+shared image lifetime with rendered mips, software/hardware shadow sampling and
+RGBA16F compute-written volumes using unchanged Integration.j3md;
+TestRGIMaterialCompute has16 buffer checks and4 exact structured UBO images.
+TestRGIComputeBuffers adds eight direct/replay compute-to-fragment comparisons
+per backend. These isolated checks do not establish full FrameGraph, presentation,
+GPU Scene, SDK, threading or FPS acceptance. The automatic sRGB mipmap difference
+is explicitly deferred; existing shader/material assets remain unchanged.
+
+`TestRGIStorageImages` adds eight CPU-checked images per backend through direct
+and replayed write/read-write/read-only compute bindings and later sampling.
+The immutable `StorageImageBinding` owns no texture lifetime by itself; device
+bindings retain dependencies when commands retain those bindings. Use
+`RGIBarrier.STORAGE_IMAGE` between image consumers and `SAMPLED_TEXTURE` before
+sampling; these flags publish GPU writes without forcing CPU readback.
+Same-dispatch sampled/image aliases and duplicate image allocations are explicitly
+rejected for now. Vulkan storage images currently target compute float/UNORM
+formats; integer, formatless and graphics writes remain pending. Array/layer/mip
+views require additional native coverage; the public allocator is single-level 2D.
+
+The ordinary framebuffer adapter supports single/multisample 2D targets, RGBA8 and supported
+R/RG/RGBA 16F/32F plus RGB111110F color formats, and explicit depth formats.
+Enable FrameBuffer.setMultiTarget(true) for multiple outputs. Sample attachments
+only after binding a different destination; texture views remain device-owned.
+Attachment identity/layout changes rebuild the framebuffer while preserving
+borrowed texture storage. Framebuffer deletion preserves caller-owned images.
+Rendered mip chains are generated from GPU contents when sampled. The native
+MSAA color/equal-sample copy/per-sample read matrix passes23 cases. Depth resolve
+uses KHR_depth_stencil_resolve sample zero; the expanded matrix still differs from
+this OpenGL driver's depth sample selection at2/8 samples, so exactness is not
+accepted. See TestRGIMultisample. Packed depth/stencil and scaled resolves,
+general readback conversion and other limits in DEV_HANDOFF.md remain open.
+The public minimal RGIRenderTarget resource descriptor retains its RGBA8 default.
+
+The typed Vulkan path now supports sparse/multiple vertex bindings, per-instance
+divisor1, packed stride0, explicit buffer bases and shader-generated vertices.
+Float/Half and signed/unsigned 8/16-bit vertex storage are supported, optionally
+normalized; unsupported conversions/divisors fail rather than changing semantics.
+Blend presets/custom equations, culling, color masks, depth and stencil follow
+RenderState. RGIRenderTarget.Descriptor optionally selects Depth16/24/32F/24Stencil8;
+the pipeline must match, and each resource pass clears depth1/stencil0. Ordinary
+two-argument targets remain RGBA8 without depth. Device format support is checked.
+TestRGIRenderStates and TestRGIVertexStreams document runnable comparison commands.
+Native coverage is467 state/depth/stencil outputs and49 vertex/instance outputs.
+Half uses an equivalent OpenGL Float reference because the existing GL importer
+rejects Half storage; shared supported formats compare directly. These are
+correctness diagnostics, not full scene/FPS acceptance.
+
 The optional `jme3-vulkan` module provides `VulkanDrv` using LWJGL Vulkan 3.4.3 and a
 platform Vulkan loader. The default OpenGL/examples runtime does not depend on this
 module. The explicit Vulkan verification task adds it to its runtime classpath.
@@ -49,9 +102,16 @@ licenses and checksum verification are documented in `jme3-vulkan/README.md`.
 
 This is a real Vulkan device/graphics queue/command buffer/render pass implementation,
 with sampled-image upload, vertex/index buffers, graphics pipeline, render target
-transitions and image-to-buffer readback. It is not a Vulkan implementation of legacy
-Material, FrameGraph, GPU Scene, post processing, window presentation, or SDK embedding.
-Unsupported legacy methods fail explicitly. Those are later migration stages.
+transitions and image-to-buffer readback. Legacy Material support is limited to
+the tested subset above; complete FrameGraph, GPU Scene, post processing, window
+presentation and SDK embedding remain open. Unsupported legacy methods fail explicitly.
+
+As of 2026-12-05, Vulkan submissions use three reusable command/fence slots rather
+than waiting for queue idle after each submit. GPU completion tokens are supported
+with owner-thread poll/wait/retire and immutable producer-visible outcomes. Host
+updates, staging release, readback and explicit destruction still drain prior use.
+Device errors prevent reuse; teardown retains ownership until idle or confirmed
+device loss. This is not yet a full deferred resource allocator or legacy adapter.
 
 Only Windows x64, NVIDIA RTX 5060 Ti / Vulkan 1.4.303 was executed in this checkpoint.
 Linux/macOS and other GPUs are untested; macOS needs a Vulkan portability implementation

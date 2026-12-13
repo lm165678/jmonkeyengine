@@ -1,0 +1,584 @@
+{
+  "summary": [
+    {
+      "backend": "vulkan",
+      "variant": "after",
+      "frame_ms": 1.246974595,
+      "fps": 801.9409569446761,
+      "repeats_fps": [
+        805.042457496435,
+        798.8632623140699
+      ],
+      "cpu_submit_ms": 1.2031526750000001,
+      "gpu_median_ms": 0.412608
+    },
+    {
+      "backend": "vulkan",
+      "variant": "before",
+      "frame_ms": 1.272649505,
+      "fps": 785.7622983163774,
+      "repeats_fps": [
+        807.0026981247509,
+        765.611324028471
+      ],
+      "cpu_submit_ms": 1.227961535,
+      "gpu_median_ms": 0.429264
+    },
+    {
+      "backend": "opengl",
+      "variant": "after",
+      "frame_ms": 1.01571262,
+      "fps": 984.5304472046435,
+      "repeats_fps": [
+        977.6231638501702,
+        991.5360303073695
+      ],
+      "cpu_submit_ms": 1.011956695,
+      "gpu_median_ms": 0.400352
+    },
+    {
+      "backend": "opengl",
+      "variant": "before",
+      "frame_ms": 0.993815975,
+      "fps": 1006.2225051272698,
+      "repeats_fps": [
+        1006.573154208809,
+        1005.8721002643653
+      ],
+      "cpu_submit_ms": 0.9899011799999999,
+      "gpu_median_ms": 0.420208
+    }
+  ],
+  "runs": [
+    {
+      "label": "shadow-prep-vulkan-after-a",
+      "backend": "vulkan",
+      "variant": "after",
+      "repeat": "a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\shadow-prep-vulkan-after-a.args",
+      "started": 1796622962.9617653,
+      "ended": 1796623005.4798782,
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean": 1.24217051,
+          "median": 1.1356,
+          "p95": 1.7149
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean": 1.19836056,
+          "median": 1.0981,
+          "p95": 1.6423
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean": 0.04380995,
+          "median": 0.0367,
+          "p95": 0.0687
+        },
+        "gpu-render": {
+          "count": 10000,
+          "mean": 0.4194614112,
+          "median": 0.412096,
+          "p95": 0.418208
+        }
+      },
+      "exact_backend_reference": true,
+      "sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+      "options": [
+        "-Dwidth=640",
+        "-Dheight=360",
+        "-DrgiBypass=true",
+        "-DswapBuffers=false",
+        "-DgpuScene=true",
+        "-DgpuSceneBindless=false",
+        "\"-DassetRoot=E:/MyWorks/JmonkeyProjects/TestGame/assets\"",
+        "-Dscene=Scenes/TestScene6.j3o",
+        "\"-DnativeFolder=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-execution-20261204/natives\"",
+        "-DrgiBypass=true",
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.preparedDraws=true",
+        "-Djme.vulkan.retainedGeometry=true",
+        "-DdiagnosticFrozenDraws=false",
+        "-Djme.vulkan.retainedMaterialDraws=true",
+        "-Djme.vulkan.recordingThreads=2",
+        "-Dwarmup=8000",
+        "-Dsamples=10000",
+        "-Dpath=Forward",
+        "-DdiagnosticCameraMotion=0",
+        "-DdiagnosticDisableFog=false",
+        "-DdiagnosticDisableShadows=false",
+        "-Doutput=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-shadow-preparation/shadow-prep-vulkan-after-a",
+        "-DmeasurementId=shadow-prep-vulkan-after-a"
+      ]
+    },
+    {
+      "label": "shadow-prep-vulkan-before-a",
+      "backend": "vulkan",
+      "variant": "before",
+      "repeat": "a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-comparison-20261207\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\shadow-prep-vulkan-before-a.args",
+      "started": 1796623005.4868793,
+      "ended": 1796623046.3803155,
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean": 1.23915323,
+          "median": 1.13405,
+          "p95": 1.7011
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean": 1.1959319,
+          "median": 1.0968,
+          "p95": 1.633
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean": 0.04322133,
+          "median": 0.0361,
+          "p95": 0.0675
+        },
+        "gpu-render": {
+          "count": 10000,
+          "mean": 0.4363802464,
+          "median": 0.429408,
+          "p95": 0.435168
+        }
+      },
+      "exact_backend_reference": true,
+      "sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+      "options": [
+        "-Dwidth=640",
+        "-Dheight=360",
+        "-DrgiBypass=true",
+        "-DswapBuffers=false",
+        "-DgpuScene=true",
+        "-DgpuSceneBindless=false",
+        "\"-DassetRoot=E:/MyWorks/JmonkeyProjects/TestGame/assets\"",
+        "-Dscene=Scenes/TestScene6.j3o",
+        "\"-DnativeFolder=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-execution-20261204/natives\"",
+        "-DrgiBypass=true",
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.preparedDraws=true",
+        "-Djme.vulkan.retainedGeometry=true",
+        "-DdiagnosticFrozenDraws=false",
+        "-Djme.vulkan.retainedMaterialDraws=true",
+        "-Djme.vulkan.recordingThreads=2",
+        "-Dwarmup=8000",
+        "-Dsamples=10000",
+        "-Dpath=Forward",
+        "-DdiagnosticCameraMotion=0",
+        "-DdiagnosticDisableFog=false",
+        "-DdiagnosticDisableShadows=false",
+        "-Doutput=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-shadow-preparation/shadow-prep-vulkan-before-a",
+        "-DmeasurementId=shadow-prep-vulkan-before-a"
+      ]
+    },
+    {
+      "label": "shadow-prep-opengl-after-a",
+      "backend": "opengl",
+      "variant": "after",
+      "repeat": "a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\opengl-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\shadow-prep-opengl-after-a.args",
+      "started": 1796623046.3863175,
+      "ended": 1796623073.476739,
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean": 1.02288902,
+          "median": 0.9463,
+          "p95": 1.3741
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean": 1.01902007,
+          "median": 0.94335,
+          "p95": 1.3667
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean": 0.00386895,
+          "median": 0.0029,
+          "p95": 0.0084
+        },
+        "gpu-render": {
+          "count": 10000,
+          "mean": 1.021381328,
+          "median": 0.400576,
+          "p95": 3.872064
+        }
+      },
+      "exact_backend_reference": true,
+      "sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+      "options": [
+        "-Dwidth=640",
+        "-Dheight=360",
+        "-DrgiBypass=true",
+        "-DswapBuffers=false",
+        "-DgpuScene=true",
+        "-DgpuSceneBindless=false",
+        "\"-DassetRoot=E:/MyWorks/JmonkeyProjects/TestGame/assets\"",
+        "-Dscene=Scenes/TestScene6.j3o",
+        "\"-DnativeFolder=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-execution-20261204/natives\"",
+        "-DrgiBypass=true",
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.preparedDraws=false",
+        "-Djme.vulkan.retainedGeometry=false",
+        "-DdiagnosticFrozenDraws=false",
+        "-Djme.vulkan.retainedMaterialDraws=true",
+        "-Djme.vulkan.recordingThreads=2",
+        "-Dwarmup=8000",
+        "-Dsamples=10000",
+        "-Dpath=Forward",
+        "-DdiagnosticCameraMotion=0",
+        "-DdiagnosticDisableFog=false",
+        "-DdiagnosticDisableShadows=false",
+        "-Doutput=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-shadow-preparation/shadow-prep-opengl-after-a",
+        "-DmeasurementId=shadow-prep-opengl-after-a"
+      ]
+    },
+    {
+      "label": "shadow-prep-opengl-before-a",
+      "backend": "opengl",
+      "variant": "before",
+      "repeat": "a",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-comparison-20261207\\opengl-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\shadow-prep-opengl-before-a.args",
+      "started": 1796623073.4837458,
+      "ended": 1796623098.795892,
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean": 0.99346977,
+          "median": 0.9341,
+          "p95": 1.3033
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean": 0.98952253,
+          "median": 0.9309,
+          "p95": 1.2941
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean": 0.00394724,
+          "median": 0.003,
+          "p95": 0.0086
+        },
+        "gpu-render": {
+          "count": 10000,
+          "mean": 0.9923442176,
+          "median": 0.420032,
+          "p95": 3.6328
+        }
+      },
+      "exact_backend_reference": true,
+      "sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+      "options": [
+        "-Dwidth=640",
+        "-Dheight=360",
+        "-DrgiBypass=true",
+        "-DswapBuffers=false",
+        "-DgpuScene=true",
+        "-DgpuSceneBindless=false",
+        "\"-DassetRoot=E:/MyWorks/JmonkeyProjects/TestGame/assets\"",
+        "-Dscene=Scenes/TestScene6.j3o",
+        "\"-DnativeFolder=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-execution-20261204/natives\"",
+        "-DrgiBypass=true",
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.preparedDraws=false",
+        "-Djme.vulkan.retainedGeometry=false",
+        "-DdiagnosticFrozenDraws=false",
+        "-Djme.vulkan.retainedMaterialDraws=true",
+        "-Djme.vulkan.recordingThreads=2",
+        "-Dwarmup=8000",
+        "-Dsamples=10000",
+        "-Dpath=Forward",
+        "-DdiagnosticCameraMotion=0",
+        "-DdiagnosticDisableFog=false",
+        "-DdiagnosticDisableShadows=false",
+        "-Doutput=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-shadow-preparation/shadow-prep-opengl-before-a",
+        "-DmeasurementId=shadow-prep-opengl-before-a"
+      ]
+    },
+    {
+      "label": "shadow-prep-opengl-before-b",
+      "backend": "opengl",
+      "variant": "before",
+      "repeat": "b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-comparison-20261207\\opengl-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\shadow-prep-opengl-before-b.args",
+      "started": 1796623098.8018894,
+      "ended": 1796623124.2776723,
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean": 0.99416218,
+          "median": 0.93475,
+          "p95": 1.2789
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean": 0.99027983,
+          "median": 0.9318,
+          "p95": 1.2712
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean": 0.00388235,
+          "median": 0.0029,
+          "p95": 0.0083
+        },
+        "gpu-render": {
+          "count": 10000,
+          "mean": 0.9930203936,
+          "median": 0.420384,
+          "p95": 3.66048
+        }
+      },
+      "exact_backend_reference": true,
+      "sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+      "options": [
+        "-Dwidth=640",
+        "-Dheight=360",
+        "-DrgiBypass=true",
+        "-DswapBuffers=false",
+        "-DgpuScene=true",
+        "-DgpuSceneBindless=false",
+        "\"-DassetRoot=E:/MyWorks/JmonkeyProjects/TestGame/assets\"",
+        "-Dscene=Scenes/TestScene6.j3o",
+        "\"-DnativeFolder=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-execution-20261204/natives\"",
+        "-DrgiBypass=true",
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.preparedDraws=false",
+        "-Djme.vulkan.retainedGeometry=false",
+        "-DdiagnosticFrozenDraws=false",
+        "-Djme.vulkan.retainedMaterialDraws=true",
+        "-Djme.vulkan.recordingThreads=2",
+        "-Dwarmup=8000",
+        "-Dsamples=10000",
+        "-Dpath=Forward",
+        "-DdiagnosticCameraMotion=0",
+        "-DdiagnosticDisableFog=false",
+        "-DdiagnosticDisableShadows=false",
+        "-Doutput=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-shadow-preparation/shadow-prep-opengl-before-b",
+        "-DmeasurementId=shadow-prep-opengl-before-b"
+      ]
+    },
+    {
+      "label": "shadow-prep-opengl-after-b",
+      "backend": "opengl",
+      "variant": "after",
+      "repeat": "b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\opengl-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\shadow-prep-opengl-after-b.args",
+      "started": 1796623124.2856708,
+      "ended": 1796623150.1082263,
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean": 1.00853622,
+          "median": 0.9482,
+          "p95": 1.3236
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean": 1.00489332,
+          "median": 0.9454,
+          "p95": 1.3167
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean": 0.0036429,
+          "median": 0.0027,
+          "p95": 0.0081
+        },
+        "gpu-render": {
+          "count": 10000,
+          "mean": 1.0073162592,
+          "median": 0.400128,
+          "p95": 3.785952
+        }
+      },
+      "exact_backend_reference": true,
+      "sha256": "5ad00ef2df08f03683a4ba4ee49489529c633a42c45820573d98413b13231221",
+      "options": [
+        "-Dwidth=640",
+        "-Dheight=360",
+        "-DrgiBypass=true",
+        "-DswapBuffers=false",
+        "-DgpuScene=true",
+        "-DgpuSceneBindless=false",
+        "\"-DassetRoot=E:/MyWorks/JmonkeyProjects/TestGame/assets\"",
+        "-Dscene=Scenes/TestScene6.j3o",
+        "\"-DnativeFolder=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-execution-20261204/natives\"",
+        "-DrgiBypass=true",
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.preparedDraws=false",
+        "-Djme.vulkan.retainedGeometry=false",
+        "-DdiagnosticFrozenDraws=false",
+        "-Djme.vulkan.retainedMaterialDraws=true",
+        "-Djme.vulkan.recordingThreads=2",
+        "-Dwarmup=8000",
+        "-Dsamples=10000",
+        "-Dpath=Forward",
+        "-DdiagnosticCameraMotion=0",
+        "-DdiagnosticDisableFog=false",
+        "-DdiagnosticDisableShadows=false",
+        "-Doutput=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-shadow-preparation/shadow-prep-opengl-after-b",
+        "-DmeasurementId=shadow-prep-opengl-after-b"
+      ]
+    },
+    {
+      "label": "shadow-prep-vulkan-before-b",
+      "backend": "vulkan",
+      "variant": "before",
+      "repeat": "b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-comparison-20261207\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\shadow-prep-vulkan-before-b.args",
+      "started": 1796623150.1160889,
+      "ended": 1796623193.7190018,
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean": 1.30614578,
+          "median": 1.1873,
+          "p95": 1.8458
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean": 1.25999117,
+          "median": 1.1481,
+          "p95": 1.7749
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean": 0.04615461,
+          "median": 0.0379,
+          "p95": 0.0754
+        },
+        "gpu-render": {
+          "count": 10000,
+          "mean": 0.4360815232,
+          "median": 0.42912,
+          "p95": 0.434944
+        }
+      },
+      "exact_backend_reference": true,
+      "sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+      "options": [
+        "-Dwidth=640",
+        "-Dheight=360",
+        "-DrgiBypass=true",
+        "-DswapBuffers=false",
+        "-DgpuScene=true",
+        "-DgpuSceneBindless=false",
+        "\"-DassetRoot=E:/MyWorks/JmonkeyProjects/TestGame/assets\"",
+        "-Dscene=Scenes/TestScene6.j3o",
+        "\"-DnativeFolder=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-execution-20261204/natives\"",
+        "-DrgiBypass=true",
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.preparedDraws=true",
+        "-Djme.vulkan.retainedGeometry=true",
+        "-DdiagnosticFrozenDraws=false",
+        "-Djme.vulkan.retainedMaterialDraws=true",
+        "-Djme.vulkan.recordingThreads=2",
+        "-Dwarmup=8000",
+        "-Dsamples=10000",
+        "-Dpath=Forward",
+        "-DdiagnosticCameraMotion=0",
+        "-DdiagnosticDisableFog=false",
+        "-DdiagnosticDisableShadows=false",
+        "-Doutput=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-shadow-preparation/shadow-prep-vulkan-before-b",
+        "-DmeasurementId=shadow-prep-vulkan-before-b"
+      ]
+    },
+    {
+      "label": "shadow-prep-vulkan-after-b",
+      "backend": "vulkan",
+      "variant": "after",
+      "repeat": "b",
+      "main": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\vulkan-main.args",
+      "args": "M:\\Sources\\JME3Sources\\jmonkeyengine\\build\\rgi-shadow-preparation\\shadow-prep-vulkan-after-b.args",
+      "started": 1796623193.7270026,
+      "ended": 1796623236.2144802,
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "count": 10000,
+          "mean": 1.25177868,
+          "median": 1.1463,
+          "p95": 1.7227
+        },
+        "cpu-submit": {
+          "count": 10000,
+          "mean": 1.20794479,
+          "median": 1.1083,
+          "p95": 1.6574
+        },
+        "platform-gap": {
+          "count": 10000,
+          "mean": 0.04383389,
+          "median": 0.0367,
+          "p95": 0.0684
+        },
+        "gpu-render": {
+          "count": 10000,
+          "mean": 0.420063792,
+          "median": 0.41312,
+          "p95": 0.420448
+        }
+      },
+      "exact_backend_reference": true,
+      "sha256": "eec1be14584c24fc8992ea971d071444f5fc15b0185d151f7dac0cb2590fe1a9",
+      "options": [
+        "-Dwidth=640",
+        "-Dheight=360",
+        "-DrgiBypass=true",
+        "-DswapBuffers=false",
+        "-DgpuScene=true",
+        "-DgpuSceneBindless=false",
+        "\"-DassetRoot=E:/MyWorks/JmonkeyProjects/TestGame/assets\"",
+        "-Dscene=Scenes/TestScene6.j3o",
+        "\"-DnativeFolder=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-execution-20261204/natives\"",
+        "-DrgiBypass=true",
+        "-Djme.vulkan.preparedDrawDiagnostics=true",
+        "-Djme.vulkan.preparedDraws=true",
+        "-Djme.vulkan.retainedGeometry=true",
+        "-DdiagnosticFrozenDraws=false",
+        "-Djme.vulkan.retainedMaterialDraws=true",
+        "-Djme.vulkan.recordingThreads=2",
+        "-Dwarmup=8000",
+        "-Dsamples=10000",
+        "-Dpath=Forward",
+        "-DdiagnosticCameraMotion=0",
+        "-DdiagnosticDisableFog=false",
+        "-DdiagnosticDisableShadows=false",
+        "-Doutput=M:/Sources/JME3Sources/jmonkeyengine/build/rgi-shadow-preparation/shadow-prep-vulkan-after-b",
+        "-DmeasurementId=shadow-prep-vulkan-after-b"
+      ]
+    }
+  ],
+  "scope": "Scene6 Forward static, offscreen, no RGIThread; CPU/GPU intervals overlap; no presentation acceptance",
+  "pass_counts": {
+    "before": 36,
+    "after": 29,
+    "before_buffer_upload_ends": 7,
+    "after_buffer_upload_ends": 0,
+    "barriers_unchanged": 74
+  },
+  "correctness": "All eight captures equal their own backend reference; pre-existing GL/VK pixel differences remain.",
+  "limitation": "This is group upload preparation, not complete retained indirect draws or cross-pass parallel preparation."
+}

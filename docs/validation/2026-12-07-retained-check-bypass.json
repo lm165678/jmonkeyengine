@@ -1,0 +1,444 @@
+{
+  "summary": {
+    "reference": {
+      "fps": 823.166272931833,
+      "frame_ms": 1.214821395
+    },
+    "baseline": {
+      "fps": 742.371364942885,
+      "frame_ms": 1.347034715
+    },
+    "skip": {
+      "fps": 919.7788183961152,
+      "frame_ms": 1.0872179050000002
+    }
+  },
+  "runs": [
+    {
+      "label": "opengl-reference-a",
+      "backend": "opengl",
+      "variant": "reference",
+      "repeat": "a",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.45122449,
+          "median_ms": 1.3436,
+          "p95_ms": 2.4061,
+          "p99_ms": 3.5456
+        },
+        "cpu-submit": {
+          "mean_ms": 1.44504115,
+          "median_ms": 1.3385500000000001,
+          "p95_ms": 2.3896,
+          "p99_ms": 3.5303
+        },
+        "platform-gap": {
+          "mean_ms": 0.00618334,
+          "median_ms": 0.0041,
+          "p95_ms": 0.0146,
+          "p99_ms": 0.0202
+        }
+      }
+    },
+    {
+      "label": "vulkan-baseline-a",
+      "backend": "vulkan",
+      "variant": "baseline",
+      "repeat": "a",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.49390889,
+          "median_ms": 1.2497500000000001,
+          "p95_ms": 2.6327,
+          "p99_ms": 3.5601
+        },
+        "cpu-submit": {
+          "mean_ms": 1.47675537,
+          "median_ms": 1.2354500000000002,
+          "p95_ms": 2.6054,
+          "p99_ms": 3.5205
+        },
+        "platform-gap": {
+          "mean_ms": 0.01715352,
+          "median_ms": 0.0142,
+          "p95_ms": 0.0307,
+          "p99_ms": 0.0412
+        }
+      }
+    },
+    {
+      "label": "vulkan-skip-a",
+      "backend": "vulkan",
+      "variant": "skip",
+      "repeat": "a",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.12858463,
+          "median_ms": 0.9815,
+          "p95_ms": 1.8908,
+          "p99_ms": 2.9158
+        },
+        "cpu-submit": {
+          "mean_ms": 1.1153299,
+          "median_ms": 0.97005,
+          "p95_ms": 1.8646,
+          "p99_ms": 2.8848
+        },
+        "platform-gap": {
+          "mean_ms": 0.01325473,
+          "median_ms": 0.0108,
+          "p95_ms": 0.0242,
+          "p99_ms": 0.034
+        }
+      }
+    },
+    {
+      "label": "vulkan-skip-b",
+      "backend": "vulkan",
+      "variant": "skip",
+      "repeat": "b",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.04585118,
+          "median_ms": 0.9551,
+          "p95_ms": 1.5063,
+          "p99_ms": 1.9609
+        },
+        "cpu-submit": {
+          "mean_ms": 1.0343218,
+          "median_ms": 0.9447,
+          "p95_ms": 1.4884,
+          "p99_ms": 1.9381
+        },
+        "platform-gap": {
+          "mean_ms": 0.01152938,
+          "median_ms": 0.0101,
+          "p95_ms": 0.0187,
+          "p99_ms": 0.0264
+        }
+      }
+    },
+    {
+      "label": "vulkan-baseline-b",
+      "backend": "vulkan",
+      "variant": "baseline",
+      "repeat": "b",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 1.20016054,
+          "median_ms": 1.0764,
+          "p95_ms": 1.8371,
+          "p99_ms": 2.5301
+        },
+        "cpu-submit": {
+          "mean_ms": 1.18700916,
+          "median_ms": 1.0645,
+          "p95_ms": 1.8166,
+          "p99_ms": 2.4879
+        },
+        "platform-gap": {
+          "mean_ms": 0.01315138,
+          "median_ms": 0.0113,
+          "p95_ms": 0.0228,
+          "p99_ms": 0.0315
+        }
+      }
+    },
+    {
+      "label": "opengl-reference-b",
+      "backend": "opengl",
+      "variant": "reference",
+      "repeat": "b",
+      "code": 0,
+      "metrics": {
+        "frame": {
+          "mean_ms": 0.9784183,
+          "median_ms": 0.9241,
+          "p95_ms": 1.2588,
+          "p99_ms": 1.5318
+        },
+        "cpu-submit": {
+          "mean_ms": 0.97483673,
+          "median_ms": 0.9212,
+          "p95_ms": 1.2514,
+          "p99_ms": 1.5218
+        },
+        "platform-gap": {
+          "mean_ms": 0.00358157,
+          "median_ms": 0.0027,
+          "p95_ms": 0.0079,
+          "p99_ms": 0.0114
+        }
+      }
+    }
+  ],
+  "captures": {
+    ".rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 16298,
+        "maxChannelError": 230,
+        "differingBytes": 25910
+      }
+    },
+    "-check-1.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15122,
+        "maxChannelError": 227,
+        "differingBytes": 24250
+      }
+    },
+    "-check-5.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15264,
+        "maxChannelError": 243,
+        "differingBytes": 24281
+      }
+    },
+    "-check-9.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 14834,
+        "maxChannelError": 226,
+        "differingBytes": 23591
+      }
+    },
+    "-check-13.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15669,
+        "maxChannelError": 242,
+        "differingBytes": 25095
+      }
+    },
+    "-check-17.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 14730,
+        "maxChannelError": 249,
+        "differingBytes": 23337
+      }
+    },
+    "-check-21.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15589,
+        "maxChannelError": 231,
+        "differingBytes": 24132
+      }
+    },
+    "-check-25.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 17444,
+        "maxChannelError": 239,
+        "differingBytes": 27211
+      }
+    },
+    "-check-29.rgba": {
+      "vkSkipVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkSkipRepeatVsBaseline": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "glReferenceRepeat": {
+        "differingPixels": 0,
+        "maxChannelError": 0,
+        "differingBytes": 0
+      },
+      "vkBaselineVsGL": {
+        "differingPixels": 15203,
+        "maxChannelError": 226,
+        "differingBytes": 23886
+      }
+    }
+  },
+  "unchangedCaptures": true,
+  "sourceHashes": {
+    "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanLegacyAdapter.java": "984cbeb307f3f5deb4d8fdfe451226b9c5f5dcfdc12616f93933e3f711596bc7",
+    "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanRetainedMaterial.java": "17c03c5303ae6f12c4f7bcea0bbe58b413b15686c26160026a09df344071d2c4",
+    "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanSampledState.java": "b506c241ad44f7cddfd5ca578de57bbde3599b4cccdb90b89f55d61a938c58f3",
+    "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanVertexSnapshot.java": "9bfe05ab18cf96bd0afc0db9b04efcb917c281f700e2e98ec54bb25910169205",
+    "tools/rgi/RgiSceneBenchmark.java": "019eafbe4d52319929175b8348ed9bcadf059abb0bb3c868bd2028c5d24e7037"
+  },
+  "diagnosticPatchSha256": "3ddc989302e6302e74bb026e02c4d2a96457cd03f488540791bb59d7fee2c11e",
+  "notes": [
+    "Scene6 Forward moving amplitude0.125;640x360 offscreen;8000warmup/10000sample;gpuTiming=false.",
+    "Both backends RGIBypass=true. VK uses2workers;parallelPasses/reusePassCommands/reusePassDispatch/submitOnWorker=true.",
+    "Combined bypass includes material parameter validation. Activated after4000completed frames, before measured interval.",
+    "Only isolated build copies changed. Real camera/GI/shadow updates, packing/uploads, draw counts and GPU lifecycle kept.",
+    "This bypass assumes stable cache dependencies; not safe for general material/resource edits and not a production feature.",
+    "9images per process captured after timing. Known GL/VK differences remain; require zero new difference against ordinary VK.",
+    "FPS derived from total measured frame time, not reciprocal median. No GPU-duration or window-presentation claim.",
+    "Round 1 control drift: GL throughput changed from689.073to1022.058FPS; normalVK from669.385to833.222. Do not treat aggregate cross-API ranking as stable acceptance. A second unchanged-binary round was scheduled."
+  ]
+}

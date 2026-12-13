@@ -177,6 +177,57 @@ public final class AppSettings extends HashMap<String, Object> {
      */
     public static final String LWJGL_OPENGL33 = "LWJGL-OpenGL33";
 
+    /** Native Vulkan1.0; requires the optional jme3-vulkan desktop module. */
+    public static final String VULKAN_10 = "Vulkan-1.0";
+    /** Native Vulkan1.1; unsupported loader/device versions fail explicitly. */
+    public static final String VULKAN_11 = "Vulkan-1.1";
+    /** Native Vulkan1.2; unsupported loader/device versions fail explicitly. */
+    public static final String VULKAN_12 = "Vulkan-1.2";
+    /** Native Vulkan1.3; unsupported loader/device versions fail explicitly. */
+    public static final String VULKAN_13 = "Vulkan-1.3";
+    /** Native Vulkan1.4; unsupported loader/device versions fail explicitly. */
+    public static final String VULKAN_14 = "Vulkan-1.4";
+
+    /**
+     * Whether the selected standard desktop renderer is Vulkan. Custom contexts
+     * retain their own backend routing and are not inferred from their class name.
+     * Configure before creating a context; backend changes require recreation.
+     * Existing OpenGL/ANGLE defaults are unchanged.
+     * <pre>{@code
+     * // 第一步：选择 Vulkan 后端及所需 API 版本，不会隐式降级到 OpenGL。
+     * settings.setRenderer(AppSettings.VULKAN_13);
+     * settings.setRgiBypass(true);
+     * // 第二步：正常 app.start() 创建原生窗口，离屏启动仍使用相同版本。
+     * app.setSettings(settings);
+     * app.start();
+     * // 第三步：切回 OpenGL 时停止应用，用新上下文和原来的 GL 设置重新创建。
+     * settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+     * }</pre>
+     * @return true for the standard Vulkan renderer identifiers
+     */
+    public boolean isVulkanRenderer() {
+        return getRenderer() != null && getRenderer().startsWith("Vulkan-");
+    }
+
+    /**
+     * Requested Vulkan API version encoded as major&lt;&lt;22 | minor&lt;&lt;12.
+     * Custom Vulkan contexts may set the integer VulkanApiVersion key; absent
+     * configuration uses1.0. The normal application API is setRenderer with a
+     * VULKAN constant, as shown in isVulkanRenderer's example.
+     * @return encoded Vulkan API version, never an automatic device downgrade
+     */
+    public int getVulkanApiVersion() {
+        if (isVulkanRenderer()) {
+            String version = getRenderer().substring("Vulkan-".length());
+            if (!version.matches("1\\.[0-4]")) {
+                throw new IllegalArgumentException("Unsupported Vulkan renderer: " + getRenderer());
+            }
+            return (1 << 22) | ((version.charAt(2) - '0') << 12);
+        }
+        int configured = getInteger("VulkanApiVersion");
+        return configured == 0 ? 1 << 22 : configured;
+    }
+
     /**
      * Use LWJGL as the display system and force using the OpenGL4.0 renderer.
      * <p>
@@ -415,6 +466,9 @@ public final class AppSettings extends HashMap<String, Object> {
         defaults.put("HdrDisplayOutput", false);
         defaults.put("Resizable", true);
         defaults.put("GpuScene", true);
+        defaults.put("RgiBypass", true);
+        defaults.put("RgiVertexBudgetMiB", 64);
+        defaults.put("RgiImageBudgetMiB", 2048);
         defaults.put("GpuSceneBindless", true);
         defaults.put("SwapBuffers", true);
         defaults.put("UseRetinaFrameBuffer", false);
@@ -430,6 +484,82 @@ public final class AppSettings extends HashMap<String, Object> {
         defaults.put("VirtualJoystick", VIRTUAL_JOYSTICK_AUTO);
         defaults.put("VirtualJoystickDefaultLayout", VIRTUAL_JOYSTICK_LAYOUT_DYNAMIC);
         //  defaults.put("Icons", null);
+    }
+
+    /**
+     * Selects direct backend execution or the optional application/device thread
+     * split at startup. True preserves the existing single-thread path. False
+     * records high-level rendering on GameThread and executes it on the native
+     * context owner. The first context integration supports LWJGL3 OpenGL4.3+
+     * offscreen contexts; other context types fail explicitly. No shader or
+     * lighting model changes are implied. Create a fresh context to restore or
+     * switch modes; live context restart is not supported by this initial path.
+     *
+     * <pre>{@code
+     * // 第一步：启动前选择 GL4.3+ 和两线程执行。
+     * AppSettings settings = new AppSettings(true);
+     * settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+     * settings.setRgiBypass(false);
+     * app.setSettings(settings);
+     * // 第二步：当前先使用离屏上下文；场景、材质和 FrameGraph API 沿用原写法。
+     * app.start(JmeContext.Type.OffscreenSurface);
+     * // 第三步：正常 stop 并等待上下文销毁，再创建新应用恢复旧路径。
+     * // newSettings.setRgiBypass(true);  // 默认值，兼容未保存该键的旧设置。
+     * }</pre>
+     * @param bypass true for direct execution, false for supported two-thread contexts
+     */
+    public void setRgiBypass(boolean bypass) {
+        putBoolean("RgiBypass", bypass);
+    }
+
+    /** @return startup execution policy; absent keys retain the direct path */
+    public boolean isRgiBypass() {
+        return !containsKey("RgiBypass") || getBoolean("RgiBypass");
+    }
+
+    /**
+     * Sets the startup live copied-vertex budget for the recorded path, in MiB.
+     * Default64, range1..1024. It does not alter mesh detail, shader quality or
+     * the direct path. See {@link #setRgiBypass(boolean)} for startup/lifecycle.
+     * @param mebibytes maximum live vertex payloads, including in-flight versions
+     */
+    public void setRgiVertexBudgetMiB(int mebibytes) {
+        if (mebibytes < 1 || mebibytes > 1024) {
+            throw new IllegalArgumentException("Recorded vertex budget must be 1..1024 MiB");
+        }
+        putInteger("RgiVertexBudgetMiB", mebibytes);
+    }
+
+    /** @return configured vertex budget, or64 for older settings */
+    public int getRgiVertexBudgetMiB() {
+        return containsKey("RgiVertexBudgetMiB") ? getInteger("RgiVertexBudgetMiB") : 64;
+    }
+
+    /**
+     * Sets the startup live-image budget for the recorded path, in MiB.
+     * Default2048, range16..8192. Larger render targets and retained lightmaps
+     * may need more memory. This limits resource versions; it changes no texture
+     * resolution, lighting or render quality. Allocation failures remain explicit.
+     *
+     * <pre>{@code
+     * // 第一步：在相同画质下检查日志报告的资源峰值和可用内存。
+     * // 第二步：启动前为实际工作量设置有界预算，例如高分辨率场景。
+     * settings.setRgiImageBudgetMiB(4096);
+     * settings.setRgiVertexBudgetMiB(64);
+     * // 第三步：正常关闭旧上下文，再用这些设置启动；运行时不改变预算。
+     * }</pre>
+     * @param mebibytes maximum live image versions including potential mipmaps
+     */
+    public void setRgiImageBudgetMiB(int mebibytes) {
+        if (mebibytes < 16 || mebibytes > 8192) {
+            throw new IllegalArgumentException("Recorded image budget must be 16..8192 MiB");
+        }
+        putInteger("RgiImageBudgetMiB", mebibytes);
+    }
+
+    /** @return configured image budget, or2048 for older settings */
+    public int getRgiImageBudgetMiB() {
+        return containsKey("RgiImageBudgetMiB") ? getInteger("RgiImageBudgetMiB") : 2048;
     }
 
     /**
@@ -1339,25 +1469,33 @@ public final class AppSettings extends HashMap<String, Object> {
     }
 
     /**
-     * Selects shader sRGB presentation for LWJGL3 windows and application-owned
-     * AWT panels. Defaults to true, including settings loaded without this key.
-     * Configure before start/restart. False prefers hardware sRGB output where
-     * available; LWJGL3 retains shader fallback on non-sRGB windows. GammaCorrection
-     * still controls linear texture decoding and whether output encoding is used.
+     * Selects shader sRGB presentation for LWJGL3 and Vulkan windows and
+     * application-owned AWT panels. Defaults to true, including settings loaded
+     * without this key. False prefers hardware sRGB output where available.
+     * A window without a suitable sRGB destination uses shader encoding instead.
+     * GammaCorrection controls linear texture decoding and output encoding.
+     * Active scRGB output bypasses both SDR encoders. The SDR preference is
+     * retained for fallback and when HDR is turned off.
+     * In SimpleApplication windows an attached world's explicit ShaderSrgbOutput
+     * takes precedence until it is removed. A missing key inherits this value.
+     * See {@link com.jme3.post.WorldSettings#setPostProcessing}.
      * OffscreenSurface and explicit framebuffer/readback targets keep raw linear
      * semantics; they are not automatically encoded. Other backends are unchanged.
-     * Float composition uses RGBA16F, then RGBA32F where supported. Window backends
-     * fall back to RGBA8 when neither is supported; AWT defaults retain the old
-     * target with a warning on unsupported hardware. This does not add Tonemap.
+     * Vulkan windows require RGBA16F composition. LWJGL3 OpenGL uses RGBA16F,
+     * then RGBA32F where supported and falls back to RGBA8. AWT panels retain
+     * the old target with a warning on unsupported hardware. This does not add Tonemap.
      * <pre>{@code
-     * // 第一步：应用启动前设置，默认已开启，无需依赖 J3O 中的编辑器选项。
+     * // 第一步：应用启动前设置默认值，场景没有指定此项时使用。
      * AppSettings settings = new AppSettings(true);
      * settings.setGammaCorrection(true);
      * settings.setShaderSrgbOutput(true);
      * app.setSettings(settings);
+     * app.start();
      * // 第二步：正常加载场景并挂到 rootNode；窗口在全部视口合成后编码一次。
      * // rootNode.attachChild(assetManager.loadModel("Scenes/MyScene.j3o"));
-     * // 第三步：恢复硬件优先输出：启动前设 false；运行中更改需 app.restart()。
+     * // 第三步：在应用线程切换独立窗口的默认值，改回 true 恢复 shader 编码。
+     * // 若场景显式设置了此项，移除场景后才会恢复使用应用值。
+     * // app.enqueue(() -> app.getContext().getSettings().setShaderSrgbOutput(false));
      * // 自建 AWT 面板可在渲染线程用 panel.setShaderSrgbOutput(null) 单独恢复。
      * }</pre>
      * @param enabled true for explicit shader encoding, false for hardware preference
@@ -1374,7 +1512,10 @@ public final class AppSettings extends HashMap<String, Object> {
     /**
      * Enables ordered dithering after shader sRGB encoding for an 8-bit SDR
      * destination. Defaults to false, including old settings. Requires shader
-     * sRGB encoding; alpha and the linear composition buffer are unchanged.
+     * sRGB encoding. Alpha and the linear composition buffer are unchanged.
+     * SimpleApplication windows use an explicit SrgbOutputDithering option
+     * from the active world in preference to this setting. Removing the world
+     * or omitting that key restores the application preference.
      * <pre>{@code
      * // 第一步：启动前使用 shader sRGB，启用输出抖动。
      * AppSettings settings = new AppSettings(true);
@@ -1383,7 +1524,7 @@ public final class AppSettings extends HashMap<String, Object> {
      * settings.setSrgbOutputDithering(true);
      * app.setSettings(settings);
      * app.start();
-     * // 第二步：LWJGL3 窗口中可在渲染线程关闭，下帧恢复原输出。
+     * // 第二步：独立窗口可在应用线程关闭默认抖动，场景显式配置仍优先。
      * app.enqueue(() -> app.getContext().getSettings().setSrgbOutputDithering(false));
      * }</pre>
      *
@@ -1399,27 +1540,35 @@ public final class AppSettings extends HashMap<String, Object> {
     }
 
     /**
-     * Requests native HDR display output for a standalone LWJGL3 OpenGL window
-     * on Windows. The default is false. With gamma correction enabled and an
-     * active HDR display, the window can present its linear composition as
-     * FP16 scRGB through an OpenGL/D3D11 shared texture. Keep scene highlights
-     * above linear white if they should appear in HDR. If the display, context
-     * or driver lacks the required HDR or WGL interop support, the window uses
-     * its usual SDR output.
+     * Requests native HDR display output for a standalone LWJGL3 OpenGL or
+     * Vulkan window on Windows. The default is false. With gamma correction
+     * enabled and an active HDR display, the window can present its linear
+     * composition as FP16 scRGB through OpenGL/D3D11 interop or a Vulkan scRGB
+     * swapchain. Keep scene highlights above linear white for HDR. If the
+     * display, context or driver lacks the required support, normal SDR
+     * presentation remains active. The request is preserved during fallback.
+     * A scene's explicit display output setting takes precedence over the
+     * application request. Leave it at Application to follow this setting.
+     * Inspect the active Vulkan presentation surface's color encoding on the
+     * render thread to distinguish scRGB from SDR.
      *
      * <pre>{@code
      * // 第一步：启动前启用线性渲染和 HDR 显示输出。
      * AppSettings settings = new AppSettings(true);
+     * // 使用 Vulkan 时引入 jme3-vulkan 并选择所需版本。省略此行沿用默认 OpenGL。
+     * settings.setRenderer(AppSettings.VULKAN_10);
      * settings.setGammaCorrection(true);
      * settings.setHdrDisplayOutput(true);
      * app.setSettings(settings);
      * app.start();
      *
-     * // 第二步：需要恢复 SDR 时，在渲染线程关闭这个开关。
+     * // 第二步：运行中在渲染线程修改当前窗口设置。设为 false 恢复 SDR，true 重新请求 HDR。
      * app.enqueue(() -> app.getContext().getSettings().setHdrDisplayOutput(false));
      * }</pre>
      *
      * @param enabled true to request native HDR presentation
+     * @see #isHdrDisplayOutput()
+     * @see #setShaderSrgbOutput(boolean)
      */
     public void setHdrDisplayOutput(boolean enabled) {
         putBoolean("HdrDisplayOutput", enabled);
@@ -1435,11 +1584,12 @@ public final class AppSettings extends HashMap<String, Object> {
     }
 
     /**
-     * Enable or disable gamma correction. If enabled, the main framebuffer will
-     * be configured for sRGB colors, and sRGB images will be linearized.
+     * Enable or disable gamma correction. If enabled, sRGB images will be
+     * linearized and a window will encode SDR output for display. HDR display
+     * output requires gamma correction and uses a separate transfer path.
      * <p>
-     * Gamma correction requires a GPU that supports GL_ARB_framebuffer_sRGB;
-     * otherwise this setting will be ignored.
+     * Hardware framebuffer sRGB encoding requires GL_ARB_framebuffer_sRGB on
+     * OpenGL or a suitable sRGB swapchain on Vulkan.
      *
      * @param gammaCorrection true to enable, false to disable (Default : true)
      */

@@ -42,7 +42,8 @@
  * renderManager.setDeferredTileSize(16);
  * </pre>
  * Forward remains the default. CPU requires OpenGL 3.3 with five floating-point
- * MRT attachments; GPU requires OpenGL 4.3/SSBOs. Auto prefers GPU. Unsupported
+ * MRT attachments; GPU requires compute/SSBOs (legacy OpenGL 4.3 also qualifies).
+ * Auto prefers GPU. Unsupported
  * GPU contexts/capacities select CPU. Unsupported viewport states select Forward,
  * with a diagnostic available from the processor. MSAA targets use Forward;
  * use a single-sample target with FXAA for deferred rendering.

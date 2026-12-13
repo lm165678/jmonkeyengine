@@ -53,7 +53,8 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 
 /**
- * Allocation-free adapter from the established Renderer API to an RGI driver.
+ * Adapter from the established Renderer API to an RGI driver. Ordinary forwarding
+ * and mesh submission do not allocate routing objects.
  * Resources, state caching and execution belong to the driver. The adapter owns
  * no graphics handles and must only be used on its driver's rendering thread.
  * Application contexts create it automatically; use {@link #getRGI()} for
@@ -61,12 +62,71 @@ import java.util.EnumSet;
  */
 public class RGIRenderer implements Renderer {
     @Override
+    public boolean renderRetainedMaterial(com.jme3.scene.Geometry geometry, com.jme3.light.LightList lights,
+            RenderManager manager, Shader shader) {
+        return rgi instanceof RGILegacyBridge
+                && ((RGILegacyBridge) rgi).RGILegacyRetainedMaterialDraw(geometry, lights, manager, shader);
+    }
+
+    @Override
+    public void materialLightingPrepared(Shader shader, com.jme3.material.Material.BindUnits units) {
+        if (rgi instanceof RGILegacyBridge) {
+            ((RGILegacyBridge) rgi).RGILegacyMaterialLightingPrepared(shader, units);
+        }
+    }
+
+    @Override
+    public void materialDrawCompleted(Shader shader) {
+        if (rgi instanceof RGILegacyBridge) {
+            ((RGILegacyBridge) rgi).RGILegacyMaterialDrawCompleted(shader);
+        }
+    }
+
+    @Override
+    public boolean prepareRetainedMaterial(com.jme3.scene.Geometry geometry, RenderManager manager,
+            Shader shader, com.jme3.material.Material.BindUnits units) {
+        return rgi instanceof RGILegacyBridge
+                && ((RGILegacyBridge) rgi).RGILegacyRetainedMaterial(geometry, manager, shader, units);
+    }
+
+    @Override
+    public void materialInputsPrepared(Shader shader, com.jme3.material.Material.BindUnits units) {
+        if (rgi instanceof RGILegacyBridge) {
+            ((RGILegacyBridge) rgi).RGILegacyMaterialInputsPrepared(shader, units);
+        }
+    }
+
+    @Override
+    public boolean renderRetainedGeometry(com.jme3.scene.Geometry geometry,
+            com.jme3.renderer.RenderManager manager) {
+        return rgi instanceof RGILegacyBridge
+                && ((RGILegacyBridge) rgi).RGILegacyRetainedGeometry(geometry, manager);
+    }
+
+    @Override
+    public GeometryScope beginGeometrySource(com.jme3.scene.Geometry geometry) {
+        return rgi instanceof RGILegacyBridge
+                ? ((RGILegacyBridge) rgi).RGILegacyGeometrySource(geometry) : null;
+    }
+
+    @Override
+    public java.util.List<com.jme3.shader.Uniform> getShaderUniformBindings(Shader shader) {
+        return rgi instanceof RGILegacyBridge
+                ? ((RGILegacyBridge) rgi).RGILegacyUniformBindings(shader) : shader.getBoundUniformsView();
+    }
+
+    @Override
     public void resourceBarrier(int domains) {
         rgi.RGIResourceBarrier(domains);
     }
 
-    private final RGILegacyBackend rgi;
-    private final RGIMeshSubmission submission;
+    private RGILegacyBackend rgi;
+    private RGIMeshSubmission submission;
+    private Thread routingOwner = Thread.currentThread();
+    private RecordingScope activeScope;
+    private boolean routeTransition;
+    private boolean routingClosed;
+    private long routeGeneration;
 
     /**
      * Creates an adapter without initializing or taking ownership of the driver.
@@ -83,11 +143,255 @@ public class RGIRenderer implements Renderer {
     }
 
     /**
-     * Returns this context's driver without creating a resource or wrapper.
-     * @return the same driver supplied at construction
+     * Returns the active backend without creating a resource or wrapper. During
+     * an explicit recording scope this is its recorder, including for low-level
+     * FrameGraph callers. Do not cache this result across routing boundaries.
+     * @return active backend, or the original driver outside recording scopes
      */
     public final RGIInterface getRGI() {
         return rgi;
+    }
+
+    /**
+     * Prepares an optional, explicitly owned recording route for this fixed facade.
+     * RenderManager and initialized processors keep the same Renderer object.
+     * Each route has independent mesh-submission bindings; the ordinary driver's
+     * pending bindings are restored when its scope ends. No native state is saved,
+     * replayed, initialized, or destroyed by this API.
+     *
+     * <p>Create/open/close on this facade's current initialization thread (its
+     * construction thread before initialize). Open only at a controlled frame
+     * boundary after direct submissions have ended. Nesting is rejected. The
+     * caller must begin/seal/cancel the recorder's command list separately, and
+     * finish or explicitly suspend the scope before device replay/readback.
+     * Presentation, profiling and cleanup remain outside the recording scope.
+     * A recorder may reject unsupported operations; this facade never silently
+     * forwards them to the original driver.</p>
+     *
+     * <p>One route and one mesh adapter are allocated here; each open allocates a
+     * one-use scope. There is no per-draw lookup, synchronization or allocation.
+     * Routes own no backend/native resources. Close a route after its scopes end
+     * to release its adapter references. Initialize/reset/cleanup invalidate old
+     * routes; create new routes for the new device generation. This is a low-level
+     * diagnostic boundary, not a Bypass option or application thread migration.</p>
+     *
+     * <pre>{@code
+     * // 第一步：在设备线程保存设备接口，创建固定 facade 的录制路由。
+     * RGIRenderer facade = (RGIRenderer) renderManager.getRenderer();
+     * RGIInterface device = facade.getRGI();
+     * try (RGIRenderer.RecordingRoute route = facade.createRecordingRoute(recorder)) {
+     *     // 第二步：由 recorder 自己开始本批录制，然后进入受控帧边界。
+     *     // recorder.begin(list);  // 使用所选 recorder 的批次 API。
+     *     try (RGIRenderer.RecordingScope ignored = route.open()) {
+     *         // 已初始化的 processor 和 FrameGraph 仍使用同一个 facade。
+     *         renderManager.renderViewPort(viewPort, tpf);
+     *         // facade.getRGI() 此时是 recorder，不是 device。
+     *     }
+     *     // 第三步：即使上面抛异常，finally 也先恢复原 driver 的路由。
+     *     // 成功则 recorder.seal/end，失败则 cancel/discard，均由调用者负责。
+     *     // 第四步：在原设备线程回放，恢复所需目标/状态后再呈现和查询。
+     *     // list.execute(playback);  // 取决于 recorder 的资源/回放契约。
+     * }
+     * // route.close 不会关闭 recorder；其 CPU/GPU 资源由所属模块另行退休。
+     * }</pre>
+     * @param recorder a different backend implementing the legacy asset bridge
+     * @return reusable route, owned by this facade and its routing thread
+     */
+    public final RecordingRoute createRecordingRoute(RGIInterface recorder) {
+        checkRoutingThread();
+        requireRoutingBoundary();
+        if (routingClosed) {
+            throw new IllegalStateException("Initialize the renderer before creating another recording route");
+        }
+        if (!(recorder instanceof RGILegacyBackend) || recorder == rgi) {
+            throw new IllegalArgumentException("A distinct legacy recording backend is required");
+        }
+        routeTransition = true;
+        try {
+            RGILegacyBackend backend = (RGILegacyBackend) recorder;
+            return new RecordingRoute(backend, new RGIMeshSubmission(backend), routeGeneration);
+        } finally {
+            routeTransition = false;
+        }
+    }
+
+    private void checkRoutingThread() {
+        if (Thread.currentThread() != routingOwner) {
+            throw new IllegalStateException("Recording routes belong to the facade's device thread");
+        }
+    }
+
+    private void requireRoutingBoundary() {
+        if (activeScope != null || routeTransition) {
+            throw new IllegalStateException("Recording routes cannot be nested or changed during a transition");
+        }
+    }
+
+    /** Explicit route ownership; closing does not close its backend or native resources. */
+    public final class RecordingRoute implements AutoCloseable {
+        private RGILegacyBackend backend;
+        private RGIMeshSubmission meshSubmission;
+        private final long generation;
+        private boolean closed;
+
+        private RecordingRoute(RGILegacyBackend backend, RGIMeshSubmission submission, long generation) {
+            this.backend = backend;
+            meshSubmission = submission;
+            this.generation = generation;
+        }
+
+        /**
+         * Activates this route at a frame boundary; only the owning thread may
+         * open/close it. Closed or previous-generation routes cannot be reused.
+         * @return one-use scope whose close restores the original facade pointers
+         */
+        public RecordingScope open() {
+            checkRoutingThread();
+            requireRoutingBoundary();
+            if (closed || routingClosed || generation != routeGeneration) {
+                throw new IllegalStateException("Recording route is closed or belongs to an old generation");
+            }
+            RecordingScope scope = new RecordingScope(this, rgi, submission);
+            rgi = backend;
+            submission = meshSubmission;
+            activeScope = scope;
+            return scope;
+        }
+
+        /** Releases route references after its active scope ends; idempotent on its owner thread. */
+        @Override
+        public void close() {
+            checkRoutingThread();
+            requireRoutingBoundary();
+            closed = true;
+            backend = null;
+            meshSubmission = null;
+        }
+    }
+
+    /** One-use frame routing scope; close restores pointers even when recording threw. */
+    public final class RecordingScope implements AutoCloseable {
+        private final RecordingRoute route;
+        private final RGILegacyBackend previousBackend;
+        private final RGIMeshSubmission previousSubmission;
+        private RecordingSuspension suspension;
+        private boolean closed;
+
+        private RecordingScope(RecordingRoute route, RGILegacyBackend previousBackend,
+                RGIMeshSubmission previousSubmission) {
+            this.route = route;
+            this.previousBackend = previousBackend;
+            this.previousSubmission = previousSubmission;
+        }
+
+        /**
+         * Temporarily restores the original device route for a synchronous
+         * boundary, then resumes this same recording scope when the returned
+         * token closes. Its recording adapter's pending shader and render state
+         * remain independent from direct device submissions during suspension.
+         * No command is sealed, executed, flushed or waited by this operation.
+         *
+         * <p>Use only on the owning thread after the recorder has established a
+         * command boundary. The caller must execute preceding commands before
+         * reading their results and resume through its adapter's continuation
+         * protocol, preserving pending draw state and resource ownership.
+         * There is at most one suspension per scope at a time. While suspended,
+         * other routes, scopes and renderer lifecycle changes remain forbidden;
+         * the original scope still owns this facade. One token is allocated per
+         * boundary, with no change to ordinary draw forwarding. This is a
+         * same-thread diagnostic API, not cross-thread context transfer.</p>
+         *
+         * <pre>{@code
+         * // 第一步：已有受控录制 scope，在同步读回点先封存当前批次。
+         * // 使用适配器的前缀封存协议，保留续录所需的 pending state 和资源。
+         * try (RGIRenderer.RecordingSuspension ignored = scope.suspend()) {
+         *     // 第二步：facade.getRGI() 暂时返回原 driver，仍在原设备线程。
+         *     // 先通过 tracked replay 提交此前命令，并处理完成与资源退休。
+         *     facade.readFrameBuffer(target, pixels);
+         *     // 第三步：成功读回后，由适配器恢复续录；不能清空仍在使用的绘制状态。
+         * }
+         * // 第四步：同一个 scope 恢复录制，前后 processor/Renderer 身份不变。
+         * // 若上传/回放/读回抛异常，token 仍恢复路由；外层 scope 的 finally
+         * // 再恢复原 driver，调用者取消失败批次。此 API 不重试失败命令。
+         * }</pre>
+         *
+         * @return owner-thread token whose close resumes this scope
+         * @throws IllegalStateException if this scope is closed, suspended,
+         *         stale, or accessed on another thread
+         */
+        public RecordingSuspension suspend() {
+            checkRoutingThread();
+            requireActive();
+            if (suspension != null) {
+                throw new IllegalStateException("Recording suspension cannot be nested");
+            }
+            RecordingSuspension token = new RecordingSuspension(this);
+            rgi = previousBackend;
+            submission = previousSubmission;
+            suspension = token;
+            return token;
+        }
+
+        private void requireActive() {
+            if (closed || activeScope != this || route.closed || routingClosed
+                    || routeTransition || route.generation != routeGeneration) {
+                throw new IllegalStateException("Recording scope is closed or no longer owns this generation");
+            }
+        }
+
+        /**
+         * Restores the original route without backend callbacks; idempotent on
+         * its owner thread. An outstanding suspension is invalidated as well;
+         * closing that token later cannot revive this scope.
+         */
+        @Override
+        public void close() {
+            checkRoutingThread();
+            if (closed) {
+                return;
+            }
+            if (activeScope != this || route.closed) {
+                throw new IllegalStateException("Recording scope no longer owns the active route");
+            }
+            rgi = previousBackend;
+            submission = previousSubmission;
+            activeScope = null;
+            closed = true;
+            if (suspension != null) {
+                suspension.closed = true;
+                suspension = null;
+            }
+        }
+    }
+
+    /** One-use synchronous device boundary owned by a recording scope and its thread. */
+    public final class RecordingSuspension implements AutoCloseable {
+        private final RecordingScope scope;
+        private boolean closed;
+
+        private RecordingSuspension(RecordingScope scope) {
+            this.scope = scope;
+        }
+
+        /**
+         * Resumes the same recorder without backend calls. Idempotent on its
+         * owning thread, including after the outer scope has already closed.
+         */
+        @Override
+        public void close() {
+            checkRoutingThread();
+            if (closed) {
+                return;
+            }
+            scope.requireActive();
+            if (scope.suspension != this) {
+                throw new IllegalStateException("Suspension no longer owns this recording scope");
+            }
+            rgi = scope.route.backend;
+            submission = scope.route.meshSubmission;
+            scope.suspension = null;
+            closed = true;
+        }
     }
 
     /**
@@ -112,7 +416,16 @@ public class RGIRenderer implements Renderer {
 
     @Override
     public void initialize() {
-        rgi.RGIInitialize();
+        requireRoutingBoundary();
+        routeTransition = true;
+        routeGeneration++;
+        try {
+            rgi.RGIInitialize();
+            routingOwner = Thread.currentThread();
+            routingClosed = false;
+        } finally {
+            routeTransition = false;
+        }
     }
 
     @Override
@@ -321,6 +634,13 @@ public class RGIRenderer implements Renderer {
     }
 
     @Override
+    public void prepareBufferObject(BufferObject buffer) {
+        if (rgi instanceof RGILegacyBridge) {
+            ((RGILegacyBridge) rgi).RGILegacyPrepareBuffer(buffer);
+        }
+    }
+
+    @Override
     public void updateUniformBufferObjectData(BufferObject bo) {
         rgi.RGIUpdateUniformBufferObjectData(bo);
     }
@@ -347,12 +667,27 @@ public class RGIRenderer implements Renderer {
 
     @Override
     public void resetGLObjects() {
-        rgi.RGIResetGLObjects();
+        requireRoutingBoundary();
+        routeTransition = true;
+        routeGeneration++;
+        try {
+            rgi.RGIResetGLObjects();
+        } finally {
+            routeTransition = false;
+        }
     }
 
     @Override
     public void cleanup() {
-        rgi.RGICleanup();
+        requireRoutingBoundary();
+        routeTransition = true;
+        routingClosed = true;
+        routeGeneration++;
+        try {
+            rgi.RGICleanup();
+        } finally {
+            routeTransition = false;
+        }
     }
 
     @Override

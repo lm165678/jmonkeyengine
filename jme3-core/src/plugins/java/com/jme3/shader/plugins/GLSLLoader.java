@@ -188,18 +188,29 @@ public class GLSLLoader implements AssetLoader {
                 return extensions.toString();
             } else {
                 Map<String, String> files = new LinkedHashMap<>();
-                HashSet<ShaderDependencyNode> dependencies = new HashSet<>();
-                String code = resolveDependencies(rootNode, dependencies, extensions, injectDependencies);
-                extensions.append(code);
-                files.put("[main]", extensions.toString());
-
+                Set<ShaderDependencyNode> dependencies = new LinkedHashSet<>();
+                collectDependencies(rootNode, dependencies);
                 for (ShaderDependencyNode dependency : dependencies) {
-                    files.put(dependency.getName(), dependency.getSource());
+                    extensions.append(dependency.getExtensions());
+                    if (dependency != rootNode) {
+                        files.put(dependency.getName(), dependency.getSource());
+                    }
                 }
-
+                files.put("[main]", extensions.append(rootNode.getSource()).toString());
                 dependCache.clear();
                 return files;
             }
         }
+    }
+
+    /** Keep shared dependencies before every user, including diamond imports. */
+    private void collectDependencies(ShaderDependencyNode node, Set<ShaderDependencyNode> ordered) {
+        if (ordered.contains(node)) {
+            return;
+        }
+        for (ShaderDependencyNode dependency : node.getDependencies()) {
+            collectDependencies(dependency, ordered);
+        }
+        ordered.add(node);
     }
 }

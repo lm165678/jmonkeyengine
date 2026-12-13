@@ -46,9 +46,15 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 
-/** Lazy OpenGL implementation of the optional RGI resource commands. */
+/**
+ * Lazy OpenGL implementation of the optional RGI resource commands. Instances
+ * belong to one device context generation and its owner thread. A successful
+ * close or context loss permanently invalidates the instance; obtain fresh
+ * commands through the driver after recovery, rather than reusing an old reference.
+ */
 public final class OpenGLResourceCommands implements RGICommands {
     private final OpenGLDrv driver;
+    private final Object generation;
     private final GL4 gl;
     private final Thread thread = Thread.currentThread();
     private final Set<Handle> resources = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -65,9 +71,15 @@ public final class OpenGLResourceCommands implements RGICommands {
     private long indexOffset;
     private RGIIndexType indexType;
     private boolean textureBound;
+    private boolean invalidated;
+
+    boolean hasOpenPass() {
+        return target != null;
+    }
 
     public OpenGLResourceCommands(OpenGLDrv driver) {
         this.driver = driver;
+        generation = driver.resourceCommandGeneration();
         gl = driver.RGIGetGl4();
         if (!RGISupportsResourceCommands()) {
             throw RGICommands.RGIUnsupported();
@@ -76,6 +88,7 @@ public final class OpenGLResourceCommands implements RGICommands {
 
     /** Discards stale names after context loss without deleting them in the new context. */
     void invalidate() {
+        invalidated = true;
         resources.clear();
         target = null;
         pipeline = null;
@@ -125,6 +138,9 @@ public final class OpenGLResourceCommands implements RGICommands {
         if (Thread.currentThread() != thread) {
             throw new IllegalStateException("RGI resource commands belong to their creating thread");
         }
+        if (invalidated || !driver.ownsResourceCommandGeneration(generation)) {
+            throw new IllegalStateException("This resource-command context is closed or was lost");
+        }
     }
 
     private void outsidePass() {
@@ -155,6 +171,17 @@ public final class OpenGLResourceCommands implements RGICommands {
         return integer.get(0);
     }
 
+    private <T extends Handle> T register(T resource) {
+        resources.add(resource);
+        try {
+            driver.registerRetainedResource(resource);
+            return resource;
+        } catch (RuntimeException | Error failure) {
+            resources.remove(resource);
+            throw failure;
+        }
+    }
+
     private void bindTexture(Texture2D texture) {
         try {
             driver.RGISetTexture(0, texture);
@@ -165,7 +192,8 @@ public final class OpenGLResourceCommands implements RGICommands {
 
     @Override
     public boolean RGISupportsResourceCommands() {
-        return gl != null && driver.RGIGetCaps().contains(Caps.OpenGL43);
+        return !invalidated && driver.ownsResourceCommandGeneration(generation)
+                && gl != null && driver.RGIGetCaps().contains(Caps.OpenGL43);
     }
 
     @Override
@@ -183,8 +211,7 @@ public final class OpenGLResourceCommands implements RGICommands {
             if (data != null) {
                 gl.glBufferSubData(GL.GL_ARRAY_BUFFER, 0, data.duplicate());
             }
-            resources.add(buffer);
-            return buffer;
+            return register(buffer);
         } catch (RuntimeException | Error failure) {
             integer.clear();
             integer.put(0, buffer.id);
@@ -204,10 +231,15 @@ public final class OpenGLResourceCommands implements RGICommands {
                 || offset > buffer.descriptor.byteSize - (long) data.remaining()) {
             throw new IllegalArgumentException("Buffer update exceeds capacity");
         }
-        gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer.id);
-        gl.glBufferSubData(GL.GL_ARRAY_BUFFER, offset, data.duplicate());
-        gl.glBindBuffer(GL.GL_ARRAY_BUFFER, 0);
-        driver.RGIInvalidateState();
+        driver.updateRetainedResource(buffer, () -> {
+            gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer.id);
+            try {
+                gl.glBufferSubData(GL.GL_ARRAY_BUFFER, offset, data.duplicate());
+            } finally {
+                gl.glBindBuffer(GL.GL_ARRAY_BUFFER, 0);
+                driver.RGIInvalidateState();
+            }
+        });
     }
 
     @Override
@@ -224,9 +256,13 @@ public final class OpenGLResourceCommands implements RGICommands {
         sampled.texture.setMinFilter(Texture.MinFilter.NearestNoMipMaps);
         sampled.texture.setMagFilter(Texture.MagFilter.Nearest);
         sampled.texture.setWrap(Texture.WrapMode.EdgeClamp);
-        bindTexture(sampled.texture);
-        resources.add(sampled);
-        return sampled;
+        try {
+            bindTexture(sampled.texture);
+            return register(sampled);
+        } catch (RuntimeException | Error failure) {
+            driver.RGIDeleteImage(sampled.texture.getImage());
+            throw failure;
+        }
     }
 
     @Override
@@ -236,8 +272,10 @@ public final class OpenGLResourceCommands implements RGICommands {
         result.texture = new Texture2D(descriptor.width, descriptor.height, Image.Format.RGBA8);
         result.framebuffer = new FrameBuffer(descriptor.width, descriptor.height, 1);
         result.framebuffer.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(result.texture));
-        resources.add(result);
-        return result;
+        if (descriptor.depthFormat != null) {
+            result.framebuffer.setDepthTarget(FrameBuffer.FrameBufferTarget.newTarget(descriptor.depthFormat));
+        }
+        return register(result);
     }
 
     private int compile(int stage, String source) {
@@ -279,9 +317,8 @@ public final class OpenGLResourceCommands implements RGICommands {
             result.firstInstance = gl.glGetUniformLocation(program, "m_RGI_FirstInstance");
             result.stride = descriptor.vertexStride;
             result.attributes = descriptor.RGIAttributes();
-            resources.add(result);
-            return result;
-        } catch (RuntimeException exception) {
+            return register(result);
+        } catch (RuntimeException | Error exception) {
             if (program != 0) {
                 gl.glDeleteProgram(program);
             }
@@ -310,7 +347,9 @@ public final class OpenGLResourceCommands implements RGICommands {
         gl.glDisable(GL.GL_SCISSOR_TEST);
         gl.glDisable(GLExt.GL_FRAMEBUFFER_SRGB_EXT);
         gl.glClearColor(r, g, b, a);
-        gl.glClear(GL.GL_COLOR_BUFFER_BIT);
+        driver.RGIClearBuffers(true, next.framebuffer.getDepthTarget() != null,
+                next.framebuffer.getDepthTarget() != null
+                && next.framebuffer.getDepthTarget().getFormat() == Image.Format.Depth24Stencil8);
         if (vao == 0) {
             integer.clear();
             gl.glGenVertexArrays(integer);
@@ -454,6 +493,11 @@ public final class OpenGLResourceCommands implements RGICommands {
     @Override
     public void RGIDestroyResource(RGIResource resource) {
         outsidePass();
+        driver.RGIDestroyResource(resource);
+    }
+
+    void destroyResourceNow(RGIResource resource) {
+        outsidePass();
         Handle handle = own(resource, Handle.class);
         RGIWaitResourceCommands();
         if (handle instanceof Buffer) {
@@ -482,11 +526,16 @@ public final class OpenGLResourceCommands implements RGICommands {
     @Override
     public void RGICloseResourceCommands() {
         checkThread();
+        driver.RGICloseResourceCommands();
+    }
+
+    void closeNow() {
+        checkThread();
         if (target != null) {
             RGIEndResourcePass();
         }
         for (Handle resource : resources.toArray(new Handle[0])) {
-            RGIDestroyResource(resource);
+            destroyResourceNow(resource);
         }
         if (vao != 0) {
             integer.clear();
@@ -501,5 +550,6 @@ public final class OpenGLResourceCommands implements RGICommands {
             indirect = 0;
         }
         driver.RGIInvalidateState();
+        invalidated = true;
     }
 }

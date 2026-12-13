@@ -1,0 +1,2601 @@
+{
+  "schema": 1,
+  "baselineCommit": "86c712f656a2362e55901656c5512f08a433ddea",
+  "discovery": "Java static-main source candidates; nested/interactive cases require triage",
+  "acceptance": "No functionality, image parity or FPS verdict is implied by inclusion",
+  "count": 432,
+  "entries": [
+    {
+      "source": "jme3-examples/src/main/java/jme3test/TestChooser.java",
+      "candidateClass": "jme3test.TestChooser",
+      "baseClassHint": "JFrame",
+      "sourceSha256": "9da45001b22c66531fa841622078c040fac059f05aab58e4953c7bf5c49fc4e8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/TestChooserCli.java",
+      "candidateClass": "jme3test.TestChooserCli",
+      "baseClassHint": null,
+      "sourceSha256": "a170c2dd127bd3a2a593d30df3d53d28ee55b38307177b5d8fcd085296bb4ffc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/anim/TestAnimationGraph.java",
+      "candidateClass": "jme3test.anim.TestAnimationGraph",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "20cec18c7495ad6f0ecb19b8c1b02279ee912f32354df25ab5f9df897ba9319c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/animation/TestCameraMotionPath.java",
+      "candidateClass": "jme3test.animation.TestCameraMotionPath",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "708e01e5aa87c05da308e956eccfc396ca2e3cc8559fe29d04779a58dbd05876"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/animation/TestCinematic.java",
+      "candidateClass": "jme3test.animation.TestCinematic",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f5a913a908fc9ba6484d64400e131030271cef1bad8c3400b80dc65868ad2352"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/animation/TestIssue2076.java",
+      "candidateClass": "jme3test.animation.TestIssue2076",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d2af14345734dc386ca12780b7d5e8f26ac8ef62517e4d55538c74275d30e89e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/animation/TestJaime.java",
+      "candidateClass": "jme3test.animation.TestJaime",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "68a299ca24ff8a584e1244965ae1486307b5a75f898add5e663612cd0fb0db60"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/animation/TestMaskedAnimationLayers.java",
+      "candidateClass": "jme3test.animation.TestMaskedAnimationLayers",
+      "baseClassHint": null,
+      "sourceSha256": "931588500580f1ce12041d06378ef7b8ae567f0788c9a0adc2f594a461d6870e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/animation/TestMotionPath.java",
+      "candidateClass": "jme3test.animation.TestMotionPath",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "63cf36a0c2ce0fdc2a3569b7923164bdfd6615d12271dd5722ad3e348f344727"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestAppStateLifeCycle.java",
+      "candidateClass": "jme3test.app.TestAppStateLifeCycle",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "70723003fd512bb025bc47175135e52cf5595f6eb40e0f2974a4e815b9f035a5"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestApplication.java",
+      "candidateClass": "jme3test.app.TestApplication",
+      "baseClassHint": null,
+      "sourceSha256": "555160b9e71e77a7edde22f0cadf67cc4a0c925ebc70e3671cab611ad7b4adf0"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestBareBonesApp.java",
+      "candidateClass": "jme3test.app.TestBareBonesApp",
+      "baseClassHint": "LegacyApplication",
+      "sourceSha256": "d794879f696df83548c504aaf66be70bc92a85c066bda57a8e28f29e637cd73b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestChangeAppIcon.java",
+      "candidateClass": "jme3test.app.TestChangeAppIcon",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "90f7a073f1b47ba8633de383e435ad99b22d97a87d640594527680a3807fb680"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestCloneSpatial.java",
+      "candidateClass": "jme3test.app.TestCloneSpatial",
+      "baseClassHint": null,
+      "sourceSha256": "be86d2efcec2995faf37055c7f25c632d25cbe39fceb93603f5712aec8a51631"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestCloner.java",
+      "candidateClass": "jme3test.app.TestCloner",
+      "baseClassHint": "RegularObject",
+      "sourceSha256": "a69c03a42faa53703937302773a219523ede07d34ab21746136a6087986a415d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestContextRestart.java",
+      "candidateClass": "jme3test.app.TestContextRestart",
+      "baseClassHint": null,
+      "sourceSha256": "4cbb661a09bca6c1d9b3aa7e3c8f9e4d76eaf6615ee64ee028ae5d5bf31b88f4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestCustomAppSettings.java",
+      "candidateClass": "jme3test.app.TestCustomAppSettings",
+      "baseClassHint": null,
+      "sourceSha256": "e2ddbadb715a37c2350180f2416d62f69803902984210c1b395cd9bec971ec1e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestDisplayScaling.java",
+      "candidateClass": "jme3test.app.TestDisplayScaling",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8f0dc3bfd568c50d19e80a363a99bd29603cb219a1a781cd82d1c9ca75d6d5fb"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestEnqueueRunnable.java",
+      "candidateClass": "jme3test.app.TestEnqueueRunnable",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8a2c07fe2186bceba90a1e2180020a05719e8137bffb00638de233797b13faa2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestIDList.java",
+      "candidateClass": "jme3test.app.TestIDList",
+      "baseClassHint": null,
+      "sourceSha256": "b8fb8274c0bb234bbb99cad1edae5ff8bb0bda2def6f460d63a6293f5887fdec"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestMonitorApp.java",
+      "candidateClass": "jme3test.app.TestMonitorApp",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3a57d5e4332d2e8e0c18a86460ed499993cdf87f9dd75ef9698609c1b34eff38"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestReleaseDirectMemory.java",
+      "candidateClass": "jme3test.app.TestReleaseDirectMemory",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6532fa9f8a44c5346bcd1a0a08bea32c93f48ec4cd9e6a263cd497d48c124534"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestResizableApp.java",
+      "candidateClass": "jme3test.app.TestResizableApp",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c7f6bc5d541658925d5aab24f62dd8c8c42e584a262cbd57dc742295866f92cc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestTempVars.java",
+      "candidateClass": "jme3test.app.TestTempVars",
+      "baseClassHint": null,
+      "sourceSha256": "7a278c2d6a82d21320acbfea6118ec8dda4a2bd7061daab385e4a1a92d541a85"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/TestUseAfterFree.java",
+      "candidateClass": "jme3test.app.TestUseAfterFree",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0054ac9e47e6eca1909d0d8783eafaef80b00d128382d51314429e132120d9bb"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/app/state/TestAppStates.java",
+      "candidateClass": "jme3test.app.state.TestAppStates",
+      "baseClassHint": "LegacyApplication",
+      "sourceSha256": "2f0d713ab5e04fb70dc8f56bb2eafa003707f980ce12e31851f22bcfe88b3817"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/asset/TestAssetCache.java",
+      "candidateClass": "jme3test.asset.TestAssetCache",
+      "baseClassHint": "AssetKey",
+      "sourceSha256": "ee960e4fdbbe5a83265f87e325c0cfece0e2af65526fc5b086f5ecf690079a85"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/asset/TestGeneratedTextureMapping.java",
+      "candidateClass": "jme3test.asset.TestGeneratedTextureMapping",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7dcb22b139cec966c3ce791e90d63c6346d3206883f599886297657efd23920e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/asset/TestOnlineJar.java",
+      "candidateClass": "jme3test.asset.TestOnlineJar",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "20467764289b2ce71355e64c17c78de671663074ed8a057ea3391fc138c9a2cb"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/asset/TestUrlLoading.java",
+      "candidateClass": "jme3test.asset.TestUrlLoading",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ff6a205d246923ebf822810e5b4eb0fcd71b87247efa05bcffbeeb74686a0e97"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestAmbient.java",
+      "candidateClass": "jme3test.audio.TestAmbient",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3eaf5a1f6b9a3053d90a630eee960c737777385a06a51949bec9c609fd2615ba"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestAudioDeviceDisconnect.java",
+      "candidateClass": "jme3test.audio.TestAudioDeviceDisconnect",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "61da8847524bdc985eff4968fdbda0fcc8388d3a8b23fc6b4e66cdb2c0cc5150"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestAudioDirectional.java",
+      "candidateClass": "jme3test.audio.TestAudioDirectional",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "29d6b608ea3af8ec54cbe193da5c126e377f94940b2a129063eb144bf35a9938"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestDoppler.java",
+      "candidateClass": "jme3test.audio.TestDoppler",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e8e6394347ecce5790f1106a7f0b7e4baf86885d4e805d4149c6dbc59a1b9026"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestIssue1761.java",
+      "candidateClass": "jme3test.audio.TestIssue1761",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "afe9c0b2213670b025f486569156360ccb08093240cceee2e6f5692eb0275e3c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestMusicPlayer.java",
+      "candidateClass": "jme3test.audio.TestMusicPlayer",
+      "baseClassHint": "javax.swing.JFrame",
+      "sourceSha256": "70881df505742a3eebbf94f19295125bb711f82ea25cd34aaf091254309a4a7a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestMusicStreaming.java",
+      "candidateClass": "jme3test.audio.TestMusicStreaming",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "66783735c233713e6fce940095ba4e37465c4bdb122a275ef11dcf028276d564"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestOgg.java",
+      "candidateClass": "jme3test.audio.TestOgg",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "45871ef4fff18944500740c9ce5e7231c4ac98c5ec45fa782a3db9934dd3ca27"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestReverb.java",
+      "candidateClass": "jme3test.audio.TestReverb",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d262ef407b00cda9310e4651483682d92990e4a1ead8a35c967a7206c0d412eb"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/audio/TestWav.java",
+      "candidateClass": "jme3test.audio.TestWav",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "72d1f74475c8b1b6eee3eaef5dc77d3a38f5a17ef532e0eb9cb22ae01b43d774"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/awt/TestAwtPanels.java",
+      "candidateClass": "jme3test.awt.TestAwtPanels",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "815f34d91d71e1fa6c3d57e258c232e482d05288fa7e2bebfab9f3dcb6dfbaa7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/awt/TestCanvas.java",
+      "candidateClass": "jme3test.awt.TestCanvas",
+      "baseClassHint": null,
+      "sourceSha256": "68e774064b2d2838be98888953e35e5e4e482b0e61d6b2b7ec4cb74742e483d2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/awt/TestSafeCanvas.java",
+      "candidateClass": "jme3test.awt.TestSafeCanvas",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "76819cfceb74383d4f443948671a6f3760aae809dd2b823a6a6c4025e62d2220"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/batching/TestBatchNode.java",
+      "candidateClass": "jme3test.batching.TestBatchNode",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3fe1867bb67169eea893b04ac310eacdaf1a925b3a273477358844ab212310c1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/batching/TestBatchNodeCluster.java",
+      "candidateClass": "jme3test.batching.TestBatchNodeCluster",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "058b6fb9518453e0b1c30588b3ab48fbd67ccc58a699cb7c3267d97d405a01d3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/batching/TestBatchNodeTower.java",
+      "candidateClass": "jme3test.batching.TestBatchNodeTower",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "803eaa6e10202d4743c0bd22cb1dce4ea111cae54e9a253de219d28be6e520be"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bounding/TestRayCollision.java",
+      "candidateClass": "jme3test.bounding.TestRayCollision",
+      "baseClassHint": null,
+      "sourceSha256": "17803fd330111b8a7ce2be693829637f8d7cefb57a998a7c52bb723fea15fef9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestAttachDriver.java",
+      "candidateClass": "jme3test.bullet.TestAttachDriver",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7c9d120a6a957d0f9efff3894de9c24a600353dc87c215b25fea0af7fb4e34c7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestAttachGhostObject.java",
+      "candidateClass": "jme3test.bullet.TestAttachGhostObject",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9e8f4663495e55f5d9108b7e6a590f630ab350ff00c9080a6dd7b8e7a10547df"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestBetterCharacter.java",
+      "candidateClass": "jme3test.bullet.TestBetterCharacter",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2e782f19be81cd137b310b9bac2c31f9ce863a5ffc562d94cb4a668c0590af94"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestBoneRagdoll.java",
+      "candidateClass": "jme3test.bullet.TestBoneRagdoll",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "84faba3eae0379b8c8f49543eaaa26dd47dc2d5de5b086b89f8cfc73b999ab03"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestBrickTower.java",
+      "candidateClass": "jme3test.bullet.TestBrickTower",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d813f9d2cff109f4289bb0f90c714021105a2ab67df742fa1e8b0f69b6fc0ea0"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestBrickWall.java",
+      "candidateClass": "jme3test.bullet.TestBrickWall",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ac0c87df42052f395759242593c159c733ce2496db087e5e41ff73e1ef54415d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestCcd.java",
+      "candidateClass": "jme3test.bullet.TestCcd",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ba660fa0c4d731623bf0efa76e9118e6c3393bbabeb647f3b61e60a131e47ded"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestCollisionGroups.java",
+      "candidateClass": "jme3test.bullet.TestCollisionGroups",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "04f677aa73016c3995c33b90be64ea4484e2c395202b27633f9861a6f276d77f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestCollisionListener.java",
+      "candidateClass": "jme3test.bullet.TestCollisionListener",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "def536bad82fb91bce4cdcbb1b6d5ac1ffce8710f8bd9ed7cb0cb0f9e0599ec0"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestCollisionShapeFactory.java",
+      "candidateClass": "jme3test.bullet.TestCollisionShapeFactory",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "4cd2931abfc5ded7f5749cabd69ff9893d87dec112565262dd64fcfa6cc22274"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestFancyCar.java",
+      "candidateClass": "jme3test.bullet.TestFancyCar",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "af51f7279910af4ebc19305d0ae86c927aacca9dba376cb89dea520c97fa04a1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestGhostObject.java",
+      "candidateClass": "jme3test.bullet.TestGhostObject",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e888ead2e3d44a6421840419f1aa405693b9e5a9e8c8958c25586109f2606003"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestHoveringTank.java",
+      "candidateClass": "jme3test.bullet.TestHoveringTank",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e008ae42355873c36542ce06fb355d2f5ff6b030eec7778583f6a605be4e2055"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestIssue1120.java",
+      "candidateClass": "jme3test.bullet.TestIssue1120",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0a7eb7f65b4188d47e278aea8b9a512930ab37d4f8c17b26986e986fc343f11b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestIssue1125.java",
+      "candidateClass": "jme3test.bullet.TestIssue1125",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "aecb91af0bd6adcdca4254ea860d698a8feb77988a6c5d6e959c3deb692f4a6e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestIssue2282.java",
+      "candidateClass": "jme3test.bullet.TestIssue2282",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "784b962438231a12c0e8bcd854d05efae331ba6fcf94b841ccb316195da9cde8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestIssue877.java",
+      "candidateClass": "jme3test.bullet.TestIssue877",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e7cf152905e87574cf225d360a307dfc4b9ea9f79591772a67c6bd263c1e993a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestIssue883.java",
+      "candidateClass": "jme3test.bullet.TestIssue883",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c9dbd9294a30e42a4a968c5ceb5478f0061c3c80acc14d952469475461672890"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestKinematicAddToPhysicsSpaceIssue.java",
+      "candidateClass": "jme3test.bullet.TestKinematicAddToPhysicsSpaceIssue",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "be3f6b9a19e4aef4f6b77b04a883aed6d6ae777d32be7f4beb6871024ab87c57"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestLocalPhysics.java",
+      "candidateClass": "jme3test.bullet.TestLocalPhysics",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9970aa32b6d39014172b1a85725559b7929282367cb055ee79d57d86a8a5b37c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestPhysicsCar.java",
+      "candidateClass": "jme3test.bullet.TestPhysicsCar",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "617e1e31c659bd1d2380ded8c2711868052f86573936d4933054cb6c9569be96"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestPhysicsCharacter.java",
+      "candidateClass": "jme3test.bullet.TestPhysicsCharacter",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "4136a63dc85f83c3b03b698fd02d5aa7a415690dece1ecb2f1ca7cad88304f2c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestPhysicsHingeJoint.java",
+      "candidateClass": "jme3test.bullet.TestPhysicsHingeJoint",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2e2aee6d087f4c7a76ab9b2dc553fc37e7feb34c6eb250d21ba3e55a7c240ee9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestPhysicsRayCast.java",
+      "candidateClass": "jme3test.bullet.TestPhysicsRayCast",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e7af3864bc7abca49e008a37ba7ac0411f1e336c627df003005f9abaaf5be7d4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestPhysicsReadWrite.java",
+      "candidateClass": "jme3test.bullet.TestPhysicsReadWrite",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f8a18179ae2e86357a3c4c3edd5a4343974e391e6d28f5dbbbcf0d82ad80e756"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestQ3.java",
+      "candidateClass": "jme3test.bullet.TestQ3",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "42c4035bbf7618ffa29eac55415369e96c8472784b996776ee52d289ae7b66a8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestRagDoll.java",
+      "candidateClass": "jme3test.bullet.TestRagDoll",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3a067500ab6023149c37c1ecd156a77fb8c6d8c897991d5b309b56803c262860"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestRagdollCharacter.java",
+      "candidateClass": "jme3test.bullet.TestRagdollCharacter",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "fef785f0e1bc50a816f9df17baa11cc534da4f383cb071bb3bf7f03332b02ad8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestSimplePhysics.java",
+      "candidateClass": "jme3test.bullet.TestSimplePhysics",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ff674ef4cd159ea500e7c0dddbbbe8e901668acb609e77673d380126b85af0f3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestSweepTest.java",
+      "candidateClass": "jme3test.bullet.TestSweepTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9cc0491d020e0bb14a7d2ad3b3f7a89a6b9c0ca50a5bb13bf8dc70128295ee05"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/TestWalkingChar.java",
+      "candidateClass": "jme3test.bullet.TestWalkingChar",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8ef0a9fa678c3503d25da0a14bc85a2aa3d10e5107892fe6eb97be445b7fdcb9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/bullet/shape/TestGimpactShape.java",
+      "candidateClass": "jme3test.bullet.shape.TestGimpactShape",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d7b0f3b9604e98727e1e2f95d23d79cb388c3cb7034de522cdcb81becbb4a376"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/collision/TestMousePick.java",
+      "candidateClass": "jme3test.collision.TestMousePick",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "68b25ce165ede4cf3d021a7bf62b6382f4cbfdda7b235db054db4250737ea4dd"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/collision/TestRayCasting.java",
+      "candidateClass": "jme3test.collision.TestRayCasting",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "440b1b1925babfd41b5ba991de3adb593903b6fb3ec13e081b789d701eb52330"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/collision/TestTriangleCollision.java",
+      "candidateClass": "jme3test.collision.TestTriangleCollision",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bef026b819fcbfad09286af7231575b48f433ad5efe4c5d731b4454277df2afc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/conversion/TestMipMapGen.java",
+      "candidateClass": "jme3test.conversion.TestMipMapGen",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0206d1caf98574d36a2596d11d1ce5e71efb37a54e81adc732ba05677d74c030"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/NoiseVectorEffectTest.java",
+      "candidateClass": "jme3test.effect.NoiseVectorEffectTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "46fddf2a5bd3e9c1729f905971a12ec5f2bac4ed85c033e042142607f559465d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/TestEverything.java",
+      "candidateClass": "jme3test.effect.TestEverything",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5fb5e2733716acd05bd1b6a84271e714a4d63e844bd9b877653a4a4c6e8eec2c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/TestExplosionEffect.java",
+      "candidateClass": "jme3test.effect.TestExplosionEffect",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "38f9b28d986e5823674a316949fca1eb53388af6ce93515a2ef8b60909880c3a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/TestIssue1773.java",
+      "candidateClass": "jme3test.effect.TestIssue1773",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a2b3077c429a65458755156e6098ce6f015fd1b6c79cf8125774d50fdf9909de"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/TestMovingParticle.java",
+      "candidateClass": "jme3test.effect.TestMovingParticle",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "cdee880e2a6c9167584335a5d0b649dc36d1ba32b34024655e374ece0312ea01"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/TestParticleExportingCloning.java",
+      "candidateClass": "jme3test.effect.TestParticleExportingCloning",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5cfc3d7e6a532c44297d47de1008972d6230652aa1332f6b9baf76f0920a9784"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/TestPointSprite.java",
+      "candidateClass": "jme3test.effect.TestPointSprite",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0694d601ffec10a519ccd5e1f7d959ec9b0faa8acc0cce92a7dff6d10258a691"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/TestSoftParticles.java",
+      "candidateClass": "jme3test.effect.TestSoftParticles",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9ee7599f25edc67d8da5f4cee9248ee3a88e14838ac1544957ec8a90ebc7007b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/VectorEffectGroupTest.java",
+      "candidateClass": "jme3test.effect.VectorEffectGroupTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "94570f9ce4ab241da60db614083e2da3cfe23e73d2c8b59cb085745999913d96"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/effect/VectorEffectSimpleTest.java",
+      "candidateClass": "jme3test.effect.VectorEffectSimpleTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b93f75e1b9b0e7f66ff3308d14fcbaeff97e27fd7b3cea6929f2976b9e00cdce"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/environment/TestEnvironmentSourceCapture.java",
+      "candidateClass": "jme3test.environment.TestEnvironmentSourceCapture",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1c8e8e9f17d2307a657b3a423d52f0950bda89f11f91df6829216c161ab736c9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/environment/TestSkyModels.java",
+      "candidateClass": "jme3test.environment.TestSkyModels",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bb695c0a84b5f00e5b2765a6fba4b5b1ab169f528e2296fa16bbbd9937d356d6"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/environment/TestSkySunStability.java",
+      "candidateClass": "jme3test.environment.TestSkySunStability",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1e3a3ac17da8d30d902a01b2e3e87e244fb1a0adf436622419724053f3b3798b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/export/TestAssetLinkNode.java",
+      "candidateClass": "jme3test.export.TestAssetLinkNode",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "67ae4f4ff78bc0a96ed36aa57d3c59fd886c08dc1c8a5f88e786194aae8674b2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/export/TestIssue2068.java",
+      "candidateClass": "jme3test.export.TestIssue2068",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "21cd6d6cec70c5bb03620e5ee61b5287cf9e887503d26731d9a69a755b18c5a2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/export/TestOgreConvert.java",
+      "candidateClass": "jme3test.export.TestOgreConvert",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a5896e7b4b6cc6b5ec5738113827be02b38cf7b1cdd9a735f2d72d035afdf52a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/games/CubeField.java",
+      "candidateClass": "jme3test.games.CubeField",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "92e308046681a44fd5cd25fb3d187e37fa6b446e140e5cae2a057b04d00f7522"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/games/RollingTheMonkey.java",
+      "candidateClass": "jme3test.games.RollingTheMonkey",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7ed95c541f1a58fd36e97e883dd9611fe54a9dca4c1f170df33455cc7edc6465"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/games/WorldOfInception.java",
+      "candidateClass": "jme3test.games.WorldOfInception",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b8e2a4ad0284338996fe3a407d8366acf374898b88f455462cccf4af1ff66472"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/BakeGpuDrivenLods.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.BakeGpuDrivenLods",
+      "baseClassHint": null,
+      "sourceSha256": "031d27f9ce4ce61020255b5a109d9c8f683d1490fe5c0690ec5c6ae0def486da"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestBindlessRendering.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestBindlessRendering",
+      "baseClassHint": null,
+      "sourceSha256": "c7aebae5ecfa3abcc1e7b31829d119ba469b0595e310ecc828359110a215a0ab"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestCommandCompaction.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestCommandCompaction",
+      "baseClassHint": null,
+      "sourceSha256": "a84b5c428315d03c1f1d62739f787cd1df82b9e2ecc24b1fffe8e35c67e2f021"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestGpuDrivenPerformance.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestGpuDrivenPerformance",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2c94115ee8c51c2403a08a4f276f978dd5c0077f520661f9d837f6e2c8cf44c9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestGpuDrivenRendering.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestGpuDrivenRendering",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2d85a73efab4c63b2f908ef9b868e43a7a56ae7cc0b85c2f0db94259537e516d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestGpuSceneInstancedNode.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3c51aef62b1c78bb1100b6805422e8714f34322562f8cb86c83913c37a9edf83"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestGpuSceneSettings.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestGpuSceneSettings",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bfe00ce5619437c00ee4380f0642e1025e1be1f372ff592b7615afae7a8f5701"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestGpuSceneStreaming.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestGpuSceneStreaming",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "fff1e77d1d1cab6b151696e9d5498283580112359b073505f1bb8846bd0c93ca"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestHiZOcclusion.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestHiZOcclusion",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a31f3078d92a4a30099abaf6598ad5fbee790fc0888b5c770094797c678a9134"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestMaterialMerging.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestMaterialMerging",
+      "baseClassHint": null,
+      "sourceSha256": "b78427d759a979190b95258dd120e758dfc6092712e01e199ba781d2de05b65d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gpuDrivenRendering/TestMultiDrawIndirect.java",
+      "candidateClass": "jme3test.gpuDrivenRendering.TestMultiDrawIndirect",
+      "baseClassHint": null,
+      "sourceSha256": "1db4cbb2bfe04fd237bbca7cfe987bfdb81e43e74f4343acdd208e37131ab6e2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestBitmapFont.java",
+      "candidateClass": "jme3test.gui.TestBitmapFont",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e4e6f9eb16a1e7008de093cf2347d49dca2753f8e35821bed02c09651d0900dc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestBitmapFontAlignment.java",
+      "candidateClass": "jme3test.gui.TestBitmapFontAlignment",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d9005a6ed7c5e604640689ed777d324f83b27d83e2ed0adec6366db852dc1ddb"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestBitmapFontLayout.java",
+      "candidateClass": "jme3test.gui.TestBitmapFontLayout",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b9001e41afa56131d639715bb3efa5d33bd724890e624c49d4bdabeb26b81fcb"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestBitmapText3D.java",
+      "candidateClass": "jme3test.gui.TestBitmapText3D",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bf59909d1e9569719c6341561adc8dc0df04973b4c11d911822aa7e8e4ceff4e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestCursor.java",
+      "candidateClass": "jme3test.gui.TestCursor",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "67f789210fa61bf25d470c0482962b91c7e39f96f18bfbb9199d379b70a1795d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestOrtho.java",
+      "candidateClass": "jme3test.gui.TestOrtho",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8a8ca93375a568a1009be2a29a64345c68a81b66eab435a742c4dbe3bda5bc98"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestRtlBitmapText.java",
+      "candidateClass": "jme3test.gui.TestRtlBitmapText",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "44e2db1eb18bf758b06bdedab1f9ece1d7f88dee5ff00b34b0854016b81811db"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestSoftwareMouse.java",
+      "candidateClass": "jme3test.gui.TestSoftwareMouse",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e1c27f500b4b6f1e836fcc97a1dc23c3aea6bc0779f91fb57e58e9a00ebee8ed"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/gui/TestZOrder.java",
+      "candidateClass": "jme3test.gui.TestZOrder",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "db9aeeaa3f606f53e4bb3886a2067ec586fa3eaa2a8db15444ba2561b760613e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloAnimation.java",
+      "candidateClass": "jme3test.helloworld.HelloAnimation",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "851e707ace5df0a5627c85eb92157d1293659b9bfa6168513bb53cd423401ec0"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloAssets.java",
+      "candidateClass": "jme3test.helloworld.HelloAssets",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1424b7337d20cc5b7ba3c32a05729a6f7e5e19eb5d7468325d552d271b75d5f8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloAudio.java",
+      "candidateClass": "jme3test.helloworld.HelloAudio",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "15054fbc615527f134e889dcf9b33be8ed6bc3f372b222353e8cb39c995e14a1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloCollision.java",
+      "candidateClass": "jme3test.helloworld.HelloCollision",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "137a1fdfba914a517bd6dcc383b84086eed3900b122b1edb10890c296045b87f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloEffects.java",
+      "candidateClass": "jme3test.helloworld.HelloEffects",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9268d5b51d978c6e169b1820ab80c2ec67802ddbf4ad77b7c0088192ba5a9838"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloInput.java",
+      "candidateClass": "jme3test.helloworld.HelloInput",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d70d303962eb62d2ec920896572e86d19b02b34b283d747474b7fa3e5d3c6812"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloJME3.java",
+      "candidateClass": "jme3test.helloworld.HelloJME3",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f435a6e90ff118c53901703bb5b8314c6d77ff336cc8379929de041d80f009b7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloLoop.java",
+      "candidateClass": "jme3test.helloworld.HelloLoop",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e54e3d1b2e32b73131ac22356aeebe706009586ccc8c93e5c9c7bec0a7c414f7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloMaterial.java",
+      "candidateClass": "jme3test.helloworld.HelloMaterial",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d840abbb478adb5ace9a3f513a8090c7fa62a120484f6653a98ae8bc062778da"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloNode.java",
+      "candidateClass": "jme3test.helloworld.HelloNode",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3e908452cbdde734e9818378e4ea2f4c7451cab5e59a9476968ab34576501457"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloPhysics.java",
+      "candidateClass": "jme3test.helloworld.HelloPhysics",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3978326b81a87a2ea73d4191903ff7f4c31de4f0ea14ec982eec59f385419b3c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloPicking.java",
+      "candidateClass": "jme3test.helloworld.HelloPicking",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d12c1230c230dcefae970b68b4eeb0293d2c3c59f3b196e4f593859909ea9f23"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloTerrain.java",
+      "candidateClass": "jme3test.helloworld.HelloTerrain",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d992317d56f84bfc5354e2ac776c567b0fd2a56021c0c9806d616c7ef4f91158"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/helloworld/HelloTerrainCollision.java",
+      "candidateClass": "jme3test.helloworld.HelloTerrainCollision",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8bb5a9e9fe91f9774f30b5289f4b9c07043affe71c115d4196ea4e4405db2078"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestCameraNode.java",
+      "candidateClass": "jme3test.input.TestCameraNode",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a66da540386064349c3e3dd91002534295281f3ff235c7881d57e820bfaaeeb2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestChaseCamera.java",
+      "candidateClass": "jme3test.input.TestChaseCamera",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "cb2d57ba4c589ccb3f8344e20cb1e15ce8fc9715a9cec18e98bdaa84d9a09719"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestChaseCameraAppState.java",
+      "candidateClass": "jme3test.input.TestChaseCameraAppState",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e458e9a1911fcfdfadf1b660233cb1d4c8ee1d1de5726fcef4520208be2d5f79"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestControls.java",
+      "candidateClass": "jme3test.input.TestControls",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5d75d0385b606fbf09abbb968c021a8e7bf4342e5163242742299bc9a69b5d9e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestCursorVisibility.java",
+      "candidateClass": "jme3test.input.TestCursorVisibility",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "4c4207795ca8b6bdfdc4cf867b9696ef9bf6b27cd70063143c9d44affe5b28a2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestDeviceRumble.java",
+      "candidateClass": "jme3test.input.TestDeviceRumble",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b8a2d193d462c6c36516814741ca80f436f962107750fd50624d55952c658088"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestIssue1692.java",
+      "candidateClass": "jme3test.input.TestIssue1692",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "08f3240dd6a65577dcc49f22eddf187cf244bf8f1d0c4ee30b0a86130507ade3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestJoystick.java",
+      "candidateClass": "jme3test.input.TestJoystick",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ee113e02ce7a1744bea6dd6e610e73ab2f6e3e0747fbe13aa7101260e2e92fdc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/TestVirtualJoystick.java",
+      "candidateClass": "jme3test.input.TestVirtualJoystick",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1e15aee23b2cb1c240119f9ca981825c81b892ab671a72c33b8ea21c129f6e70"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/input/combomoves/TestComboMoves.java",
+      "candidateClass": "jme3test.input.combomoves.TestComboMoves",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "007eebcd3663517464f3fa70d5f445d11a53dda0da60416d7af3c743477d5395"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestAutomaticSceneServices.java",
+      "candidateClass": "jme3test.light.TestAutomaticSceneServices",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bd4e50a5ec7462dd34e24d2d2a44cde347d6ccb5be48f14c5c92766e3824c27c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestBakedDirectLightmap.java",
+      "candidateClass": "jme3test.light.TestBakedDirectLightmap",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "748a7d597f8dbc5de07f25fd9c3c04e3566af1b36dab4bfce40ceca0a8bc9a6d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestColorApp.java",
+      "candidateClass": "jme3test.light.TestColorApp",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "305f9f6c1b9558861fc2154cb6346e71369820297a031b4598fbfe101eb3a290"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestConeVSFrustum.java",
+      "candidateClass": "jme3test.light.TestConeVSFrustum",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "62610ec7a03baba698abd8cf57c64339731fff89f7e94cf5079a82772a3310da"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestDirectionalLightShadow.java",
+      "candidateClass": "jme3test.light.TestDirectionalLightShadow",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "4a439a9d69bfac67a7b0df0693ce079b6ea91914c15660dc41d202c152303d9d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestDirectionalProbeLightmap.java",
+      "candidateClass": "jme3test.light.TestDirectionalProbeLightmap",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d87f15215b10f98d1dd95e557d0e0630d78b0997b6ce1297e649feca63dbbe2b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestEnvironmentMapping.java",
+      "candidateClass": "jme3test.light.TestEnvironmentMapping",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "80a39b0cb806f8f1fd1e59cb10c9f35a1ea838dbd498f6ccd327d07b65d46c84"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestFoliageMaterials.java",
+      "candidateClass": "jme3test.light.TestFoliageMaterials",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "029636a049e986e06a67d42680300829f7b4b374666823b2a735383734de9e83"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiAdaptiveProbes.java",
+      "candidateClass": "jme3test.light.TestGiAdaptiveProbes",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "fc598cf8230ef0d7212e51aa641a3b7225c3266e77a047317da187abf987bcc6"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiBrickStreaming.java",
+      "candidateClass": "jme3test.light.TestGiBrickStreaming",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f148fb3f24c9c734dd542bebd10487c8a7c9c8d690bc0fa8bfb9f246a17278a7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiEnvironmentSpecular.java",
+      "candidateClass": "jme3test.light.TestGiEnvironmentSpecular",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "fd768e92ceb44408c8ba5829d99dd250398a19302265db0d3c681a051c0639c6"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiMultipleBounces.java",
+      "candidateClass": "jme3test.light.TestGiMultipleBounces",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "070ae3c66f91d500164397aedc36a5d4f1f302ce78b8f45d6ee34573b2807439"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiPagedStreaming.java",
+      "candidateClass": "jme3test.light.TestGiPagedStreaming",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "318164c4094ee6736e950ff3aa20cafe83fe6fdcc242bd89ab87749db074bcd9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiProbeCellContinuity.java",
+      "candidateClass": "jme3test.light.TestGiProbeCellContinuity",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "790fd39526218355b8f68c65c38657469790bdaf2f4854531a91f048ac549b51"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiProbeInterpolation.java",
+      "candidateClass": "jme3test.light.TestGiProbeInterpolation",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1d968b5e40a2d2195a194cab465a26a9ccc63127732c36031eed7399f9429e7c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiProbeProjection.java",
+      "candidateClass": "jme3test.light.TestGiProbeProjection",
+      "baseClassHint": null,
+      "sourceSha256": "07b8e784132626021b8824debc8d81669db6da507f2d7c8077a0f992b2d6514b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiProbeRegions.java",
+      "candidateClass": "jme3test.light.TestGiProbeRegions",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6b2d2a447608ac20c25d48107ca55362067991a604432edb8f73be8879b3c652"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiProbeShadows.java",
+      "candidateClass": "jme3test.light.TestGiProbeShadows",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "606a05e7a793b444126c12e3630e1d1cfe60d12a31ffaffee691978ed0376eca"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiProbeVolume.java",
+      "candidateClass": "jme3test.light.TestGiProbeVolume",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b3d446eb39d33f52219e003a6e36e4432a121506fd0b36cf22a0ea58f2ee41fb"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiSmoothBlending.java",
+      "candidateClass": "jme3test.light.TestGiSmoothBlending",
+      "baseClassHint": null,
+      "sourceSha256": "dd44eb45912de36c671a6164198b3337df0a15cf2477b45f87c8dd38058c6991"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiSpecularOcclusion.java",
+      "candidateClass": "jme3test.light.TestGiSpecularOcclusion",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "79b705d0bd3bd38ebf87485ac03d73848f2e79de93aff2b198ba8988396d5a56"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiSurfaceProbes.java",
+      "candidateClass": "jme3test.light.TestGiSurfaceProbes",
+      "baseClassHint": null,
+      "sourceSha256": "47b7ac3019f71cb56d12836d4d3e7e2b12270a47d886b9836515d2c35242249f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGiVisibilityFiltering.java",
+      "candidateClass": "jme3test.light.TestGiVisibilityFiltering",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "706e88858516a96a3fab85e6aa00bb89b057c6566661d1a0801c80e268661e2c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGlobalLight.java",
+      "candidateClass": "jme3test.light.TestGlobalLight",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "39ebae999dc4d94e6a46ffa7c45a1f128ece9db00bab0e5b8a86165e96209926"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestGltfUnlit.java",
+      "candidateClass": "jme3test.light.TestGltfUnlit",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "680591ba0b9aefa02645ef21cff38a4b92745e9a9d58806ef763d87641944a72"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestHalfResolutionProbeGi.java",
+      "candidateClass": "jme3test.light.TestHalfResolutionProbeGi",
+      "baseClassHint": null,
+      "sourceSha256": "91429549c4d65d039ed6764e2b28d9e4197a31fc167d2c332e4f712d963fdc6c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestIssue2209.java",
+      "candidateClass": "jme3test.light.TestIssue2209",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0012abd613e7e1fc0f40610363aa6721ea914a78da44c245942b5cf1fabf510f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestLightControl2Directional.java",
+      "candidateClass": "jme3test.light.TestLightControl2Directional",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2db24e1e58011253920ff18cf338e43d5e11d00b5efb399ae680bcacc387272a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestLightControl2Spot.java",
+      "candidateClass": "jme3test.light.TestLightControl2Spot",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6245c2e43228fbb503f412246616f757d1ef141aec05609eb4fc915ac3edf051"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestLightControlDirectional.java",
+      "candidateClass": "jme3test.light.TestLightControlDirectional",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6a5cccefa7610c1ce6db66717c5d8af729cce4c929d219697561aeac7e571147"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestLightControlSpot.java",
+      "candidateClass": "jme3test.light.TestLightControlSpot",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8d4746aecef84bff2f9e5f3b1660790a2bd83c7f67ba0413aeedf3cc51ccef1c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestLightImportParity.java",
+      "candidateClass": "jme3test.light.TestLightImportParity",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "403f8d9c6597f0717f0ae46c494d32a49d99b972785dcea24541cf0dcc60b55d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestLightIntensity.java",
+      "candidateClass": "jme3test.light.TestLightIntensity",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2e3cbd7f8daed04afaaf1fa541271ffddac68d20bd0e304eedd8c29bc7e84dae"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestLightRadius.java",
+      "candidateClass": "jme3test.light.TestLightRadius",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a9bb5513d60be0b386110d2e8fc67f19126108521c9af1d4141934c214a33c79"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestLightingFog.java",
+      "candidateClass": "jme3test.light.TestLightingFog",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7a2a57f68ef4cb0adb34bf447a2782ba3a4b506d37e97576371217c13f227a28"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestManagedShadowFiltering.java",
+      "candidateClass": "jme3test.light.TestManagedShadowFiltering",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c9b81d5d47232f66126dff065efe6900048d49b7c56f6aa861d9609df3ea01f1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestManagedShadows.java",
+      "candidateClass": "jme3test.light.TestManagedShadows",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f6ab0d1211bc5738390b3ae31fae10d745e5a90a5836283a5e3a17a3204905ad"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestManyLights.java",
+      "candidateClass": "jme3test.light.TestManyLights",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "032a357f9042d5fa7287063fb7f316de7b530d873e017e1a1a881f1d08352060"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestManyLightsSingle.java",
+      "candidateClass": "jme3test.light.TestManyLightsSingle",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5c718322c7f8e0b901ed685ffecae9675f4b3ab740e2a679ce445a893c1e4234"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestObbVsBounds.java",
+      "candidateClass": "jme3test.light.TestObbVsBounds",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c7eeea1ee4a6bba9a5121c6b998c45ed0bd55e2d43c893196ffa0aeefde44957"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestPointDirectionalAndSpotLightShadows.java",
+      "candidateClass": "jme3test.light.TestPointDirectionalAndSpotLightShadows",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e060e74c5cf72b63280cfb76506077a2eec50e4ac3f23da9e3ee52cf1d92cf00"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestPointLightShadows.java",
+      "candidateClass": "jme3test.light.TestPointLightShadows",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6d736fb5e3d57b520fddffb9e7e1ff09d11993d2a2cbc64be3700449accd841c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestPreintegratedSkin.java",
+      "candidateClass": "jme3test.light.TestPreintegratedSkin",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bbb7fb08eebb27ee5a1998225a5f824db1cf3c2862413f6b0a5c6848f4a035a2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestProbeLightmap.java",
+      "candidateClass": "jme3test.light.TestProbeLightmap",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9c65a8161287a67ed4a3b1b5d81ef4cf270a2ece4fcb877c47e29692ec88c48c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestSdsmDirectionalLightShadow.java",
+      "candidateClass": "jme3test.light.TestSdsmDirectionalLightShadow",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "cbeecd518871cb40b55d42215d579b9fb49a434645224407e7b41353a48682a6"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestShadowBug.java",
+      "candidateClass": "jme3test.light.TestShadowBug",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "fd30ba26e0677805b1f7f2c05bcd570970ab3237b3cd9d13a1cdc16a7f6a8e73"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestShadowsPerf.java",
+      "candidateClass": "jme3test.light.TestShadowsPerf",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "be09ffb5476200a235c49fa6e1b3ee502f7afe34d73cf06feb3ef4e720580a60"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestSimpleLighting.java",
+      "candidateClass": "jme3test.light.TestSimpleLighting",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c51b3323a21fd7cc40748ec6139556c6e1c97930a6d31d3d9fa51d56eaf8a969"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestSkinTransmission.java",
+      "candidateClass": "jme3test.light.TestSkinTransmission",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1d92728e5a926eb9758b124aefe3c46ecbab590fd32d8ee7071bfd0cf6a542c7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestSkyLight.java",
+      "candidateClass": "jme3test.light.TestSkyLight",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d2f2e03006c56b640a6d54f6f7622837367c6fc4423cb6a6645ae7e2e43d3ed1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestSkyVolumeComposition.java",
+      "candidateClass": "jme3test.light.TestSkyVolumeComposition",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "631ec43560479a1d6709730b078db430f2387b8fd82c3ec0a2c4dbf06b65bb00"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestSpotLight.java",
+      "candidateClass": "jme3test.light.TestSpotLight",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c970ee53ff3c8de7b2ec9ee4cb160af4ea81dad2f56e3b8a1feb19fdacc8acee"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestSpotLightShadows.java",
+      "candidateClass": "jme3test.light.TestSpotLightShadows",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "33c3fefcf0c4faf6ea71ba28114c86c53a1ac3937bed29d976468c286193964c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestSpotLightTerrain.java",
+      "candidateClass": "jme3test.light.TestSpotLightTerrain",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "37146ca67ee70d9c59dbb30f554fbf733f21fb802be2463d6105106e059d0d80"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestTangentCube.java",
+      "candidateClass": "jme3test.light.TestTangentCube",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "21c6712524dba7d2bcaca08fce6649cd64054ca1b7fd24cf43529493e3a0d1b8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestTangentGen.java",
+      "candidateClass": "jme3test.light.TestTangentGen",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0d40798e1b1cbee6e4e5762aa097685c595698a968d20433b67a1c8bc6a11a7a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestTangentGenBadUV.java",
+      "candidateClass": "jme3test.light.TestTangentGenBadUV",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6f5cb33fc8969dc81162192daa18a85cd61cb9fafd274133cf590fe4bc126171"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestTangentSpace.java",
+      "candidateClass": "jme3test.light.TestTangentSpace",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "74250776a802af34b7d5e87befcc3bc7da4291a2818921c90ebe6ea2c58c60f3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestTiledDeferred.java",
+      "candidateClass": "jme3test.light.TestTiledDeferred",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "897c6875b85e2a2e038c5fa425d25e46410cfdbeb34661c324ab83d6cc1f140e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestTransparentShadow.java",
+      "candidateClass": "jme3test.light.TestTransparentShadow",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "50a9850c55ca4ebcc27a60baebd4499a5d30bc6fb3f36eeced6a86a764e2774d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestTwoSideLighting.java",
+      "candidateClass": "jme3test.light.TestTwoSideLighting",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1c42271b800837fea76128faa95fd5a27f662d19c96c43a83c3d4707fbe98732"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/TestVolumetricFog.java",
+      "candidateClass": "jme3test.light.TestVolumetricFog",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6ddd680f1cecf171cb43687c41cc558d3b512e6ab280076b8535eb566de16f9c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/pbr/RefEnv.java",
+      "candidateClass": "jme3test.light.pbr.RefEnv",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "cb6cccae11365b6b70da2576bf54d985d1b2270cc455a839dcfefcc60600e226"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/pbr/TestIssue1340.java",
+      "candidateClass": "jme3test.light.pbr.TestIssue1340",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "332dae8a4bf7a7be492016f34f17698455738eecc8d94e02dc2744d69c66f4d0"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/pbr/TestIssue1903Compat.java",
+      "candidateClass": "jme3test.light.pbr.TestIssue1903Compat",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "31caebf4d05d531b4c45514d6bf6db4e2625b4e77e4d6e7e34a952593f814367"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/pbr/TestIssue1903Core.java",
+      "candidateClass": "jme3test.light.pbr.TestIssue1903Core",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "29012aa1e6e03483fcc1cf30d47bd134d6429da87359b7413609261941bc9a4a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/pbr/TestPBRDirectLighting.java",
+      "candidateClass": "jme3test.light.pbr.TestPBRDirectLighting",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ea94b2057b6b089551a05173d2084c7bd85acb5615b5c75dc308fe6fa9c68198"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/pbr/TestPBRLighting.java",
+      "candidateClass": "jme3test.light.pbr.TestPBRLighting",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e8d7ff5a4390b756a6ef71cd9a0e92c6350e71700491f9743cd014db7e52433d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/pbr/TestPBRSimple.java",
+      "candidateClass": "jme3test.light.pbr.TestPBRSimple",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d2e75d0e9b0b0afa4679f62b640d1e2564cc446adc942bcd6a00b6756c5449bd"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/light/pbr/TestPBRValidation.java",
+      "candidateClass": "jme3test.light.pbr.TestPBRValidation",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "fd056bae21de2ce98e08b0828893afad90f6234c04be5b1692986f5f6733a9c5"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestBumpModel.java",
+      "candidateClass": "jme3test.material.TestBumpModel",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2d7390062b21d90e7e2523fdfcc71d59dbc27e9f0fead9c439e59d5212809c59"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestColoredTexture.java",
+      "candidateClass": "jme3test.material.TestColoredTexture",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "fbd4f13607c56b2f12abe721ad80b79d4e51c94001a2314e79fb8c0e1df42283"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestGeometryShader.java",
+      "candidateClass": "jme3test.material.TestGeometryShader",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0d4d3074259be2d9ca0fe49d0a1aa5ff976d68161b924fa8e5fd447a22965383"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestLightingShaderNodes.java",
+      "candidateClass": "jme3test.material.TestLightingShaderNodes",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7bd5ddc9cf94dd59a822e17afa32692b56fa5cb5a0a0e8f8e5b59227bac8eaf0"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestMatParamOverride.java",
+      "candidateClass": "jme3test.material.TestMatParamOverride",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "77c9f1bcb5f4722b73a6af01489c18087bce73ecc9ed9c79d5c985a0a7aaf316"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestMaterialCompare.java",
+      "candidateClass": "jme3test.material.TestMaterialCompare",
+      "baseClassHint": null,
+      "sourceSha256": "0b24ef71299752cb61ca6d595ea89923bf8f095424af211a2d72c98856c68abe"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestNormalMapping.java",
+      "candidateClass": "jme3test.material.TestNormalMapping",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "485871f8c1e485f03994a2e91e89af43ba439a7c33e5fc56f2a52dd0e2260570"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestNormalMappingConsistency.java",
+      "candidateClass": "jme3test.material.TestNormalMappingConsistency",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f974917744a34c0c93131711db4c32eb4bedd4db786ac39be04939cef2576994"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestParallax.java",
+      "candidateClass": "jme3test.material.TestParallax",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1c09d300a216cebcf852c672133fd0ac50e87f4486392bacc9d0705d75637740"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestParallaxPBR.java",
+      "candidateClass": "jme3test.material.TestParallaxPBR",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "00ac7c62bdfd3d201616c7bcf8eb87de8a5d5dff2a9447d3f0faaa9bd51bb6cc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestShaderNodes.java",
+      "candidateClass": "jme3test.material.TestShaderNodes",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2e1cbaf70fe80a5ddd1b42e8eb97890b223d994e04675dd74e59892b4d63ff68"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestSimpleBumps.java",
+      "candidateClass": "jme3test.material.TestSimpleBumps",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3b39dd2e5358ac41311adcc83ba7e6924082c7037c18e6d09d35f68f17cf0b25"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestTessellationShader.java",
+      "candidateClass": "jme3test.material.TestTessellationShader",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ff3f0c15db666cc60cc71a1854af7f986040f2143f4917c387710b841ea06811"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestUBO.java",
+      "candidateClass": "jme3test.material.TestUBO",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "cfb95367e591db0f32e25f58e5c1db00fab0f6d6ebe8eae18193f9434a0e3dd5"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/material/TestUnshadedModel.java",
+      "candidateClass": "jme3test.material.TestUnshadedModel",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ab97b7d4aa6d2a016c9086e49ed4a76c2510f08b41a86ee4d7cedbe08d7778f7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/math/TestHalfFloat.java",
+      "candidateClass": "jme3test.math.TestHalfFloat",
+      "baseClassHint": null,
+      "sourceSha256": "f75811d8aad4ab1c24a554fd9c446fe84a25ae8aa542a786e5475f1d75754585"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/math/TestRandomPoints.java",
+      "candidateClass": "jme3test.math.TestRandomPoints",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "456ee3ebdd25e18cff18fb50578d59557d9116cc9dc2bec4b1f09c8352ff4039"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/TestGltfLoading.java",
+      "candidateClass": "jme3test.model.TestGltfLoading",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5c696ccec6d71130c36934c344a013ad3ff924708c7d009a97966ccaf76b38d3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/TestGltfNaming.java",
+      "candidateClass": "jme3test.model.TestGltfNaming",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5f54843ca341d331a3cbe0a4b922a4683859da4f670b9dcfac1236ca43b4cd92"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/TestGltfVertexColor.java",
+      "candidateClass": "jme3test.model.TestGltfVertexColor",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6d277a4c0cada51066b606c84308109b8da9529c1304458b9eb27824ce01ca42"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/TestHoverTank.java",
+      "candidateClass": "jme3test.model.TestHoverTank",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "081fc4cef96b207582b1b5d7cc22851e52699d9a74476af8e5140be4e7844d98"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/TestMonkeyHead.java",
+      "candidateClass": "jme3test.model.TestMonkeyHead",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7e24bf14b958d8f5972418f6309e29191970ae7ae99717554e5ef1a692fbb5a4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/TestObjGroupsLoading.java",
+      "candidateClass": "jme3test.model.TestObjGroupsLoading",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "172520975c9da713062c0f8ae1236a5af3ea11e984d5f9306bfe3fe53c3638dd"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/TestObjLoading.java",
+      "candidateClass": "jme3test.model.TestObjLoading",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "43ebbb6dcd418d177c74e83540372a6ffc923e565757c289d6ca59aa8de06f68"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/TestOgreLoading.java",
+      "candidateClass": "jme3test.model.TestOgreLoading",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "dae64ced2de2aeb0e6ce6f63c2ce75ec4ee70cc1c077f0f8f19ce8fadfa20640"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestAnimMigration.java",
+      "candidateClass": "jme3test.model.anim.TestAnimMigration",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "4cb925d2342670a2464951028923a4908ca02d77ecca73cdf56b51da03935800"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestAnimMorphSerialization.java",
+      "candidateClass": "jme3test.model.anim.TestAnimMorphSerialization",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "22937a1f2b284732f44967496ae7e1c676ea5d4aee926a9b4e7e6084d1ff1947"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestAnimSerialization.java",
+      "candidateClass": "jme3test.model.anim.TestAnimSerialization",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3fa7b0f71e875ed3c6d20655cabc61226eb95eebf8b7ed815e3607139b809e79"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestAnimationFactory.java",
+      "candidateClass": "jme3test.model.anim.TestAnimationFactory",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "74de04a8180c8a826082c3278b6cc97df28a7652838882295a743077cecf4c51"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestArmature.java",
+      "candidateClass": "jme3test.model.anim.TestArmature",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "84955b57e74294b52937b9172266e285d5326a0fe8310a097995ab30003d7200"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestAttachmentsNode.java",
+      "candidateClass": "jme3test.model.anim.TestAttachmentsNode",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "45185d541f0ea05a80ad1cb843148b892b5106a73e4bc84e944750595ad31ce4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestBaseAnimSerialization.java",
+      "candidateClass": "jme3test.model.anim.TestBaseAnimSerialization",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "408fda6b85a5dc95fc51861466836cb8a6749a52aee08e8adcb8b8c211d10963"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestCustomAnim.java",
+      "candidateClass": "jme3test.model.anim.TestCustomAnim",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "72789d7701165296bcce3dae359887fd6fa246b7f8f7f96204751b745b85af2f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestGltfMorph.java",
+      "candidateClass": "jme3test.model.anim.TestGltfMorph",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "542d3fc166dfd27c6a8f43f9241ecb22aef2406a4c3e83223f16edc29b1f36aa"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestHWSkinning.java",
+      "candidateClass": "jme3test.model.anim.TestHWSkinning",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "41774fad76cabf7b26142afa454760a534f3204424d1f8ff3b6868523f5848ed"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestHWSkinningOld.java",
+      "candidateClass": "jme3test.model.anim.TestHWSkinningOld",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ecdcf521cc0d1abd86e9d191d32f9521ebdf7deb04b1bc0a768939bfde432df1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestIssue1395.java",
+      "candidateClass": "jme3test.model.anim.TestIssue1395",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d805c35dd860a713c05837f298c087a27176bf92d49980bf6e1e91ed0ed71fbd"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestModelExportingCloning.java",
+      "candidateClass": "jme3test.model.anim.TestModelExportingCloning",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "68842bef5116db573968e812388dba554ba8975dad3dd27b1ba1b3a43d64eead"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestMorph.java",
+      "candidateClass": "jme3test.model.anim.TestMorph",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c5205c2d44a329ba48684eac740c7544a5788210d7ad0f90109adb488eca42ac"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestOgreAnim.java",
+      "candidateClass": "jme3test.model.anim.TestOgreAnim",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "031da8572d6f8249aedcfd558da973d7510af860c003c35fe0c0bc2c48b48d67"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestOgreComplexAnim.java",
+      "candidateClass": "jme3test.model.anim.TestOgreComplexAnim",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a1f94895d17702b2a233f31d2afc5b318c23b8264afc134d476fc37e7de0717e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestSingleLayerInfluenceMask.java",
+      "candidateClass": "jme3test.model.anim.TestSingleLayerInfluenceMask",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b0259b888472fe091ba4252b317081f8b2576d2277a2c1843ce1ab586870a6fd"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestSkeletonControlRefresh.java",
+      "candidateClass": "jme3test.model.anim.TestSkeletonControlRefresh",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e314943fa55f1fde5ed748475abf4738072d935fc2167183308bee9280cdfb64"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/anim/TestSpatialAnim.java",
+      "candidateClass": "jme3test.model.anim.TestSpatialAnim",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6c20b5ea5f955c3a06587720df399ad45aaf15090cc39f8767fcdf6fe1295ef0"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/shape/TestBillboard.java",
+      "candidateClass": "jme3test.model.shape.TestBillboard",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "656a2ce7bfa91e2105c5bfd4efcf1d1ee7f35a846a1e25b4cfe177d527c1c53a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/shape/TestBox.java",
+      "candidateClass": "jme3test.model.shape.TestBox",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "06cbed97f9f4a70c7f889be9ec208df2cb84249a328dc95d9fb769d02782ad7b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/shape/TestCustomMesh.java",
+      "candidateClass": "jme3test.model.shape.TestCustomMesh",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "696a54741d09f375ef141f9a8eda0ddfd357ce210699999429d8594eb87248c1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/shape/TestCylinder.java",
+      "candidateClass": "jme3test.model.shape.TestCylinder",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2b00435dfdbdbc7b309045c2dc63016ac61bc3ad585fcd5494d6a29dd5ea0518"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/shape/TestDebugShapes.java",
+      "candidateClass": "jme3test.model.shape.TestDebugShapes",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "066637f28650a58e32a6ae9aaa65a72a353d18e0a352220cfd6601d66a1167f9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/shape/TestExpandingTorus.java",
+      "candidateClass": "jme3test.model.shape.TestExpandingTorus",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c8516ab0f20042911cab360afe94315820b2ddddf65f7a791a517241b559678c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/model/shape/TestSphere.java",
+      "candidateClass": "jme3test.model.shape.TestSphere",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "030b2f0c9929e8c30da73b7bd752de98cd2e5292d767722d6e80f4e6e4f06fa4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestChatClient.java",
+      "candidateClass": "jme3test.network.TestChatClient",
+      "baseClassHint": "JFrame",
+      "sourceSha256": "9510c5a320f2a8ed038d7d28052b0e6a6556a25a70a0c6d8485073417200111e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestChatClientAndServer.java",
+      "candidateClass": "jme3test.network.TestChatClientAndServer",
+      "baseClassHint": null,
+      "sourceSha256": "b2e2b7ffca3e5df614530ee76593da3d999bb0a3cbe23f2cb0e51fa13c6df8cf"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestChatServer.java",
+      "candidateClass": "jme3test.network.TestChatServer",
+      "baseClassHint": "AbstractMessage",
+      "sourceSha256": "89b5e538daf20239b534334ec0a0fa18b43db81c72afc160eacad46667023a4c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestLatency.java",
+      "candidateClass": "jme3test.network.TestLatency",
+      "baseClassHint": "AbstractMessage",
+      "sourceSha256": "ddbec41fd1ba04b6c1dc45874d9aef7adba2d2ab2e6862feef4d3eee4302ee92"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestMessages.java",
+      "candidateClass": "jme3test.network.TestMessages",
+      "baseClassHint": "AbstractMessage",
+      "sourceSha256": "1219f6053be5f7f4ae47a95c82aaf956e6d32c33201bddfefa9a9be764b9ae32"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestNetworkStress.java",
+      "candidateClass": "jme3test.network.TestNetworkStress",
+      "baseClassHint": null,
+      "sourceSha256": "a5261c3917a1f4b78877f62b5953455884c2eeee03ef70acafb54716740ed277"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestRemoteCall.java",
+      "candidateClass": "jme3test.network.TestRemoteCall",
+      "baseClassHint": null,
+      "sourceSha256": "828637f0ade54180f52c5d13bac68f558ad59ff4f5c7405142eb22b75628ff09"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestSerialization.java",
+      "candidateClass": "jme3test.network.TestSerialization",
+      "baseClassHint": "AbstractMessage",
+      "sourceSha256": "b00d10b877c2a3daf03b0d4df773d03f3d5a4c035dd29d944ac32eede330c7aa"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/network/TestThroughput.java",
+      "candidateClass": "jme3test.network.TestThroughput",
+      "baseClassHint": "AbstractMessage",
+      "sourceSha256": "9bf0cbb8cb074aec3a8e588bb02911b25731d4dd0f3e6acdf2a2e17fdfe2c760"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/niftygui/TestIssue1013.java",
+      "candidateClass": "jme3test.niftygui.TestIssue1013",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "faa3bf9aead4c87bc42eab9bbd8eddcf06cf1962a92b8e7a09e1d11ace1e4daf"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/niftygui/TestIssue99.java",
+      "candidateClass": "jme3test.niftygui.TestIssue99",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b35c6de7076fd3808a3ee7ff65f559e999b9e49b9d3468d4a2bb4446ed5a9b50"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/niftygui/TestNiftyExamples.java",
+      "candidateClass": "jme3test.niftygui.TestNiftyExamples",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "909398c2e36456657e0c31a74c0e3a7c5d03ba421bb78e2d390b659901c2dfd3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/niftygui/TestNiftyGui.java",
+      "candidateClass": "jme3test.niftygui.TestNiftyGui",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a1a4efe4f6c42255f1e6610b3024a749ccdde23147406aaf8b2b99e4b44dcc41"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/niftygui/TestNiftyToMesh.java",
+      "candidateClass": "jme3test.niftygui.TestNiftyToMesh",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6c72f215637c70896bea77697aad83473f0326726a1bd177425fafd99e99af59"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestAwtHdrPreview.java",
+      "candidateClass": "jme3test.post.TestAwtHdrPreview",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0d6e45b1b4ac3cbde8ac71b9c3947893e409fe66b2a88d533b6f663242283179"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestBloom.java",
+      "candidateClass": "jme3test.post.TestBloom",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e2672b167bcd3e07c1e3cd43b54188a3d115fc00c7bef073d2429a11adbdee95"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestBloomAlphaThreshold.java",
+      "candidateClass": "jme3test.post.TestBloomAlphaThreshold",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b6b1bdfe4dfe1c6e16ae6d117ce1e48cc9526e41da54720a7e4a5c2b7259ca76"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestCartoonEdge.java",
+      "candidateClass": "jme3test.post.TestCartoonEdge",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9982dc3bc333d2ada906ae7337848ed2c10469ea2ae7512fbe8b3db454ff904c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestCinematicPostProcessing.java",
+      "candidateClass": "jme3test.post.TestCinematicPostProcessing",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2e3fcfa711bac117e5a4e026335f9a109e154aa112b9bc751b544aeca95f7059"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestContrastAdjustment.java",
+      "candidateClass": "jme3test.post.TestContrastAdjustment",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6d8313fc749152ca8b262acfbb2e5df3588c7a865924a65278dcef73c1ec10e9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestCrossHatch.java",
+      "candidateClass": "jme3test.post.TestCrossHatch",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0e0b0c585854338802f1809f6f8b3db91738431865a10f530e15b764e2059a46"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestDefaultShaderOutput.java",
+      "candidateClass": "jme3test.post.TestDefaultShaderOutput",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "657811b24ee7bb9364beb93e4d62bd29afbc6aca55e4677aa33e35d1b72066cf"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestDepthOfField.java",
+      "candidateClass": "jme3test.post.TestDepthOfField",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b2fba02282e73a5e9e3486c88328c024eb6ccc1023bc20acca1cd2f552635e3a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestExposure.java",
+      "candidateClass": "jme3test.post.TestExposure",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "62d883992f545e90eced4105d552c901675238f4e27247d509907cbf5b299b9b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestFBOPassthrough.java",
+      "candidateClass": "jme3test.post.TestFBOPassthrough",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "48161fc8a51e86ea18e10f929d2b94da56f0885a6577082725476285bf6fb039"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestFog.java",
+      "candidateClass": "jme3test.post.TestFog",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2b959aea10f5e9f53db25982b9993c9add9b9320dc47df7e173b4a027342e6a7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestFsr2Backend.java",
+      "candidateClass": "jme3test.post.TestFsr2Backend",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b4f27f6e83785785ecd13a1e33163a9fa39c14788bda8986e5acd6e90ec57498"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestHdrDisplayOutput.java",
+      "candidateClass": "jme3test.post.TestHdrDisplayOutput",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3a3e175737077261d5d78a74b14dc89f142c46fc4f588d96a64311b246fcf79a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestHistogramFilmPostProcessing.java",
+      "candidateClass": "jme3test.post.TestHistogramFilmPostProcessing",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8573355a3dca64e1605acb0ee46ed34f597bf22808348e88c2f4a06995c249a4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestIssue1798.java",
+      "candidateClass": "jme3test.post.TestIssue1798",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3bdd989576af9ea200c22f5620c5ca3af47db3344cf766b4b2905ada82f218a8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestLightScattering.java",
+      "candidateClass": "jme3test.post.TestLightScattering",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0f437c64d0ed02d4929c1f108979c78693cdcd4f964bff9b141e4ec403c0130f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestMultiRenderTarget.java",
+      "candidateClass": "jme3test.post.TestMultiRenderTarget",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ef1158d6ad28aef3657c5fc827da867dc06b467a96764a06f8af07b5df048fbf"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestMultiViewsFilters.java",
+      "candidateClass": "jme3test.post.TestMultiViewsFilters",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "943fae3a05891a497a06344b47dfdce87f3a3998e90b964203148ef3efefbe62"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestMultiplesFilters.java",
+      "candidateClass": "jme3test.post.TestMultiplesFilters",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "68aee01477cb06f2d76c85048dcc5083f342ff66ce898da8c645074b54c6b5c8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestPostFilters.java",
+      "candidateClass": "jme3test.post.TestPostFilters",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0e5a2e7a991ba995b5371a13a23ad0db3631b810712a84d480b00bfa73e38b53"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestPostFiltersCompositing.java",
+      "candidateClass": "jme3test.post.TestPostFiltersCompositing",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1853954b8a189cb36d27beb668da1e7216cfff739fe88ea4a8b77640f6cc8bf1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestPosterization.java",
+      "candidateClass": "jme3test.post.TestPosterization",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "831f9b2daf0b385929f25048feed826342521a78a00ac4265cf98c20b456e14d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestRenderToCubemap.java",
+      "candidateClass": "jme3test.post.TestRenderToCubemap",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d8a1e595eadd8480499bb468c6e79193eb678e962c9fe15d71c2a6f3fd260223"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestRenderToMemory.java",
+      "candidateClass": "jme3test.post.TestRenderToMemory",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ffcb0a518fe0e29fc01ed27ea848cab6a592668ad64030d796906f21c4105523"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestRenderToTexture.java",
+      "candidateClass": "jme3test.post.TestRenderToTexture",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ed6b20063725f5730644b190baa6417f32590c8b4b254aac0ddb028491794a39"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestSSAO.java",
+      "candidateClass": "jme3test.post.TestSSAO",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e4e2825cf9f91ac3444bea06f3c5d32dd059cd575169c6084faf91232d978ddf"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestSSAO2.java",
+      "candidateClass": "jme3test.post.TestSSAO2",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "61b105342d4e69e95ed4e0ca99a440a7da64352ee2a10377cb661b98ac9c25b3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestSoftBloom.java",
+      "candidateClass": "jme3test.post.TestSoftBloom",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3c1743e0d789b4b00acb8780365a6a16ac47e4c5e92f434484055154860e79a8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestSrgbPresentation.java",
+      "candidateClass": "jme3test.post.TestSrgbPresentation",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2c593c6f0228822b5e843c174cc7ad9cde8f690d7a0ff5130e4d4b7bed4620bc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestTemporalAA.java",
+      "candidateClass": "jme3test.post.TestTemporalAA",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d15bf9f8c9d7547e3f9cba0f7796761f3d22f848bf6fa6af618852d86430e211"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestToneMapFilter.java",
+      "candidateClass": "jme3test.post.TestToneMapFilter",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bc6a1c0a68fa444efee9b34731f836467b2f16d7c33a8b922fa8dbe701b13999"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestTransparentCartoonEdge.java",
+      "candidateClass": "jme3test.post.TestTransparentCartoonEdge",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "484ffb809fd1efee267296b107eabce5a733556264672a06d57048e1693d13fe"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestTransparentSSAO.java",
+      "candidateClass": "jme3test.post.TestTransparentSSAO",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bc90dda267aa3e12ca5a62a8bf34a91bb107ffe588d21bf34a8bef28fc3670f7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestUpscaling.java",
+      "candidateClass": "jme3test.post.TestUpscaling",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "22eedc289b145dc092a392efbee049b461c09e63faa2f68387461b76078c38c6"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/post/TestWorldSettings.java",
+      "candidateClass": "jme3test.post.TestWorldSettings",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "09fb4a2d638e1a54c5fb6c04c2a53cadb4fc024b27fa63e915f7bc7d9de3d664"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestAlphaToCoverage.java",
+      "candidateClass": "jme3test.renderer.TestAlphaToCoverage",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1dfb9a3e20a46e3de3b1d91b84ac5462670f6ef0adbe63ec5ea448d36951e9ff"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestAspectFov.java",
+      "candidateClass": "jme3test.renderer.TestAspectFov",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7d6d60251d567f6930ded5835950dfd6d078eadf13cb4f5f3b56609a4bd79c6f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestAspectRatio.java",
+      "candidateClass": "jme3test.renderer.TestAspectRatio",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0b4c135238618a7be5d8afa4508985505267dc685f49065dba777b09f708d854"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestBackgroundImage.java",
+      "candidateClass": "jme3test.renderer.TestBackgroundImage",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "426a7df97234bcd12ce307a3544315e93d032bceee8d4e44b43394558992c6db"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestBlendEquations.java",
+      "candidateClass": "jme3test.renderer.TestBlendEquations",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7476650d03078f4c28dc809194b5384bbae7ab27312f298fac4c31567d4f1f2b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestContextRestart.java",
+      "candidateClass": "jme3test.renderer.TestContextRestart",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "aee806f9455c0156360ff906ae93a9d22d5ea338ba6b5f1fea78fcd8b6fcc7db"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestDepthFuncChange.java",
+      "candidateClass": "jme3test.renderer.TestDepthFuncChange",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "09daa40e06272c4545647b9f8b182cdf65f7e66c6f39435aecb0a7bfb17c1dd8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestDepthStencil.java",
+      "candidateClass": "jme3test.renderer.TestDepthStencil",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7d72212a6052f7df370b119111d665ac19d5a6722d9a0412dce09e7265d22d3e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestGlesMsaa.java",
+      "candidateClass": "jme3test.renderer.TestGlesMsaa",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5217b65a5158f9c1196613d42589ad68fbcb42fd11fec87f04278785b809c4ab"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestInconsistentCompareDetection.java",
+      "candidateClass": "jme3test.renderer.TestInconsistentCompareDetection",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "400176bc87a9e3d2f12d9fe6f7c0d9a7a943ed4a923a3f9c27133d6febcf8ff5"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestIssue2011.java",
+      "candidateClass": "jme3test.renderer.TestIssue2011",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "50a8c95cf55d506a6cdc22f3c08c66cb637b640dcb8fd7b9d5717bb1f635cf17"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestIssue37.java",
+      "candidateClass": "jme3test.renderer.TestIssue37",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3daaa43801ba01ee5054a4d5bba6e4ebf76e99bdc157f6f6ed206d358ec8c7a4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestIssue798.java",
+      "candidateClass": "jme3test.renderer.TestIssue798",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "811d9a8cc8c7ce5fb60c765e4afcca0145785fb2652dc506b561461e6fc09ec9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestIssue801.java",
+      "candidateClass": "jme3test.renderer.TestIssue801",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "05375037c996d55d0cf0782eea95cae2e271f42ac91117d05f634f55f2c9e6f3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestLineWidth.java",
+      "candidateClass": "jme3test.renderer.TestLineWidth",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c5d69acf2d3b30da40c271ff8983306f294a04f1992d4110923f1ddbf320c186"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestMultiViews.java",
+      "candidateClass": "jme3test.renderer.TestMultiViews",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8fa58ba64ecfe1bd652fc4564cdbdd95b733088312664a1f54263d38d1baeb2b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestParallelProjection.java",
+      "candidateClass": "jme3test.renderer.TestParallelProjection",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "77857368264a0b30935cf465ceaa64cd4f37dabe00183b63a00202428246a387"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestRGIResources.java",
+      "candidateClass": "jme3test.renderer.TestRGIResources",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ed95d913ebfeba472a394a5b96cf5806d94b8e6261e807d7f7f46fa2b914d56c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderer/TestSplitScreen.java",
+      "candidateClass": "jme3test.renderer.TestSplitScreen",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d78d8fa2892bd3da0f79729e77af9e87dba1da0ceb401556bf99e79af47aa5d1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/BenchmarkTiledDeferred.java",
+      "candidateClass": "jme3test.renderpath.BenchmarkTiledDeferred",
+      "baseClassHint": "TestTileBasedDeferredShading",
+      "sourceSha256": "4d8135ab6cb9840d8d00938f3354c3a39d0cdf86ad3c5c2f67329f0e5645bc4b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/RenderPathSmoke.java",
+      "candidateClass": "jme3test.renderpath.RenderPathSmoke",
+      "baseClassHint": "BaseAppState",
+      "sourceSha256": "196f2fb66a0282bc0ad2434a904637243a3aaa642e867dc7eeb0aa894505aecd"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TerrainTestAdvancedRenderPath.java",
+      "candidateClass": "jme3test.renderpath.TerrainTestAdvancedRenderPath",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "05174a90111decf0b100d5eb7a45357ebfb63311151d6d982c78b9b6b4af7672"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TerrainTestAndroidRenderPath.java",
+      "candidateClass": "jme3test.renderpath.TerrainTestAndroidRenderPath",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "8e35d0fb2f47ac92a6de1c8d12b894bf1da6730759922ddf825de7f4200aece8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestDeferredFeatures.java",
+      "candidateClass": "jme3test.renderpath.TestDeferredFeatures",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "5871820ebd11e72ed700d21f42fc44333a3b4e4c854023ae4eab002db88020e1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestDeferredPBRShading.java",
+      "candidateClass": "jme3test.renderpath.TestDeferredPBRShading",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "6f8dada8b185b02b7dd952d7488253b12808f19daef67bf3b9c6b5a8774c2f41"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestDeferredShading.java",
+      "candidateClass": "jme3test.renderpath.TestDeferredShading",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "99b5cafc424a4d1eddd095d0dfd7835dd408ff458d3f1bd715818212afb8ceec"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestDeferredShadingPathShadow.java",
+      "candidateClass": "jme3test.renderpath.TestDeferredShadingPathShadow",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "cc77cc5aad4d0d183d49824bf808819e25f9d418fe142c0fafbbffabe7d26e7c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestDeferredTerrainFeatures.java",
+      "candidateClass": "jme3test.renderpath.TestDeferredTerrainFeatures",
+      "baseClassHint": "TestPBRTerrainRenderPath",
+      "sourceSha256": "24319e61b768a14766e2286410a82a17224a3ee5bdde4198763c2bc331333c4f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestDynamicFrameGraph.java",
+      "candidateClass": "jme3test.renderpath.TestDynamicFrameGraph",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1cdd1fa62180b2a0b91df922396009da147ea5e1091f713ea7c0bc428e48ae12"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestEngineFrameGraph.java",
+      "candidateClass": "jme3test.renderpath.TestEngineFrameGraph",
+      "baseClassHint": "TestDeferredShadingPathShadow",
+      "sourceSha256": "9cbc970c01893babdeba379d7e03e2b1a0adfdcbdfa50d259ea9d441d5c30d20"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestFrameGraph.java",
+      "candidateClass": "jme3test.renderpath.TestFrameGraph",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "e9ef922e3e23bf7a3f086ec46d94776ca8ffbf484716fca9fb79eba7403ab331"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestFrameGraphFilters.java",
+      "candidateClass": "jme3test.renderpath.TestFrameGraphFilters",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "decf0d4f17d11d1cb5c42f2c034b03ebb1535d67a36548e47d679a156f687e00"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestFrameGraphVersions.java",
+      "candidateClass": "jme3test.renderpath.TestFrameGraphVersions",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "cdeb30c43626866436c2e76ce6eca47323735a44b3d1a853ec6f446ef75689f3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestPBRTerrainAdvancedRenderPath.java",
+      "candidateClass": "jme3test.renderpath.TestPBRTerrainAdvancedRenderPath",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "0eb28678ed9d4c8085862f80aa9b410f552b8f0524a890eadb9b5843fb99dc93"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestPBRTerrainRenderPath.java",
+      "candidateClass": "jme3test.renderpath.TestPBRTerrainRenderPath",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "acadb402eb6d51dce75df690c41621b393f5cbcde751a17af84d3ad9257dcac9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestPbrDeferredParity.java",
+      "candidateClass": "jme3test.renderpath.TestPbrDeferredParity",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5b53fc7ba3757eab454f8cdd7d96287b5fcd2cc0149bb47d83b3dfdc9399e10f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestRGIRendererParity.java",
+      "candidateClass": "jme3test.renderpath.TestRGIRendererParity",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3f1e88f194dfcd6d1005722d0fef05ec1eb8ff16c5a4e466b7078a0f5c5e5281"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestRenderPathChanged.java",
+      "candidateClass": "jme3test.renderpath.TestRenderPathChanged",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "39d1a7bc5187102c64b21c9e20b190d894f4a40aba7632678a49da96e9e7c44c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestRenderPathIsolation.java",
+      "candidateClass": "jme3test.renderpath.TestRenderPathIsolation",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "868b50eafd6015e313545d5bcd443142fbf06a089670538a8c62da1337196031"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestRenderPathPointDirectionalAndSpotLightShadows.java",
+      "candidateClass": "jme3test.renderpath.TestRenderPathPointDirectionalAndSpotLightShadows",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "4b28723864787dce7fc7e8e2bc610ddab1416a4ad479d92eaad95c9e6a4cf744"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestShadingModel.java",
+      "candidateClass": "jme3test.renderpath.TestShadingModel",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "56eb842f2c2a6e45c262f7e1c3b09f0005dbc789d3c17cd2010b429b630b620e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestSimpleDeferredLighting.java",
+      "candidateClass": "jme3test.renderpath.TestSimpleDeferredLighting",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "ed64b99babed9c222c960df3109e355f1ddf57163c49acbab53b69fad34a3d1b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/renderpath/TestTileBasedDeferredShading.java",
+      "candidateClass": "jme3test.renderpath.TestTileBasedDeferredShading",
+      "baseClassHint": "RenderPathExample",
+      "sourceSha256": "4520e656620120ae3c071095222d0527810c88f3cf6eaea69825276b4b16913b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/TestLineWidthRenderState.java",
+      "candidateClass": "jme3test.scene.TestLineWidthRenderState",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "faab4c69fc152410fe0f9612cee49dd7323c8800c19abfbae0212451e7e21b46"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/TestRefreshFlagBug.java",
+      "candidateClass": "jme3test.scene.TestRefreshFlagBug",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "918bbd7e364aa8c9ad98651edb612534a73fa5f975f9de130e72ce9eb1f213c5"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/TestSceneIteration.java",
+      "candidateClass": "jme3test.scene.TestSceneIteration",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c8aa5df3464ec9b539bbbc06dc01e8542057c038774830d1be073234aff95040"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/TestSceneLoading.java",
+      "candidateClass": "jme3test.scene.TestSceneLoading",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3a59491cce79157190271f1650bfeb1a86932226f7ccecc0f715139cde3cfcae"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/TestSceneStress.java",
+      "candidateClass": "jme3test.scene.TestSceneStress",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f0767222c9067840b4994f647fcd43cf3c294c061c588227fa96c09e6b3320d9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/TestUserData.java",
+      "candidateClass": "jme3test.scene.TestUserData",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1ec327f5f9dcf006f70c347f0470f9aede0bdfaf54b3388f7e6a88af47ab5c5e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/instancing/TestInstanceNode.java",
+      "candidateClass": "jme3test.scene.instancing.TestInstanceNode",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7db2cd091105adfdf5312c20ef9b1fc3f6b87ca5232ada58d9d75d67c15cac8c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/instancing/TestInstanceNodeWithLight.java",
+      "candidateClass": "jme3test.scene.instancing.TestInstanceNodeWithLight",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "42eaa8a889e4afe00d062f41d5a2b3c45d07f3b492c081d5ec15b0cef2d78717"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/instancing/TestInstanceNodeWithPbr.java",
+      "candidateClass": "jme3test.scene.instancing.TestInstanceNodeWithPbr",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "cc81a01768d5ee75e75e36a0f63252cd5e450c1da1f6a56254d3db964a76bbfc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/instancing/TestInstancedNodeAttachDetachWithPicking.java",
+      "candidateClass": "jme3test.scene.instancing.TestInstancedNodeAttachDetachWithPicking",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "937c590faa4efd4ab30e40c866ab8a71fdde3b32c73d0c03f586c4322ae5574b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/instancing/TestInstancedNodeAttachDetachWithShadowFilter.java",
+      "candidateClass": "jme3test.scene.instancing.TestInstancedNodeAttachDetachWithShadowFilter",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "4cf13e52334a7e12dca5a048b0206b4adc0c522d5f717aee7a34ef45e6b48d67"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/scene/instancing/TestInstancingWithWaterFilter.java",
+      "candidateClass": "jme3test.scene.instancing.TestInstancingWithWaterFilter",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ab9bb25f8dc2c60f6824e3c61daf06edc1d7d70eb1860ec7b2bb2b04a6263028"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/BakePerformanceModels.java",
+      "candidateClass": "jme3test.sdf.BakePerformanceModels",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "050c8af01b81b8d81710b5a608130dece0a804d812d501be533ff1ea563a3000"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestBakedWorldPerformance.java",
+      "candidateClass": "jme3test.sdf.TestBakedWorldPerformance",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1cf5e3cdbb84f3b0912b6e5e8822c5e859c692e4a9e40b32a5b1d261996ae0c5"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestGlobalDistanceField.java",
+      "candidateClass": "jme3test.sdf.TestGlobalDistanceField",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d2392fcb3de2507c3569a1afc0a85ec1d21d52d0fda1c454e6b61cd0fc4e6757"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSdfBakeData.java",
+      "candidateClass": "jme3test.sdf.TestSdfBakeData",
+      "baseClassHint": null,
+      "sourceSha256": "1edf065745b09e6654f0ac9e5556546c65fd979f403960f26d7fb19c16f1cb80"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSdfSurface.java",
+      "candidateClass": "jme3test.sdf.TestSdfSurface",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "e53b56cfc2f4ce22ee3a7f7ed21d23f06645c7db93f50be92dfd577c133af7a8"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSdfVisualization.java",
+      "candidateClass": "jme3test.sdf.TestSdfVisualization",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "955eb021a61c1d90ef5fc46653342c635f2b00f31617ac157a39fa8cccdb39d1"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSponzaSdf.java",
+      "candidateClass": "jme3test.sdf.TestSponzaSdf",
+      "baseClassHint": null,
+      "sourceSha256": "a4cc16ff59033166f2a793236cab53b2565fe6fcc4d2c5dcbbee49d2e374366b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSurfaceAttributeAtlas.java",
+      "candidateClass": "jme3test.sdf.TestSurfaceAttributeAtlas",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "50a08341580cdc272d6a5635e54c647e254bb017c734bdd087ff48011690d59e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSurfaceAttributeBake.java",
+      "candidateClass": "jme3test.sdf.TestSurfaceAttributeBake",
+      "baseClassHint": "TestSurfaceAttributes",
+      "sourceSha256": "016f524fa2244c3ff4e9a1cffab7f97ca57e1148647e40f9d4a819c92bf4241a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSurfaceAttributes.java",
+      "candidateClass": "jme3test.sdf.TestSurfaceAttributes",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "627363f9c5f4c95146ce5226bd41c37c8de2f2d3578d1346db427219ea1caa23"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSurfaceCacheLifecycle.java",
+      "candidateClass": "jme3test.sdf.TestSurfaceCacheLifecycle",
+      "baseClassHint": "TestSurfaceAttributes",
+      "sourceSha256": "dc8a03a99f010a97637017a3099a8f1b06de127325589efb96e524e097b635d2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSurfaceMaterialMaps.java",
+      "candidateClass": "jme3test.sdf.TestSurfaceMaterialMaps",
+      "baseClassHint": "TestSurfaceAttributes",
+      "sourceSha256": "5d6c679232a9ae9e39c35c59b43e214abba97597a78142067fcd5e12eb9b763a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/sdf/TestSurfaceQuery.java",
+      "candidateClass": "jme3test.sdf.TestSurfaceQuery",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "53c42ba2c87a2ccb027ce0127005a26d699eb6fc6b041c12a530e6cf6c929c7d"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/stencil/TestStencilOutline.java",
+      "candidateClass": "jme3test.stencil.TestStencilOutline",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "ecdb91e363969d2e1f92759d1a873643395e3f00885de016a39521a2ea9cff18"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/stress/TestAutomaticLod.java",
+      "candidateClass": "jme3test.stress.TestAutomaticLod",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8116ae37302c4c95ec1a4b5aa679a6de608a48b9482c41588d7f4e801b8a4c44"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/stress/TestBatchLod.java",
+      "candidateClass": "jme3test.stress.TestBatchLod",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "067a828f905f86663d8edf6ec2c12c5227416c4ede5548be14bcd71047ac4879"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/stress/TestLeakingGL.java",
+      "candidateClass": "jme3test.stress.TestLeakingGL",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "bb968c15c897691a74d7ef8fc74038a4589c91c58290b4f443eda3b51d6f6932"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/stress/TestLodGeneration.java",
+      "candidateClass": "jme3test.stress.TestLodGeneration",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "1cff5fd977182a74f5bc671265986cddffe539d697690c3d93a64f0139a432f4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/stress/TestLodStress.java",
+      "candidateClass": "jme3test.stress.TestLodStress",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a40771f52636e4b834b9bc3c7e33cf7daa36f60213cae3af90a35fac3d904d4f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/stress/TestParallelTangentGeneration.java",
+      "candidateClass": "jme3test.stress.TestParallelTangentGeneration",
+      "baseClassHint": null,
+      "sourceSha256": "c994d62230197207b97379c30773990bdce2d10deddecc7026ecaef03446014f"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/stress/TestShaderNodesStress.java",
+      "candidateClass": "jme3test.stress.TestShaderNodesStress",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c8e6ad7406a8c7deb7357d94d1c3433fa341c78fba64d2a0492b0baebecd67e2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/PBRTerrainAdvancedTest.java",
+      "candidateClass": "jme3test.terrain.PBRTerrainAdvancedTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9465f81d98cd93b8f8bd5da5792762b225c60a8a4e9b9330381e8e6079cb3030"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/PBRTerrainTest.java",
+      "candidateClass": "jme3test.terrain.PBRTerrainTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "08005b0149190b6f36e3b9ac36cf806c74987cab6b65982077cb4d2365dcbb6c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainFractalGridTest.java",
+      "candidateClass": "jme3test.terrain.TerrainFractalGridTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a3f6e22139cd90aa89f9082fd24a1556654b8eac423aaaf23986d54065afd8b6"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainGridAlphaMapTest.java",
+      "candidateClass": "jme3test.terrain.TerrainGridAlphaMapTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "2145cc083278eb32d99f63ab7444d0cbe13861daba96ca1080e57f9920594143"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainGridSerializationTest.java",
+      "candidateClass": "jme3test.terrain.TerrainGridSerializationTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "95c42fc55c215b4fb5f76ab04a29a6b1152a432c8c282f7297a1218ec3daec03"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainGridTest.java",
+      "candidateClass": "jme3test.terrain.TerrainGridTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a7a59ee078dd728beeacc71c9d3aa7bc10c66b517bf3c631183dc755c15f5027"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainGridTileLoaderTest.java",
+      "candidateClass": "jme3test.terrain.TerrainGridTileLoaderTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c8827b7297b0ad6fa3dc02c7c072e003679e32217ae2c524799066b425505aca"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainTest.java",
+      "candidateClass": "jme3test.terrain.TerrainTest",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b7294f5124e8f562661f7e76b718fb425a6f34de1d65a905c2157339878a8df9"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainTestAdvanced.java",
+      "candidateClass": "jme3test.terrain.TerrainTestAdvanced",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "713aa0e27fd31e8a742ddf75d1d52905c8c3bb236a9d516c0bc5ce64e9475ef4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainTestAndroid.java",
+      "candidateClass": "jme3test.terrain.TerrainTestAndroid",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f60b1f6fb1775cd45fd83122f787b12bd040a3a0d9c193749efd5c4d70ca7a2e"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainTestCollision.java",
+      "candidateClass": "jme3test.terrain.TerrainTestCollision",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "35a25dd23a9806f5967bc595e0a9a8e1299b422dbfcf01eab9dd8b6bb81b5227"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainTestModifyHeight.java",
+      "candidateClass": "jme3test.terrain.TerrainTestModifyHeight",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6861cb51780ae5652f528a4b3ef36651102282a902305115e5e4b686d3a4ca6b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainTestReadWrite.java",
+      "candidateClass": "jme3test.terrain.TerrainTestReadWrite",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "c74fdb00f408f6466fa3e0bba29e65a44870d339b617bcb196764662b95c9258"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TerrainTestTile.java",
+      "candidateClass": "jme3test.terrain.TerrainTestTile",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "8b3432bf130e61ceef2f71f0cb8efed8ef84738537b548953ee404d82e1b49b7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TestAutomaticWorldServices.java",
+      "candidateClass": "jme3test.terrain.TestAutomaticWorldServices",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "5f4976e9f36b7470056d1b2763e59a7d62cd96f694bf34483b6f51214a0d455a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TestDistantWorld.java",
+      "candidateClass": "jme3test.terrain.TestDistantWorld",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "0e93ad8a7c133e147d43e3b4ac662c924c77240ad596906b168b464b41d48749"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TestStreamedTerrainWorld.java",
+      "candidateClass": "jme3test.terrain.TestStreamedTerrainWorld",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d10822209e881f7be37182f6b4d5fca5b41bcbd211d28bba102b08fe733e2f0b"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TestTerrainIndirectLighting.java",
+      "candidateClass": "jme3test.terrain.TestTerrainIndirectLighting",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "994b7fa189b91fed21ede7d9aa7df809ef6ae6836a4e59f5795a1324e3d0a596"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TestTerrainMaterialParity.java",
+      "candidateClass": "jme3test.terrain.TestTerrainMaterialParity",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "9216a6dc73af48537fa7cbeb1752a0c19c09044296f600e836d9101da0426047"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TestTerrainSurfaceFeatures.java",
+      "candidateClass": "jme3test.terrain.TestTerrainSurfaceFeatures",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "40f16ff23a5d482f5b8f9b14c72715b7b8e0972be8ca944766d046b0daac69cd"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/terrain/TestTerrainTexturedParity.java",
+      "candidateClass": "jme3test.terrain.TestTerrainTexturedParity",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "625e2ab40a86b6132a17e0a86c8c2b4ce44759d5a54b2d3f69511be213a4c87a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestAnisotropicFilter.java",
+      "candidateClass": "jme3test.texture.TestAnisotropicFilter",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "05c7712f7df353febc0ff739ce529052cf5528ab8d5e670df8880ef13f057bbe"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestImageRaster.java",
+      "candidateClass": "jme3test.texture.TestImageRaster",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "22db8f548d7c7c6eeef0818aab59b683b192e657fe8cfa015e716c9842d533ec"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestShaderImage.java",
+      "candidateClass": "jme3test.texture.TestShaderImage",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "dc26c37191bd904a2b90baea7bc4c6069a0c01d033abc15691e098de5301b4e7"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestSkyLoading.java",
+      "candidateClass": "jme3test.texture.TestSkyLoading",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "4b201354f75bece981990873a7684d61746974bb8707b6c6a02c91b79999e0f3"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestSkyRotation.java",
+      "candidateClass": "jme3test.texture.TestSkyRotation",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7b3f640bf16130768f013800a4bf31f4bb8881de57a1686f28a50b3980b0da44"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestTexture3D.java",
+      "candidateClass": "jme3test.texture.TestTexture3D",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "aca6b952bd2518af3c71e72c1b512a4ee8952ce1be71240007c5145e25d67fd4"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestTexture3DLoading.java",
+      "candidateClass": "jme3test.texture.TestTexture3DLoading",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "d2d71defdd2f33a3482906267bdfa27ec3584fb2fac91d1e55fe7a35d09c7373"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestTextureArray.java",
+      "candidateClass": "jme3test.texture.TestTextureArray",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "7f23011ea8578f4c5773d7e3832c09638f555abc86256287f0e7e5b11e481e4c"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/TestTextureArrayCompressed.java",
+      "candidateClass": "jme3test.texture.TestTextureArrayCompressed",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "b0692d5bfddfa59708d4f2f7948dc738619b71c5e40b320c5a05b5e8f46bbdd2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/dds/TestLoadDds.java",
+      "candidateClass": "jme3test.texture.dds.TestLoadDds",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "3d6c6e422e399ebb088537770169c2dfac18aca02f90762f5b91ca909b904254"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/texture/ktx/TestLoadKtx.java",
+      "candidateClass": "jme3test.texture.ktx.TestLoadKtx",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "872fd235e556e68ee22d75a5d058767a3fe74efa05bcd3a38a13c039bad07475"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/tools/TestSaveGame.java",
+      "candidateClass": "jme3test.tools.TestSaveGame",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "a420a60ddb2f27f31928fd252876dc90b52862aa9940a1ee71e04653656a6daf"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/tools/TestTextureAtlas.java",
+      "candidateClass": "jme3test.tools.TestTextureAtlas",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "6d72d65949cf6d58e60d3a88d85db2bdad5f818e0e91fbfd5a145bb88c30ccc2"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/water/TestMultiPostWater.java",
+      "candidateClass": "jme3test.water.TestMultiPostWater",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "839c2d70f69d0f850714fff7ba1fa92d384639d87698c54a4810c4c5d33405fc"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/water/TestPostWater.java",
+      "candidateClass": "jme3test.water.TestPostWater",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "f7826f404713710f4464866d758e196c1030504985f669fa70d1bd9ca648c0fb"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/water/TestPostWaterLake.java",
+      "candidateClass": "jme3test.water.TestPostWaterLake",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "347e15226390c313544c0826546a441d26549f17a921f3f4b06807a079adcf4a"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/water/TestSceneWater.java",
+      "candidateClass": "jme3test.water.TestSceneWater",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "600e14f80be7f89d502aa8b0e196b7e072b110581b729248bcfae3667f159f55"
+    },
+    {
+      "source": "jme3-examples/src/main/java/jme3test/water/TestSimpleWater.java",
+      "candidateClass": "jme3test.water.TestSimpleWater",
+      "baseClassHint": "SimpleApplication",
+      "sourceSha256": "cb525aef9a759e5b483cb84cb7f42593ad6c2aba108f7284a75e9525c46e6e2d"
+    }
+  ]
+}

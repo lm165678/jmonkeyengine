@@ -305,7 +305,7 @@ public final class Technique {
         }
     }
 
-    private static boolean supportsStaticGiLogic(TechniqueDefLogic logic) {
+    static boolean supportsStaticGiLogic(TechniqueDefLogic logic) {
         // Custom logic may attach uniforms or private state to the Shader it
         // returns. Only built-in selectors that return definition-owned shaders
         // and initialize draw state later can use a derived shader safely.

@@ -35,6 +35,14 @@ import com.jme3.asset.AssetKey;
 
 /**
  * Created by Nehon on 28/10/2017.
+ * With dependency injection disabled, GLSLLoader returns source fragments in
+ * dependency-before-user iteration order. The {@code [main]} entry contains
+ * the root source and collected extension directives. Shader generators must
+ * preserve the import order when composing these fragments.
+ * With dependency injection disabled, GLSLLoader returns source fragments in
+ * dependency-before-user iteration order. The {@code [main]} entry contains
+ * the root source and collected extension directives. Shader generators must
+ * preserve the import order when composing these fragments.
  */
 public class ShaderAssetKey extends AssetKey {
 

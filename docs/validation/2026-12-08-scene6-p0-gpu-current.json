@@ -1,0 +1,30 @@
+{
+  "scope": "Scene6 Forward 640x360 moving-camera offscreen P0 diagnostic; direct execution, two Vulkan recording workers",
+  "settings": {
+    "rgiBypass": true,
+    "swapBuffers": false,
+    "gpuTiming": true,
+    "gpuScene": true,
+    "gpuSceneBindless": false,
+    "cameraMotion": 0.125,
+    "warmupFrames": 8000,
+    "sampleFrames": 10000
+  },
+  "order": ["OpenGL A", "Vulkan A", "Vulkan B", "OpenGL B"],
+  "runs": {
+    "OpenGL A": {"throughputFps": 1024.126, "cpuSubmitMedianMs": 0.908200, "gpuRenderMedianMs": 0.411840},
+    "Vulkan A": {"throughputFps": 877.005, "cpuSubmitMedianMs": 1.022900, "gpuRenderMedianMs": 0.419200},
+    "Vulkan B": {"throughputFps": 886.683, "cpuSubmitMedianMs": 1.015400, "gpuRenderMedianMs": 0.419328},
+    "OpenGL B": {"throughputFps": 999.004, "cpuSubmitMedianMs": 0.929700, "gpuRenderMedianMs": 0.416608}
+  },
+  "pairMeans": {
+    "OpenGL": {"throughputFps": 1011.565, "cpuSubmitMedianMs": 0.918950, "gpuRenderMedianMs": 0.414224},
+    "Vulkan": {"throughputFps": 881.844, "cpuSubmitMedianMs": 1.019150, "gpuRenderMedianMs": 0.419264}
+  },
+  "limits": [
+    "GPU timestamps exclude presentation. The Vulkan benchmark currently has no Display path, so no presentation comparison was made.",
+    "The two OpenGL GPU p95 times were 3.576640 and 3.647296 ms, far above their medians; the source of those spikes was not established.",
+    "GPU queries may split command buffers and affect scheduling. Compare throughput only with matched gpuTiming settings and retain the separate gpuTiming=false baseline.",
+    "The measured CPU submission wall interval includes waits; it is not pure Java time."
+  ]
+}

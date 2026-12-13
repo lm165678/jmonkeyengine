@@ -24,6 +24,33 @@ import static org.junit.jupiter.api.Assertions.fail;
  * - Adding a node currently attached to a root node to a different node isn't fine on a non main thread
  */
 public class SceneGraphThreadWardenTest {
+    @Test
+    public void explicitStartupTransferPreservesChecksAndCanReturnOwnership() throws InterruptedException {
+        Node root = new Node("transfer root");
+        Node child = new Node("transfer child");
+        root.attachChild(child);
+        SceneGraphThreadWarden.setup(root);
+        Thread previous = Thread.currentThread();
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread next = new Thread(() -> {
+            try {
+                child.attachChild(new Node("created on destination"));
+                SceneGraphThreadWarden.transferOwnership(root, previous);
+            } catch (Throwable problem) {
+                failure.set(problem);
+            }
+        });
+        SceneGraphThreadWarden.transferOwnership(root, next);
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> child.attachChild(new Node("old owner must fail")));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> SceneGraphThreadWarden.transferOwnership(root, previous));
+        next.start();
+        next.join(5000);
+        org.junit.jupiter.api.Assertions.assertFalse(next.isAlive());
+        org.junit.jupiter.api.Assertions.assertNull(failure.get());
+        child.attachChild(new Node("returned owner"));
+    }
 
     private static ExecutorService executorService;
     private static ExecutorService executorService2;

@@ -209,6 +209,7 @@ public class ComputeShader extends NativeObject {
     public void deleteObject(Object rendererObject) {
         if(id != INVALID_ID){
             gl.glDeleteProgram(id);
+            OpenGLDrv.unregisterDeletedNativeObject(rendererObject, this);
         }
         resetObject();
     }

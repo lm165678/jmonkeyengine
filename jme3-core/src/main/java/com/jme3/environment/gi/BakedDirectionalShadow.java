@@ -171,10 +171,12 @@ public final class BakedDirectionalShadow implements Savable, JmeCloneable {
             DirectionalLight light, int size) {
         var renderer = manager.getRenderer();
         if (size < 64 || size > Math.min(4096, renderer.getLimits().getOrDefault(Limits.TextureSize, 0))
-                || !renderer.getCaps().contains(Caps.OpenGL30)
+                || !(renderer.getCaps().contains(Caps.OpenGL30)
+                        || renderer.getCaps().contains(Caps.FrameBuffer)
+                        && renderer.getCaps().contains(Caps.FloatDepthBuffer))
                 || !renderer.getCaps().contains(Caps.FloatTexture)
                 || light.getMobility() != Mobility.Static || !light.isEnabled() || !light.isCastShadow()) {
-            throw new IllegalArgumentException("Baked directional shadows require desktop OpenGL and a static casting light");
+            throw new IllegalArgumentException("Baked directional shadows require float textures, a floating-point depth target and a static casting light");
         }
         BakedDirectionalShadow result = new BakedDirectionalShadow();
         result.id = UUID.randomUUID().toString();

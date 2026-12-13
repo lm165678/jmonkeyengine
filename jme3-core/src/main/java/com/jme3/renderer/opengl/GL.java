@@ -40,6 +40,8 @@ import java.nio.ShortBuffer;
  * Baseline GL methods that must be available on all platforms.
  * <p>
  * This is the subset of vanilla desktop OpenGL 2 and OpenGL ES 2.
+ * Optional extensions with default unsupported implementations document their
+ * higher capability requirements separately; they are not part of that baseline.
  *
  * @author Kirill Vainer
  */
@@ -59,6 +61,10 @@ public interface GL {
 
 
     public static final int GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS = 0x8B4D;
+    public static final int GL_ACTIVE_UNIFORMS = 0x8B86;
+    public static final int GL_UNIFORM_BLOCK_INDEX = 0x8A3A;
+    public static final int GL_ACTIVE_UNIFORM_BLOCKS = 0x8A36;
+    public static final int GL_ACTIVE_RESOURCES = 0x92F5;
 
     public static final int GL_ALIASED_LINE_WIDTH_RANGE = 0x846E;
     public static final int GL_ALPHA = 0x1906;
@@ -996,6 +1002,228 @@ public interface GL {
      * @return the location
      */
     public int glGetUniformLocation(int program, String name);
+
+    /**
+     * Reads one active numerical uniform element into caller-owned heap storage.
+     * The array must hold every scalar component of the queried element (up to
+     * sixteen for mat4). For arrays, query each element's location separately.
+     * Call on the context owner thread after linking; this reads program state,
+     * including GLSL initializers. Unsupported bindings explicitly reject it.
+     * <pre>{@code
+     * // 第一步：链接程序后，取得一个活跃参数的位置与反射类型。
+     * int location = gl.glGetUniformLocation(program, "u_Tint");
+     * // 第二步：按反射的分量数分配数组，在设备线程读取初始值。
+     * float[] tint = new float[4];
+     * gl.glGetUniformfv(program, location, tint);
+     * // 第三步：保留初始值用于回放默认参数；不要每次 Draw 查询。
+     * }</pre>
+     * @param program linked program
+     * @param location active uniform element location
+     * @param values destination with sufficient component capacity
+     */
+    default void glGetUniformfv(int program, int location, float[] values) {
+        throw new UnsupportedOperationException("Floating-point uniform queries are unavailable");
+    }
+
+    /**
+     * Integer counterpart of {@link #glGetUniformfv}; also reads booleans and
+     * sampler units. The same context, capacity and array-element rules apply.
+     * @param program linked program
+     * @param location active uniform element location
+     * @param values destination with sufficient component capacity
+     */
+    default void glGetUniformiv(int program, int location, int[] values) {
+        throw new UnsupportedOperationException("Integer uniform queries are unavailable");
+    }
+
+    /**
+     * Returns one linked program's active uniform name and writes its active
+     * array span and raw GL type at the current positions of the output buffers.
+     * Both buffers must be direct, writable and have at least one remaining int;
+     * their positions and limits are unchanged. The span may exclude inactive
+     * trailing array elements and is not a source-level declaration parser.
+     *
+     * <p>This optional low-level extension belongs to the current native context
+     * thread. Reflect once after successful linking and cache the result only
+     * until relinking or deletion. It is not a per-draw operation. Existing
+     * bindings that do not implement reflection fail explicitly.</p>
+     *
+     * <pre>{@code
+     * // 第一步：在所属 GL 线程完成程序链接，查询 GL_ACTIVE_UNIFORMS。
+     * gl.glGetProgram(program, GL.GL_ACTIVE_UNIFORMS, count);
+     * // 第二步：为每项保存原始类型和链接后的活跃数组跨度，不把 sampler 当作 Int。
+     * String name = gl.glGetActiveUniform(program, index, size, type);
+     * int location = gl.glGetUniformLocation(program, name);
+     * // 第三步：按活跃 uniform 索引批量查询 block 归属，缓存到该程序版本。
+     * gl.glGetActiveUniforms(program, indices, GL.GL_UNIFORM_BLOCK_INDEX, blocks);
+     * // 第四步：重链接或删除程序时废弃缓存；不支持的 binding 会明确抛出异常。
+     * }</pre>
+     *
+     * @param program successfully linked program name
+     * @param index active uniform index, not its location
+     * @param size output active array span (one for a scalar)
+     * @param type output raw GL type, including sampler/image types
+     * @return the complete active name, including any array or structure suffix
+     */
+    default String glGetActiveUniform(int program, int index, IntBuffer size, IntBuffer type) {
+        throw new UnsupportedOperationException("Active-uniform reflection is unavailable on this binding");
+    }
+
+    /**
+     * Queries one property for each remaining active uniform index. Index and
+     * output buffers must be direct; the output must be writable and large enough
+     * for every index. Buffer positions and limits are unchanged. In particular,
+     * {@link #GL_UNIFORM_BLOCK_INDEX} returns -1 for a default-block uniform or a
+     * nonnegative uniform-block index. This optional query requires OpenGL 3.1 or
+     * GLES 3.0 in the LWJGL 3 bindings. Unsupported bindings throw rather than
+     * reporting invented block membership. See {@link #glGetActiveUniform} for
+     * the lifecycle and usage example.
+     *
+     * @param program successfully linked program name
+     * @param indices active indices to query, not uniform locations
+     * @param pname native uniform property selector
+     * @param values property values written from the current buffer position
+     */
+    default void glGetActiveUniforms(int program, IntBuffer indices, int pname, IntBuffer values) {
+        throw new UnsupportedOperationException("Uniform-property reflection is unavailable on this binding");
+    }
+
+    /**
+     * Queries a linked program interface on its native owner thread. The writable
+     * direct output must have at least one remaining int; its position and limit
+     * are unchanged. This optional extension needs OpenGL 4.3 or GLES 3.1 in the
+     * LWJGL 3 bindings. Reflect once per linked program version and discard the
+     * result on relink/deletion. Unsupported bindings throw.
+     *
+     * <pre>{@code
+     * // 第一步：链接完成后在所属 GL 线程查询活跃 SSBO 数量，无需猜测 GLSL 宏展开。
+     * gl.glGetProgramInterface(program, GL4.GL_SHADER_STORAGE_BLOCK,
+     *         GL.GL_ACTIVE_RESOURCES, count);
+     * // 第二步：数值快照路径若不支持 SSBO，发现 count 非零就明确拒绝。
+     * // 第三步：缓存这次链接的结果；重链接后重新查询，而不是每 Draw 查询。
+     * }</pre>
+     *
+     * @param program successfully linked program name
+     * @param programInterface native interface selector
+     * @param pname native interface property selector
+     * @param values result written at the current position
+     */
+    default void glGetProgramInterface(int program, int programInterface, int pname, IntBuffer values) {
+        throw new UnsupportedOperationException("Program-interface reflection is unavailable on this binding");
+    }
+
+    /**
+     * Queries scalar properties of one linked resource on the native owner thread.
+     * Direct property/output buffers must have equal nonzero remaining counts;
+     * output must be writable. Positions and limits are unchanged. Only scalar
+     * properties are accepted by this contract, not variable-length properties
+     * such as GL_ACTIVE_VARIABLES. LWJGL 3 requires OpenGL 4.3 or GLES 3.1.
+     * Unsupported bindings throw. Cache results per linked program version.
+     *
+     * <pre>{@code
+     * // 第一步：链接后获取块索引，再查询最小数据字节数。
+     * int index = gl4.glGetProgramResourceIndex(program, GL4.GL_UNIFORM_BLOCK, "FrameData");
+     * properties.put(0, GL4.GL_BUFFER_DATA_SIZE);
+     * gl.glGetProgramResource(program, GL4.GL_UNIFORM_BLOCK, index, properties, values);
+     * // 第二步：校验范围至少覆盖 values 中的大小；运行时数组索引仍由应用保证。
+     * // 第三步：缓存结果，重链接/删除程序时废弃，不逐 Draw 查询。
+     * }</pre>
+     *
+     * @param program linked program
+     * @param programInterface native resource interface
+     * @param index active resource index
+     * @param properties scalar property selectors
+     * @param values result values
+     */
+    default void glGetProgramResource(int program, int programInterface, int index,
+            IntBuffer properties, IntBuffer values) {
+        throw new UnsupportedOperationException("Program-resource properties are unavailable on this binding");
+    }
+
+    /**
+     * Binds a native buffer byte range to an indexed target on the owner thread.
+     * This optional low-level extension does not update renderer state caches;
+     * callers must invalidate affected indexed and generic buffer bindings before
+     * returning to the legacy renderer. The caller validates target limits,
+     * alignment and allocation bounds. No lifetime retention/barrier is implied.
+     *
+     * <pre>{@code
+     * // 第一步：在设备线程校验 offset 对齐、size 和缓冲原生生命周期。
+     * gl.glBindBufferRange(GL3.GL_UNIFORM_BUFFER, binding, buffer, offset, size);
+     * // 第二步：完成绘制后，使相关绑定缓存失效；旧路径下一次提交会恢复绑定。
+     * // 第三步：最后一次 GPU 使用完成后才能销毁缓冲。
+     * }</pre>
+     *
+     * @param target indexed buffer target
+     * @param index binding point
+     * @param buffer native buffer name
+     * @param offset byte offset
+     * @param size byte size
+     */
+    default void glBindBufferRange(int target, int index, int buffer, long offset, long size) {
+        throw new UnsupportedOperationException("Indexed buffer ranges are unavailable on this binding");
+    }
+
+    /**
+     * Creates independent native sampler objects on the context owner thread.
+     * The direct writable output's remaining entries receive names without
+     * changing position/limit. LWJGL 3 requires OpenGL 3.3 or GLES 3.0; older
+     * bindings retain source compatibility and throw explicitly.
+     *
+     * <pre>{@code
+     * // 第一步：普通应用继续使用 Material；低层扩展在设备线程创建 sampler。
+     * gl.glGenSamplers(names);
+     * int sampler = names.get(names.position());
+     * gl.glSamplerParameteri(sampler, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST);
+     * // 第二步：绘制前将 sampler 绑定到采样单元，不修改 texture object 参数。
+     * gl.glBindSampler(unit, sampler);
+     * // 第三步：绘制后解绑，避免覆盖后续旧 Material/Texture 的采样参数。
+     * gl.glBindSampler(unit, 0);
+     * // 第四步：CPU 已录制命令与 GPU 都不再使用后，再删除 sampler。
+     * gl.glDeleteSamplers(names);
+     * }</pre>
+     *
+     * @param samplers writable direct output names
+     */
+    default void glGenSamplers(IntBuffer samplers) {
+        throw new UnsupportedOperationException("Independent samplers are unavailable on this binding");
+    }
+
+    /**
+     * Deletes the remaining sampler names on the native owner thread. The input
+     * must be direct; its position/limit are unchanged. This raw operation does
+     * not retain resources or update renderer caches. See {@link #glGenSamplers}.
+     *
+     * @param samplers direct input names
+     */
+    default void glDeleteSamplers(IntBuffer samplers) {
+        throw new UnsupportedOperationException("Independent samplers are unavailable on this binding");
+    }
+
+    /**
+     * Sets an integer native sampler parameter on the owner thread. See
+     * {@link #glGenSamplers} for creation, lifetime and legacy restoration.
+     *
+     * @param sampler sampler name
+     * @param pname native sampler parameter
+     * @param value parameter value
+     */
+    default void glSamplerParameteri(int sampler, int pname, int value) {
+        throw new UnsupportedOperationException("Independent samplers are unavailable on this binding");
+    }
+
+    /**
+     * Binds a native sampler to a texture unit; zero restores texture-object
+     * sampling parameters. Does not change the active texture unit. This optional
+     * raw operation belongs to the owner thread and performs no lifetime tracking.
+     * See {@link #glGenSamplers} for the required restoration sequence.
+     *
+     * @param unit texture unit index
+     * @param sampler sampler name, or zero to unbind
+     */
+    default void glBindSampler(int unit, int sampler) {
+        throw new UnsupportedOperationException("Independent samplers are unavailable on this binding");
+    }
 
     /**
      * <p><a target="_blank" href="http://docs.gl/gl4/glIsEnabled">Reference Page</a></p>

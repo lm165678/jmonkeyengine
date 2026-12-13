@@ -23,7 +23,8 @@ import java.nio.ByteBuffer;
  * Automatic startup/runtime policy regression with real Tank/Boat/Buggy models.
  * Entry: TestGpuSceneSettings.main. Run gradlew :jme3-examples:gpuSettingsCheck.
  * Run gpuSettingsLwjgl3Check to verify the separate LWJGL 3 backend.
- * Requires OpenGL 4.3 for the accelerated checks; also simulates its absence.
+ * Requires a GPU Scene capable renderer. Temporarily masks both the OpenGL 4.3
+ * and compute feature paths, then restores the original capabilities.
  * No explicit GPU pipeline installation. Automatically verifies first-frame
  * GPU on/off restoration, Bindless off, material edits, Forward/Deferred selection,
  * and unsupported-device fallback by comparing rendered images. Exits on success.
@@ -58,6 +59,7 @@ import java.nio.ByteBuffer;
  */
 public final class TestGpuSceneSettings extends SimpleApplication {
     private int frame;
+    private final java.util.EnumSet<Caps> maskedCaps = java.util.EnumSet.noneOf(Caps.class);
     private ByteBuffer reference;
     private Material material;
     private com.jme3.scene.Node lodSettings;
@@ -139,10 +141,16 @@ public final class TestGpuSceneSettings extends SimpleApplication {
             renderManager.setRenderPath(RenderPath.Forward);
         } else if (frame == 16) {
             renderManager.setGpuSceneEnabled(false);
-            renderer.getCaps().remove(Caps.OpenGL43);
+            // Disable both capability routes accepted by GpuScenePipeline.supportsBackend().
+            for (Caps cap : java.util.EnumSet.of(Caps.OpenGL43, Caps.ComputeShader)) {
+                if (renderer.getCaps().remove(cap)) {
+                    maskedCaps.add(cap);
+                }
+            }
             renderManager.setGpuSceneEnabled(true);
         } else if (frame == 18) {
-            renderer.getCaps().add(Caps.OpenGL43);
+            renderer.getCaps().addAll(maskedCaps);
+            maskedCaps.clear();
             renderManager.setGpuSceneEnabled(false);
             renderManager.setGpuSceneEnabled(true);
         } else if (frame == 21 || frame == 25) {

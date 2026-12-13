@@ -83,8 +83,9 @@ public class TestLineWidth extends SimpleApplication {
         /*
          * Display a vertical green line on the left side of the display.
          */
-        float lineWidth = Math.min(maxWidth, leftX);
-        drawVerticalLine(lineWidth, leftX / 2, ColorRGBA.Green);
+        // A long renderer name can exceed a small viewport; widths remain >= 1.
+        float lineWidth = Math.max(1f, Math.min(maxWidth, leftX));
+        drawVerticalLine(lineWidth, Math.max(lineWidth / 2, leftX / 2), ColorRGBA.Green);
     }
 
     private void drawVerticalLine(float lineWidth, float x, ColorRGBA color) {

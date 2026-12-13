@@ -148,6 +148,7 @@ public class ShaderStorageBufferObject extends NativeObject {
             buf.put(id);
             buf.flip();
             gl.glDeleteBuffers(buf);
+            OpenGLDrv.unregisterDeletedNativeObject(rendererObject, this);
         }
         resetObject();
     }

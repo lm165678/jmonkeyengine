@@ -189,7 +189,7 @@ public final class ViewportPipelines {
         RenderPath path = viewport.getRenderPath() == RenderPath.Inherit ? manager.getRenderPath()
                                                                          : viewport.getRenderPath();
         boolean automatic = gpuEnabled && gpuAssets != null && manager.getMainViews().contains(viewport)
-                && manager.getRenderer().getCaps().contains(com.jme3.renderer.Caps.OpenGL43)
+                && com.jme3.renderer.gpuscene.GpuScenePipeline.supportsBackend(manager.getRenderer())
                 && !viewport.getScenes().isEmpty();
         if (automatic) {
             if (entry != null && (entry.automaticPath != path

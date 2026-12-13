@@ -94,6 +94,16 @@ import java.util.regex.Pattern;
  * native-state cache. Legacy synchronous entry points remain for compatibility.
  * All calls require the owning rendering context/thread.
  * See {@link RGIInterface} for the backend-neutral usage and lifecycle example.
+ * Explicit sampler bindings and GPU completion tokens require OpenGL 4.3 here.
+ * Normal cleanup rejects pending completion tokens before changing resource state.
+ * Context reset abandons their native names without deletion; cancel retained CPU
+ * batches and retry if those batches still prevent the remaining resource reset.
+ * Sampler overrides are cleared after each explicit draw/dispatch, including failures,
+ * so subsequent ordinary Material rendering again uses its Texture parameters.
+ * Opt-in tracked command lists reserve at most 256 GPU uses and 65,536 distinct
+ * dependency references in this driver. Successful native completion retirement
+ * releases those references; failed uses require context recovery. This does not
+ * remove the synchronization required by untracked direct submissions.
  */
 public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICommandContext {
     @Override
@@ -120,9 +130,13 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     private final IntBuffer intBuf1 = BufferUtils.createIntBuffer(1);
     private final IntBuffer intBuf16 = BufferUtils.createIntBuffer(16);
     private final RenderContext context = new RenderContext();
+    private boolean depthRangeKnown;
+    private int depthRangeStartBits;
+    private int depthRangeEndBits;
     private final OpenGLPendingState pendingState = new OpenGLPendingState();
     private final Set<ExplicitHandle> ownedExplicitResources = Collections.newSetFromMap(new IdentityHashMap<>());
     private final WeakHashMap<Shader, ExplicitProgram> explicitPrograms = new WeakHashMap<>();
+    private final WeakHashMap<Shader, List<LegacyProgramMirror>> legacyProgramMirrors = new WeakHashMap<>();
     private final WeakHashMap<Shader, List<ExplicitPipeline>> explicitPipelines = new WeakHashMap<>();
     private final WeakHashMap<VertexBuffer[], List<ExplicitInput>> explicitInputs = new WeakHashMap<>();
     private final WeakHashMap<BufferObject, ExplicitBuffer> explicitBuffers = new WeakHashMap<>();
@@ -133,6 +147,27 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     // NativeObject retains the established Renderer deletion contract.
     private final Renderer resourceOwner;
     private OpenGLResourceCommands resourceCommands;
+    private OpenGLResourceRetention resourceRetention;
+    private static final int MAX_LEGACY_RESOURCE_OWNERS = 16;
+    private final IdentityHashMap<OpenGLContextResourceOwner, LegacyResourceOwner> legacyResourceOwners = new IdentityHashMap<>();
+    private boolean resourceLifecycleOperation;
+    private boolean resourceCleanupPending;
+
+    private static final class LegacyResourceOwner {
+        final OpenGLContextResourceOwner owner;
+        final OpenGLResourceRetention retention;
+        boolean abandoned;
+
+        LegacyResourceOwner(OpenGLContextResourceOwner owner, OpenGLResourceRetention retention) {
+            this.owner = owner;
+            this.retention = retention;
+        }
+    }
+    private OpenGLGpuCompletionTracker gpuCompletions;
+    private OpenGLSamplerBindings explicitSamplers;
+    private boolean explicitSamplerCleanupPending;
+    private Object explicitGeneration = new Object();
+    private boolean explicitContextLost;
     private Thread resourceThread;
     private final EnumSet<Caps> caps = EnumSet.noneOf(Caps.class);
     private final EnumMap<Limits, Integer> limits = new EnumMap<>(Limits.class);
@@ -477,6 +512,8 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
             }
             if (oglVer >= 430) {
                 caps.add(Caps.OpenGL43);
+                caps.add(Caps.ComputeShader);
+                caps.add(Caps.IndirectDraw);
             }
             if (oglVer >= 440) {
                 caps.add(Caps.OpenGL44);
@@ -1082,6 +1119,7 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     @Override
     public void RGIInvalidateState() {
         pendingState.clear();
+        depthRangeKnown = false;
         // Restore native draw state before resetting the cache to the same defaults.
         // Do not use applyRenderState(): cached values may no longer match OpenGL.
         gl.glDisable(GL.GL_DEPTH_TEST);
@@ -1129,16 +1167,129 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         }
     }
 
+    /**
+     * Abandons native names after context loss; this is not a reversible close
+     * preflight. Existing CPU lists can only discard their holds. If they prevent
+     * completion, cancel those lists and retry on the owning context thread.
+     * No abandoned name is deleted in the replacement context.
+     *
+     * <pre>{@code
+     * // 第一步：宿主已确认旧 GL context 丢失，在设备线程执行 reset。
+     * try {
+     *     driver.RGIResetGLObjects();
+     * } catch (IllegalStateException pendingCpuWork) {
+     *     // 第二步：停止提交，通知准备线程 discard 旧列表并等待取消完成。
+     *     // 第三步：回到设备线程重试 reset，再创建新代资源和录制新列表。
+     * }
+     * }</pre>
+     */
     @Override
     public void RGIResetGLObjects() {
+        if (resourceThread != null && resourceThread != Thread.currentThread()) {
+            throw new IllegalStateException("Context reset requires the initialized rendering thread");
+        }
+        checkResourceLifecycleIdle();
+        resourceLifecycleOperation = true;
+        try {
+            // Check every native callback guard before mutating any participant.
+            if (resourceRetention != null) {
+                resourceRetention.checkCanAbandonGeneration();
+            }
+            for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+                entry.retention.checkCanAbandonGeneration();
+                if (!entry.abandoned) {
+                    entry.owner.checkCanAbandon();
+                }
+            }
+            if (gpuCompletions != null) {
+                gpuCompletions.checkCanAbandon();
+            }
+            resetContextResources();
+        } finally {
+            resourceLifecycleOperation = false;
+        }
+    }
+
+    private void resetContextResources() {
+        IllegalStateException contextLost = new IllegalStateException("OpenGL context was reset");
+        explicitContextLost = true;
+        explicitGeneration = new Object();
+        if (resourceRetention != null) {
+            // Freeze the old generation even if producer cancellation is still pending.
+            resourceRetention.abandonGpuGeneration(contextLost);
+        }
+        for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+            entry.retention.abandonGpuGeneration(contextLost);
+        }
+        if (gpuCompletions != null) {
+            // Context loss invalidates old sync names even if retained CPU work
+            // still prevents the remaining resource reset. Cancel that work and retry.
+            gpuCompletions.abandon(contextLost);
+            gpuCompletions = null;
+        }
+        // Registered NativeObject clones must not delete old names during a delayed reset.
+        objManager.resetObjects();
+        for (IntMap.Entry<FrameBufferState> entry : frameBufferStates) {
+            FrameBufferState state = entry.getValue();
+            for (int i = 0; i < state.renderBuffers.size(); i++) {
+                state.renderBuffers.get(i).target.resetObject();
+            }
+        }
+        frameBufferStates.clear();
+        Throwable failure = null;
+        for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+            if (!entry.abandoned) {
+                try {
+                    entry.owner.abandonResources();
+                    entry.abandoned = true;
+                } catch (RuntimeException | Error cleanup) {
+                    failure = appendResourceFailure(failure, cleanup);
+                }
+            }
+        }
+        if (explicitSamplers != null) {
+            explicitSamplers.invalidate();
+            explicitSamplers = null;
+        }
+        explicitSamplerCleanupPending = false;
         for (ExplicitHandle resource : ownedExplicitResources) {
             resource.destroyed = true;
         }
         ownedExplicitResources.clear();
+        for (List<LegacyProgramMirror> versions : legacyProgramMirrors.values()) {
+            for (LegacyProgramMirror mirror : versions) {
+                LegacyUniformSnapshot.releaseExecutionUniforms(mirror.uniforms);
+            }
+        }
+        legacyProgramMirrors.clear();
+        explicitPrograms.clear();
+        explicitPipelines.clear();
+        explicitInputs.clear();
+        explicitBuffers.clear();
+        pendingState.clear();
         explicitIndirectBuffer = 0;
         if (resourceCommands != null) {
             resourceCommands.invalidate();
             resourceCommands = null;
+        }
+        if (resourceRetention != null) {
+            // Retain the frozen registry until producers release their CPU holds.
+            try {
+                resourceRetention.invalidate();
+                resourceRetention = null;
+            } catch (RuntimeException | Error cleanup) {
+                failure = appendResourceFailure(failure, cleanup);
+            }
+        }
+        for (LegacyResourceOwner entry : legacyResourceOwners.values().toArray(new LegacyResourceOwner[0])) {
+            try {
+                entry.retention.invalidate();
+                if (entry.abandoned) {
+                    legacyResourceOwners.remove(entry.owner);
+                }
+            } catch (RuntimeException | Error cleanup) {
+                failure = appendResourceFailure(failure, cleanup);
+            }
         }
         bindlessCache.close(true);
         profilingActive = false;
@@ -1151,20 +1302,17 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
             indirectStatistics = null;
         }
         logger.log(Level.FINE, "Resetting objects and invalidating state");
-        objManager.resetObjects();
-        for (IntMap.Entry<FrameBufferState> entry : frameBufferStates) {
-            FrameBufferState state = entry.getValue();
-            for (int i = 0; i < state.renderBuffers.size(); i++) {
-                state.renderBuffers.get(i).target.resetObject();
-            }
-        }
-        frameBufferStates.clear();
         statistics.clearMemory();
+        throwResourceFailure(failure);
         RGIInvalidateState();
+        explicitContextLost = false;
+        resourceCleanupPending = false;
     }
 
     @Override
     public void RGICleanup() {
+        // Check recorded uses before changing any driver state.
+        RGICloseResourceCommands();
         if (explicitIndirectBuffer != 0) {
             intBuf1.clear();
             intBuf1.put(explicitIndirectBuffer).flip();
@@ -1176,7 +1324,6 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         explicitInputs.clear();
         explicitBuffers.clear();
         pendingState.clear();
-        RGICloseResourceCommands();
         bindlessCache.close(false);
         if (profilingActive) {
             RGIStopProfiling();
@@ -1203,7 +1350,18 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
      \*********************************************************************/
     @Override
     public void RGISetDepthRange(float start, float end) {
+        int startBits = Float.floatToRawIntBits(start);
+        int endBits = Float.floatToRawIntBits(end);
+        if (depthRangeKnown && depthRangeStartBits == startBits && depthRangeEndBits == endBits) {
+            return;
+        }
+        // Recorded draws restore this state per draw. As with other GL state,
+        // native interoperation must invalidate the cache before returning.
+        depthRangeKnown = false;
         gl.glDepthRange(start, end);
+        depthRangeStartBits = startBits;
+        depthRangeEndBits = endBits;
+        depthRangeKnown = true;
     }
 
     @Override
@@ -1685,6 +1843,7 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
 
     @Override
     public void RGIPostFrame() {
+        drainRetiredResources();
         bindlessCache.endFrame();
         if (indirectStatistics != null) {
             indirectStatistics.endFrame();
@@ -1888,6 +2047,11 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
                         + Arrays.deepToString((Matrix4f[]) uniform.getValue()) + " for "
                         + uniform.getBinding();
                 gl.glUniformMatrix4(loc, false, fb);
+                break;
+            case Matrix3Array:
+                fb = uniform.getMultiData();
+                assert isValidNumber(fb) : "Invalid packed Matrix3f array for " + uniform.getBinding();
+                gl.glUniformMatrix3(loc, false, fb);
                 break;
             case Int:
                 Integer i = (Integer) uniform.getValue();
@@ -2322,6 +2486,84 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     @Deprecated
     public void RGICopyFrameBuffer(FrameBuffer src, FrameBuffer dst, boolean copyDepth) {
         RGICopyFrameBuffer(src, dst, true, copyDepth);
+    }
+
+    /** Device-owner snapshot of the fallback used for nullable framebuffer hints. */
+    boolean defaultFramebufferMipmaps() {
+        checkExplicitThread();
+        return generateMipmapsForFramebuffers;
+    }
+
+    /** Producer has already resolved its override; null names the physical output. */
+    void setRecordedFrameBuffer(FrameBuffer target) {
+        checkExplicitThread();
+        FrameBuffer savedOverride = mainFbOverride;
+        mainFbOverride = null;
+        try {
+            RGISetFrameBuffer(target);
+        } finally {
+            mainFbOverride = savedOverride;
+        }
+    }
+
+    /**
+     * Recorded legacy blit with frozen rectangles and resolved endpoints. Null
+     * means the physical default FBO, not the current mainFbOverride. This does
+     * not perform a logical target switch, generate mips, or alter the viewport.
+     * The caller has already restored the recorded scissor and retained both
+     * target/storage versions. Native bindings and sRGB state are restored even
+     * after a failed copy; a failed batch must not be replayed.
+     */
+    void copyFrameBufferRegions(FrameBuffer src, FrameBuffer dst,
+            int sx0, int sy0, int sx1, int sy1, int dx0, int dy0, int dx1, int dy1, int mask) {
+        checkExplicitThread();
+        if (!caps.contains(Caps.FrameBufferBlit)) {
+            throw new UnsupportedOperationException("Framebuffer blitting is unavailable");
+        }
+        if ((mask & ~(COLOR_ATTACHMENT | DEPTH_ATTACHMENT)) != 0) {
+            throw new IllegalArgumentException("Copy supports color and depth attachments");
+        }
+        final int previousFramebuffer = context.boundFBO;
+        final FrameBuffer previousTarget = context.boundFB;
+        if (previousFramebuffer < 0) {
+            throw new IllegalStateException("Bind a known target before recorded framebuffer copying");
+        }
+        Throwable failure = null;
+        try {
+            if (src != null && isFrameBufferUpdateNeeded(src)) {
+                RGIUpdateFrameBuffer(src);
+            }
+            if (dst != null && isFrameBufferUpdateNeeded(dst)) {
+                RGIUpdateFrameBuffer(dst);
+            }
+            glfbo.glBindFramebufferEXT(GLFbo.GL_READ_FRAMEBUFFER_EXT, src == null ? defaultFBO : src.getId());
+            glfbo.glBindFramebufferEXT(GLFbo.GL_DRAW_FRAMEBUFFER_EXT, dst == null ? defaultFBO : dst.getId());
+            toggleFramebufferSrgb(dst);
+            int nativeMask = 0;
+            if ((mask & COLOR_ATTACHMENT) != 0) {
+                nativeMask |= GL.GL_COLOR_BUFFER_BIT;
+            }
+            if ((mask & DEPTH_ATTACHMENT) != 0) {
+                nativeMask |= GL.GL_DEPTH_BUFFER_BIT;
+            }
+            glfbo.glBlitFramebufferEXT(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, nativeMask, GL.GL_NEAREST);
+        } catch (RuntimeException | Error problem) {
+            failure = problem;
+            throw problem;
+        } finally {
+            try {
+                glfbo.glBindFramebufferEXT(GLFbo.GL_FRAMEBUFFER_EXT, previousFramebuffer);
+                context.boundFBO = previousFramebuffer;
+                context.boundFB = previousTarget;
+                toggleFramebufferSrgb(previousTarget);
+            } catch (RuntimeException | Error cleanup) {
+                if (failure == null) {
+                    throw cleanup;
+                } else if (failure != cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+            }
+        }
     }
 
     @Override
@@ -2985,6 +3227,19 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     public void RGIReadFrameBufferWithFormat(FrameBuffer fb, ByteBuffer byteBuf, Image.Format format) {
         GLImageFormat glFormat = texUtil.getImageFormatWithError(format, false);
         readFrameBufferWithGLFormat(fb, byteBuf, glFormat.format, glFormat.dataType);
+    }
+
+    /** Frozen target/viewport read; null is physical output, never the main override. */
+    void readRecordedFrameBuffer(FrameBuffer target, ByteBuffer destination, Image.Format format,
+            int x, int y, int width, int height) {
+        checkExplicitThread();
+        if (target != null && target.getColorTarget() == null) {
+            throw new IllegalArgumentException("Specified framebuffer does not have a colorbuffer");
+        }
+        GLImageFormat nativeFormat = texUtil.getImageFormatWithError(format, false);
+        setRecordedFrameBuffer(target);
+        RGISetViewPort(x, y, width, height);
+        gl.glReadPixels(x, y, width, height, nativeFormat.format, nativeFormat.dataType, destination);
     }
 
     private void deleteRenderBuffer(RenderBuffer rb) {
@@ -4915,10 +5170,19 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         objManager.registerObject(nativeObject);
     }
 
-    private OpenGLResourceCommands resourceCommands() {
-        if (resourceThread != Thread.currentThread()) {
-            throw new IllegalStateException("RGI resource commands require the initialized rendering thread");
+    /** Low-level wrappers must unregister their original name before resetting it. */
+    static void unregisterDeletedNativeObject(Object renderer, NativeObject object) {
+        if (renderer instanceof com.jme3.renderer.rgi.RGIRenderer) {
+            com.jme3.renderer.rgi.RGIInterface backend =
+                    ((com.jme3.renderer.rgi.RGIRenderer) renderer).getRGI();
+            if (backend instanceof OpenGLDrv) {
+                ((OpenGLDrv) backend).objManager.unregisterObject(object);
+            }
         }
+    }
+
+    private OpenGLResourceCommands resourceCommands() {
+        checkExplicitThread();
         if (resourceCommands == null) {
             if (!RGISupportsResourceCommands()) {
                 throw RGICommands.RGIUnsupported();
@@ -4928,6 +5192,139 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         return resourceCommands;
     }
 
+    Object resourceCommandGeneration() {
+        checkExplicitThread();
+        return explicitGeneration;
+    }
+
+    boolean ownsResourceCommandGeneration(Object generation) {
+        return !explicitContextLost && explicitGeneration == generation;
+    }
+
+    @Override
+    public RGIResourceRetention RGIGetResourceRetention() {
+        checkExplicitThread();
+        if (resourceCleanupPending) {
+            throw new IllegalStateException("Finish resource cleanup before creating or registering new resources");
+        }
+        if (resourceRetention == null) {
+            resourceRetention = new OpenGLResourceRetention(resourceThread, this::destroyResourceNow, this);
+            resourceRetention.configureGpuTracking(this::gpuCompletionTracker, 256, 65_536);
+        }
+        return resourceRetention;
+    }
+
+    /** Registers at most 16 legacy owners; all share this device's finite completion tracker. */
+    OpenGLResourceRetention createLegacyResourceRetention(OpenGLContextResourceOwner owner,
+            Thread producer, int maximumVersions) {
+        checkExplicitThread();
+        checkResourceLifecycleIdle();
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(producer, "producer");
+        if (resourceCleanupPending || legacyResourceOwners.containsKey(owner)
+                || legacyResourceOwners.size() >= MAX_LEGACY_RESOURCE_OWNERS) {
+            throw new IllegalStateException("Legacy resource owner is duplicate, unavailable, or exceeds its budget");
+        }
+        if (gpuCompletions != null) {
+            gpuCompletions.checkCanAbandon();
+        }
+        OpenGLResourceRetention retention = new OpenGLResourceRetention(resourceThread,
+                owner::destroyResource, this, producer, maximumVersions);
+        retention.configureGpuTracking(this::gpuCompletionTracker, 256, 65_536);
+        legacyResourceOwners.put(owner, new LegacyResourceOwner(owner, retention));
+        return retention;
+    }
+
+    /** Closes one stopped producer's owner without closing other owners' completion tokens. */
+    void closeLegacyResourceOwner(OpenGLContextResourceOwner owner) {
+        checkExplicitThread();
+        checkResourceLifecycleIdle();
+        LegacyResourceOwner entry = legacyResourceOwners.get(Objects.requireNonNull(owner, "owner"));
+        if (entry == null) {
+            return;
+        }
+        resourceLifecycleOperation = true;
+        try {
+            entry.owner.checkCanClose();
+            entry.retention.checkCanCloseGpuUses();
+            if (gpuCompletions != null) {
+                gpuCompletions.checkCanAbandon();
+            }
+            closeLegacyResourceOwner(entry);
+        } finally {
+            resourceLifecycleOperation = false;
+        }
+    }
+
+    private void closeLegacyResourceOwner(LegacyResourceOwner entry) {
+        entry.retention.sealForClose();
+        entry.retention.retireCompletedGpuUses();
+        entry.retention.requestClose();
+        entry.retention.drain();
+        entry.owner.closeResources();
+        legacyResourceOwners.remove(entry.owner);
+    }
+
+    private void checkResourceLifecycleIdle() {
+        if (resourceLifecycleOperation) {
+            throw new IllegalStateException("Recursive device resource lifecycle operations are not allowed");
+        }
+    }
+
+    private static Throwable appendResourceFailure(Throwable previous, Throwable next) {
+        if (previous == null) {
+            return next;
+        }
+        if (previous != next) {
+            previous.addSuppressed(next);
+        }
+        return previous;
+    }
+
+    private static void throwResourceFailure(Throwable failure) {
+        if (failure instanceof RuntimeException) {
+            throw (RuntimeException) failure;
+        }
+        if (failure instanceof Error) {
+            throw (Error) failure;
+        }
+    }
+
+    void registerRetainedResource(RGIResource resource, RGIResource... dependencies) {
+        OpenGLResourceRetention retention = (OpenGLResourceRetention) RGIGetResourceRetention();
+        for (RGIResource dependency : dependencies) {
+            if (!retention.contains(dependency)) {
+                // Direct compatibility use may refer to a legacy import. It cannot
+                // acquire recorded ownership through this public-resource provider.
+                return;
+            }
+        }
+        retention.register(resource, dependencies);
+    }
+
+    private void drainRetiredResources() {
+        if (resourceCommands == null || !resourceCommands.hasOpenPass()) {
+            if (resourceRetention != null || !legacyResourceOwners.isEmpty()) {
+                boolean previous = resourceLifecycleOperation;
+                resourceLifecycleOperation = true;
+                try {
+                    if (resourceRetention != null) {
+                        resourceRetention.drain();
+                    }
+                    for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+                        entry.retention.drain();
+                    }
+                } finally {
+                    resourceLifecycleOperation = previous;
+                }
+            }
+        }
+    }
+
+    void updateRetainedResource(RGIResource resource, Runnable mutation) {
+        ((OpenGLResourceRetention) RGIGetResourceRetention()).update(resource, mutation);
+    }
+
     @Override
     public boolean RGISupportsResourceCommands() {
         return gl4 != null && caps.contains(Caps.OpenGL43);
@@ -4935,19 +5332,184 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
 
     @Override
     public void RGICloseResourceCommands() {
-        // Public neutral handles own their allocations; compatibility imports do not.
-        for (ExplicitHandle handle : ownedExplicitResources.toArray(new ExplicitHandle[0])) {
-            RGIDestroyResource(handle);
+        // Empty pre-initialization cleanup has no explicit device ownership yet.
+        if (resourceThread != null) {
+            checkExplicitThread();
         }
-        if (resourceCommands != null) {
-            resourceCommands.RGICloseResourceCommands();
-            resourceCommands = null;
+        checkResourceLifecycleIdle();
+        resourceLifecycleOperation = true;
+        try {
+            if (resourceRetention != null) {
+                resourceRetention.checkCanCloseGpuUses();
+            }
+            for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+                entry.owner.checkCanClose();
+                entry.retention.checkCanCloseGpuUses();
+            }
+            if (gpuCompletions != null) {
+                gpuCompletions.checkCanClose();
+            }
+            resourceCleanupPending = true;
+            if (resourceRetention != null) {
+                resourceRetention.sealForClose();
+            }
+            for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+                entry.retention.sealForClose();
+            }
+            if (resourceRetention != null) {
+                resourceRetention.retireCompletedGpuUses();
+            }
+            for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+                entry.retention.retireCompletedGpuUses();
+            }
+            if (resourceRetention != null) {
+                resourceRetention.requestClose();
+            }
+            for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+                entry.retention.requestClose();
+            }
+            if (resourceCommands != null && resourceCommands.hasOpenPass()) {
+                resourceCommands.RGIEndResourcePass();
+            }
+            for (LegacyResourceOwner entry : legacyResourceOwners.values().toArray(new LegacyResourceOwner[0])) {
+                entry.retention.drain();
+                entry.owner.closeResources();
+                legacyResourceOwners.remove(entry.owner);
+            }
+            drainRetiredResources();
+            // Public neutral handles own their allocations; compatibility imports do not.
+            for (ExplicitHandle handle : ownedExplicitResources.toArray(new ExplicitHandle[0])) {
+                destroyResourceNow(handle);
+            }
+            legacyProgramMirrors.clear();
+            if (resourceCommands != null) {
+                resourceCommands.closeNow();
+                resourceCommands = null;
+            }
+            if (gpuCompletions != null) {
+                gpuCompletions.close();
+                gpuCompletions = null;
+            }
+            explicitSamplers = null;
+            explicitSamplerCleanupPending = false;
+            resourceRetention = null;
+            resourceCleanupPending = false;
+        } finally {
+            resourceLifecycleOperation = false;
+        }
+    }
+
+    @Override
+    public RGIGpuCompletion RGISubmitGpuCompletion() {
+        return gpuCompletionTracker().submit();
+    }
+
+    private OpenGLGpuCompletionTracker gpuCompletionTracker() {
+        checkExplicitThread();
+        checkResourceLifecycleIdle();
+        if (resourceCleanupPending) {
+            throw new IllegalStateException("Finish resource cleanup before submitting new GPU uses");
+        }
+        if (resourceCommands != null && resourceCommands.hasOpenPass()) {
+            throw new IllegalStateException("End the resource pass before reserving or submitting GPU completion");
+        }
+        if (gl4 == null || !caps.contains(Caps.OpenGL43)) {
+            throw new UnsupportedOperationException("GPU completion tokens require OpenGL 4.3");
+        }
+        if (gpuCompletions == null) {
+            gpuCompletions = new OpenGLGpuCompletionTracker(resourceThread, gl4);
+        }
+        return gpuCompletions;
+    }
+
+    private OpenGLGpuCompletionTracker activeGpuCompletions() {
+        checkExplicitThread();
+        checkResourceLifecycleIdle();
+        if (gpuCompletions == null) {
+            throw new IllegalStateException("No GPU completion tokens belong to the current context generation");
+        }
+        return gpuCompletions;
+    }
+
+    @Override
+    public RGIGpuCompletion.Status RGIPollGpuCompletion(RGIGpuCompletion completion) {
+        return activeGpuCompletions().poll(completion);
+    }
+
+    @Override
+    public RGIGpuCompletion.Status RGIWaitGpuCompletion(RGIGpuCompletion completion, long timeoutNanos) {
+        return activeGpuCompletions().await(completion, timeoutNanos);
+    }
+
+    @Override
+    public void RGIRetireGpuCompletion(RGIGpuCompletion completion) {
+        checkResourceLifecycleIdle();
+        OpenGLGpuCompletionTracker tracker = activeGpuCompletions();
+        resourceLifecycleOperation = true;
+        try {
+            tracker.retire(completion);
+            if (resourceRetention != null) {
+                resourceRetention.completionRetired(completion);
+            }
+            for (LegacyResourceOwner entry : legacyResourceOwners.values()) {
+                entry.retention.completionRetired(completion);
+            }
+        } finally {
+            resourceLifecycleOperation = false;
+        }
+    }
+
+    private OpenGLSamplerBindings explicitSamplers() {
+        checkExplicitThread();
+        if (gl4 == null || !caps.contains(Caps.OpenGL43)) {
+            throw new UnsupportedOperationException("Explicit samplers require OpenGL 4.3");
+        }
+        if (explicitSamplers == null) {
+            explicitSamplers = new OpenGLSamplerBindings(gl, context.boundTextures.length);
+        }
+        return explicitSamplers;
+    }
+
+    @Override
+    public RGISampler RGICreateSamplerResource(RGISampler.Descriptor descriptor) {
+        OpenGLSamplerBindings samplers = explicitSamplers();
+        int id = samplers.create(descriptor);
+        try {
+            return ownExplicit(new ExplicitSampler(id, samplers));
+        } catch (RuntimeException | Error failure) {
+            try {
+                samplers.delete(id);
+            } catch (RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
     }
 
     @Override
     public RGIBuffer RGICreateBufferResource(RGIBuffer.Descriptor descriptor, ByteBuffer data) {
         return resourceCommands().RGICreateBufferResource(descriptor, data);
+    }
+
+    @Override
+    public long RGIGetBufferOffsetAlignment(RGIBuffer.Descriptor.Usage usage) {
+        checkExplicitThread();
+        if (gl4 == null || !caps.contains(Caps.OpenGL43)) {
+            throw new UnsupportedOperationException("Explicit buffer ranges require OpenGL 4.3");
+        }
+        int property;
+        if (usage == RGIBuffer.Descriptor.Usage.UNIFORM) {
+            property = GL3.GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT;
+        } else if (usage == RGIBuffer.Descriptor.Usage.STORAGE) {
+            property = GL4.GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT;
+        } else {
+            throw new IllegalArgumentException("Expected UNIFORM or STORAGE buffer usage");
+        }
+        int value = getInteger(property);
+        if (value <= 0) {
+            throw new IllegalStateException("Invalid buffer offset alignment");
+        }
+        return value;
     }
 
     @Override
@@ -5003,6 +5565,7 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     @Override
     public void RGIEndResourcePass() {
         resourceCommands().RGIEndResourcePass();
+        drainRetiredResources();
     }
 
     @Override
@@ -5018,28 +5581,47 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     @Override
     public void RGISubmitResourceCommands() {
         resourceCommands().RGISubmitResourceCommands();
+        drainRetiredResources();
     }
 
     @Override
     public void RGIWaitResourceCommands() {
         resourceCommands().RGIWaitResourceCommands();
+        drainRetiredResources();
     }
 
     @Override
     public void RGIDestroyResource(RGIResource resource) {
+        checkExplicitThread();
+        if (resourceRetention != null && resourceRetention.contains(resource)) {
+            resourceRetention.requestDestroy(resource);
+            drainRetiredResources();
+        } else {
+            destroyResourceNow(resource);
+        }
+    }
+
+    private void destroyResourceNow(RGIResource resource) {
         if (resource instanceof ExplicitHandle) {
             checkExplicitThread();
             ExplicitHandle handle = explicitHandle(resource, ExplicitHandle.class);
             if (handle instanceof ExplicitProgram && ((ExplicitProgram) handle).ownedSource != null) {
-                Shader shader = ((ExplicitProgram) handle).ownedSource;
-                // invalidateState clears the cache, but may leave a native program current.
-                // Query only at explicit destruction so deletion cannot remain deferred.
-                if (getInteger(0x8B8D) == shader.getId()) { // GL_CURRENT_PROGRAM
-                    gl.glUseProgram(0);
-                    context.boundShaderProgram = 0;
-                    context.boundShader = null;
+                deleteOwnedShader(((ExplicitProgram) handle).ownedSource);
+            } else if (handle instanceof ExplicitSampler) {
+                ExplicitSampler sampler = (ExplicitSampler) handle;
+                if (sampler.generation == explicitSamplers) {
+                    explicitSamplers.delete(sampler.id);
                 }
-                RGIDeleteShader(shader);
+            } else if (handle instanceof FrozenLegacyBindings) {
+                LegacyProgramMirror mirror = ((FrozenLegacyBindings) handle).mirror;
+                if (mirror.bindings == 1) {
+                    deleteOwnedShader(mirror.shader);
+                    LegacyUniformSnapshot.releaseExecutionUniforms(mirror.uniforms);
+                    for (List<LegacyProgramMirror> versions : legacyProgramMirrors.values()) {
+                        versions.remove(mirror);
+                    }
+                }
+                mirror.bindings--;
             }
             handle.destroyed = true;
             ownedExplicitResources.remove(handle);
@@ -5052,11 +5634,25 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
             }
             return;
         }
-        resourceCommands().RGIDestroyResource(resource);
+        resourceCommands().destroyResourceNow(resource);
+    }
+
+    private void deleteOwnedShader(Shader shader) {
+        if (shader.getId() < 0) {
+            return;
+        }
+        // invalidateState can clear the cache while leaving a native program current.
+        if (getInteger(0x8B8D) == shader.getId()) { // GL_CURRENT_PROGRAM
+            gl.glUseProgram(0);
+            context.boundShaderProgram = 0;
+            context.boundShader = null;
+        }
+        RGIDeleteShader(shader);
     }
 
     private abstract class ExplicitHandle implements RGIResource {
         final OpenGLDrv owner = OpenGLDrv.this;
+        final Object generation = explicitGeneration;
         boolean destroyed;
     }
 
@@ -5100,12 +5696,60 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         }
     }
 
+    private final class ExplicitSampler extends ExplicitHandle implements RGISampler {
+        final int id;
+        final OpenGLSamplerBindings generation;
+
+        ExplicitSampler(int id, OpenGLSamplerBindings generation) {
+            this.id = id;
+            this.generation = generation;
+        }
+    }
+
     private final class ExplicitBindings extends ExplicitHandle implements RGIShaderBindings {
         final ExplicitProgram program;
         final RGIShaderBindings.Value[] values;
-        ExplicitBindings(ExplicitProgram program, RGIShaderBindings.Value[] values) {
+        final RGIShaderBindings.BufferBinding[] buffers;
+        final OpenGLShaderBufferBindings ranges;
+        final RGIShaderBindings.SampledTextureBinding[] sampledTextures;
+        final RGIShaderBindings.StorageImageBinding[] images;
+        ExplicitBindings(ExplicitProgram program, RGIShaderBindings.Value[] values,
+                RGIShaderBindings.BufferBinding[] buffers, OpenGLShaderBufferBindings ranges,
+                RGIShaderBindings.SampledTextureBinding[] sampledTextures, RGIShaderBindings.StorageImageBinding[] images) {
             this.program = program;
             this.values = values;
+            this.buffers = buffers;
+            this.ranges = ranges;
+            this.sampledTextures = sampledTextures;
+            this.images = images;
+        }
+    }
+
+    private final class LegacyProgramMirror {
+        final ExplicitProgram origin;
+        final LegacyShaderSourceSnapshot source;
+        final GLProgramReflection reflection;
+        final Shader shader;
+        final Uniform[] uniforms;
+        int bindings;
+
+        LegacyProgramMirror(ExplicitProgram origin, LegacyShaderSourceSnapshot source,
+                GLProgramReflection reflection, Shader shader, Uniform[] uniforms) {
+            this.origin = origin;
+            this.source = source;
+            this.reflection = reflection;
+            this.shader = shader;
+            this.uniforms = uniforms;
+        }
+    }
+
+    private final class FrozenLegacyBindings extends ExplicitHandle implements RGIShaderBindings {
+        final LegacyProgramMirror mirror;
+        final LegacyUniformSnapshot uniforms;
+
+        FrozenLegacyBindings(LegacyProgramMirror mirror, LegacyUniformSnapshot uniforms) {
+            this.mirror = mirror;
+            this.uniforms = uniforms;
         }
     }
 
@@ -5197,7 +5841,8 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
             throw new IllegalArgumentException("Resource is not an OpenGL command-context resource");
         }
         T handle = type.cast(value);
-        if (handle.owner != this || handle.destroyed) {
+        if (handle.owner != this || handle.destroyed || handle.generation != explicitGeneration
+                || explicitContextLost) {
             throw new IllegalArgumentException("Foreign or destroyed RGI resource");
         }
         return handle;
@@ -5209,6 +5854,37 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     }
 
     private <T extends ExplicitHandle> T ownExplicit(T resource) {
+        List<RGIResource> dependencies = new ArrayList<>();
+        if (resource instanceof ExplicitPipeline) {
+            dependencies.add(((ExplicitPipeline) resource).program);
+        } else if (resource instanceof ExplicitBindings) {
+            ExplicitBindings bindings = (ExplicitBindings) resource;
+            dependencies.add(bindings.program);
+            for (RGIShaderBindings.Value value : bindings.values) {
+                if (value.value instanceof RGIResource) {
+                    dependencies.add((RGIResource) value.value);
+                }
+            }
+            for (RGIShaderBindings.BufferBinding buffer : bindings.buffers) {
+                dependencies.add(buffer.buffer);
+            }
+            for (RGIShaderBindings.SampledTextureBinding sampled : bindings.sampledTextures) {
+                dependencies.add(sampled.texture);
+                dependencies.add(sampled.sampler);
+            }
+            for (RGIShaderBindings.StorageImageBinding image : bindings.images) {
+                dependencies.add(image.texture);
+            }
+        } else if (resource instanceof ExplicitInput) {
+            ExplicitInput input = (ExplicitInput) resource;
+            for (RGIVertexInput.Attribute attribute : input.resourceAttributes) {
+                dependencies.add(attribute.buffer);
+            }
+            if (input.descriptor.indices != null) {
+                dependencies.add(input.descriptor.indices);
+            }
+        }
+        registerRetainedResource(resource, dependencies.toArray(new RGIResource[0]));
         ownedExplicitResources.add(resource);
         return resource;
     }
@@ -5216,6 +5892,9 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     private void checkExplicitThread() {
         if (resourceThread != Thread.currentThread()) {
             throw new IllegalStateException("Explicit resources require the initialized render thread");
+        }
+        if (explicitContextLost) {
+            throw new IllegalStateException("Cancel old CPU command lists and finish context reset first");
         }
     }
 
@@ -5280,10 +5959,185 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         return ownExplicit(new ExplicitInput(descriptor));
     }
 
+    /**
+     * Creates numerical/2D texture bindings and, on OpenGL 4.3, explicit buffer
+     * ranges. Every active block must have a range, even when the descriptor has
+     * no ranges. Ranges require an owned program and participate in recorded
+     * resource retention. Storage images use immutable StorageImageBinding views;
+     * the public allocator currently supports level-zero RGBA8 image2D. UBO/SSBO values must use
+     * {@link RGIShaderBindings.BufferBinding}, whose usage example describes
+     * offsets, barriers and lifetime. Earlier GL versions keep value-only
+     * bindings and reject ranges. Creation and execution require the GL thread.
+     */
     @Override
     public RGIShaderBindings RGICreateShaderBindings(RGIShaderBindings.Descriptor descriptor) {
         checkExplicitThread();
-        return ownExplicit(new ExplicitBindings(explicitHandle(descriptor.program, ExplicitProgram.class), descriptor.RGIValues()));
+        ExplicitProgram program = explicitHandle(descriptor.program, ExplicitProgram.class);
+        RGIShaderBindings.Value[] values = descriptor.RGIValues();
+        for (RGIShaderBindings.Value value : values) {
+            if (value.type == VarType.UniformBufferObject || value.type == VarType.ShaderStorageBufferObject) {
+                throw new IllegalArgumentException("Use BufferBinding for uniform/storage buffer ranges");
+            }
+            if (value.type.isImageType()) {
+                throw new UnsupportedOperationException("Explicit image bindings are not implemented");
+            }
+            if (value.value instanceof RGIResource) {
+                if (value.type != VarType.Texture2D || !(value.value instanceof RGITexture)) {
+                    throw new UnsupportedOperationException("Only explicit 2D sampled textures are supported as values");
+                }
+                resourceCommands().sampledTexture((RGITexture) value.value);
+            }
+        }
+        RGIShaderBindings.BufferBinding[] buffers = descriptor.RGIBufferBindings();
+        RGIShaderBindings.SampledTextureBinding[] sampledTextures = descriptor.RGISampledTextures();
+        RGIShaderBindings.StorageImageBinding[] images = descriptor.RGIImages();
+        if (sampledTextures.length != 0) {
+            validateSampledTextures(program, values, sampledTextures, images.length != 0);
+        }
+        if (images.length != 0) {
+            validateImages(program, values, sampledTextures, images);
+        }
+        OpenGLShaderBufferBindings ranges = null;
+        if (gl4 != null && caps.contains(Caps.OpenGL43)) {
+            if (buffers.length != 0 && program.ownedSource == null) {
+                throw new IllegalArgumentException("Buffer ranges require an owned immutable shader program");
+            }
+            RGIBuffer.Descriptor[] allocations = new RGIBuffer.Descriptor[buffers.length];
+            int[] ids = new int[buffers.length];
+            for (int i = 0; i < buffers.length; i++) {
+                allocations[i] = resourceCommands().bufferDescriptor(buffers[i].buffer);
+                ids[i] = resourceCommands().bufferId(buffers[i].buffer);
+            }
+            ranges = OpenGLShaderBufferBindings.create(gl4, program.shader().getId(), buffers, allocations, ids);
+        } else if (buffers.length != 0) {
+            throw new UnsupportedOperationException("Explicit buffer ranges require OpenGL 4.3");
+        }
+        // Earlier GL versions retain their existing value-only explicit path.
+        return ownExplicit(new ExplicitBindings(program, values, buffers, ranges, sampledTextures, images));
+    }
+
+    private void validateImages(ExplicitProgram program, RGIShaderBindings.Value[] values,
+            RGIShaderBindings.SampledTextureBinding[] sampled, RGIShaderBindings.StorageImageBinding[] images) {
+        if (gl4 == null || !caps.contains(Caps.OpenGL43) || program.ownedSource == null) {
+            throw new UnsupportedOperationException("Typed images require OpenGL 4.3 and an owned program");
+        }
+        Map<String, GLProgramReflection.UniformInfo> uniforms = new HashMap<>();
+        for (GLProgramReflection.UniformInfo uniform : GLProgramReflection.capture(gl, program.shader().getId()).uniforms()) {
+            if (uniform.type == 0x904D) { // GL_IMAGE_2D
+                uniforms.put(uniform.name, uniform);
+            }
+        }
+        if (images.length > context.boundTextures.length || images.length > getInteger(0x8F38)) { // GL_MAX_IMAGE_UNITS
+            throw new IllegalArgumentException("Image bindings exceed device units");
+        }
+        Set<RGITexture> imageTextures = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (RGIShaderBindings.StorageImageBinding image : images) {
+            GLProgramReflection.UniformInfo uniform = uniforms.remove(image.name);
+            if (uniform == null || uniform.arraySize != 1 || uniform.location < 0
+                    || image.level != 0 || image.layer > 0 || !imageTextures.add(image.texture)) {
+                throw new IllegalArgumentException("Expected a level-zero scalar image2D: " + image.name);
+            }
+            resourceCommands().sampledTexture(image.texture);
+            for (RGIShaderBindings.Value value : values) {
+                if (image.name.equals(value.name) || value.value == image.texture) {
+                    throw new IllegalArgumentException("Sampled/image alias in one binding is not supported");
+                }
+            }
+            for (RGIShaderBindings.SampledTextureBinding texture : sampled) {
+                if (image.name.equals(texture.name) || image.texture == texture.texture) {
+                    throw new IllegalArgumentException("Sampled/image alias in one binding is not supported");
+                }
+            }
+        }
+        if (!uniforms.isEmpty()) {
+            throw new IllegalArgumentException("Missing image binding: " + uniforms.keySet());
+        }
+    }
+
+    private ExplicitSampler explicitSampler(RGISampler resource) {
+        ExplicitSampler sampler = explicitHandle(resource, ExplicitSampler.class);
+        if (sampler.generation != explicitSamplers) {
+            throw new IllegalStateException("Sampler belongs to an abandoned context generation");
+        }
+        return sampler;
+    }
+
+    private void validateSampledTextures(ExplicitProgram program, RGIShaderBindings.Value[] values,
+            RGIShaderBindings.SampledTextureBinding[] sampledTextures, boolean hasImages) {
+        if (gl4 == null || !caps.contains(Caps.OpenGL43)) {
+            throw new UnsupportedOperationException("Typed sampled textures require OpenGL 4.3");
+        }
+        if (program.ownedSource == null) {
+            throw new IllegalArgumentException("Typed sampled textures require an owned immutable program");
+        }
+        GLProgramReflection layout = GLProgramReflection.capture(gl, program.shader().getId());
+        Map<String, GLProgramReflection.UniformInfo> uniforms = new HashMap<>();
+        for (GLProgramReflection.UniformInfo uniform : layout.uniforms()) {
+            uniforms.put(uniform.name, uniform);
+        }
+        Set<Integer> locations = new HashSet<>();
+        Set<String> sampledNames = new HashSet<>();
+        int units = sampledTextures.length;
+        for (RGIShaderBindings.Value value : values) {
+            int location = gl.glGetUniformLocation(program.shader().getId(), value.name);
+            if (location >= 0 && !locations.add(location)) {
+                throw new IllegalArgumentException("Duplicate native uniform location: " + value.name);
+            }
+            if (value.value instanceof RGITexture) {
+                validateSamplerUniform(uniforms.get(value.name), value.name);
+                sampledNames.add(value.name);
+                units++;
+            }
+        }
+        for (RGIShaderBindings.SampledTextureBinding sampled : sampledTextures) {
+            GLProgramReflection.UniformInfo uniform = uniforms.get(sampled.name);
+            validateSamplerUniform(uniform, sampled.name);
+            if (!locations.add(uniform.location)) {
+                throw new IllegalArgumentException("Duplicate native sampler location: " + sampled.name);
+            }
+            resourceCommands().sampledTexture(sampled.texture);
+            explicitSampler(sampled.sampler);
+            sampledNames.add(sampled.name);
+        }
+        if (units > context.boundTextures.length) {
+            throw new IllegalArgumentException("Sampled bindings exceed the texture-unit capacity");
+        }
+        for (GLProgramReflection.UniformInfo uniform : layout.uniforms()) {
+            if (uniform.isBlockMember()) {
+                continue;
+            }
+            switch (uniform.type) {
+                case 0x8B5E: // GL_SAMPLER_2D
+                    if (!sampledNames.contains(uniform.name)) {
+                        throw new IllegalArgumentException("Missing sampled texture: " + uniform.name);
+                    }
+                    break;
+                case 0x1406: // GL_FLOAT
+                case 0x1404: // GL_INT
+                case 0x8B56: // GL_BOOL
+                case 0x8B50: // GL_FLOAT_VEC2
+                case 0x8B51: // GL_FLOAT_VEC3
+                case 0x8B52: // GL_FLOAT_VEC4
+                case 0x8B5B: // GL_FLOAT_MAT3
+                case 0x8B5C: // GL_FLOAT_MAT4
+                    break;
+                case 0x904D: // GL_IMAGE_2D, checked by validateImages
+                    if (!hasImages) {
+                        throw new IllegalArgumentException("Missing image binding: " + uniform.name);
+                    }
+                    break;
+                default:
+                    throw new UnsupportedOperationException("Unsupported active uniform in sampled bindings: "
+                            + uniform.name + " (GL type " + uniform.type + ")");
+            }
+        }
+    }
+
+    private static void validateSamplerUniform(GLProgramReflection.UniformInfo uniform, String name) {
+        if (uniform == null || uniform.type != 0x8B5E || uniform.arraySize != 1
+                || uniform.location < 0 || uniform.isBlockMember() || uniform.name.indexOf('[') >= 0) {
+            throw new IllegalArgumentException("An active non-array sampler2D uniform is required: " + name);
+        }
     }
 
     private void validateVertexLayout(Shader shader, RGIVertexLayout.Attribute[] attributes) {
@@ -5426,6 +6280,124 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         return (RGIShaderBindings) RGILegacyShader(shader);
     }
 
+    /** Current native shader, for package-local recording validation after Material rendering. */
+    Shader currentLegacyShader() {
+        checkExplicitThread();
+        return context.boundShader;
+    }
+
+    /**
+     * Captures a numerical-only legacy submission on the initialized GL thread.
+     * The returned bindings own a separate program, compiled from identical
+     * source text/defines/language and cached while bindings of that version live.
+     * Native IDs, locations and Uniform instances are never borrowed from the
+     * producer shader. Changes, deletion or relinking of that shader do not alter
+     * these bindings. Destroy bindings with {@link #RGIDestroyResource(RGIResource)};
+     * recorded retention defers deletion until their last submitted use ends.
+     *
+     * <p>This internal prototype needs OpenGL 4.3. Native reflection distinguishes
+     * ordinary integer values from sampler/image bindings, and ignores optimized
+     * out uniforms. Arrays must cover the linked program's complete active span;
+     * short uploads cannot describe previously uploaded GPU tail values and fail.
+     * Active samplers/images, bindless handles, buffer blocks, unsupported native
+     * types and active uniforms without CPU values are explicitly rejected.
+     * Reflection runs once per mirror version, never on ordinary drawing. It does not capture
+     * textures, meshes, targets or render state, and is not the threaded legacy
+     * Material path. Normal drawing continues to use RGILegacyShaderBindings.</p>
+     *
+     * <pre>{@code
+     * // 第一步：正常绘制无纹理材质，完成几何变换和材质参数更新。
+     * renderManager.renderGeometry(geometry);
+     * Shader source = driver.currentLegacyShader();
+     * // 第二步：仍在 GL 所在线程捕获数值；后续源材质修改不影响此快照。
+     * RGIShaderBindings recorded = driver.captureLegacyUniforms(source);
+     * // 第三步：绑定相同源 Shader 对应的 pipeline 和保持存活不变的 vertex input。
+     * commands.RGISetGraphicsPipeline(pipeline);
+     * commands.RGISetVertexInput(input);
+     * commands.RGISetShaderBindings(recorded);
+     * commands.RGIDrawIndexedPrimitive(0, indexCount, 0, 1, 0, vertexCount);
+     * // 第四步：可直接恢复普通 Material 绘制；执行副本从未改写源参数或程序。
+     * driver.RGIDestroyResource(recorded);
+     * }</pre>
+     */
+    RGIShaderBindings captureLegacyUniforms(Shader shader) {
+        checkExplicitThread();
+        if (gl4 == null || !caps.contains(Caps.OpenGL43)) {
+            throw new UnsupportedOperationException("Legacy uniform capture requires OpenGL 4.3");
+        }
+        if (shader == null) {
+            throw new IllegalArgumentException("A legacy shader is required");
+        }
+        ExplicitProgram origin = (ExplicitProgram) RGILegacyShader(shader);
+        List<LegacyProgramMirror> versions = legacyProgramMirrors.get(shader);
+        if (versions != null) {
+            for (LegacyProgramMirror mirror : versions) {
+                if (mirror.origin == origin && mirror.source.matches(shader, linearizeSrgbImages)) {
+                    LegacyUniformSnapshot captured = LegacyUniformSnapshot.captureActive(shader, mirror.reflection);
+                    FrozenLegacyBindings bindings = ownExplicit(new FrozenLegacyBindings(mirror, captured));
+                    mirror.bindings++;
+                    return bindings;
+                }
+            }
+        }
+
+        LegacyShaderSourceSnapshot sources = new LegacyShaderSourceSnapshot(shader, linearizeSrgbImages);
+        Shader executionShader = sources.createShader();
+        boolean linked = false;
+        Uniform[] executionUniforms = null;
+        try {
+            RGIUpdateShaderData(executionShader);
+            linked = true;
+            GLProgramReflection reflection = GLProgramReflection.capture(gl, executionShader.getId());
+            LegacyUniformSnapshot captured = LegacyUniformSnapshot.captureActive(shader, reflection);
+            executionUniforms = captured.createExecutionUniforms();
+            for (int i = 0; i < executionUniforms.length; i++) {
+                Uniform uniform = executionUniforms[i];
+                uniform.setLocation(reflection.uniforms().get(i).location);
+                executionShader.getUniformMap().put(uniform.getName(), uniform);
+            }
+            LegacyProgramMirror mirror = new LegacyProgramMirror(origin, sources,
+                    reflection, executionShader, executionUniforms);
+            FrozenLegacyBindings bindings = ownExplicit(new FrozenLegacyBindings(mirror, captured));
+            mirror.bindings = 1;
+            if (versions == null) {
+                versions = new ArrayList<>();
+                legacyProgramMirrors.put(shader, versions);
+            }
+            versions.add(mirror);
+            return bindings;
+        } catch (RuntimeException | Error failure) {
+            try {
+                if (linked) {
+                    deleteOwnedShader(executionShader);
+                } else {
+                    // Failed stages can exist without having been attached or registered.
+                    if (executionShader.getId() > 0) {
+                        gl.glDeleteProgram(executionShader.getId());
+                        objManager.unregisterObject(executionShader);
+                    }
+                    for (ShaderSource source : executionShader.getSources()) {
+                        if (source.getId() > 0) {
+                            gl.glDeleteShader(source.getId());
+                        }
+                    }
+                }
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) {
+                    failure.addSuppressed(cleanup);
+                }
+            }
+            try {
+                LegacyUniformSnapshot.releaseExecutionUniforms(executionUniforms);
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) {
+                    failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
+        }
+    }
+
     @Override
     public RGIGraphicsPipeline RGILegacyPipeline(Shader shader, RenderState state,
             Mode topology, int patchVertices, FrameBuffer target) {
@@ -5530,6 +6502,33 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         if (pendingState.bindings instanceof ExplicitBindings) {
             ExplicitBindings bindings = explicitHandle(pendingState.bindings, ExplicitBindings.class);
             Shader shader = bindings.program.shader();
+            if (bindings.ranges != null && !bindings.ranges.isEmpty()) {
+                for (RGIShaderBindings.BufferBinding buffer : bindings.buffers) {
+                    // Recorded dependencies preserve pending-deletion allocations;
+                    // direct use after an unretained destruction must still fail.
+                    resourceCommands().bufferId(buffer.buffer);
+                }
+                try {
+                    bindings.ranges.bind(gl4);
+                } finally {
+                    Arrays.fill(context.boundBO, null);
+                    Arrays.fill(context.boundSsbo, null);
+                    gl.glBindBuffer(GL3.GL_UNIFORM_BUFFER, 0);
+                    gl.glBindBuffer(GL4.GL_SHADER_STORAGE_BUFFER, 0);
+                }
+            }
+            // Image upload/binding uses ordinary texture units internally.
+            // Restore sampled bindings afterwards; image and sampler unit 0 coexist.
+            for (int unit = 0; unit < bindings.images.length; unit++) {
+                RGIShaderBindings.StorageImageBinding image = bindings.images[unit];
+                try {
+                    RGISetTextureImage(unit, new TextureImage(resourceCommands().sampledTexture(image.texture),
+                            image.level, image.layer, image.access));
+                } catch (TextureUnitException exception) {
+                    throw new RendererException(exception);
+                }
+                explicitUniform(shader, image.name).setValue(VarType.Int, unit);
+            }
             int textureUnit = 0;
             for (RGIShaderBindings.Value value : bindings.values) {
                 if (value.value instanceof RGITexture) {
@@ -5543,9 +6542,56 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
                     explicitUniform(shader, value.name).setValue(value.type, value.value);
                 }
             }
+            for (RGIShaderBindings.SampledTextureBinding sampled : bindings.sampledTextures) {
+                ExplicitSampler sampler = explicitSampler(sampled.sampler);
+                try {
+                    RGISetTexture(textureUnit, resourceCommands().sampledTexture(sampled.texture));
+                } catch (TextureUnitException exception) {
+                    throw new RendererException(exception);
+                }
+                explicitSamplers.bind(textureUnit, sampler.id);
+                explicitUniform(shader, sampled.name).setValue(VarType.Int, textureUnit++);
+            }
             RGISetShader(shader);
         } else if (pendingState.bindings instanceof ExplicitProgram) {
             RGISetShader(explicitHandle(pendingState.bindings, ExplicitProgram.class).shader());
+        } else if (pendingState.bindings instanceof FrozenLegacyBindings) {
+            FrozenLegacyBindings bindings = explicitHandle(pendingState.bindings, FrozenLegacyBindings.class);
+            bindings.uniforms.restoreExecutionUniforms(bindings.mirror.uniforms);
+            RGISetShader(bindings.mirror.shader);
+        }
+    }
+
+    private boolean prepareExplicitSamplers() {
+        if (explicitSamplerCleanupPending) {
+            // A failed native clear must not silently affect a later ordinary draw.
+            clearExplicitSamplers(true);
+        }
+        return pendingState.bindings instanceof ExplicitBindings
+                && ((ExplicitBindings) pendingState.bindings).sampledTextures.length != 0;
+    }
+
+    private void clearExplicitSamplers(boolean usedSamplers) {
+        if (usedSamplers && explicitSamplers != null) {
+            explicitSamplerCleanupPending = true;
+            explicitSamplers.clear();
+            explicitSamplerCleanupPending = false;
+        }
+    }
+
+    private void finishExplicitSamplers(boolean usedSamplers, Throwable failure) {
+        if (!usedSamplers) {
+            return;
+        }
+        try {
+            clearExplicitSamplers(true);
+        } catch (RuntimeException | Error cleanup) {
+            if (failure == null) {
+                throw cleanup;
+            }
+            if (failure != cleanup) {
+                failure.addSuppressed(cleanup);
+            }
         }
     }
 
@@ -5561,7 +6607,9 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         ExplicitProgram boundProgram = pendingState.bindings instanceof ExplicitProgram
                 ? (ExplicitProgram) pendingState.bindings
                 : pendingState.bindings instanceof ExplicitBindings
-                ? ((ExplicitBindings) pendingState.bindings).program : null;
+                ? ((ExplicitBindings) pendingState.bindings).program
+                : pendingState.bindings instanceof FrozenLegacyBindings
+                ? ((FrozenLegacyBindings) pendingState.bindings).mirror.origin : null;
         if (pipeline.program != null && boundProgram != null && boundProgram != pipeline.program) {
             throw new IllegalStateException("Shader bindings must match the graphics pipeline");
         }
@@ -5649,15 +6697,24 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
             return;
         }
         setExplicitFirstInstance(0);
-        setupDraw();
-        int topology = RGIConvertElementMode(pendingState.pipeline.topology);
-        if (instanceCount > 1) {
-            if (!caps.contains(Caps.MeshInstancing)) {
-                throw new RendererException("Instancing unavailable");
+        boolean usedSamplers = prepareExplicitSamplers();
+        Throwable failure = null;
+        try {
+            setupDraw();
+            int topology = RGIConvertElementMode(pendingState.pipeline.topology);
+            if (instanceCount > 1) {
+                if (!caps.contains(Caps.MeshInstancing)) {
+                    throw new RendererException("Instancing unavailable");
+                }
+                glext.glDrawArraysInstancedARB(topology, firstVertex, vertexCount, instanceCount);
+            } else {
+                gl.glDrawArrays(topology, firstVertex, vertexCount);
             }
-            glext.glDrawArraysInstancedARB(topology, firstVertex, vertexCount, instanceCount);
-        } else {
-            gl.glDrawArrays(topology, firstVertex, vertexCount);
+        } catch (RuntimeException | Error problem) {
+            failure = problem;
+            throw problem;
+        } finally {
+            finishExplicitSamplers(usedSamplers, failure);
         }
     }
 
@@ -5672,41 +6729,50 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         }
         validateExplicitIndexRange(firstIndex, indexCount);
         setExplicitFirstInstance(firstInstance);
-        setupDraw();
-        VertexBuffer indices = setupIndexBuffer();
-        int format = convertFormat(indices.getFormat());
-        int topology = RGIConvertElementMode(pendingState.pipeline.topology);
-        long offset = (long) firstIndex * indices.getFormat().getComponentSize();
-        if (pendingState.input.descriptor != null) {
-            offset += pendingState.input.descriptor.indexOffset;
-        }
-        if (baseVertex != 0 || firstInstance != 0) {
-            if (gl4 == null || !caps.contains(Caps.OpenGL43)) {
-                throw new UnsupportedOperationException("Base vertex/instance requires indirect draw support");
+        boolean usedSamplers = prepareExplicitSamplers();
+        Throwable failure = null;
+        try {
+            setupDraw();
+            VertexBuffer indices = setupIndexBuffer();
+            int format = convertFormat(indices.getFormat());
+            int topology = RGIConvertElementMode(pendingState.pipeline.topology);
+            long offset = (long) firstIndex * indices.getFormat().getComponentSize();
+            if (pendingState.input.descriptor != null) {
+                offset += pendingState.input.descriptor.indexOffset;
             }
-            if (explicitIndirectBuffer == 0) {
-                intBuf1.clear();
-                gl.glGenBuffers(intBuf1);
-                explicitIndirectBuffer = intBuf1.get(0);
+            if (baseVertex != 0 || firstInstance != 0) {
+                if (gl4 == null || !caps.contains(Caps.OpenGL43)) {
+                    throw new UnsupportedOperationException("Base vertex/instance requires indirect draw support");
+                }
+                if (explicitIndirectBuffer == 0) {
+                    intBuf1.clear();
+                    gl.glGenBuffers(intBuf1);
+                    explicitIndirectBuffer = intBuf1.get(0);
+                }
+                explicitIndirectData.clear();
+                explicitIndirectData.put(indexCount).put(instanceCount)
+                        .put((int) (offset / indices.getFormat().getComponentSize()))
+                        .put(baseVertex).put(firstInstance).flip();
+                gl.glBindBuffer(0x8F3F, explicitIndirectBuffer);
+                try {
+                    gl.glBufferData(0x8F3F, explicitIndirectData, GL.GL_STREAM_DRAW);
+                    gl4.glDrawElementsIndirect(topology, format, 0);
+                } finally {
+                    gl.glBindBuffer(0x8F3F, 0);
+                }
+            } else if (instanceCount > 1) {
+                if (!caps.contains(Caps.MeshInstancing)) {
+                    throw new RendererException("Instancing unavailable");
+                }
+                glext.glDrawElementsInstancedARB(topology, indexCount, format, offset, instanceCount);
+            } else {
+                gl.glDrawRangeElements(topology, 0, maxVertex, indexCount, format, offset);
             }
-            explicitIndirectData.clear();
-            explicitIndirectData.put(indexCount).put(instanceCount)
-                    .put((int) (offset / indices.getFormat().getComponentSize()))
-                    .put(baseVertex).put(firstInstance).flip();
-            gl.glBindBuffer(0x8F3F, explicitIndirectBuffer);
-            try {
-                gl.glBufferData(0x8F3F, explicitIndirectData, GL.GL_STREAM_DRAW);
-                gl4.glDrawElementsIndirect(topology, format, 0);
-            } finally {
-                gl.glBindBuffer(0x8F3F, 0);
-            }
-        } else if (instanceCount > 1) {
-            if (!caps.contains(Caps.MeshInstancing)) {
-                throw new RendererException("Instancing unavailable");
-            }
-            glext.glDrawElementsInstancedARB(topology, indexCount, format, offset, instanceCount);
-        } else {
-            gl.glDrawRangeElements(topology, 0, maxVertex, indexCount, format, offset);
+        } catch (RuntimeException | Error problem) {
+            failure = problem;
+            throw problem;
+        } finally {
+            finishExplicitSamplers(usedSamplers, failure);
         }
     }
 
@@ -5724,43 +6790,70 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         if (drawCount == 0) {
             return;
         }
-        BufferObject source = explicitHandle(commands, ExplicitBuffer.class).buffer();
-        BufferObject count = countBuffer == null ? null : explicitHandle(countBuffer, ExplicitBuffer.class).buffer();
-        if (count != null && !caps.contains(Caps.IndirectDrawCount)) {
+        int source = indirectBufferId(commands, byteOffset, (long) drawCount * 20);
+        int count = countBuffer == null ? 0 : indirectBufferId(countBuffer, countOffset, 4);
+        if (count != 0 && !caps.contains(Caps.IndirectDrawCount)) {
             throw new UnsupportedOperationException("Indirect count unavailable");
         }
+        // Recover sampler state before changing any indirect-buffer binding.
+        boolean usedSamplers = prepareExplicitSamplers();
         statistics.onIndirectMeshDrawn();
         if (statistics.isEnabled()) {
             if (indirectStatistics == null) {
                 indirectStatistics = new IndirectDrawStatistics(gl, gl3, glext, statistics);
             }
-            BufferObject measured = statisticsSource == null ? source
-                    : explicitHandle(statisticsSource, ExplicitBuffer.class).buffer();
+            int measured = statisticsSource == null ? source
+                    : indirectBufferId(statisticsSource, byteOffset, (long) drawCount * 20);
             RGIMemoryBarrier(0x200);
-            indirectStatistics.recordRange(measured.getId(), byteOffset, drawCount, maxVertex, sourceVertexCounts);
+            indirectStatistics.recordRange(measured, byteOffset, drawCount, maxVertex, sourceVertexCounts);
         }
-        gl.glBindBuffer(0x8F3F, source.getId());
-        if (count != null) {
-            gl.glBindBuffer(0x80EE, count.getId());
+        gl.glBindBuffer(0x8F3F, source);
+        if (count != 0) {
+            gl.glBindBuffer(0x80EE, count);
         }
+        Throwable failure = null;
         try {
             setupDraw();
             VertexBuffer indices = setupIndexBuffer();
             int topology = RGIConvertElementMode(pendingState.pipeline.topology);
             int format = convertFormat(indices.getFormat());
-            if (count != null) {
+            if (count != 0) {
                 gl4.glMultiDrawElementsIndirectCount(topology, format, byteOffset, countOffset, drawCount, 20);
             } else if (drawCount > 1) {
                 gl4.glMultiDrawElementsIndirect(topology, format, byteOffset, drawCount, 20);
             } else {
                 gl4.glDrawElementsIndirect(topology, format, byteOffset);
             }
+        } catch (RuntimeException | Error problem) {
+            failure = problem;
+            throw problem;
         } finally {
-            gl.glBindBuffer(0x8F3F, 0);
-            if (count != null) {
-                gl.glBindBuffer(0x80EE, 0);
+            try {
+                finishExplicitSamplers(usedSamplers, failure);
+            } finally {
+                gl.glBindBuffer(0x8F3F, 0);
+                if (count != 0) {
+                    gl.glBindBuffer(0x80EE, 0);
+                }
             }
         }
+    }
+
+    private int indirectBufferId(RGIBuffer handle, long offset, long bytes) {
+        if (handle instanceof ExplicitBuffer) {
+            // Legacy imports may wrap GPU-only storage with no CPU allocation.
+            // Preserve that contract; only explicit allocations expose their size.
+            BufferObject source = explicitHandle(handle, ExplicitBuffer.class).buffer();
+            return source.getId();
+        }
+        RGIBuffer.Descriptor descriptor = resourceCommands().bufferDescriptor(handle);
+        if (descriptor.usage != RGIBuffer.Descriptor.Usage.STORAGE) {
+            throw new IllegalArgumentException("Explicit indirect commands require STORAGE usage");
+        }
+        if (offset < 0 || bytes < 0 || offset > descriptor.byteSize - bytes) {
+            throw new IllegalArgumentException("Indirect command range exceeds buffer allocation");
+        }
+        return resourceCommands().bufferId(handle);
     }
 
     @Override
@@ -5768,8 +6861,17 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
         if (pendingState.bindings == null) {
             throw new IllegalStateException("Bind shader parameters before dispatch");
         }
-        setupDispatch();
-        RGIDispatchCompute(x, y, z);
+        boolean usedSamplers = prepareExplicitSamplers();
+        Throwable failure = null;
+        try {
+            setupDispatch();
+            RGIDispatchCompute(x, y, z);
+        } catch (RuntimeException | Error problem) {
+            failure = problem;
+            throw problem;
+        } finally {
+            finishExplicitSamplers(usedSamplers, failure);
+        }
     }
 
 }

@@ -31,11 +31,15 @@
  */
 package com.jme3.renderer.rgi;
 
-/** An opaque vertex or index buffer. Offsets and sizes are always bytes. */
+/**
+ * An opaque buffer with one declared use. Offsets and sizes are always bytes.
+ * Uniform/storage buffers bind through {@link RGIShaderBindings.BufferBinding};
+ * devices that do not implement those uses reject creation explicitly.
+ */
 public interface RGIBuffer extends RGIResource {
     /** Immutable allocation contract; the initial contents are copied during creation. */
     final class Descriptor {
-        public enum Usage { VERTEX, INDEX }
+        public enum Usage { VERTEX, INDEX, UNIFORM, STORAGE }
         public final int byteSize;
         public final Usage usage;
 

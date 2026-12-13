@@ -1,0 +1,956 @@
+{
+  "scope": "Historical constructor smoke inventory plus selected original-main assertions. Duplicate cases retain the indicated evidence only. No throughput or blanket image acceptance.",
+  "inventory_source": "2026-12-12-existing-example-progress.json",
+  "inventory_candidates": 432,
+  "constructor_pairs": 392,
+  "before_followup": {
+    "both_finished": 288,
+    "nonuniform_exact": 106,
+    "nonuniform_different": 164,
+    "both_uniform_every_capture": [
+      "jme3test.renderer.TestIssue2011",
+      "jme3test.renderer.TestIssue798",
+      "jme3test.renderpath.TestFrameGraphVersions",
+      "jme3test.renderpath.TestRGIRendererParity",
+      "jme3test.terrain.TerrainGridTest",
+      "jme3test.bullet.TestIssue883",
+      "jme3test.gui.TestCursor",
+      "jme3test.gui.TestRtlBitmapText",
+      "jme3test.gui.TestSoftwareMouse",
+      "jme3test.input.TestControls",
+      "jme3test.light.TestProbeLightmap",
+      "jme3test.model.TestGltfNaming",
+      "jme3test.post.TestExposure",
+      "jme3test.scene.TestRefreshFlagBug",
+      "jme3test.scene.TestUserData"
+    ],
+    "both_uniform_at_start": [
+      "jme3test.effect.TestExplosionEffect"
+    ],
+    "uniform_only_vulkan_some_frame": [
+      "jme3test.terrain.TerrainGridSerializationTest",
+      "jme3test.post.TestRenderToCubemap"
+    ],
+    "gl_finished_vk_not": [
+      "jme3test.app.TestMonitorApp",
+      "jme3test.material.TestTessellationShader"
+    ],
+    "vk_finished_gl_not": [
+      "jme3test.renderpath.TestDeferredFeatures",
+      "jme3test.effect.TestParticleExportingCloning",
+      "jme3test.environment.TestSkySunStability",
+      "jme3test.light.pbr.TestIssue1903Compat"
+    ],
+    "neither_finished": 98,
+    "outside_constructor_harness": [
+      "jme3test.TestChooser",
+      "jme3test.TestChooserCli",
+      "jme3test.animation.TestMaskedAnimationLayers",
+      "jme3test.app.TestApplication",
+      "jme3test.app.TestBareBonesApp",
+      "jme3test.app.TestCloneSpatial",
+      "jme3test.app.TestCloner",
+      "jme3test.app.TestContextRestart",
+      "jme3test.app.TestCustomAppSettings",
+      "jme3test.app.TestIDList",
+      "jme3test.app.TestTempVars",
+      "jme3test.app.state.TestAppStates",
+      "jme3test.asset.TestAssetCache",
+      "jme3test.audio.TestMusicPlayer",
+      "jme3test.awt.TestCanvas",
+      "jme3test.bounding.TestRayCollision",
+      "jme3test.gpuDrivenRendering.BakeGpuDrivenLods",
+      "jme3test.gpuDrivenRendering.TestBindlessRendering",
+      "jme3test.gpuDrivenRendering.TestCommandCompaction",
+      "jme3test.gpuDrivenRendering.TestMaterialMerging",
+      "jme3test.gpuDrivenRendering.TestMultiDrawIndirect",
+      "jme3test.light.TestGiProbeProjection",
+      "jme3test.light.TestGiSmoothBlending",
+      "jme3test.light.TestGiSurfaceProbes",
+      "jme3test.light.TestHalfResolutionProbeGi",
+      "jme3test.material.TestMaterialCompare",
+      "jme3test.math.TestHalfFloat",
+      "jme3test.network.TestChatClient",
+      "jme3test.network.TestChatClientAndServer",
+      "jme3test.network.TestChatServer",
+      "jme3test.network.TestLatency",
+      "jme3test.network.TestMessages",
+      "jme3test.network.TestNetworkStress",
+      "jme3test.network.TestRemoteCall",
+      "jme3test.network.TestSerialization",
+      "jme3test.network.TestThroughput",
+      "jme3test.renderpath.RenderPathSmoke",
+      "jme3test.sdf.TestSdfBakeData",
+      "jme3test.sdf.TestSponzaSdf",
+      "jme3test.stress.TestParallelTangentGeneration"
+    ]
+  },
+  "recheck_selection": "18 original mains selected from the 98 double-negative constructor runs. 21 paired assertions including three additional shadow modes.",
+  "verifier": "tools/rgi/recheck-inventory-mains.py",
+  "renderer_control": "RgiOriginalMain selects GL4.5 or Vulkan1.0 with bypass enabled and audio disabled. OffscreenSurface for application mains. TestRGIResources also uses explicit --vulkan without a window.",
+  "original_mains": {
+    "jme3test.renderer.TestRGIResources": {
+      "evidence": "build/rgi-inventory-mains-r1/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/renderer/TestRGIResources.java": "3e73f7e99f1bea8d24c78c2ffc73e12f9988fd5c6b2bc2c3abd773d0784703e7"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "RGI_RESOURCE_CONTRACT_OK opengl",
+          "RGI_LEGACY_MATERIAL_RESTORE_OK"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "RGI_RESOURCE_CONTRACT_OK vulkan"
+        ]
+      }
+    },
+    "jme3test.light.TestManagedShadows": {
+      "evidence": "build/rgi-inventory-mains-r1/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestManagedShadows.java": "f6ab0d1211bc5738390b3ae31fae10d745e5a90a5836283a5e3a17a3204905ad"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "MANAGED SHADOW SMOKE PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "MANAGED SHADOW SMOKE PASS"
+        ]
+      }
+    },
+    "jme3test.terrain.TestTerrainMaterialParity": {
+      "evidence": "build/rgi-inventory-mains-r1/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/terrain/TestTerrainMaterialParity.java": "9216a6dc73af48537fa7cbeb1752a0c19c09044296f600e836d9101da0426047"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "TERRAIN_MATERIAL_PARITY_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "TERRAIN_MATERIAL_PARITY_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestManagedShadowFiltering:plane": {
+      "evidence": "build/rgi-inventory-shadows-c/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestManagedShadowFiltering.java": "c9b81d5d47232f66126dff065efe6900048d49b7c56f6aa861d9609df3ea01f1"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "SHARED SHADOW FILTER PASS legacy=false hardware=false plane=true"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "SHARED SHADOW FILTER PASS legacy=false hardware=false plane=true"
+        ]
+      }
+    },
+    "jme3test.light.TestManagedShadowFiltering:hardware": {
+      "evidence": "build/rgi-inventory-shadows-c/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestManagedShadowFiltering.java": "c9b81d5d47232f66126dff065efe6900048d49b7c56f6aa861d9609df3ea01f1"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "SHARED SHADOW FILTER PASS legacy=true hardware=true plane=false"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "SHARED SHADOW FILTER PASS legacy=true hardware=true plane=false"
+        ]
+      }
+    },
+    "jme3test.light.TestManagedShadowFiltering:software": {
+      "evidence": "build/rgi-inventory-shadows-c/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestManagedShadowFiltering.java": "c9b81d5d47232f66126dff065efe6900048d49b7c56f6aa861d9609df3ea01f1"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "SHARED SHADOW FILTER PASS legacy=true hardware=false plane=false"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "SHARED SHADOW FILTER PASS legacy=true hardware=false plane=false"
+        ]
+      }
+    },
+    "jme3test.terrain.TestTerrainSurfaceFeatures": {
+      "evidence": "build/rgi-inventory-shadows-c/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/terrain/TestTerrainSurfaceFeatures.java": "40f16ff23a5d482f5b8f9b14c72715b7b8e0972be8ca944766d046b0daac69cd"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "TERRAIN_SURFACE_FEATURES_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "TERRAIN_SURFACE_FEATURES_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestGiProbeShadows": {
+      "evidence": "build/rgi-inventory-additional-d/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestGiProbeShadows.java": "606a05e7a793b444126c12e3630e1d1cfe60d12a31ffaffee691978ed0376eca"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "GI SHADOW SMOKE PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "GI SHADOW SMOKE PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestGiMultipleBounces": {
+      "evidence": "build/rgi-inventory-additional-d/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestGiMultipleBounces.java": "070ae3c66f91d500164397aedc36a5d4f1f302ce78b8f45d6ee34573b2807439"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "GI_MULTIPLE_BOUNCES_PASS first=8.728876 third=11.22593"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "GI_MULTIPLE_BOUNCES_PASS first=8.728876 third=11.22593"
+        ]
+      }
+    },
+    "jme3test.renderpath.TestPbrDeferredParity": {
+      "evidence": "build/rgi-inventory-additional-e/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/renderpath/TestPbrDeferredParity.java": "5b53fc7ba3757eab454f8cdd7d96287b5fcd2cc0149bb47d83b3dfdc9399e10f"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "PBR_DEFERRED_PARITY_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "PBR_DEFERRED_PARITY_PASS"
+        ]
+      }
+    },
+    "jme3test.terrain.TestTerrainIndirectLighting": {
+      "evidence": "build/rgi-inventory-additional-e/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/terrain/TestTerrainIndirectLighting.java": "994b7fa189b91fed21ede7d9aa7df809ef6ae6836a4e59f5795a1324e3d0a596"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "TERRAIN_INDIRECT_LIGHTING_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "TERRAIN_INDIRECT_LIGHTING_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestTiledDeferred": {
+      "evidence": "build/rgi-inventory-additional-e/summary.json",
+      "outcome": "shared_failure",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestTiledDeferred.java": "897c6875b85e2a2e038c5fa425d25e46410cfdbeb34661c324ab83d6cc1f140e"
+      },
+      "opengl": {
+        "passed": false,
+        "exit": 1,
+        "attempts": [
+          1
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer"
+        ],
+        "reason": "Caused by: java.lang.IllegalStateException: Managed shadow budget exceeds 64 active lights"
+      },
+      "vulkan": {
+        "passed": false,
+        "exit": 1,
+        "attempts": [
+          1
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext"
+        ],
+        "reason": "Caused by: java.lang.IllegalStateException: Managed shadow budget exceeds 64 active lights"
+      }
+    },
+    "jme3test.light.TestSkinTransmission": {
+      "evidence": "build/rgi-inventory-additional-e/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestSkinTransmission.java": "1d92728e5a926eb9758b124aefe3c46ecbab590fd32d8ee7071bfd0cf6a542c7"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "SKIN_TRANSMISSION_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "SKIN_TRANSMISSION_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestGiProbeRegions": {
+      "evidence": "build/rgi-inventory-additional-e/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestGiProbeRegions.java": "6b2d2a447608ac20c25d48107ca55362067991a604432edb8f73be8879b3c652"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "GI REGIONS Forward PASS automatic lighting=false [0, 102]",
+          "GI REGIONS Deferred PASS automatic lighting=true [0, 102]",
+          "GI REGIONS TiledDeferredCPU PASS automatic lighting=true [0, 102]",
+          "GI REGIONS TiledDeferredGPU PASS automatic lighting=true [0, 102]",
+          "GI REGIONS Forward PASS explicit lighting=false [0, 102]",
+          "GI REGIONS Deferred PASS explicit lighting=true [0, 102]",
+          "GI REGIONS TiledDeferredCPU PASS explicit lighting=true [0, 102]",
+          "GI REGIONS TiledDeferredGPU PASS explicit lighting=true [0, 102]",
+          "GI REGIONS Forward PASS automatic lighting=false [0, 102]",
+          "GI REGIONS Deferred PASS automatic lighting=false [0, 102]",
+          "GI REGIONS TiledDeferredCPU PASS automatic lighting=false [0, 102]",
+          "GI REGIONS TiledDeferredGPU PASS automatic lighting=false [0, 102]",
+          "GI REGIONS Forward PASS explicit lighting=false [0, 102]",
+          "GI REGIONS Deferred PASS explicit lighting=false [0, 102]",
+          "GI REGIONS TiledDeferredCPU PASS explicit lighting=false [0, 102]",
+          "GI REGIONS TiledDeferredGPU PASS explicit lighting=false [0, 102]"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "GI REGIONS Forward PASS automatic lighting=false [0, 102]",
+          "GI REGIONS Deferred PASS automatic lighting=true [0, 102]",
+          "GI REGIONS TiledDeferredCPU PASS automatic lighting=true [0, 102]",
+          "GI REGIONS TiledDeferredGPU PASS automatic lighting=true [0, 102]",
+          "GI REGIONS Forward PASS explicit lighting=false [0, 102]",
+          "GI REGIONS Deferred PASS explicit lighting=true [0, 102]",
+          "GI REGIONS TiledDeferredCPU PASS explicit lighting=true [0, 102]",
+          "GI REGIONS TiledDeferredGPU PASS explicit lighting=true [0, 102]",
+          "GI REGIONS Forward PASS automatic lighting=false [0, 102]",
+          "GI REGIONS Deferred PASS automatic lighting=false [0, 102]",
+          "GI REGIONS TiledDeferredCPU PASS automatic lighting=false [0, 102]",
+          "GI REGIONS TiledDeferredGPU PASS automatic lighting=false [0, 102]",
+          "GI REGIONS Forward PASS explicit lighting=false [0, 102]",
+          "GI REGIONS Deferred PASS explicit lighting=false [0, 102]",
+          "GI REGIONS TiledDeferredCPU PASS explicit lighting=false [0, 102]",
+          "GI REGIONS TiledDeferredGPU PASS explicit lighting=false [0, 102]"
+        ]
+      }
+    },
+    "jme3test.post.TestFsr2Backend": {
+      "evidence": "build/rgi-inventory-fsr5/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/post/TestFsr2Backend.java": "c386e46d8e52e62b52fb4c82e9b84ce3a3d2997403ad0d608fa73c1d0f249f56"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "FSR2_PROVIDER com.jme3.renderer.lwjgl.upscaling.Fsr2OpenGLBackend",
+          "FSR2_BACKEND_GPU_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "FSR2_PROVIDER com.jme3.renderer.vulkan.Fsr2VulkanBackend",
+          "FSR2_BACKEND_GPU_PASS"
+        ]
+      }
+    },
+    "jme3test.post.TestUpscaling": {
+      "evidence": "build/rgi-inventory-fsr5/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/post/TestUpscaling.java": "22eedc289b145dc092a392efbee049b461c09e63faa2f68387461b76078c38c6"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "FSR2_STABILITY_PASS Forward/1 range=0.09375",
+          "FSR2_STABILITY_PASS Forward/2 range=0.068359375",
+          "FSR2_STABILITY_PASS Forward/6 range=0.09375",
+          "FSR2_STABILITY_PASS Forward/7 range=0.09375",
+          "FSR2_STABILITY_PASS Deferred/1 range=0.09375",
+          "FSR2_STABILITY_PASS Deferred/2 range=0.068359375",
+          "FSR2_STABILITY_PASS Deferred/6 range=0.09375",
+          "FSR2_STABILITY_PASS Deferred/7 range=0.09375",
+          "FSR2_STABILITY_PASS TiledDeferredCPU/1 range=0.09375",
+          "FSR2_STABILITY_PASS TiledDeferredCPU/2 range=0.068359375",
+          "FSR2_STABILITY_PASS TiledDeferredCPU/6 range=0.09375",
+          "FSR2_STABILITY_PASS TiledDeferredCPU/7 range=0.09375",
+          "FSR2_STABILITY_PASS TiledDeferredGPU/1 range=0.09375",
+          "FSR2_STABILITY_PASS TiledDeferredGPU/2 range=0.068359375",
+          "FSR2_STABILITY_PASS TiledDeferredGPU/6 range=0.09375",
+          "FSR2_STABILITY_PASS TiledDeferredGPU/7 range=0.09375",
+          "UPSCALING_GPU_PASS"
+        ],
+        "stages": [
+          "UPSCALING_STAGE_PASS Forward/0",
+          "UPSCALING_STAGE_PASS Forward/1",
+          "UPSCALING_STAGE_PASS Forward/2",
+          "UPSCALING_STAGE_PASS Forward/3",
+          "UPSCALING_STAGE_PASS Forward/4",
+          "UPSCALING_STAGE_PASS Forward/5",
+          "UPSCALING_STAGE_PASS Forward/6",
+          "UPSCALING_STAGE_PASS Forward/7",
+          "UPSCALING_STAGE_PASS Deferred/0",
+          "UPSCALING_STAGE_PASS Deferred/1",
+          "UPSCALING_STAGE_PASS Deferred/2",
+          "UPSCALING_STAGE_PASS Deferred/3",
+          "UPSCALING_STAGE_PASS Deferred/4",
+          "UPSCALING_STAGE_PASS Deferred/5",
+          "UPSCALING_STAGE_PASS Deferred/6",
+          "UPSCALING_STAGE_PASS Deferred/7",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/0",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/1",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/2",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/3",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/4",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/5",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/6",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/7",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/0",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/1",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/2",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/3",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/4",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/5",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/6",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/7"
+        ],
+        "buffer_disposal_warnings": 0
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "FSR2_STABILITY_PASS Forward/1 range=0.09423828",
+          "FSR2_STABILITY_PASS Forward/2 range=0.068359375",
+          "FSR2_STABILITY_PASS Forward/6 range=0.09423828",
+          "FSR2_STABILITY_PASS Forward/7 range=0.09423828",
+          "FSR2_STABILITY_PASS Deferred/1 range=0.09423828",
+          "FSR2_STABILITY_PASS Deferred/2 range=0.068359375",
+          "FSR2_STABILITY_PASS Deferred/6 range=0.09423828",
+          "FSR2_STABILITY_PASS Deferred/7 range=0.09423828",
+          "FSR2_STABILITY_PASS TiledDeferredCPU/1 range=0.09423828",
+          "FSR2_STABILITY_PASS TiledDeferredCPU/2 range=0.068359375",
+          "FSR2_STABILITY_PASS TiledDeferredCPU/6 range=0.09423828",
+          "FSR2_STABILITY_PASS TiledDeferredCPU/7 range=0.09423828",
+          "FSR2_STABILITY_PASS TiledDeferredGPU/1 range=0.09423828",
+          "FSR2_STABILITY_PASS TiledDeferredGPU/2 range=0.068359375",
+          "FSR2_STABILITY_PASS TiledDeferredGPU/6 range=0.09423828",
+          "FSR2_STABILITY_PASS TiledDeferredGPU/7 range=0.09423828",
+          "UPSCALING_GPU_PASS"
+        ],
+        "stages": [
+          "UPSCALING_STAGE_PASS Forward/0",
+          "UPSCALING_STAGE_PASS Forward/1",
+          "UPSCALING_STAGE_PASS Forward/2",
+          "UPSCALING_STAGE_PASS Forward/3",
+          "UPSCALING_STAGE_PASS Forward/4",
+          "UPSCALING_STAGE_PASS Forward/5",
+          "UPSCALING_STAGE_PASS Forward/6",
+          "UPSCALING_STAGE_PASS Forward/7",
+          "UPSCALING_STAGE_PASS Deferred/0",
+          "UPSCALING_STAGE_PASS Deferred/1",
+          "UPSCALING_STAGE_PASS Deferred/2",
+          "UPSCALING_STAGE_PASS Deferred/3",
+          "UPSCALING_STAGE_PASS Deferred/4",
+          "UPSCALING_STAGE_PASS Deferred/5",
+          "UPSCALING_STAGE_PASS Deferred/6",
+          "UPSCALING_STAGE_PASS Deferred/7",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/0",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/1",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/2",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/3",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/4",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/5",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/6",
+          "UPSCALING_STAGE_PASS TiledDeferredCPU/7",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/0",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/1",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/2",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/3",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/4",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/5",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/6",
+          "UPSCALING_STAGE_PASS TiledDeferredGPU/7"
+        ],
+        "buffer_disposal_warnings": 83
+      }
+    },
+    "jme3test.post.TestSrgbPresentation": {
+      "evidence": "build/rgi-inventory-fsr5/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/post/TestSrgbPresentation.java": "2c593c6f0228822b5e843c174cc7ad9cde8f690d7a0ff5130e4d4b7bed4620bc"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "SRGB_PRESENTATION_GPU_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "SRGB_PRESENTATION_GPU_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestManagedShadowFiltering": {
+      "evidence": "build/rgi-inventory-fsr5/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestManagedShadowFiltering.java": "c9b81d5d47232f66126dff065efe6900048d49b7c56f6aa861d9609df3ea01f1"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "SHARED SHADOW FILTER PASS legacy=false hardware=false plane=false"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "SHARED SHADOW FILTER PASS legacy=false hardware=false plane=false"
+        ]
+      }
+    },
+    "jme3test.light.TestBakedDirectLightmap": {
+      "evidence": "build/rgi-idx-baked2/runs/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestBakedDirectLightmap.java": "748a7d597f8dbc5de07f25fd9c3c04e3566af1b36dab4bfce40ceca0a8bc9a6d"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "BAKED_DIRECT_LIGHTMAP_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "BAKED_DIRECT_LIGHTMAP_PASS"
+        ]
+      }
+    },
+    "jme3test.light.TestSkyLight": {
+      "evidence": "build/rgi-cube-sky-r2/summary.json",
+      "outcome": "pass",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestSkyLight.java": "d2f2e03006c56b640a6d54f6f7622837367c6fc4423cb6a6645ae7e2e43d3ed1"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "SKY_LIGHT_PASS png=false"
+        ]
+      },
+      "vulkan": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext",
+          "SKY_LIGHT_PASS png=false"
+        ]
+      }
+    },
+    "jme3test.light.TestGiProbeInterpolation": {
+      "evidence": "build/rgi-agent-probe-main-r1/summary.json",
+      "outcome": "vk_difference",
+      "source_sha256": {
+        "tools/rgi/RgiOriginalMain.java": "6d26be27b1f903f228b7b075563cbb35bf39f86a066d98ca5aca1f2297ae04a8",
+        "jme3-examples/src/main/java/jme3test/light/TestGiProbeInterpolation.java": "1d968b5e40a2d2195a194cab465a26a9ccc63127732c36031eed7399f9429e7c"
+      },
+      "opengl": {
+        "passed": true,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.system.lwjgl.LwjglOffscreenBuffer",
+          "GI_INTERPOLATION_PASS"
+        ]
+      },
+      "vulkan": {
+        "passed": false,
+        "exit": 0,
+        "attempts": [
+          0
+        ],
+        "markers": [
+          "ORIGINAL_MAIN_CONTEXT requested=OffscreenSurface actual=OffscreenSurface implementation=com.jme3.renderer.vulkan.VulkanOffscreenContext"
+        ],
+        "reason": "java.lang.AssertionError: GI normalization discontinuity: phase=14 reference=102 value=0"
+      }
+    }
+  },
+  "unresolved_by_this_main_subset": [
+    "jme3test.renderer.TestAlphaToCoverage",
+    "jme3test.renderer.TestAspectFov",
+    "jme3test.renderpath.TestDeferredTerrainFeatures",
+    "jme3test.renderpath.TestPBRTerrainRenderPath",
+    "jme3test.terrain.TestAutomaticWorldServices",
+    "jme3test.terrain.TestTerrainTexturedParity",
+    "jme3test.asset.TestGeneratedTextureMapping",
+    "jme3test.asset.TestOnlineJar",
+    "jme3test.asset.TestUrlLoading",
+    "jme3test.audio.TestAmbient",
+    "jme3test.audio.TestAudioDeviceDisconnect",
+    "jme3test.audio.TestAudioDirectional",
+    "jme3test.audio.TestDoppler",
+    "jme3test.audio.TestIssue1761",
+    "jme3test.audio.TestMusicStreaming",
+    "jme3test.audio.TestOgg",
+    "jme3test.audio.TestReverb",
+    "jme3test.audio.TestWav",
+    "jme3test.awt.TestAwtPanels",
+    "jme3test.bullet.shape.TestGimpactShape",
+    "jme3test.bullet.TestBetterCharacter",
+    "jme3test.bullet.TestBoneRagdoll",
+    "jme3test.bullet.TestCollisionListener",
+    "jme3test.bullet.TestCollisionShapeFactory",
+    "jme3test.bullet.TestFancyCar",
+    "jme3test.bullet.TestHoveringTank",
+    "jme3test.bullet.TestIssue1120",
+    "jme3test.bullet.TestIssue2282",
+    "jme3test.bullet.TestIssue877",
+    "jme3test.bullet.TestPhysicsCar",
+    "jme3test.bullet.TestPhysicsCharacter",
+    "jme3test.bullet.TestPhysicsRayCast",
+    "jme3test.bullet.TestQ3",
+    "jme3test.bullet.TestRagDoll",
+    "jme3test.bullet.TestRagdollCharacter",
+    "jme3test.bullet.TestSweepTest",
+    "jme3test.collision.TestRayCasting",
+    "jme3test.export.TestIssue2068",
+    "jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode",
+    "jme3test.gpuDrivenRendering.TestGpuSceneSettings",
+    "jme3test.gpuDrivenRendering.TestGpuSceneStreaming",
+    "jme3test.helloworld.HelloAudio",
+    "jme3test.helloworld.HelloCollision",
+    "jme3test.input.TestJoystick",
+    "jme3test.light.pbr.TestIssue1340",
+    "jme3test.light.pbr.TestIssue1903Core",
+    "jme3test.light.pbr.TestPBRSimple",
+    "jme3test.light.pbr.TestPBRValidation",
+    "jme3test.light.TestAutomaticSceneServices",
+    "jme3test.light.TestDirectionalProbeLightmap",
+    "jme3test.light.TestGiAdaptiveProbes",
+    "jme3test.light.TestGiBrickStreaming",
+    "jme3test.light.TestGiEnvironmentSpecular",
+    "jme3test.light.TestGiPagedStreaming",
+    "jme3test.light.TestGiProbeCellContinuity",
+    "jme3test.light.TestGiProbeVolume",
+    "jme3test.light.TestGiVisibilityFiltering",
+    "jme3test.light.TestLightImportParity",
+    "jme3test.light.TestSkyVolumeComposition",
+    "jme3test.model.anim.TestAnimMorphSerialization",
+    "jme3test.model.anim.TestAnimSerialization",
+    "jme3test.model.anim.TestBaseAnimSerialization",
+    "jme3test.model.TestGltfLoading",
+    "jme3test.niftygui.TestNiftyExamples",
+    "jme3test.niftygui.TestNiftyToMesh",
+    "jme3test.post.TestAwtHdrPreview",
+    "jme3test.post.TestDefaultShaderOutput",
+    "jme3test.post.TestMultiplesFilters",
+    "jme3test.post.TestRenderToMemory",
+    "jme3test.post.TestSoftBloom",
+    "jme3test.post.TestSSAO2",
+    "jme3test.scene.TestSceneIteration",
+    "jme3test.scene.TestSceneLoading",
+    "jme3test.sdf.BakePerformanceModels",
+    "jme3test.stress.TestShaderNodesStress",
+    "jme3test.texture.TestShaderImage",
+    "jme3test.tools.TestSaveGame",
+    "jme3test.water.TestPostWater",
+    "jme3test.water.TestPostWaterLake",
+    "jme3test.water.TestSceneWater"
+  ],
+  "paired_checks": {
+    "pass": 19,
+    "shared_failure": 1,
+    "vk_difference": 1
+  },
+  "distinct_mains": {
+    "pass": 16,
+    "shared_failure": 1,
+    "vk_difference": 1
+  },
+  "other_evidence": [
+    "2026-12-12-cube-related.md",
+    "2026-12-12-terrain-grid-readiness.json",
+    "2026-12-12-probe-boundary.json",
+    "2026-12-12-present-followup.json",
+    "2026-12-12-window-functions.json"
+  ]
+}

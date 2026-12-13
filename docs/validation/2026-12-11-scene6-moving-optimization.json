@@ -1,0 +1,1756 @@
+{
+  "scope": "Scene6 moving diagnosis; elapsed offscreen throughput, not presentation FPS",
+  "windows_update": "User reported Windows 11 update during this work. Prior variance is not proven to be OS caused; rebaseline all backends after update.",
+  "candidate": "v71: v67 inputs plus reusable native pass snapshots and removal of duplicate failed snapshot comparison; FPS not yet measured",
+  "experiments": {
+    "rgi-v68-motion-optimization-ab": {
+      "started_utc": "2026-12-11T02:01:16.084649+00:00",
+      "scope": "Frozen v68 vs v67 Vulkan and preserved OpenGL; elapsed offscreen throughput; no profiling, compilation or SDK.",
+      "cases": {
+        "scene6-moving": {
+          "opengl-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 11433.523,
+            "fps": 874.621,
+            "mean_ms": 1.1433522999999999,
+            "median_ms": 1.0579,
+            "p95_ms": 1.6306,
+            "p99_ms": 2.1356
+          },
+          "vulkan-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 11797.2041,
+            "fps": 847.658,
+            "mean_ms": 1.17972041,
+            "median_ms": 1.0935,
+            "p95_ms": 1.6125,
+            "p99_ms": 1.9998
+          },
+          "vulkan-current-a": {
+            "frames": 10000,
+            "elapsed_ms": 11924.3109,
+            "fps": 838.623,
+            "mean_ms": 1.1924310900000001,
+            "median_ms": 1.1027,
+            "p95_ms": 1.6337,
+            "p99_ms": 1.9854,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 10000,
+            "elapsed_ms": 11770.3247,
+            "fps": 849.594,
+            "mean_ms": 1.1770324699999999,
+            "median_ms": 1.0816,
+            "p95_ms": 1.6249,
+            "p99_ms": 1.9974,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 11748.9149,
+            "fps": 851.142,
+            "mean_ms": 1.17489149,
+            "median_ms": 1.0799,
+            "p95_ms": 1.6217,
+            "p99_ms": 1.9826
+          },
+          "opengl-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10962.0298,
+            "fps": 912.24,
+            "mean_ms": 1.09620298,
+            "median_ms": 1.0334,
+            "p95_ms": 1.4089,
+            "p99_ms": 1.7563
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 25910,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9978396267361112
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24250,
+              "max_channel_difference": 227,
+              "mean_absolute_channel_difference": 0.9844791666666667
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24281,
+              "max_channel_difference": 243,
+              "mean_absolute_channel_difference": 0.9801649305555555
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23591,
+              "max_channel_difference": 226,
+              "mean_absolute_channel_difference": 0.9824652777777778
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 25095,
+              "max_channel_difference": 242,
+              "mean_absolute_channel_difference": 0.9900173611111112
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23337,
+              "max_channel_difference": 249,
+              "mean_absolute_channel_difference": 0.9901161024305556
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24132,
+              "max_channel_difference": 231,
+              "mean_absolute_channel_difference": 0.9947026909722222
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 27211,
+              "max_channel_difference": 239,
+              "mean_absolute_channel_difference": 1.001911892361111
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23886,
+              "max_channel_difference": 226,
+              "mean_absolute_channel_difference": 0.9905132378472222
+            }
+          ]
+        },
+        "scene6-fixed": {
+          "opengl-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 10943.8253,
+            "fps": 913.757,
+            "mean_ms": 1.09438253,
+            "median_ms": 1.029,
+            "p95_ms": 1.4273,
+            "p99_ms": 1.7587
+          },
+          "vulkan-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 11330.2477,
+            "fps": 882.593,
+            "mean_ms": 1.13302477,
+            "median_ms": 1.0452,
+            "p95_ms": 1.5605,
+            "p99_ms": 1.9372
+          },
+          "vulkan-current-a": {
+            "frames": 10000,
+            "elapsed_ms": 11284.4416,
+            "fps": 886.176,
+            "mean_ms": 1.12844416,
+            "median_ms": 1.0338,
+            "p95_ms": 1.581,
+            "p99_ms": 2.0086,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 10000,
+            "elapsed_ms": 11465.7706,
+            "fps": 872.161,
+            "mean_ms": 1.14657706,
+            "median_ms": 1.0585,
+            "p95_ms": 1.5932,
+            "p99_ms": 1.9704,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 11565.302,
+            "fps": 864.655,
+            "mean_ms": 1.1565302,
+            "median_ms": 1.0675,
+            "p95_ms": 1.615,
+            "p99_ms": 1.9852
+          },
+          "opengl-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10981.2305,
+            "fps": 910.645,
+            "mean_ms": 1.0981230499999999,
+            "median_ms": 1.0302,
+            "p95_ms": 1.4512,
+            "p99_ms": 1.8223
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            }
+          ]
+        },
+        "draw3200-moving": {
+          "opengl-baseline-a": {
+            "frames": 5000,
+            "elapsed_ms": 16690.4688,
+            "fps": 299.572,
+            "mean_ms": 3.3380937599999996,
+            "median_ms": 3.2846,
+            "p95_ms": 3.7672,
+            "p99_ms": 4.3379
+          },
+          "vulkan-baseline-a": {
+            "frames": 5000,
+            "elapsed_ms": 11736.3756,
+            "fps": 426.026,
+            "mean_ms": 2.34727512,
+            "median_ms": 2.3007,
+            "p95_ms": 3.0226,
+            "p99_ms": 3.5293
+          },
+          "vulkan-current-a": {
+            "frames": 5000,
+            "elapsed_ms": 11814.7586,
+            "fps": 423.2,
+            "mean_ms": 2.36295172,
+            "median_ms": 2.3116,
+            "p95_ms": 3.0174,
+            "p99_ms": 3.5387,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 5000,
+            "elapsed_ms": 11749.866,
+            "fps": 425.537,
+            "mean_ms": 2.3499732,
+            "median_ms": 2.3114,
+            "p95_ms": 2.9656,
+            "p99_ms": 3.4029,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 5000,
+            "elapsed_ms": 11481.377,
+            "fps": 435.488,
+            "mean_ms": 2.2962754000000003,
+            "median_ms": 2.2497,
+            "p95_ms": 2.9763,
+            "p99_ms": 3.4732
+          },
+          "opengl-baseline-b": {
+            "frames": 5000,
+            "elapsed_ms": 17071.2547,
+            "fps": 292.89,
+            "mean_ms": 3.41425094,
+            "median_ms": 3.3662,
+            "p95_ms": 3.8199,
+            "p99_ms": 4.438
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            }
+          ]
+        }
+      },
+      "complete": true,
+      "finished_utc": "2026-12-11T02:11:59.150571+00:00"
+    },
+    "rgi-v69-motion-optimization-ab": {
+      "started_utc": "2026-12-11T02:45:57.216040+00:00",
+      "scope": "Frozen v69 vs v67 Vulkan and preserved OpenGL; elapsed offscreen throughput; no profiling, compilation or SDK.",
+      "cases": {
+        "scene6-moving": {
+          "opengl-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 11951.2402,
+            "fps": 836.733,
+            "mean_ms": 1.19512402,
+            "median_ms": 1.1038,
+            "p95_ms": 1.7695,
+            "p99_ms": 2.2849
+          },
+          "vulkan-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 11894.7407,
+            "fps": 840.708,
+            "mean_ms": 1.18947407,
+            "median_ms": 1.098,
+            "p95_ms": 1.6235,
+            "p99_ms": 1.9911
+          },
+          "vulkan-current-a": {
+            "frames": 10000,
+            "elapsed_ms": 13326.8265,
+            "fps": 750.366,
+            "mean_ms": 1.33268265,
+            "median_ms": 1.247,
+            "p95_ms": 1.9041,
+            "p99_ms": 2.3701,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 10000,
+            "elapsed_ms": 12369.9194,
+            "fps": 808.413,
+            "mean_ms": 1.23699194,
+            "median_ms": 1.1345,
+            "p95_ms": 1.7451,
+            "p99_ms": 2.1614,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 13104.9954,
+            "fps": 763.068,
+            "mean_ms": 1.31049954,
+            "median_ms": 1.1906,
+            "p95_ms": 1.9878,
+            "p99_ms": 2.9032
+          },
+          "opengl-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 11469.4682,
+            "fps": 871.88,
+            "mean_ms": 1.14694682,
+            "median_ms": 1.0909,
+            "p95_ms": 1.5386,
+            "p99_ms": 1.9428
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 25910,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9978396267361112
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24250,
+              "max_channel_difference": 227,
+              "mean_absolute_channel_difference": 0.9844791666666667
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24281,
+              "max_channel_difference": 243,
+              "mean_absolute_channel_difference": 0.9801649305555555
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23591,
+              "max_channel_difference": 226,
+              "mean_absolute_channel_difference": 0.9824652777777778
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 25095,
+              "max_channel_difference": 242,
+              "mean_absolute_channel_difference": 0.9900173611111112
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23337,
+              "max_channel_difference": 249,
+              "mean_absolute_channel_difference": 0.9901161024305556
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24132,
+              "max_channel_difference": 231,
+              "mean_absolute_channel_difference": 0.9947026909722222
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 27211,
+              "max_channel_difference": 239,
+              "mean_absolute_channel_difference": 1.001911892361111
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23886,
+              "max_channel_difference": 226,
+              "mean_absolute_channel_difference": 0.9905132378472222
+            }
+          ]
+        },
+        "scene6-fixed": {
+          "opengl-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 11430.5697,
+            "fps": 874.847,
+            "mean_ms": 1.14305697,
+            "median_ms": 1.0701,
+            "p95_ms": 1.5637,
+            "p99_ms": 2.4274
+          },
+          "vulkan-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 12655.1332,
+            "fps": 790.193,
+            "mean_ms": 1.26551332,
+            "median_ms": 1.1717,
+            "p95_ms": 1.9173,
+            "p99_ms": 2.4666
+          },
+          "vulkan-current-a": {
+            "frames": 10000,
+            "elapsed_ms": 10736.6137,
+            "fps": 931.392,
+            "mean_ms": 1.07366137,
+            "median_ms": 0.9875,
+            "p95_ms": 1.4921,
+            "p99_ms": 1.8203,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 10000,
+            "elapsed_ms": 10679.6026,
+            "fps": 936.364,
+            "mean_ms": 1.06796026,
+            "median_ms": 0.9864,
+            "p95_ms": 1.4749,
+            "p99_ms": 1.7541,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10659.0442,
+            "fps": 938.17,
+            "mean_ms": 1.06590442,
+            "median_ms": 0.9772,
+            "p95_ms": 1.4752,
+            "p99_ms": 1.8286
+          },
+          "opengl-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10359.3226,
+            "fps": 965.314,
+            "mean_ms": 1.03593226,
+            "median_ms": 0.9779,
+            "p95_ms": 1.327,
+            "p99_ms": 1.6513
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            }
+          ]
+        },
+        "draw3200-moving": {
+          "opengl-baseline-a": {
+            "frames": 5000,
+            "elapsed_ms": 16030.6002,
+            "fps": 311.903,
+            "mean_ms": 3.20612004,
+            "median_ms": 3.1424,
+            "p95_ms": 3.6799,
+            "p99_ms": 4.1423
+          },
+          "vulkan-baseline-a": {
+            "frames": 5000,
+            "elapsed_ms": 10968.0056,
+            "fps": 455.871,
+            "mean_ms": 2.1936011200000003,
+            "median_ms": 2.146,
+            "p95_ms": 2.7957,
+            "p99_ms": 3.3372
+          },
+          "vulkan-current-a": {
+            "frames": 5000,
+            "elapsed_ms": 10821.7258,
+            "fps": 462.034,
+            "mean_ms": 2.16434516,
+            "median_ms": 2.114,
+            "p95_ms": 2.76,
+            "p99_ms": 3.1954,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 5000,
+            "elapsed_ms": 11038.7972,
+            "fps": 452.948,
+            "mean_ms": 2.2077594400000002,
+            "median_ms": 2.1652,
+            "p95_ms": 2.8033,
+            "p99_ms": 3.277,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 5000,
+            "elapsed_ms": 10949.1355,
+            "fps": 456.657,
+            "mean_ms": 2.1898271,
+            "median_ms": 2.1463,
+            "p95_ms": 2.7439,
+            "p99_ms": 3.2455
+          },
+          "opengl-baseline-b": {
+            "frames": 5000,
+            "elapsed_ms": 15578.3137,
+            "fps": 320.959,
+            "mean_ms": 3.1156627400000003,
+            "median_ms": 3.039,
+            "p95_ms": 3.6307,
+            "p99_ms": 4.3352
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            }
+          ]
+        }
+      },
+      "complete": true,
+      "finished_utc": "2026-12-11T02:56:31.369870+00:00"
+    },
+    "rgi-v70-motion-optimization-ab": {
+      "started_utc": "2026-12-11T03:34:11.149158+00:00",
+      "scope": "Frozen v70 vs v67 Vulkan and preserved OpenGL; elapsed offscreen throughput; no profiling, compilation or SDK.",
+      "cases": {
+        "scene6-moving": {
+          "opengl-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 9535.0375,
+            "fps": 1048.764,
+            "mean_ms": 0.95350375,
+            "median_ms": 0.8957,
+            "p95_ms": 1.2407,
+            "p99_ms": 1.5268
+          },
+          "vulkan-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 11691.7847,
+            "fps": 855.301,
+            "mean_ms": 1.16917847,
+            "median_ms": 1.0536,
+            "p95_ms": 1.6709,
+            "p99_ms": 2.4464
+          },
+          "vulkan-current-a": {
+            "frames": 10000,
+            "elapsed_ms": 11353.5071,
+            "fps": 880.785,
+            "mean_ms": 1.13535071,
+            "median_ms": 1.0482,
+            "p95_ms": 1.5624,
+            "p99_ms": 1.8804,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 10000,
+            "elapsed_ms": 11274.2551,
+            "fps": 886.977,
+            "mean_ms": 1.1274255100000001,
+            "median_ms": 1.0356,
+            "p95_ms": 1.5494,
+            "p99_ms": 1.8719,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 11627.6259,
+            "fps": 860.021,
+            "mean_ms": 1.1627625899999998,
+            "median_ms": 1.0655,
+            "p95_ms": 1.6302,
+            "p99_ms": 2.0463
+          },
+          "opengl-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10322.49,
+            "fps": 968.759,
+            "mean_ms": 1.032249,
+            "median_ms": 0.976,
+            "p95_ms": 1.3302,
+            "p99_ms": 1.6579
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 25910,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9978396267361112
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24250,
+              "max_channel_difference": 227,
+              "mean_absolute_channel_difference": 0.9844791666666667
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24281,
+              "max_channel_difference": 243,
+              "mean_absolute_channel_difference": 0.9801649305555555
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23591,
+              "max_channel_difference": 226,
+              "mean_absolute_channel_difference": 0.9824652777777778
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 25095,
+              "max_channel_difference": 242,
+              "mean_absolute_channel_difference": 0.9900173611111112
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23337,
+              "max_channel_difference": 249,
+              "mean_absolute_channel_difference": 0.9901161024305556
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24132,
+              "max_channel_difference": 231,
+              "mean_absolute_channel_difference": 0.9947026909722222
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 27211,
+              "max_channel_difference": 239,
+              "mean_absolute_channel_difference": 1.001911892361111
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23886,
+              "max_channel_difference": 226,
+              "mean_absolute_channel_difference": 0.9905132378472222
+            }
+          ]
+        },
+        "scene6-fixed": {
+          "opengl-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 10530.8091,
+            "fps": 949.595,
+            "mean_ms": 1.05308091,
+            "median_ms": 0.9902,
+            "p95_ms": 1.3858,
+            "p99_ms": 1.7792
+          },
+          "vulkan-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 10751.0943,
+            "fps": 930.138,
+            "mean_ms": 1.0751094300000001,
+            "median_ms": 0.99,
+            "p95_ms": 1.4868,
+            "p99_ms": 1.7885
+          },
+          "vulkan-current-a": {
+            "frames": 10000,
+            "elapsed_ms": 10789.2379,
+            "fps": 926.85,
+            "mean_ms": 1.07892379,
+            "median_ms": 0.9898,
+            "p95_ms": 1.4872,
+            "p99_ms": 1.8198,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 10000,
+            "elapsed_ms": 10602.4365,
+            "fps": 943.179,
+            "mean_ms": 1.0602436499999999,
+            "median_ms": 0.9754,
+            "p95_ms": 1.4494,
+            "p99_ms": 1.7889,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10666.6161,
+            "fps": 937.504,
+            "mean_ms": 1.06666161,
+            "median_ms": 0.9819,
+            "p95_ms": 1.4763,
+            "p99_ms": 1.8129
+          },
+          "opengl-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10354.7248,
+            "fps": 965.743,
+            "mean_ms": 1.03547248,
+            "median_ms": 0.9765,
+            "p95_ms": 1.3457,
+            "p99_ms": 1.6548
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            }
+          ]
+        },
+        "draw3200-moving": {
+          "opengl-baseline-a": {
+            "frames": 5000,
+            "elapsed_ms": 15978.1416,
+            "fps": 312.928,
+            "mean_ms": 3.19562832,
+            "median_ms": 3.1542,
+            "p95_ms": 3.5369,
+            "p99_ms": 3.9648
+          },
+          "vulkan-baseline-a": {
+            "frames": 5000,
+            "elapsed_ms": 11033.3207,
+            "fps": 453.173,
+            "mean_ms": 2.20666414,
+            "median_ms": 2.1647,
+            "p95_ms": 2.781,
+            "p99_ms": 3.2396
+          },
+          "vulkan-current-a": {
+            "frames": 5000,
+            "elapsed_ms": 11395.7897,
+            "fps": 438.759,
+            "mean_ms": 2.2791579399999997,
+            "median_ms": 2.2326,
+            "p95_ms": 2.8896,
+            "p99_ms": 3.3488,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 5000,
+            "elapsed_ms": 11104.4168,
+            "fps": 450.271,
+            "mean_ms": 2.22088336,
+            "median_ms": 2.1624,
+            "p95_ms": 2.8604,
+            "p99_ms": 3.5355,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 5000,
+            "elapsed_ms": 10314.3771,
+            "fps": 484.76,
+            "mean_ms": 2.06287542,
+            "median_ms": 2.0047,
+            "p95_ms": 2.6709,
+            "p99_ms": 3.1135
+          },
+          "opengl-baseline-b": {
+            "frames": 5000,
+            "elapsed_ms": 15860.0049,
+            "fps": 315.258,
+            "mean_ms": 3.17200098,
+            "median_ms": 3.1287,
+            "p95_ms": 3.5514,
+            "p99_ms": 3.968
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            }
+          ]
+        }
+      },
+      "complete": true,
+      "finished_utc": "2026-12-11T03:44:22.369087+00:00"
+    },
+    "rgi-v70-motion-optimization-repeat": {
+      "started_utc": "2026-12-11T03:46:42.070385+00:00",
+      "scope": "Frozen v70 vs v67 Vulkan and preserved OpenGL; elapsed offscreen throughput; no profiling, compilation or SDK.",
+      "cases": {
+        "scene6-moving": {
+          "opengl-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 10109.0201,
+            "fps": 989.216,
+            "mean_ms": 1.01090201,
+            "median_ms": 0.973,
+            "p95_ms": 1.3153,
+            "p99_ms": 1.6411
+          },
+          "vulkan-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 11837.8743,
+            "fps": 844.746,
+            "mean_ms": 1.18378743,
+            "median_ms": 1.0932,
+            "p95_ms": 1.6558,
+            "p99_ms": 2.0438
+          },
+          "vulkan-current-a": {
+            "frames": 10000,
+            "elapsed_ms": 11764.2675,
+            "fps": 850.032,
+            "mean_ms": 1.17642675,
+            "median_ms": 1.0746,
+            "p95_ms": 1.6708,
+            "p99_ms": 2.028,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 10000,
+            "elapsed_ms": 11499.2198,
+            "fps": 869.624,
+            "mean_ms": 1.14992198,
+            "median_ms": 1.057,
+            "p95_ms": 1.5719,
+            "p99_ms": 1.9482,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 11312.6128,
+            "fps": 883.969,
+            "mean_ms": 1.1312612800000001,
+            "median_ms": 1.041,
+            "p95_ms": 1.5463,
+            "p99_ms": 1.8986
+          },
+          "opengl-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10545.4612,
+            "fps": 948.275,
+            "mean_ms": 1.05454612,
+            "median_ms": 0.9974,
+            "p95_ms": 1.3588,
+            "p99_ms": 1.668
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 25910,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9978396267361112
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24250,
+              "max_channel_difference": 227,
+              "mean_absolute_channel_difference": 0.9844791666666667
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24281,
+              "max_channel_difference": 243,
+              "mean_absolute_channel_difference": 0.9801649305555555
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23591,
+              "max_channel_difference": 226,
+              "mean_absolute_channel_difference": 0.9824652777777778
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 25095,
+              "max_channel_difference": 242,
+              "mean_absolute_channel_difference": 0.9900173611111112
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23337,
+              "max_channel_difference": 249,
+              "mean_absolute_channel_difference": 0.9901161024305556
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 24132,
+              "max_channel_difference": 231,
+              "mean_absolute_channel_difference": 0.9947026909722222
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 27211,
+              "max_channel_difference": 239,
+              "mean_absolute_channel_difference": 1.001911892361111
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23886,
+              "max_channel_difference": 226,
+              "mean_absolute_channel_difference": 0.9905132378472222
+            }
+          ]
+        },
+        "scene6-fixed": {
+          "opengl-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 10633.1169,
+            "fps": 940.458,
+            "mean_ms": 1.0633116900000001,
+            "median_ms": 1.0009,
+            "p95_ms": 1.3853,
+            "p99_ms": 1.7579
+          },
+          "vulkan-baseline-a": {
+            "frames": 10000,
+            "elapsed_ms": 10804.7773,
+            "fps": 925.517,
+            "mean_ms": 1.08047773,
+            "median_ms": 0.9928,
+            "p95_ms": 1.503,
+            "p99_ms": 1.8536
+          },
+          "vulkan-current-a": {
+            "frames": 10000,
+            "elapsed_ms": 10658.1746,
+            "fps": 938.247,
+            "mean_ms": 1.06581746,
+            "median_ms": 0.9814,
+            "p95_ms": 1.4643,
+            "p99_ms": 1.778,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 10000,
+            "elapsed_ms": 10733.9735,
+            "fps": 931.621,
+            "mean_ms": 1.07339735,
+            "median_ms": 0.9884,
+            "p95_ms": 1.4898,
+            "p99_ms": 1.8038,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 11370.6961,
+            "fps": 879.454,
+            "mean_ms": 1.13706961,
+            "median_ms": 1.0376,
+            "p95_ms": 1.6406,
+            "p99_ms": 2.1127
+          },
+          "opengl-baseline-b": {
+            "frames": 10000,
+            "elapsed_ms": 10682.9177,
+            "fps": 936.074,
+            "mean_ms": 1.06829177,
+            "median_ms": 1.0024,
+            "p95_ms": 1.4148,
+            "p99_ms": 1.7552
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23928,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.9834364149305556
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": false,
+              "old_exact_gl": false,
+              "new_exact_old": true,
+              "different_channels": 23968,
+              "max_channel_difference": 230,
+              "mean_absolute_channel_difference": 0.983505859375
+            }
+          ]
+        },
+        "draw3200-moving": {
+          "opengl-baseline-a": {
+            "frames": 5000,
+            "elapsed_ms": 18541.973,
+            "fps": 269.658,
+            "mean_ms": 3.7083946000000005,
+            "median_ms": 3.4556,
+            "p95_ms": 5.3613,
+            "p99_ms": 6.1275
+          },
+          "vulkan-baseline-a": {
+            "frames": 5000,
+            "elapsed_ms": 13507.3704,
+            "fps": 370.168,
+            "mean_ms": 2.70147408,
+            "median_ms": 2.6612,
+            "p95_ms": 3.3444,
+            "p99_ms": 3.7733
+          },
+          "vulkan-current-a": {
+            "frames": 5000,
+            "elapsed_ms": 13062.2391,
+            "fps": 382.783,
+            "mean_ms": 2.6124478200000003,
+            "median_ms": 2.569,
+            "p95_ms": 3.1493,
+            "p99_ms": 3.6146,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-current-b": {
+            "frames": 5000,
+            "elapsed_ms": 13209.981,
+            "fps": 378.502,
+            "mean_ms": 2.6419962,
+            "median_ms": 2.5965,
+            "p95_ms": 3.2205,
+            "p99_ms": 3.6859,
+            "all_9_exact_old_vk": true
+          },
+          "vulkan-baseline-b": {
+            "frames": 5000,
+            "elapsed_ms": 13356.5985,
+            "fps": 374.347,
+            "mean_ms": 2.6713197,
+            "median_ms": 2.6254,
+            "p95_ms": 3.2959,
+            "p99_ms": 3.7241
+          },
+          "opengl-baseline-b": {
+            "frames": 5000,
+            "elapsed_ms": 17524.9512,
+            "fps": 285.307,
+            "mean_ms": 3.5049902399999997,
+            "median_ms": 3.3915,
+            "p95_ms": 4.1742,
+            "p99_ms": 5.3938
+          },
+          "pixel_comparison": [
+            {
+              "capture": ".rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-1.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-5.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-9.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-13.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-17.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-21.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-25.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            },
+            {
+              "capture": "-check-29.rgba",
+              "new_exact_gl": true,
+              "old_exact_gl": true,
+              "new_exact_old": true,
+              "different_channels": 0,
+              "max_channel_difference": 0,
+              "mean_absolute_channel_difference": 0.0
+            }
+          ]
+        }
+      },
+      "complete": true,
+      "finished_utc": "2026-12-11T03:57:23.980624+00:00"
+    }
+  },
+  "diagnostics": {
+    "snapshot_created": 3213,
+    "snapshot_refreshed": 27338,
+    "native_batches_recorded": 30551,
+    "parameter_uploads": 1000000,
+    "parameter_upload_bytes": 1296555872,
+    "warning": "Instrumentation is diagnostic only; partial-parameter-upload v69 reverted after no stable performance gain."
+  },
+  "acceptance": {
+    "scene6_performance": false,
+    "cross_api_all_pixels": false,
+    "protected_shader_algorithms_changed": false
+  },
+  "v71_validation": {
+    "compiled": true,
+    "selected_unit_tests_passed": 596,
+    "native_pass_workers": [
+      0,
+      2,
+      4
+    ],
+    "native_pass_pixels": "exact OpenGL and CPU oracle",
+    "lighting_pixels": "exact previous Vulkan, existing 3/4 GL mismatched frames remain",
+    "performance": "not measured after Windows update"
+  }
+}

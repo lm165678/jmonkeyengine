@@ -1358,7 +1358,27 @@ public class RenderManager {
      * @param shader (not null)
      */
     public void updateUniformBindings(Shader shader) {
-        uniformBindingManager.updateUniformBindings(shader);
+        // A compiled backend may omit unused automatic values; unknown programs
+        // and backends without reflection retain the complete binding list.
+        uniformBindingManager.updateUniformBindings(renderer.getShaderUniformBindings(shader));
+    }
+
+    /**
+     * Updates a backend's already validated automatic bindings on the rendering
+     * owner thread. The caller must set the current view/world context first and
+     * revalidate the borrowed list after shader/binding edits. This avoids repeating
+     * shader import validation inside a retained draw; it never freezes dynamic values.
+     * Ordinary material rendering continues to use {@link #updateUniformBindings(Shader)}.
+     * <pre>{@code
+     * // 第一步：普通调用让 renderer 验证当前 shader 并选择自动参数。
+     * List<Uniform> bindings = renderer.getShaderUniformBindings(shader);
+     * // 第二步：低层集成在同一渲染线程立即更新，不跨帧保留未经验证的列表。
+     * renderManager.updatePreparedUniformBindings(bindings);
+     * }</pre>
+     * @param bindings validated automatic uniforms, consumed without modifying the list
+     */
+    public void updatePreparedUniformBindings(java.util.List<com.jme3.shader.Uniform> bindings) {
+        uniformBindingManager.updateUniformBindings(bindings);
     }
 
     /**
@@ -1439,7 +1459,8 @@ public class RenderManager {
         }
 
         this.renderer.pushDebugGroup(geom.getName());
-        try (com.jme3.renderer.temporal.TemporalScene.Draw temporalDraw = currentTemporal == null ? null : currentTemporal.beginGeometry(geom)) {
+        try (Renderer.GeometryScope sourceScope = renderer.beginGeometrySource(geom);
+                com.jme3.renderer.temporal.TemporalScene.Draw temporalDraw = currentTemporal == null ? null : currentTemporal.beginGeometry(geom)) {
             if (geom.isIgnoreTransform()) {
                 setWorldMatrix(Matrix4f.IDENTITY);
             } else {
@@ -1454,6 +1475,11 @@ public class RenderManager {
             }
 
             Material material = geom.getMaterial();
+
+            if (forcedTechnique == null && forcedMaterial == null
+                    && renderer.renderRetainedGeometry(geom, this)) {
+                return;
+            }
 
             // If forcedTechnique exists, we try to force it for the render.
             // If it does not exist in the mat def, we check for forcedMaterial and render the geom if not null.

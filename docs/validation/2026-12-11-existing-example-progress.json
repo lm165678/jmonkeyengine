@@ -1,0 +1,2393 @@
+{
+  "scope": "Finite offscreen constructor/lifecycle checks, not original main methods, interactions, window or FPS acceptance.",
+  "baseline_candidates": 432,
+  "tested_this_batch": 20,
+  "not_covered_this_batch": [
+    "jme3test.TestChooser",
+    "jme3test.TestChooserCli",
+    "jme3test.anim.TestAnimationGraph",
+    "jme3test.animation.TestCameraMotionPath",
+    "jme3test.animation.TestCinematic",
+    "jme3test.animation.TestIssue2076",
+    "jme3test.animation.TestJaime",
+    "jme3test.animation.TestMaskedAnimationLayers",
+    "jme3test.animation.TestMotionPath",
+    "jme3test.app.TestAppStateLifeCycle",
+    "jme3test.app.TestApplication",
+    "jme3test.app.TestBareBonesApp",
+    "jme3test.app.TestChangeAppIcon",
+    "jme3test.app.TestCloneSpatial",
+    "jme3test.app.TestCloner",
+    "jme3test.app.TestContextRestart",
+    "jme3test.app.TestCustomAppSettings",
+    "jme3test.app.TestDisplayScaling",
+    "jme3test.app.TestEnqueueRunnable",
+    "jme3test.app.TestIDList",
+    "jme3test.app.TestMonitorApp",
+    "jme3test.app.TestReleaseDirectMemory",
+    "jme3test.app.TestResizableApp",
+    "jme3test.app.TestTempVars",
+    "jme3test.app.TestUseAfterFree",
+    "jme3test.app.state.TestAppStates",
+    "jme3test.asset.TestAssetCache",
+    "jme3test.asset.TestGeneratedTextureMapping",
+    "jme3test.asset.TestOnlineJar",
+    "jme3test.asset.TestUrlLoading",
+    "jme3test.audio.TestAmbient",
+    "jme3test.audio.TestAudioDeviceDisconnect",
+    "jme3test.audio.TestAudioDirectional",
+    "jme3test.audio.TestDoppler",
+    "jme3test.audio.TestIssue1761",
+    "jme3test.audio.TestMusicPlayer",
+    "jme3test.audio.TestMusicStreaming",
+    "jme3test.audio.TestOgg",
+    "jme3test.audio.TestReverb",
+    "jme3test.audio.TestWav",
+    "jme3test.awt.TestAwtPanels",
+    "jme3test.awt.TestCanvas",
+    "jme3test.awt.TestSafeCanvas",
+    "jme3test.batching.TestBatchNode",
+    "jme3test.batching.TestBatchNodeCluster",
+    "jme3test.batching.TestBatchNodeTower",
+    "jme3test.bounding.TestRayCollision",
+    "jme3test.bullet.TestAttachDriver",
+    "jme3test.bullet.TestAttachGhostObject",
+    "jme3test.bullet.TestBetterCharacter",
+    "jme3test.bullet.TestBoneRagdoll",
+    "jme3test.bullet.TestBrickTower",
+    "jme3test.bullet.TestBrickWall",
+    "jme3test.bullet.TestCcd",
+    "jme3test.bullet.TestCollisionGroups",
+    "jme3test.bullet.TestCollisionListener",
+    "jme3test.bullet.TestCollisionShapeFactory",
+    "jme3test.bullet.TestFancyCar",
+    "jme3test.bullet.TestGhostObject",
+    "jme3test.bullet.TestHoveringTank",
+    "jme3test.bullet.TestIssue1120",
+    "jme3test.bullet.TestIssue1125",
+    "jme3test.bullet.TestIssue2282",
+    "jme3test.bullet.TestIssue877",
+    "jme3test.bullet.TestIssue883",
+    "jme3test.bullet.TestKinematicAddToPhysicsSpaceIssue",
+    "jme3test.bullet.TestLocalPhysics",
+    "jme3test.bullet.TestPhysicsCar",
+    "jme3test.bullet.TestPhysicsCharacter",
+    "jme3test.bullet.TestPhysicsHingeJoint",
+    "jme3test.bullet.TestPhysicsRayCast",
+    "jme3test.bullet.TestPhysicsReadWrite",
+    "jme3test.bullet.TestQ3",
+    "jme3test.bullet.TestRagDoll",
+    "jme3test.bullet.TestRagdollCharacter",
+    "jme3test.bullet.TestSimplePhysics",
+    "jme3test.bullet.TestSweepTest",
+    "jme3test.bullet.TestWalkingChar",
+    "jme3test.bullet.shape.TestGimpactShape",
+    "jme3test.collision.TestMousePick",
+    "jme3test.collision.TestRayCasting",
+    "jme3test.collision.TestTriangleCollision",
+    "jme3test.conversion.TestMipMapGen",
+    "jme3test.effect.NoiseVectorEffectTest",
+    "jme3test.effect.TestEverything",
+    "jme3test.effect.TestExplosionEffect",
+    "jme3test.effect.TestIssue1773",
+    "jme3test.effect.TestParticleExportingCloning",
+    "jme3test.effect.TestSoftParticles",
+    "jme3test.effect.VectorEffectGroupTest",
+    "jme3test.effect.VectorEffectSimpleTest",
+    "jme3test.environment.TestEnvironmentSourceCapture",
+    "jme3test.environment.TestSkyModels",
+    "jme3test.environment.TestSkySunStability",
+    "jme3test.export.TestAssetLinkNode",
+    "jme3test.export.TestIssue2068",
+    "jme3test.export.TestOgreConvert",
+    "jme3test.games.CubeField",
+    "jme3test.games.RollingTheMonkey",
+    "jme3test.games.WorldOfInception",
+    "jme3test.gpuDrivenRendering.BakeGpuDrivenLods",
+    "jme3test.gpuDrivenRendering.TestBindlessRendering",
+    "jme3test.gpuDrivenRendering.TestCommandCompaction",
+    "jme3test.gpuDrivenRendering.TestGpuDrivenPerformance",
+    "jme3test.gpuDrivenRendering.TestGpuDrivenRendering",
+    "jme3test.gpuDrivenRendering.TestGpuSceneInstancedNode",
+    "jme3test.gpuDrivenRendering.TestGpuSceneSettings",
+    "jme3test.gpuDrivenRendering.TestGpuSceneStreaming",
+    "jme3test.gpuDrivenRendering.TestHiZOcclusion",
+    "jme3test.gpuDrivenRendering.TestMaterialMerging",
+    "jme3test.gpuDrivenRendering.TestMultiDrawIndirect",
+    "jme3test.gui.TestBitmapFont",
+    "jme3test.gui.TestBitmapFontAlignment",
+    "jme3test.gui.TestBitmapFontLayout",
+    "jme3test.gui.TestBitmapText3D",
+    "jme3test.gui.TestCursor",
+    "jme3test.gui.TestOrtho",
+    "jme3test.gui.TestRtlBitmapText",
+    "jme3test.gui.TestSoftwareMouse",
+    "jme3test.gui.TestZOrder",
+    "jme3test.helloworld.HelloAnimation",
+    "jme3test.helloworld.HelloAssets",
+    "jme3test.helloworld.HelloAudio",
+    "jme3test.helloworld.HelloCollision",
+    "jme3test.helloworld.HelloEffects",
+    "jme3test.helloworld.HelloInput",
+    "jme3test.helloworld.HelloJME3",
+    "jme3test.helloworld.HelloLoop",
+    "jme3test.helloworld.HelloMaterial",
+    "jme3test.helloworld.HelloNode",
+    "jme3test.helloworld.HelloPhysics",
+    "jme3test.helloworld.HelloPicking",
+    "jme3test.helloworld.HelloTerrain",
+    "jme3test.helloworld.HelloTerrainCollision",
+    "jme3test.input.TestCameraNode",
+    "jme3test.input.TestChaseCamera",
+    "jme3test.input.TestChaseCameraAppState",
+    "jme3test.input.TestControls",
+    "jme3test.input.TestCursorVisibility",
+    "jme3test.input.TestDeviceRumble",
+    "jme3test.input.TestIssue1692",
+    "jme3test.input.TestJoystick",
+    "jme3test.input.TestVirtualJoystick",
+    "jme3test.input.combomoves.TestComboMoves",
+    "jme3test.light.TestAutomaticSceneServices",
+    "jme3test.light.TestBakedDirectLightmap",
+    "jme3test.light.TestColorApp",
+    "jme3test.light.TestConeVSFrustum",
+    "jme3test.light.TestDirectionalLightShadow",
+    "jme3test.light.TestDirectionalProbeLightmap",
+    "jme3test.light.TestEnvironmentMapping",
+    "jme3test.light.TestFoliageMaterials",
+    "jme3test.light.TestGiAdaptiveProbes",
+    "jme3test.light.TestGiBrickStreaming",
+    "jme3test.light.TestGiEnvironmentSpecular",
+    "jme3test.light.TestGiMultipleBounces",
+    "jme3test.light.TestGiPagedStreaming",
+    "jme3test.light.TestGiProbeCellContinuity",
+    "jme3test.light.TestGiProbeInterpolation",
+    "jme3test.light.TestGiProbeProjection",
+    "jme3test.light.TestGiProbeRegions",
+    "jme3test.light.TestGiProbeShadows",
+    "jme3test.light.TestGiProbeVolume",
+    "jme3test.light.TestGiSmoothBlending",
+    "jme3test.light.TestGiSpecularOcclusion",
+    "jme3test.light.TestGiSurfaceProbes",
+    "jme3test.light.TestGiVisibilityFiltering",
+    "jme3test.light.TestGlobalLight",
+    "jme3test.light.TestGltfUnlit",
+    "jme3test.light.TestHalfResolutionProbeGi",
+    "jme3test.light.TestIssue2209",
+    "jme3test.light.TestLightControl2Directional",
+    "jme3test.light.TestLightControl2Spot",
+    "jme3test.light.TestLightControlDirectional",
+    "jme3test.light.TestLightControlSpot",
+    "jme3test.light.TestLightImportParity",
+    "jme3test.light.TestLightIntensity",
+    "jme3test.light.TestLightRadius",
+    "jme3test.light.TestLightingFog",
+    "jme3test.light.TestManagedShadowFiltering",
+    "jme3test.light.TestManagedShadows",
+    "jme3test.light.TestManyLights",
+    "jme3test.light.TestManyLightsSingle",
+    "jme3test.light.TestObbVsBounds",
+    "jme3test.light.TestPointDirectionalAndSpotLightShadows",
+    "jme3test.light.TestPointLightShadows",
+    "jme3test.light.TestPreintegratedSkin",
+    "jme3test.light.TestProbeLightmap",
+    "jme3test.light.TestSdsmDirectionalLightShadow",
+    "jme3test.light.TestShadowBug",
+    "jme3test.light.TestShadowsPerf",
+    "jme3test.light.TestSimpleLighting",
+    "jme3test.light.TestSkinTransmission",
+    "jme3test.light.TestSkyLight",
+    "jme3test.light.TestSkyVolumeComposition",
+    "jme3test.light.TestSpotLight",
+    "jme3test.light.TestSpotLightShadows",
+    "jme3test.light.TestSpotLightTerrain",
+    "jme3test.light.TestTangentCube",
+    "jme3test.light.TestTangentGenBadUV",
+    "jme3test.light.TestTangentSpace",
+    "jme3test.light.TestTiledDeferred",
+    "jme3test.light.TestTransparentShadow",
+    "jme3test.light.TestTwoSideLighting",
+    "jme3test.light.TestVolumetricFog",
+    "jme3test.light.pbr.RefEnv",
+    "jme3test.light.pbr.TestIssue1340",
+    "jme3test.light.pbr.TestIssue1903Compat",
+    "jme3test.light.pbr.TestIssue1903Core",
+    "jme3test.light.pbr.TestPBRDirectLighting",
+    "jme3test.light.pbr.TestPBRLighting",
+    "jme3test.light.pbr.TestPBRSimple",
+    "jme3test.light.pbr.TestPBRValidation",
+    "jme3test.material.TestBumpModel",
+    "jme3test.material.TestMaterialCompare",
+    "jme3test.material.TestNormalMappingConsistency",
+    "jme3test.material.TestParallax",
+    "jme3test.material.TestParallaxPBR",
+    "jme3test.material.TestSimpleBumps",
+    "jme3test.material.TestTessellationShader",
+    "jme3test.material.TestUnshadedModel",
+    "jme3test.math.TestHalfFloat",
+    "jme3test.math.TestRandomPoints",
+    "jme3test.model.TestGltfLoading",
+    "jme3test.model.TestGltfNaming",
+    "jme3test.model.TestGltfVertexColor",
+    "jme3test.model.TestHoverTank",
+    "jme3test.model.TestMonkeyHead",
+    "jme3test.model.TestObjGroupsLoading",
+    "jme3test.model.TestObjLoading",
+    "jme3test.model.TestOgreLoading",
+    "jme3test.model.anim.TestAnimMigration",
+    "jme3test.model.anim.TestAnimMorphSerialization",
+    "jme3test.model.anim.TestAnimSerialization",
+    "jme3test.model.anim.TestAnimationFactory",
+    "jme3test.model.anim.TestArmature",
+    "jme3test.model.anim.TestAttachmentsNode",
+    "jme3test.model.anim.TestBaseAnimSerialization",
+    "jme3test.model.anim.TestCustomAnim",
+    "jme3test.model.anim.TestGltfMorph",
+    "jme3test.model.anim.TestHWSkinning",
+    "jme3test.model.anim.TestHWSkinningOld",
+    "jme3test.model.anim.TestIssue1395",
+    "jme3test.model.anim.TestModelExportingCloning",
+    "jme3test.model.anim.TestMorph",
+    "jme3test.model.anim.TestOgreAnim",
+    "jme3test.model.anim.TestOgreComplexAnim",
+    "jme3test.model.anim.TestSingleLayerInfluenceMask",
+    "jme3test.model.anim.TestSkeletonControlRefresh",
+    "jme3test.model.anim.TestSpatialAnim",
+    "jme3test.model.shape.TestBillboard",
+    "jme3test.model.shape.TestBox",
+    "jme3test.model.shape.TestCylinder",
+    "jme3test.model.shape.TestDebugShapes",
+    "jme3test.model.shape.TestExpandingTorus",
+    "jme3test.model.shape.TestSphere",
+    "jme3test.network.TestChatClient",
+    "jme3test.network.TestChatClientAndServer",
+    "jme3test.network.TestChatServer",
+    "jme3test.network.TestLatency",
+    "jme3test.network.TestMessages",
+    "jme3test.network.TestNetworkStress",
+    "jme3test.network.TestRemoteCall",
+    "jme3test.network.TestSerialization",
+    "jme3test.network.TestThroughput",
+    "jme3test.niftygui.TestIssue1013",
+    "jme3test.niftygui.TestIssue99",
+    "jme3test.niftygui.TestNiftyExamples",
+    "jme3test.niftygui.TestNiftyGui",
+    "jme3test.niftygui.TestNiftyToMesh",
+    "jme3test.post.TestAwtHdrPreview",
+    "jme3test.post.TestBloom",
+    "jme3test.post.TestBloomAlphaThreshold",
+    "jme3test.post.TestCartoonEdge",
+    "jme3test.post.TestCinematicPostProcessing",
+    "jme3test.post.TestContrastAdjustment",
+    "jme3test.post.TestCrossHatch",
+    "jme3test.post.TestDefaultShaderOutput",
+    "jme3test.post.TestDepthOfField",
+    "jme3test.post.TestExposure",
+    "jme3test.post.TestFBOPassthrough",
+    "jme3test.post.TestFog",
+    "jme3test.post.TestFsr2Backend",
+    "jme3test.post.TestHdrDisplayOutput",
+    "jme3test.post.TestHistogramFilmPostProcessing",
+    "jme3test.post.TestIssue1798",
+    "jme3test.post.TestLightScattering",
+    "jme3test.post.TestMultiRenderTarget",
+    "jme3test.post.TestMultiViewsFilters",
+    "jme3test.post.TestMultiplesFilters",
+    "jme3test.post.TestPostFilters",
+    "jme3test.post.TestPostFiltersCompositing",
+    "jme3test.post.TestPosterization",
+    "jme3test.post.TestRenderToCubemap",
+    "jme3test.post.TestRenderToMemory",
+    "jme3test.post.TestRenderToTexture",
+    "jme3test.post.TestSSAO",
+    "jme3test.post.TestSSAO2",
+    "jme3test.post.TestSoftBloom",
+    "jme3test.post.TestSrgbPresentation",
+    "jme3test.post.TestTemporalAA",
+    "jme3test.post.TestToneMapFilter",
+    "jme3test.post.TestTransparentCartoonEdge",
+    "jme3test.post.TestTransparentSSAO",
+    "jme3test.post.TestUpscaling",
+    "jme3test.post.TestWorldSettings",
+    "jme3test.renderer.TestAlphaToCoverage",
+    "jme3test.renderer.TestAspectFov",
+    "jme3test.renderer.TestAspectRatio",
+    "jme3test.renderer.TestBackgroundImage",
+    "jme3test.renderer.TestContextRestart",
+    "jme3test.renderer.TestDepthStencil",
+    "jme3test.renderer.TestGlesMsaa",
+    "jme3test.renderer.TestInconsistentCompareDetection",
+    "jme3test.renderer.TestIssue2011",
+    "jme3test.renderer.TestIssue37",
+    "jme3test.renderer.TestIssue798",
+    "jme3test.renderer.TestIssue801",
+    "jme3test.renderer.TestMultiViews",
+    "jme3test.renderer.TestRGIResources",
+    "jme3test.renderer.TestSplitScreen",
+    "jme3test.renderpath.BenchmarkTiledDeferred",
+    "jme3test.renderpath.RenderPathSmoke",
+    "jme3test.renderpath.TerrainTestAdvancedRenderPath",
+    "jme3test.renderpath.TerrainTestAndroidRenderPath",
+    "jme3test.renderpath.TestDeferredFeatures",
+    "jme3test.renderpath.TestDeferredPBRShading",
+    "jme3test.renderpath.TestDeferredShading",
+    "jme3test.renderpath.TestDeferredShadingPathShadow",
+    "jme3test.renderpath.TestDeferredTerrainFeatures",
+    "jme3test.renderpath.TestDynamicFrameGraph",
+    "jme3test.renderpath.TestEngineFrameGraph",
+    "jme3test.renderpath.TestFrameGraph",
+    "jme3test.renderpath.TestFrameGraphFilters",
+    "jme3test.renderpath.TestFrameGraphVersions",
+    "jme3test.renderpath.TestPBRTerrainAdvancedRenderPath",
+    "jme3test.renderpath.TestPBRTerrainRenderPath",
+    "jme3test.renderpath.TestPbrDeferredParity",
+    "jme3test.renderpath.TestRGIRendererParity",
+    "jme3test.renderpath.TestRenderPathChanged",
+    "jme3test.renderpath.TestRenderPathIsolation",
+    "jme3test.renderpath.TestRenderPathPointDirectionalAndSpotLightShadows",
+    "jme3test.renderpath.TestShadingModel",
+    "jme3test.renderpath.TestSimpleDeferredLighting",
+    "jme3test.renderpath.TestTileBasedDeferredShading",
+    "jme3test.scene.TestLineWidthRenderState",
+    "jme3test.scene.TestRefreshFlagBug",
+    "jme3test.scene.TestSceneIteration",
+    "jme3test.scene.TestSceneLoading",
+    "jme3test.scene.TestSceneStress",
+    "jme3test.scene.TestUserData",
+    "jme3test.scene.instancing.TestInstanceNode",
+    "jme3test.scene.instancing.TestInstanceNodeWithLight",
+    "jme3test.scene.instancing.TestInstanceNodeWithPbr",
+    "jme3test.scene.instancing.TestInstancedNodeAttachDetachWithPicking",
+    "jme3test.scene.instancing.TestInstancedNodeAttachDetachWithShadowFilter",
+    "jme3test.scene.instancing.TestInstancingWithWaterFilter",
+    "jme3test.sdf.BakePerformanceModels",
+    "jme3test.sdf.TestBakedWorldPerformance",
+    "jme3test.sdf.TestGlobalDistanceField",
+    "jme3test.sdf.TestSdfBakeData",
+    "jme3test.sdf.TestSdfSurface",
+    "jme3test.sdf.TestSdfVisualization",
+    "jme3test.sdf.TestSponzaSdf",
+    "jme3test.sdf.TestSurfaceAttributeAtlas",
+    "jme3test.sdf.TestSurfaceAttributeBake",
+    "jme3test.sdf.TestSurfaceAttributes",
+    "jme3test.sdf.TestSurfaceCacheLifecycle",
+    "jme3test.sdf.TestSurfaceMaterialMaps",
+    "jme3test.sdf.TestSurfaceQuery",
+    "jme3test.stencil.TestStencilOutline",
+    "jme3test.stress.TestAutomaticLod",
+    "jme3test.stress.TestBatchLod",
+    "jme3test.stress.TestLeakingGL",
+    "jme3test.stress.TestLodGeneration",
+    "jme3test.stress.TestLodStress",
+    "jme3test.stress.TestParallelTangentGeneration",
+    "jme3test.stress.TestShaderNodesStress",
+    "jme3test.terrain.PBRTerrainAdvancedTest",
+    "jme3test.terrain.PBRTerrainTest",
+    "jme3test.terrain.TerrainFractalGridTest",
+    "jme3test.terrain.TerrainGridAlphaMapTest",
+    "jme3test.terrain.TerrainGridSerializationTest",
+    "jme3test.terrain.TerrainGridTest",
+    "jme3test.terrain.TerrainGridTileLoaderTest",
+    "jme3test.terrain.TerrainTest",
+    "jme3test.terrain.TerrainTestAdvanced",
+    "jme3test.terrain.TerrainTestAndroid",
+    "jme3test.terrain.TerrainTestCollision",
+    "jme3test.terrain.TerrainTestModifyHeight",
+    "jme3test.terrain.TerrainTestReadWrite",
+    "jme3test.terrain.TerrainTestTile",
+    "jme3test.terrain.TestAutomaticWorldServices",
+    "jme3test.terrain.TestDistantWorld",
+    "jme3test.terrain.TestStreamedTerrainWorld",
+    "jme3test.terrain.TestTerrainIndirectLighting",
+    "jme3test.terrain.TestTerrainMaterialParity",
+    "jme3test.terrain.TestTerrainSurfaceFeatures",
+    "jme3test.terrain.TestTerrainTexturedParity",
+    "jme3test.texture.TestImageRaster",
+    "jme3test.texture.TestShaderImage",
+    "jme3test.texture.TestSkyRotation",
+    "jme3test.texture.TestTexture3DLoading",
+    "jme3test.texture.dds.TestLoadDds",
+    "jme3test.texture.ktx.TestLoadKtx",
+    "jme3test.tools.TestSaveGame",
+    "jme3test.tools.TestTextureAtlas",
+    "jme3test.water.TestMultiPostWater",
+    "jme3test.water.TestPostWater",
+    "jme3test.water.TestPostWaterLake",
+    "jme3test.water.TestSceneWater",
+    "jme3test.water.TestSimpleWater"
+  ],
+  "both_backends_running": 20,
+  "exact_nonuniform_capture_cases": 13,
+  "v67_manifest_entries_verified": 155,
+  "v67_mismatches": [],
+  "all_examples_accepted": false,
+  "fps_testing": "Paused by user; no performance verdict",
+  "latest": {
+    "jme3test.texture.TestTextureArray": {
+      "directory": "build/rgi-existing-example-smoke-3",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 7785,
+            "max_difference": 2,
+            "mean_difference": 0.025908203125
+          },
+          {
+            "frame": 120,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 7785,
+            "max_difference": 2,
+            "mean_difference": 0.025908203125
+          },
+          {
+            "frame": 180,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 7785,
+            "max_difference": 2,
+            "mean_difference": 0.025908203125
+          }
+        ],
+        "pixel_pass": false
+      }
+    },
+    "jme3test.texture.TestSkyLoading": {
+      "directory": "build/rgi-geometry-example-smoke",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.light.TestTangentGen": {
+      "directory": "build/rgi-existing-example-smoke-3",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 490,
+            "max_difference": 3,
+            "mean_difference": 0.0016634114583333334
+          },
+          {
+            "frame": 120,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 490,
+            "max_difference": 3,
+            "mean_difference": 0.0016634114583333334
+          },
+          {
+            "frame": 180,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 490,
+            "max_difference": 3,
+            "mean_difference": 0.0016634114583333334
+          }
+        ],
+        "pixel_pass": false
+      }
+    },
+    "jme3test.material.TestGeometryShader": {
+      "directory": "build/rgi-shader-dependency-order-smoke",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.model.shape.TestCustomMesh": {
+      "directory": "build/rgi-geometry-example-smoke",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.material.TestUBO": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.material.TestColoredTexture": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.material.TestMatParamOverride": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.material.TestShaderNodes": {
+      "directory": "build/rgi-shader-dependency-order-smoke",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 550,
+            "max_difference": 3,
+            "mean_difference": 0.0023209635416666665
+          },
+          {
+            "frame": 120,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 550,
+            "max_difference": 3,
+            "mean_difference": 0.0023209635416666665
+          },
+          {
+            "frame": 180,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 550,
+            "max_difference": 3,
+            "mean_difference": 0.0023209635416666665
+          }
+        ],
+        "pixel_pass": false
+      }
+    },
+    "jme3test.material.TestLightingShaderNodes": {
+      "directory": "build/rgi-shader-dependency-order-smoke",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.material.TestNormalMapping": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 393,
+            "max_difference": 2,
+            "mean_difference": 0.0012858072916666667
+          },
+          {
+            "frame": 120,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 592,
+            "max_difference": 2,
+            "mean_difference": 0.0019303385416666666
+          },
+          {
+            "frame": 180,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 737,
+            "max_difference": 2,
+            "mean_difference": 0.002428385416666667
+          }
+        ],
+        "pixel_pass": false
+      }
+    },
+    "jme3test.texture.TestTexture3D": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.texture.TestTextureArrayCompressed": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.texture.TestAnisotropicFilter": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.effect.TestPointSprite": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 4912,
+            "max_difference": 7,
+            "mean_difference": 0.023216145833333333
+          },
+          {
+            "frame": 120,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 4912,
+            "max_difference": 7,
+            "mean_difference": 0.023216145833333333
+          },
+          {
+            "frame": 180,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 4912,
+            "max_difference": 7,
+            "mean_difference": 0.023216145833333333
+          }
+        ],
+        "pixel_pass": false
+      }
+    },
+    "jme3test.effect.TestMovingParticle": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 52,
+            "max_difference": 1,
+            "mean_difference": 0.00016927083333333334
+          },
+          {
+            "frame": 120,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 44,
+            "max_difference": 1,
+            "mean_difference": 0.00014322916666666667
+          },
+          {
+            "frame": 180,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 41,
+            "max_difference": 1,
+            "mean_difference": 0.00013346354166666666
+          }
+        ],
+        "pixel_pass": false
+      }
+    },
+    "jme3test.renderer.TestBlendEquations": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.renderer.TestDepthFuncChange": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    },
+    "jme3test.renderer.TestLineWidth": {
+      "directory": "build/rgi-existing-example-fixes-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 18712,
+            "max_difference": 255,
+            "mean_difference": 8.470924479166667
+          },
+          {
+            "frame": 120,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 18712,
+            "max_difference": 255,
+            "mean_difference": 8.470924479166667
+          },
+          {
+            "frame": 180,
+            "exact": false,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 18712,
+            "max_difference": 255,
+            "mean_difference": 8.470924479166667
+          }
+        ],
+        "pixel_pass": false
+      }
+    },
+    "jme3test.renderer.TestParallelProjection": {
+      "directory": "build/rgi-existing-example-batch-1",
+      "result": {
+        "opengl": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "vulkan": {
+          "exit": 0,
+          "smoke_pass": true
+        },
+        "captures": [
+          {
+            "frame": 60,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 120,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          },
+          {
+            "frame": 180,
+            "exact": true,
+            "nonuniform_gl": true,
+            "nonuniform_vk": true,
+            "changed_channels": 0,
+            "max_difference": 0,
+            "mean_difference": 0.0
+          }
+        ],
+        "pixel_pass": true
+      }
+    }
+  },
+  "attempts": [
+    {
+      "directory": "build/rgi-existing-example-smoke-3",
+      "report": {
+        "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+        "source_hashes": {
+          "tools/rgi/RgiExampleSmoke.java": "c4a4f15b4f5cf63ed21fd7d5123fa2401894d80bf1c3f9121cabc997563f0420",
+          "jme3-examples/src/main/java/jme3test/texture/TestTextureArray.java": "7f23011ea8578f4c5773d7e3832c09638f555abc86256287f0e7e5b11e481e4c",
+          "jme3-examples/src/main/java/jme3test/texture/TestSkyLoading.java": "4b201354f75bece981990873a7684d61746974bb8707b6c6a02c91b79999e0f3",
+          "jme3-examples/src/main/java/jme3test/light/TestTangentGen.java": "0d40798e1b1cbee6e4e5762aa097685c595698a968d20433b67a1c8bc6a11a7a",
+          "jme3-examples/src/main/java/jme3test/material/TestGeometryShader.java": "0d4d3074259be2d9ca0fe49d0a1aa5ff976d68161b924fa8e5fd447a22965383"
+        },
+        "examples": {
+          "jme3test.texture.TestTextureArray": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 7785,
+                "max_difference": 2,
+                "mean_difference": 0.025908203125
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 7785,
+                "max_difference": 2,
+                "mean_difference": 0.025908203125
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 7785,
+                "max_difference": 2,
+                "mean_difference": 0.025908203125
+              }
+            ],
+            "pixel_pass": false
+          },
+          "jme3test.texture.TestSkyLoading": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.light.TestTangentGen": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 490,
+                "max_difference": 3,
+                "mean_difference": 0.0016634114583333334
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 490,
+                "max_difference": 3,
+                "mean_difference": 0.0016634114583333334
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 490,
+                "max_difference": 3,
+                "mean_difference": 0.0016634114583333334
+              }
+            ],
+            "pixel_pass": false
+          },
+          "jme3test.material.TestGeometryShader": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 1,
+              "smoke_pass": false
+            },
+            "pixel_pass": false
+          }
+        },
+        "complete": true
+      }
+    },
+    {
+      "directory": "build/rgi-geometry-example-smoke",
+      "report": {
+        "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+        "source_hashes": {
+          "tools/rgi/RgiExampleSmoke.java": "c4a4f15b4f5cf63ed21fd7d5123fa2401894d80bf1c3f9121cabc997563f0420",
+          "jme3-examples/src/main/java/jme3test/material/TestGeometryShader.java": "0d4d3074259be2d9ca0fe49d0a1aa5ff976d68161b924fa8e5fd447a22965383",
+          "jme3-examples/src/main/java/jme3test/model/shape/TestCustomMesh.java": "696a54741d09f375ef141f9a8eda0ddfd357ce210699999429d8594eb87248c1",
+          "jme3-examples/src/main/java/jme3test/texture/TestSkyLoading.java": "4b201354f75bece981990873a7684d61746974bb8707b6c6a02c91b79999e0f3"
+        },
+        "examples": {
+          "jme3test.material.TestGeometryShader": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 192,
+                "max_difference": 255,
+                "mean_difference": 0.13270833333333334
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 192,
+                "max_difference": 255,
+                "mean_difference": 0.13270833333333334
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 192,
+                "max_difference": 255,
+                "mean_difference": 0.13270833333333334
+              }
+            ],
+            "pixel_pass": false
+          },
+          "jme3test.model.shape.TestCustomMesh": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.texture.TestSkyLoading": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          }
+        },
+        "complete": true
+      }
+    },
+    {
+      "directory": "build/rgi-geometry-example-smoke-2",
+      "report": {
+        "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+        "source_hashes": {
+          "tools/rgi/RgiExampleSmoke.java": "c4a4f15b4f5cf63ed21fd7d5123fa2401894d80bf1c3f9121cabc997563f0420",
+          "jme3-examples/src/main/java/jme3test/material/TestGeometryShader.java": "0549a7e59f5c7ecd09c1b324d74c36439544a8d2747c0ee2606d66ab73e13d22"
+        },
+        "examples": {
+          "jme3test.material.TestGeometryShader": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          }
+        },
+        "complete": true
+      }
+    },
+    {
+      "directory": "build/rgi-existing-example-batch-1",
+      "report": {
+        "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+        "source_hashes": {
+          "tools/rgi/RgiExampleSmoke.java": "c4a4f15b4f5cf63ed21fd7d5123fa2401894d80bf1c3f9121cabc997563f0420",
+          "jme3-examples/src/main/java/jme3test/material/TestUBO.java": "cfb95367e591db0f32e25f58e5c1db00fab0f6d6ebe8eae18193f9434a0e3dd5",
+          "jme3-examples/src/main/java/jme3test/material/TestColoredTexture.java": "fbd4f13607c56b2f12abe721ad80b79d4e51c94001a2314e79fb8c0e1df42283",
+          "jme3-examples/src/main/java/jme3test/material/TestMatParamOverride.java": "77c9f1bcb5f4722b73a6af01489c18087bce73ecc9ed9c79d5c985a0a7aaf316",
+          "jme3-examples/src/main/java/jme3test/material/TestShaderNodes.java": "2e1cbaf70fe80a5ddd1b42e8eb97890b223d994e04675dd74e59892b4d63ff68",
+          "jme3-examples/src/main/java/jme3test/material/TestLightingShaderNodes.java": "7bd5ddc9cf94dd59a822e17afa32692b56fa5cb5a0a0e8f8e5b59227bac8eaf0",
+          "jme3-examples/src/main/java/jme3test/material/TestNormalMapping.java": "485871f8c1e485f03994a2e91e89af43ba439a7c33e5fc56f2a52dd0e2260570",
+          "jme3-examples/src/main/java/jme3test/texture/TestTexture3D.java": "aca6b952bd2518af3c71e72c1b512a4ee8952ce1be71240007c5145e25d67fd4",
+          "jme3-examples/src/main/java/jme3test/texture/TestTextureArrayCompressed.java": "b0692d5bfddfa59708d4f2f7948dc738619b71c5e40b320c5a05b5e8f46bbdd2",
+          "jme3-examples/src/main/java/jme3test/texture/TestAnisotropicFilter.java": "05c7712f7df353febc0ff739ce529052cf5528ab8d5e670df8880ef13f057bbe",
+          "jme3-examples/src/main/java/jme3test/effect/TestPointSprite.java": "0694d601ffec10a519ccd5e1f7d959ec9b0faa8acc0cce92a7dff6d10258a691",
+          "jme3-examples/src/main/java/jme3test/effect/TestMovingParticle.java": "cdee880e2a6c9167584335a5d0b649dc36d1ba32b34024655e374ece0312ea01",
+          "jme3-examples/src/main/java/jme3test/renderer/TestBlendEquations.java": "7476650d03078f4c28dc809194b5384bbae7ab27312f298fac4c31567d4f1f2b",
+          "jme3-examples/src/main/java/jme3test/renderer/TestDepthFuncChange.java": "09daa40e06272c4545647b9f8b182cdf65f7e66c6f39435aecb0a7bfb17c1dd8",
+          "jme3-examples/src/main/java/jme3test/renderer/TestLineWidth.java": "c5d69acf2d3b30da40c271ff8983306f294a04f1992d4110923f1ddbf320c186",
+          "jme3-examples/src/main/java/jme3test/renderer/TestParallelProjection.java": "77857368264a0b30935cf465ceaa64cd4f37dabe00183b63a00202428246a387"
+        },
+        "examples": {
+          "jme3test.material.TestUBO": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.material.TestColoredTexture": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.material.TestMatParamOverride": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.material.TestShaderNodes": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 550,
+                "max_difference": 3,
+                "mean_difference": 0.0023209635416666665
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 550,
+                "max_difference": 3,
+                "mean_difference": 0.0023209635416666665
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 550,
+                "max_difference": 3,
+                "mean_difference": 0.0023209635416666665
+              }
+            ],
+            "pixel_pass": false
+          },
+          "jme3test.material.TestLightingShaderNodes": {
+            "opengl": {
+              "exit": 1,
+              "smoke_pass": false
+            },
+            "vulkan": {
+              "exit": 1,
+              "smoke_pass": false
+            },
+            "pixel_pass": false
+          },
+          "jme3test.material.TestNormalMapping": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 393,
+                "max_difference": 2,
+                "mean_difference": 0.0012858072916666667
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 592,
+                "max_difference": 2,
+                "mean_difference": 0.0019303385416666666
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 737,
+                "max_difference": 2,
+                "mean_difference": 0.002428385416666667
+              }
+            ],
+            "pixel_pass": false
+          },
+          "jme3test.texture.TestTexture3D": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.texture.TestTextureArrayCompressed": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.texture.TestAnisotropicFilter": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.effect.TestPointSprite": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 4912,
+                "max_difference": 7,
+                "mean_difference": 0.023216145833333333
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 4912,
+                "max_difference": 7,
+                "mean_difference": 0.023216145833333333
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 4912,
+                "max_difference": 7,
+                "mean_difference": 0.023216145833333333
+              }
+            ],
+            "pixel_pass": false
+          },
+          "jme3test.effect.TestMovingParticle": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 52,
+                "max_difference": 1,
+                "mean_difference": 0.00016927083333333334
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 44,
+                "max_difference": 1,
+                "mean_difference": 0.00014322916666666667
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 41,
+                "max_difference": 1,
+                "mean_difference": 0.00013346354166666666
+              }
+            ],
+            "pixel_pass": false
+          },
+          "jme3test.renderer.TestBlendEquations": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.renderer.TestDepthFuncChange": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.renderer.TestLineWidth": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 1,
+              "smoke_pass": false
+            },
+            "pixel_pass": false
+          },
+          "jme3test.renderer.TestParallelProjection": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          }
+        },
+        "complete": true
+      }
+    },
+    {
+      "directory": "build/rgi-existing-example-fixes-1",
+      "report": {
+        "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+        "source_hashes": {
+          "tools/rgi/RgiExampleSmoke.java": "c4a4f15b4f5cf63ed21fd7d5123fa2401894d80bf1c3f9121cabc997563f0420",
+          "jme3-examples/src/main/java/jme3test/material/TestLightingShaderNodes.java": "6d29fe9a24b0c28eb3c35426587850dc4f761b571cd87f061df935b7c744ca20",
+          "jme3-examples/src/main/java/jme3test/renderer/TestLineWidth.java": "d5143598699febb971f66b7f9b6b9c1d3da2cc20f9e5203bcf0b36d7571b3b27"
+        },
+        "examples": {
+          "jme3test.material.TestLightingShaderNodes": {
+            "opengl": {
+              "exit": 1,
+              "smoke_pass": false
+            },
+            "vulkan": {
+              "exit": 1,
+              "smoke_pass": false
+            },
+            "pixel_pass": false
+          },
+          "jme3test.renderer.TestLineWidth": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 18712,
+                "max_difference": 255,
+                "mean_difference": 8.470924479166667
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 18712,
+                "max_difference": 255,
+                "mean_difference": 8.470924479166667
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 18712,
+                "max_difference": 255,
+                "mean_difference": 8.470924479166667
+              }
+            ],
+            "pixel_pass": false
+          }
+        },
+        "complete": true
+      }
+    },
+    {
+      "directory": "build/rgi-shader-dependency-order-smoke",
+      "report": {
+        "scope": "Existing example constructors/lifecycles, explicit offscreen output; not interactive, default window, main-method or FPS acceptance.",
+        "source_hashes": {
+          "tools/rgi/RgiExampleSmoke.java": "c4a4f15b4f5cf63ed21fd7d5123fa2401894d80bf1c3f9121cabc997563f0420",
+          "jme3-examples/src/main/java/jme3test/material/TestLightingShaderNodes.java": "6d29fe9a24b0c28eb3c35426587850dc4f761b571cd87f061df935b7c744ca20",
+          "jme3-examples/src/main/java/jme3test/material/TestShaderNodes.java": "2e1cbaf70fe80a5ddd1b42e8eb97890b223d994e04675dd74e59892b4d63ff68",
+          "jme3-examples/src/main/java/jme3test/material/TestGeometryShader.java": "105de0ac8b3e83c9e32b7f5321ececd230a1569fa2bb590174e24b9ad37d7f1f"
+        },
+        "examples": {
+          "jme3test.material.TestLightingShaderNodes": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          },
+          "jme3test.material.TestShaderNodes": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 550,
+                "max_difference": 3,
+                "mean_difference": 0.0023209635416666665
+              },
+              {
+                "frame": 120,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 550,
+                "max_difference": 3,
+                "mean_difference": 0.0023209635416666665
+              },
+              {
+                "frame": 180,
+                "exact": false,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 550,
+                "max_difference": 3,
+                "mean_difference": 0.0023209635416666665
+              }
+            ],
+            "pixel_pass": false
+          },
+          "jme3test.material.TestGeometryShader": {
+            "opengl": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "vulkan": {
+              "exit": 0,
+              "smoke_pass": true
+            },
+            "captures": [
+              {
+                "frame": 60,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 120,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              },
+              {
+                "frame": 180,
+                "exact": true,
+                "nonuniform_gl": true,
+                "nonuniform_vk": true,
+                "changed_channels": 0,
+                "max_difference": 0,
+                "mean_difference": 0.0
+              }
+            ],
+            "pixel_pass": true
+          }
+        },
+        "complete": true
+      }
+    }
+  ]
+}
