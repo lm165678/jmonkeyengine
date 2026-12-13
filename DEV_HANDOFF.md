@@ -1,3 +1,11 @@
+## 2026-12-14 Independent local and sky specular scaling deferred
+
+The [engine backlog](代办.md) records the proposed Lighting split, extra RT
+costs and an alternative that samples the sky in Lighting. No implementation
+change. Engine `6be6575ed` and SDK `7d3e64d30` still use the combined gain.
+The previous TestScene2 test reused the sky cube for a temporary local probe.
+Check actual local captures and volume transitions before choosing a layout.
+
 ## 2026-12-14 Local reflections with deferred probe GI
 
 Engine `6be6575ed` pairs with SDK `7d3e64d30`. Compatible dynamic opaque
