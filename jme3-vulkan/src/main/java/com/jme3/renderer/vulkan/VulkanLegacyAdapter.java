@@ -681,6 +681,12 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         return renderer;
     }
 
+    long synchronizeForCapture() {
+        suspend();
+        device.RGIWaitResourceCommands();
+        return device.nativeInstance().address();
+    }
+
     private void check() {
         if (closed || Thread.currentThread() != owner) {
             throw new IllegalStateException("Vulkan asset adapter is closed or used from another thread");

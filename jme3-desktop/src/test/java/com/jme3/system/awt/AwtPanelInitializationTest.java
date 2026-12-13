@@ -10,6 +10,54 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AwtPanelInitializationTest {
     @Test
+    void nativePanelCompletesPresentationWithoutAReadbackAndCanFallBack() {
+        class Panel extends AwtPanel {
+            FrameResult result = FrameResult.RETRY;
+            int copies;
+
+            Panel() {
+                super(PaintMode.Accelerated);
+            }
+
+            @Override
+            public boolean checkVisibilityState() {
+                return true;
+            }
+
+            @Override
+            protected FrameResult presentNativeFrame(RenderManager manager, com.jme3.texture.FrameBuffer target,
+                    com.jme3.renderer.SrgbPresentation output) {
+                assertNotNull(target);
+                assertNull(output);
+                return result;
+            }
+
+            @Override
+            public void drawFrameInThread() {
+                copies++;
+            }
+        }
+        Panel panel = new Panel();
+        ViewPort view = new ViewPort("Panel", new Camera(1, 1));
+        panel.attachTo(true, view);
+        panel.initialize(new RenderManager(new NullRenderer()), view);
+        panel.onFrameEnd();
+        java.util.concurrent.CompletableFuture<Void> shown = panel.awaitFramePresentation();
+        panel.onFrameEnd();
+        assertFalse(shown.isDone());
+        assertEquals(0, panel.copies);
+        panel.result = AwtPanel.FrameResult.PRESENTED;
+        panel.onFrameEnd();
+        assertTrue(shown.isDone());
+        assertFalse(shown.isCompletedExceptionally());
+        assertEquals(0, panel.copies);
+        panel.result = AwtPanel.FrameResult.AWT;
+        panel.onFrameEnd();
+        assertEquals(1, panel.copies);
+        panel.cleanup();
+    }
+
+    @Test
     void visiblePanelMustNotDrawBeforeViewportInitialization() {
         AwtPanel panel = new AwtPanel(PaintMode.Accelerated) {
             @Override

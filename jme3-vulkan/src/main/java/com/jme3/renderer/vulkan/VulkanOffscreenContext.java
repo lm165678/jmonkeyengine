@@ -8,6 +8,7 @@ import com.jme3.input.TouchInput;
 import com.jme3.input.dummy.DummyKeyInput;
 import com.jme3.input.dummy.DummyMouseInput;
 import com.jme3.renderer.Renderer;
+import com.jme3.renderer.rgi.RGIRenderer;
 import com.jme3.system.AppSettings;
 import com.jme3.system.Displays;
 import com.jme3.system.JmeContext;
@@ -17,6 +18,8 @@ import com.jme3.system.Timer;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.FrameBuffer.FrameBufferTarget;
 import com.jme3.texture.Image.Format;
+import com.jme3.util.BufferAllocatorFactory;
+import com.jme3.util.LWJGLBufferAllocator;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -131,6 +134,47 @@ public class VulkanOffscreenContext implements JmeContext {
     /** Internal window-host extension; ordinary offscreen callers use the public constructor. */
     protected VulkanOffscreenContext(boolean platformHost) {
         factory = null;
+    }
+
+    /**
+     * Lets a host opt into the LWJGL direct-buffer allocator unless an allocator
+     * was already specified. Creating a Vulkan context leaves the application's
+     * default unchanged. Call before the first use of BufferUtils, which keeps
+     * its allocator for the lifetime of the class loader.
+     * <pre>{@code
+     * // 第一步：编辑器需要 LWJGL 分配器时，在加载网格或纹理之前显式调用。
+     * VulkanOffscreenContext.configureBufferAllocator();
+     * // 第二步：正常创建上下文。恢复默认行为时，移除此调用并重启进程。
+     * }</pre>
+     */
+    public static void configureBufferAllocator() {
+        System.getProperties().putIfAbsent(BufferAllocatorFactory.PROPERTY_BUFFER_ALLOCATOR_IMPLEMENTATION,
+                LWJGLBufferAllocator.class.getName());
+    }
+
+    /**
+     * Ends any pending legacy pass and waits for submissions at an explicit
+     * capture boundary. Call only on the owning thread outside recording scopes.
+     * The borrowed VkInstance address is valid until context destruction.
+     * This blocks the GPU queue and must not run on ordinary frames.
+     * <pre>{@code
+     * // 第一步：仅在收到抓帧请求时排空之前的命令，交给外部工具开始捕获。
+     * long instance = VulkanOffscreenContext.synchronizeForCapture(renderer);
+     * // 第二步：绘制预览，然后在工具结束捕获前提交本帧剩余的命令。
+     * VulkanOffscreenContext.synchronizeForCapture(renderer);
+     * // 第三步：结束捕获，后续正常帧不调用此方法。
+     * }</pre>
+     * @param renderer active Vulkan renderer
+     * @return borrowed native instance address, never a VkDevice
+     */
+    public static long synchronizeForCapture(Renderer renderer) {
+        if (renderer instanceof RGIRenderer) {
+            Object backend = ((RGIRenderer) renderer).getRGI();
+            if (backend instanceof VulkanLegacyAdapter) {
+                return ((VulkanLegacyAdapter) backend).synchronizeForCapture();
+            }
+        }
+        throw new IllegalStateException("Capture requires the active Vulkan renderer outside recording scopes");
     }
 
     protected Backend createPlatformBackend(AppSettings applied) {

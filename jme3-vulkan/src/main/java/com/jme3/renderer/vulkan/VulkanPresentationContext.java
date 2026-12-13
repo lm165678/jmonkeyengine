@@ -112,6 +112,12 @@ abstract class VulkanPresentationContext extends VulkanOffscreenContext {
             chain.invalidate();
         }
 
+        final boolean prepareWindowInput() {
+            // Providers decide whether to present during the application callback.
+            return !autoFlush || surfaceChanging || customOwnsSwapchain
+                    || presentation.getCustomPresent() != null || chain.acquireBeforeInput();
+        }
+
         private VulkanSurfaceFormat.Request requestedOutput() {
             AppSettings settings = getSettings();
             // Snapshot both scene preferences at the same boundary as WSI negotiation.

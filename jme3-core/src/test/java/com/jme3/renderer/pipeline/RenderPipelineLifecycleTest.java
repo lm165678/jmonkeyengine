@@ -1,10 +1,17 @@
 package com.jme3.renderer.pipeline;
 
+import com.jme3.material.Material;
+import com.jme3.material.MaterialDef;
 import com.jme3.renderer.Camera;
+import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.RenderPath;
 import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.deferred.TiledDeferredProcessor;
 import com.jme3.renderer.queue.RenderQueue;
+import com.jme3.scene.Geometry;
 import com.jme3.system.NullRenderer;
+import com.jme3.system.TestUtil;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,6 +19,39 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class RenderPipelineLifecycleTest {
+    @Test
+    public void defaultAutoHonorsOverridesAndFallsBackWithoutMrt() {
+        NullRenderer renderer = new NullRenderer();
+        renderer.initialize();
+        renderer.getCaps().remove(Caps.FrameBufferMRT);
+        RenderManager manager = new RenderManager(renderer);
+        ViewPort view = manager.createMainView("main", new Camera(64, 48));
+        ViewportPipelines pipelines = new ViewportPipelines(manager);
+        Geometry geometry = new Geometry("opaque");
+        geometry.setMaterial(new Material(new MaterialDef(TestUtil.createAssetManager(), "test")));
+        view.getQueue().addToQueue(geometry, RenderQueue.Bucket.Opaque);
+        try {
+            assertEquals(RenderPath.Auto, manager.getRenderPath());
+            assertEquals(RenderPath.Inherit, view.getRenderPath());
+            pipelines.render(view);
+            TiledDeferredProcessor adapter = pipelines.getDeferred(view);
+            assertEquals(TiledDeferredProcessor.Mode.Auto, adapter.getMode());
+            assertEquals(TiledDeferredProcessor.Mode.Forward, adapter.getActiveMode());
+            assertEquals(1, adapter.getForwardGeometryCount());
+
+            view.setRenderPath(RenderPath.Forward);
+            pipelines.render(view);
+            assertNull(pipelines.getDeferred(view));
+
+            view.setRenderPath(RenderPath.Inherit);
+            pipelines.render(view);
+            assertEquals(TiledDeferredProcessor.Mode.Auto, pipelines.getDeferred(view).getMode());
+        } finally {
+            pipelines.remove(view);
+            manager.removeMainView(view);
+        }
+    }
+
     private static final class RecordingPipeline implements OpaquePipeline {
         final List<String> events = new ArrayList<>();
         boolean initialized, failInitialization, failCleanup;
@@ -159,6 +199,7 @@ public class RenderPipelineLifecycleTest {
     @Test
     public void nullReplacementRestoresOrdinaryForwardWithoutReinitializing() {
         RenderManager manager = new RenderManager(new NullRenderer());
+        manager.setRenderPath(RenderPath.Forward);
         ViewPort view = manager.createMainView("main", new Camera(64, 48));
         RecordingPipeline pipeline = new RecordingPipeline();
         manager.setPipeline(view, pipeline);

@@ -34,17 +34,16 @@
  *
  * <h2>Integration</h2>
  * <pre>
- * renderManager.setRenderPath(RenderPath.TiledDeferredCPU);
- * renderManager.setRenderPath(RenderPath.TiledDeferredGPU);
- * renderManager.setRenderPath(RenderPath.Forward);
- * // Optional per-viewport override; Inherit follows the manager.
- * viewPort.setRenderPath(RenderPath.Deferred);
+ * // Auto is the manager default. Override one viewport on the render thread.
  * renderManager.setDeferredTileSize(16);
+ * viewPort.setRenderPath(RenderPath.Forward);
+ * // Later, restore the manager's choice.
+ * viewPort.setRenderPath(RenderPath.Inherit);
  * </pre>
- * Forward remains the default. CPU requires OpenGL 3.3 with five floating-point
- * MRT attachments; GPU requires compute/SSBOs (legacy OpenGL 4.3 also qualifies).
- * Auto prefers GPU. Unsupported
- * GPU contexts/capacities select CPU. Unsupported viewport states select Forward,
+ * RenderManager defaults to Auto. Tiled deferred rendering requires GLSL 3.30
+ * and five floating-point MRT attachments. Auto prefers compute and SSBOs
+ * for light culling and falls back to CPU culling when GPU support or
+ * buffer capacity is insufficient. Unsupported viewport states select Forward,
  * with a diagnostic available from the processor. MSAA targets use Forward;
  * use a single-sample target with FXAA for deferred rendering.
  * A static built-in PBR receiver with one baked directional band writes its

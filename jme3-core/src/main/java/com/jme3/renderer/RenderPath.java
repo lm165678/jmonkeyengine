@@ -33,15 +33,16 @@ package com.jme3.renderer;
 
 /**
  * Selects the rendering strategy to request for a viewport. The backend may fall back.
- * Use {@code renderManager.setRenderPath(RenderPath.TiledDeferredGPU)} for the
- * default or {@code viewPort.setRenderPath(RenderPath.Forward)} for one viewport.
+ * The manager defaults to {@link #Auto}. Use
+ * {@code renderManager.setRenderPath(RenderPath.Forward)} for all inheriting
+ * viewports or {@code viewPort.setRenderPath(RenderPath.Forward)} for one viewport.
  * Explicitly installed pipelines take precedence over these settings.
  * Inherit is only valid as a viewport override.
  */
 public enum RenderPath {
     /** Use the render manager's default path for this viewport. */
     Inherit("Inherit"),
-    /** Original renderer; the RenderManager default. */
+    /** Use forward shading for opaque geometry. */
     Forward("Forward"),
     /** Deferred opaque lighting without tiled light lists. */
     Deferred("Deferred"),
@@ -49,7 +50,7 @@ public enum RenderPath {
     TiledDeferredCPU("Tiled deferred (CPU)"),
     /** Use compute and SSBOs; accept legacy OpenGL 4.3 capabilities. Fall back to CPU if unavailable. */
     TiledDeferredGPU("Tiled deferred (GPU)"),
-    /** Prefer GPU tiled culling, otherwise CPU; unsupported viewports use Forward. */
+    /** Manager default. Prefer GPU tiled culling, then CPU. Unsupported viewports use Forward. */
     Auto("Tiled deferred (auto)");
 
     private final String description;

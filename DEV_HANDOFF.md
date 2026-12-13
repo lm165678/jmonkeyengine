@@ -6,6 +6,16 @@ change. Engine `6be6575ed` and SDK `7d3e64d30` still use the combined gain.
 The previous TestScene2 test reused the sky cube for a temporary local probe.
 Check actual local captures and volume transitions before choosing a layout.
 
+## 2026-12-14 Vulkan shaderc performance comparison
+
+Engine `6be6575ed` plus local compiler change, SDK `7d3e64d30` unchanged.
+Performance optimization keeps names and descriptor bindings for reflection.
+Preprocessing and sources containing `push_constant` retain shaderc defaults
+so unused unsupported push constants are still rejected. Changing the level
+alone failed 29 of 49 tests. All 83 focused Vulkan tests passed with these
+options. Pending TestGame Main.java comparison of HalfEvaluate, FullFallback
+and image output at matched settings, separating CPU, GPU and Present.
+
 ## 2026-12-14 Local reflections with deferred probe GI
 
 Engine `6be6575ed` pairs with SDK `7d3e64d30`. Compatible dynamic opaque
@@ -40,6 +50,156 @@ switch restores material sampling while retaining the shared gain rule.
   single full-screen receiver instead cost 1.22 ms in material vs 1.49 ms
   in full Lighting and 0.84 ms in half Lighting at gain 0.05. Local ignored
   diagnostics in `build/gi-reflection-receiver-1213`. No project asset edits.
+
+## 2026-12-13 Default render path
+
+Engine `e92035658` plus local changes now initializes RenderManager with
+`RenderPath.Auto`. Viewports still inherit unless overridden. The existing
+GPU tiled, CPU tiled and Forward fallbacks are unchanged. SDK `03749fdfa`
+and TestGame were left untouched. Explicit path selections still take
+precedence, including TestGame's current TiledDeferredGPU setting.
+
+The focused engine run passed 23 tests covering pipeline lifecycle,
+viewport graphs, capabilities, overrides and GI occlusion. A wider run
+passed 40 of 42. Both DeferredEnvironmentSpecularEligibilityTest cases
+also failed with HEAD's Forward default and the working tree's GI changes.
+They passed with Auto and HEAD's GI classes in an isolated classpath.
+No SDK build or game performance test was run for this default change.
+
+## 2026-12-13 Optional Vulkan MAILBOX mode deferred
+
+The user reports better camera response with the current FIFO changes.
+Explicit MAILBOX selection is [backlog only](代办.md). No code or defaults
+changed for this request.
+
+## 2026-12-13 Vulkan Display VSync input timing
+
+- Engine `e92035658` plus local changes, compatible with SDK `03749fdfa`
+  and its existing local changes. No SDK build or launch for this fix.
+- Before the change, TestGame `mygame.Main` with TestScene6 and Vulkan
+  VSync on showed steady 59.95 Hz output while rotating. Across 327
+  PresentMon samples the mean display interval was 16.680 ms (p95 16.708),
+  mean time in Present 0.256 ms, GPU busy 4.480 ms and Present to display
+  16.391 ms. The capture does not measure engine submission CPU time or
+  mouse-to-display delay. The user reports responsive motion with VSync off.
+- Native window FIFO now requests two images subject to surface limits.
+  Wait for the previous copy and a writable image before polling SDL events.
+  Use the acquired index for the matching present and retire it on replacement.
+  Custom presenters, Canvas and VSync-off keep late acquisition. No change to
+  VulkanDrv, Draw reuse, worker recording or application settings.
+- Offline engine checks passed (28 tests across VulkanSurfaceFormatTest,
+  VulkanCanvasContextTest, VulkanOffscreenContextTest and RGIPresentControllerTest).
+  The tests cover image-count negotiation, submit descriptors and lifecycle.
+  Still verify actual VSync-on camera response, display intervals, resize
+  and minimize/restore with the updated TestGame runtime on Windows. A
+  second VSync-off trace is optional for quantifying the on/off difference.
+
+## 2026-12-13 RGIThread integration deferred
+
+The user deferred OpenGL Display and Vulkan Offscreen/Display two-thread
+integration. Only LWJGL3 OpenGL 4.3+ offscreen currently supports
+`RgiBypass=false`. See [the backlog](代办.md) for sequencing and
+[the roadmap](RENDERING_QUALITY_ROADMAP.md) for acceptance criteria.
+This planning update changes no runtime code or defaults.
+
+## 2026-12-13 SDK Vulkan viewer device lifetime and presentation
+
+- Engine `e92035658` plus local changes requires SDK `03749fdfa` plus its
+  matching PreviewPanelsContext and SceneApplication changes. Rebuild both
+  together. The user owns the SDK build and launch.
+- The user reported roughly 57 FPS at Cap 120, uneven motion at Cap 60 and
+  increasing resource use on repeated opens. With injection off, 12 of 25
+  live viewer stack samples landed at the CPU copy in VulkanDrv.readTarget.
+  This is a sampling count, not an exclusive timing or a proven memory leak.
+- Only the explicitly selected VulkanPanelContext uses the existing AWT
+  surface and swapchain implementation for the main panel. Transient native
+  failures keep the frame request pending. Unsupported hosts use AWT.
+  The RGIRenderer replacement hook requires cleanup on the owning thread.
+  No VulkanDrv, game allocator, Draw or shader changes for this work.
+- Engine compilation and 41 tests in RGIRendererRecordingRouteTest,
+  AwtPanelInitializationTest, AwtPanelHiDpiTest, VulkanCanvasContextTest,
+  VulkanOffscreenContextTest and VulkanSurfaceFormatTest passed. These
+  exercise dispatch and peerless lifecycle behavior. A live SDK peer,
+  repeated device teardown, capture, pixel output, FPS and memory remain
+  unverified. See SDK handoff for the Windows checks.
+
+## 2026-12-13 Vulkan preview capture and direct buffers
+
+- User requirement for future FPS and image checks: run the actual
+  `E:/MyWorks/JmonkeyProjects/TestGame/src/mygame/Main.java` as launched
+  from the SDK with its project libraries, assets, display settings and
+  native presentation. Match the user's camera, backend and injection
+  settings before comparing revisions. Do not run custom benchmarks or
+  substitute an offscreen scene. SDK build and launch remain user-owned.
+- The user identified the shared constructor's automatic allocator switch
+  as the TestGame regression trigger after removing it. The rebuilt SDK
+  library at 19:30 no longer invokes configureBufferAllocator() from that
+  constructor. VulkanDrv.class matches the pre-change SHA-256. Keep the
+  allocator opt-in scoped to the SDK preview. No post-removal FPS was
+  independently measured. The underlying cause remains undetermined.
+- Pair these changes based on engine `e92035658` with SDK `03749fdfa`
+  plus its matching RenderDoc changes. SDK compilation and verification
+  remain with the user. No project assets were changed.
+- The automatic allocator selection in the shared Vulkan constructor was
+  removed for the user's TestGame comparison. Window, canvas and offscreen
+  contexts leave the original default untouched. The SDK Installer still
+  calls VulkanOffscreenContext.configureBufferAllocator() explicitly for
+  Vulkan preview before creating assets. BufferUtils retains its first
+  allocator. Do not switch the allocator after allocating buffers.
+- Before this removal the user reported about 100 FPS in TestGame. The
+  running game used the updated Vulkan jar without renderdoc.dll. The SDK
+  parent loaded RenderDoc. Eight of twelve game render-thread samples were
+  in vkWaitForFences on command slot reuse. This does not identify the
+  underlying cause. The measurements below predate the removal. On JDK 25, the former
+  fallback logged four release errors for two 0/4-byte pairs. The new path
+  freed 100,000 such pairs without a warning. This verifies the logged error,
+  not an independent JVM crash or a long-term memory leak.
+- On explicit capture only, VulkanOffscreenContext.synchronizeForCapture(renderer)
+  closes pending legacy work, drains the queue and returns the owning
+  VkInstance address. The SDK dereferences it once for RenderDoc and
+  synchronizes again before ending capture. No SDK hook or per-frame capture
+  polling in the engine. VulkanDrv source and compiled SHA-256 are unchanged.
+- JDK 25 offline Vulkan tests passed (250). A separate engine process with
+  the RTX 5080 and RenderDoc 1.42 captured, discarded and captured again,
+  then exited normally. Both Scene6 TiledDeferredGPU captures decoded to
+  89 indexed draws, 9 indexed indirect commands, 3 dispatches and a queue
+  submission each. No SDK build, launch, or end-to-end button test.
+- For TestGame run the benchmark without jme3-testdata on the classpath.
+  Its bundled Models/Sponza/Sponza.j3o shadowed the project's linked asset,
+  giving 103 skipped lightmap warnings, no indirect shadow casters and a
+  much lighter workload. The project asset loaded without these warnings
+  and with 163 indirect casters. Do not use the earlier 2,500+ FPS numbers
+  to characterize the full scene.
+- RenderDoc off, 640x360, dedicated engine processes, camera amplitude
+  0 or 0.125. After at least 65 s warmup and another 2,000 frames, 50,000
+  timed frames gave 556.50 -> 594.34 FPS for fixed 3200 Draw and
+  404.86 -> 418.45 moving. Full TestGame TiledDeferredGPU fixed gave
+  591.04 -> 583.12 FPS. The old Scene6 release warning count went from
+  212 to zero. All four cases matched byte for byte in the separate
+  same-frame RGBA checks (9 pairs each).
+- Keep the rendered warmup frame count identical for image comparisons.
+  VolumetricFogRenderer uses an eight-frame jitter sequence. The two
+  fixed runs warmed up for 25,473 and 27,101 frames before the common
+  frame sequence. The old build alone reproduced both final images exactly
+  four frames apart (6,868 pixels, maximum channel delta 3/255). Eight
+  frames apart or with only volumetric fog disabled, the difference was zero.
+- Replaying the exact 27,101 warmup frames on the old build matched the
+  new fixed image. Both moving replays also matched exactly when paired
+  at the same warmup counts (20,898 and 29,324).
+- Moving Scene6 offscreen throughput was variable with injection off.
+  Old -> new was 684.19 -> 517.61 FPS on the initial run (new ran first)
+  and 616.21 -> 691.29 FPS on the repeat (old ran first). Replays matched
+  the opposite build's warmup frame count, taking 52.68 and 59.65 seconds
+  before the common 2,000-frame warmup. Total timed frames divided by
+  total measured time yielded 648.42 -> 591.97 FPS across the two runs.
+  No stable cause established. The combined offscreen result does not
+  meet the 10 FPS target. Testing stopped at the user's request before
+  further interleaved timing.
+- P0 Windows native Vulkan window, full moving scene, 1,200 frames with
+  timing enabled. Median CPU submission 2.012 -> 1.984 ms, GPU render
+  0.426 -> 0.424 ms, host presentation 0.2765 -> 0.2768 ms. Throughput
+  413.66 -> 423.65 FPS. All nine RGBA pairs matched. This is separate
+  from offscreen throughput and the SDK AWT preview.
 
 ## 2026-12-13 Optional RGI pipeline lists and project settings
 

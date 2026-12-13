@@ -111,7 +111,13 @@ final class VulkanShaderCompiler {
             }
             shaderc_compile_options_set_target_env(options, shaderc_target_env_vulkan, shaderc_env_version_vulkan_1_0);
             shaderc_compile_options_set_target_spirv(options, shaderc_spirv_version_1_0);
-            shaderc_compile_options_set_optimization_level(options, shaderc_optimization_level_zero);
+            // Keep unsupported push constants visible to reflection, even when unused.
+            if (!preprocess && !source.contains("push_constant")) {
+                shaderc_compile_options_set_optimization_level(options, shaderc_optimization_level_performance);
+                // Reflection needs OpName and explicit bindings across all stages.
+                shaderc_compile_options_set_generate_debug_info(options);
+                shaderc_compile_options_set_preserve_bindings(options, true);
+            }
             String name = kind == shaderc_compute_shader ? "RGI.comp" : kind == shaderc_vertex_shader ? "RGI.vert"
                     : kind == shaderc_geometry_shader ? "RGI.geom"
                     : kind == shaderc_tess_control_shader ? "RGI.tesc"

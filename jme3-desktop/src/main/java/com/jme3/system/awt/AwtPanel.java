@@ -553,7 +553,11 @@ public class AwtPanel extends Canvas implements SceneProcessor {
                 releaseNativePresentation();
                 return;
             }
-            if (presentation != null && presentNative(rm, presentation)) {
+            FrameResult result = presentNativeFrame(rm, fb, presentation);
+            if (result == FrameResult.RETRY) {
+                return;
+            }
+            if (result == FrameResult.PRESENTED) {
                 completePresentation(takePresentationRequests(false));
                 completePresentation(takePresentationRequests(true));
                 return;
@@ -573,6 +577,34 @@ public class AwtPanel extends Canvas implements SceneProcessor {
                     break;
             }
         }
+    }
+
+    /** RETRY keeps presentation requests pending without creating an AWT buffer strategy. */
+    public enum FrameResult {
+        AWT, RETRY, PRESENTED
+    }
+
+    /**
+     * Render-thread presentation hook for hosts supporting both ordinary and
+     * shader-encoded panels. A temporary native outage must not start a second
+     * presenter on the same peer.
+     * <pre>{@code
+     * // 第一步：在渲染线程选择面板当前的输出，output 为空时直接使用 target。
+     * FrameBuffer source = output == null ? target : output.encode(manager);
+     * // 第二步：不支持原生呈现时返回 AWT，临时无法呈现时等待下一帧。
+     * if (!host.supported()) {
+     *     return FrameResult.AWT;
+     * }
+     * return host.present(source) ? FrameResult.PRESENTED : FrameResult.RETRY;
+     * }</pre>
+     * @param manager panel render manager
+     * @param target current panel framebuffer
+     * @param output optional shader presentation
+     * @return presentation status, defaulting to AWT for ordinary panels
+     */
+    protected FrameResult presentNativeFrame(RenderManager manager, FrameBuffer target,
+            com.jme3.renderer.SrgbPresentation output) {
+        return output != null && presentNative(manager, output) ? FrameResult.PRESENTED : FrameResult.AWT;
     }
 
     /**

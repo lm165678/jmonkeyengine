@@ -28,6 +28,9 @@ final class VulkanSwapchain implements AutoCloseable {
     private int requestedWidth;
     private int requestedHeight;
     private int nextSlot;
+    private long acquireFence;
+    private int readyImage = -1;
+    private boolean readySuboptimal;
     private boolean vsync;
     private boolean stale;
     private boolean closed;
@@ -118,6 +121,12 @@ final class VulkanSwapchain implements AutoCloseable {
                 || output != requestedOutput;
     }
 
+    static int requestedImageCount(boolean sync, boolean canvas, int minimum, int maximum) {
+        // Limit FIFO look-ahead where the surface permits double buffering.
+        int count = Math.max(sync && !canvas ? 2 : 3, minimum);
+        return maximum == 0 ? count : Math.min(count, maximum);
+    }
+
     /** Resize/provider ownership transitions are explicit GPU drain boundaries. */
     void awaitIdle() {
         VkQueue queue = driver.nativePresentationQueue();
@@ -174,10 +183,8 @@ final class VulkanSwapchain implements AutoCloseable {
                     }
                 }
             }
-            int imageCount = Math.max(3, capabilities.minImageCount());
-            if (capabilities.maxImageCount() > 0) {
-                imageCount = Math.min(imageCount, capabilities.maxImageCount());
-            }
+            int imageCount = requestedImageCount(sync, canvas,
+                    capabilities.minImageCount(), capabilities.maxImageCount());
             int alpha = Integer.lowestOneBit(capabilities.supportedCompositeAlpha());
             // Window compositors and overlays may create color views of WSI
             // images. Transfer-only images cannot legally back those views.
@@ -257,11 +264,13 @@ final class VulkanSwapchain implements AutoCloseable {
     }
 
     static VkSubmitInfo transferSubmit(MemoryStack stack, long acquired, long commands, long finished) {
-        // LWJGL cannot derive the shared count from either of the two wait arrays.
-        return VkSubmitInfo.calloc(stack).sType$Default()
-                .waitSemaphoreCount(1).pWaitSemaphores(stack.longs(acquired))
-                .pWaitDstStageMask(stack.ints(VK_PIPELINE_STAGE_TRANSFER_BIT))
-                .pCommandBuffers(stack.pointers(commands)).pSignalSemaphores(stack.longs(finished));
+        VkSubmitInfo submit = VkSubmitInfo.calloc(stack).sType$Default();
+        if (acquired != VK_NULL_HANDLE) {
+            // LWJGL cannot derive the shared count from either of the two wait arrays.
+            submit.waitSemaphoreCount(1).pWaitSemaphores(stack.longs(acquired))
+                    .pWaitDstStageMask(stack.ints(VK_PIPELINE_STAGE_TRANSFER_BIT));
+        }
+        return submit.pCommandBuffers(stack.pointers(commands)).pSignalSemaphores(stack.longs(finished));
     }
 
     private void recordTransfer(VkCommandBuffer commands, VulkanPresentImage source, int index, MemoryStack stack) {
@@ -295,27 +304,73 @@ final class VulkanSwapchain implements AutoCloseable {
         check(vkEndCommandBuffer(commands), "end present commands");
     }
 
+    /**
+     * Move FIFO back pressure ahead of SDL input. A host fence also covers
+     * drivers that return an image index before the image is writable.
+     * No binary acquire semaphore is left signaled if resize retires the
+     * chain between event processing and present.
+     */
+    boolean acquireBeforeInput() {
+        if (closed || stale || swapchain == 0 || !vsync || canvas || readyImage >= 0) {
+            return true;
+        }
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            if (acquireFence == VK_NULL_HANDLE) {
+                LongBuffer handle = stack.mallocLong(1);
+                check(vkCreateFence(device, VkFenceCreateInfo.calloc(stack).sType$Default(), null, handle),
+                        "create window acquire fence");
+                acquireFence = handle.get(0);
+            }
+            check(vkWaitForFences(device, slots[nextSlot].fence, true, Long.MAX_VALUE), "wait previous present copy");
+            IntBuffer index = stack.mallocInt(1);
+            int result = vkAcquireNextImageKHR(device, swapchain, 50_000_000L, VK_NULL_HANDLE, acquireFence, index);
+            if (result == VK_TIMEOUT || result == VK_NOT_READY) {
+                return false;
+            }
+            if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+                stale = true;
+                return true;
+            }
+            if (result != VK_SUBOPTIMAL_KHR) {
+                check(result, "acquire window image");
+            }
+            check(vkWaitForFences(device, acquireFence, true, Long.MAX_VALUE), "wait window image");
+            check(vkResetFences(device, acquireFence), "reset window acquire fence");
+            readyImage = index.get(0);
+            readySuboptimal = result == VK_SUBOPTIMAL_KHR;
+            return true;
+        }
+    }
+
     boolean present(VulkanPresentImage source) {
         if (closed || swapchain == 0 || stale) {
             return false;
         }
         Slot slot = slots[nextSlot];
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            check(vkWaitForFences(device, slot.fence, true, Long.MAX_VALUE), "wait recycled present slot");
             IntBuffer acquiredIndex = stack.mallocInt(1);
-            // AWT may hide the peer between visibility notification and acquire.
-            // Let the owner handle peer removal or stop even if no image arrives.
-            int acquire = vkAcquireNextImageKHR(device, swapchain,
-                    canvas ? 50_000_000L : Long.MAX_VALUE, slot.acquired, 0, acquiredIndex);
-            if (canvas && (acquire == VK_TIMEOUT || acquire == VK_NOT_READY)) {
-                return false;
-            }
-            if (acquire == VK_ERROR_OUT_OF_DATE_KHR) {
-                stale = true;
-                return false;
-            }
-            if (acquire != VK_SUBOPTIMAL_KHR) {
-                check(acquire, "acquire swapchain image");
+            boolean prepared = readyImage >= 0;
+            boolean suboptimal;
+            if (prepared) {
+                acquiredIndex.put(0, readyImage);
+                suboptimal = readySuboptimal;
+                readyImage = -1;
+            } else {
+                check(vkWaitForFences(device, slot.fence, true, Long.MAX_VALUE), "wait recycled present slot");
+                // AWT may hide the peer between visibility notification and acquire.
+                int acquire = vkAcquireNextImageKHR(device, swapchain,
+                        canvas ? 50_000_000L : Long.MAX_VALUE, slot.acquired, 0, acquiredIndex);
+                if (canvas && (acquire == VK_TIMEOUT || acquire == VK_NOT_READY)) {
+                    return false;
+                }
+                if (acquire == VK_ERROR_OUT_OF_DATE_KHR) {
+                    stale = true;
+                    return false;
+                }
+                suboptimal = acquire == VK_SUBOPTIMAL_KHR;
+                if (!suboptimal) {
+                    check(acquire, "acquire swapchain image");
+                }
             }
             int index = acquiredIndex.get(0);
             if (slot.source != source.allocation) {
@@ -328,7 +383,8 @@ final class VulkanSwapchain implements AutoCloseable {
                 recordTransfer(commands, source, index, stack);
                 slot.recorded[index] = true;
             }
-            VkSubmitInfo submit = transferSubmit(stack, slot.acquired, commands.address(), finished[index]);
+            VkSubmitInfo submit = transferSubmit(stack, prepared ? VK_NULL_HANDLE : slot.acquired,
+                    commands.address(), finished[index]);
             VkQueue queue = driver.nativePresentationQueue();
             check(vkResetFences(device, slot.fence), "reset present fence");
             check(vkQueueSubmit(queue, submit, slot.fence), "submit present copy");
@@ -336,8 +392,11 @@ final class VulkanSwapchain implements AutoCloseable {
                     .pWaitSemaphores(stack.longs(finished[index])).swapchainCount(1)
                     .pSwapchains(stack.longs(swapchain)).pImageIndices(acquiredIndex);
             int result = vkQueuePresentKHR(queue, present);
-            nextSlot = (nextSlot + 1) % slots.length;
-            stale = acquire == VK_SUBOPTIMAL_KHR || result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_OUT_OF_DATE_KHR;
+            // Reuse one copy slot for paced windows. Completion is not a display timestamp.
+            if (!prepared) {
+                nextSlot = (nextSlot + 1) % slots.length;
+            }
+            stale = suboptimal || result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_OUT_OF_DATE_KHR;
             if (result != VK_SUBOPTIMAL_KHR && result != VK_ERROR_OUT_OF_DATE_KHR) {
                 check(result, "present swapchain image");
             }
@@ -349,6 +408,7 @@ final class VulkanSwapchain implements AutoCloseable {
     }
 
     private void destroyChain() {
+        readyImage = -1;
         for (Slot slot : slots) {
             if (slot != null) {
                 slot.source = null;
@@ -384,6 +444,9 @@ final class VulkanSwapchain implements AutoCloseable {
             // Device loss can fail the drain; native child objects still need
             // destruction before the owning Vulkan device is released.
             destroyChain();
+            if (acquireFence != VK_NULL_HANDLE) {
+                vkDestroyFence(device, acquireFence, null);
+            }
             for (Slot slot : slots) {
                 if (slot != null) {
                     if (slot.acquired != 0) {

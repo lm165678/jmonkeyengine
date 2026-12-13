@@ -44,6 +44,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RGIRendererRecordingRouteTest {
     @Test
+    void changingDeviceRequiresCleanupAndInvalidatesOldRoutes() {
+        RecordingRouteTestBackend first = new RecordingRouteTestBackend();
+        RecordingRouteTestBackend next = new RecordingRouteTestBackend();
+        RGIRenderer renderer = new RGIRenderer(first.backend);
+        renderer.initialize();
+        try (RGIRenderer.RecordingRoute old = renderer.createRecordingRoute(new RecordingRouteTestBackend().backend)) {
+            assertThrows(IllegalStateException.class, () -> renderer.initializeReplacement(next.backend));
+            renderer.cleanup();
+            assertThrows(IllegalStateException.class, () -> renderer.initializeReplacement(first.backend));
+            renderer.initializeReplacement(next.backend);
+            assertSame(next.backend, renderer.getRGI());
+            assertThrows(IllegalStateException.class, old::open);
+            first.clear();
+            next.clear();
+            renderer.clearBuffers(true, true, false);
+            assertTrue(first.calls.isEmpty());
+            assertEquals(Arrays.asList("RGIClearBuffers"), next.calls);
+        } finally {
+            renderer.cleanup();
+        }
+    }
+
+    @Test
     void sameFacadeRoutesCommonAndLowLevelCallsThenRestoresAfterFailure() {
         RecordingRouteTestBackend direct = new RecordingRouteTestBackend();
         RecordingRouteTestBackend recorded = new RecordingRouteTestBackend();

@@ -14,6 +14,23 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(10)
 class VulkanCanvasContextTest {
     @Test
+    void onlyExplicitPanelHostsUseTheViewerContextAndRetainTheRequestedVersion() {
+        AppSettings settings = new AppSettings(true);
+        settings.setRenderer(AppSettings.VULKAN_13);
+        JmeDesktopSystem desktop = new JmeDesktopSystem();
+        desktop.setLowPermissions(true);
+        JmeContext ordinary = desktop.newContext(settings, JmeContext.Type.OffscreenSurface);
+        assertEquals(VulkanOffscreenContext.class, ordinary.getClass());
+        int version = settings.getVulkanApiVersion();
+        settings.putInteger("VulkanApiVersion", version);
+        settings.setCustomRenderer(VulkanPanelContext.class);
+        JmeContext viewer = desktop.newContext(settings, JmeContext.Type.OffscreenSurface);
+        assertInstanceOf(VulkanPanelContext.class, viewer);
+        assertEquals(version, viewer.getSettings().getVulkanApiVersion());
+        assertFalse(viewer.isCreated());
+    }
+
+    @Test
     void desktopSelectsAnUnmountedCanvasWithoutCreatingADisplay() {
         AppSettings settings = new AppSettings(true);
         settings.setRenderer(AppSettings.VULKAN_13);

@@ -214,7 +214,7 @@ public class RenderManager {
         }
         return currentShadows.bind(shader, unit);
     }
-    private RenderPath renderPath = RenderPath.Forward;
+    private RenderPath renderPath = RenderPath.Auto;
     private int deferredTileSize = 16;
     private boolean deferredProbeGiInLighting = true;
     private final ViewportPipelines pipelines = new ViewportPipelines(this);
@@ -262,11 +262,17 @@ public class RenderManager {
 
     /**
      * Changes the default strategy at the next viewport render. Render-thread only.
+     * The initial strategy is {@link RenderPath#Auto}, which prefers GPU tiled
+     * lighting, falls back to CPU tiled lighting and keeps unsupported
+     * viewports or geometry on the forward path.
      * <pre>{@code
-     * renderManager.setDeferredTileSize(16);
-     * renderManager.setRenderPath(RenderPath.TiledDeferredGPU);
-     * // Later, return to the original renderer:
-     * renderManager.setRenderPath(RenderPath.Forward);
+     * // 第一步：默认使用 Auto，无需在 simpleInitApp 中显式设置。
+     * // 第二步：需要前向渲染时，可单独覆盖当前视口。
+     * viewPort.setRenderPath(RenderPath.Forward);
+     * // 第三步：切回继承模式，跟随管理器的默认路径。
+     * viewPort.setRenderPath(RenderPath.Inherit);
+     * // 若曾修改管理器的默认路径，可在渲染线程恢复 Auto。
+     * renderManager.setRenderPath(RenderPath.Auto);
      * }</pre>
      * Applies to viewports using Inherit without an explicitly installed pipeline
      * or TiledDeferredProcessor. To remove a direct pipeline override, first call
@@ -280,6 +286,7 @@ public class RenderManager {
         renderPath = path;
     }
 
+    /** @return the requested manager default, initially {@link RenderPath#Auto} */
     public RenderPath getRenderPath() {
         return renderPath;
     }

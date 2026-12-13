@@ -28,8 +28,10 @@ import static org.lwjgl.sdl.SDLVulkan.*;
  * compatibility fixes; RGIPresent owns the swapchain boundary. No OpenGL
  * context or CPU image copy is used. Default presentation is native SDR with
  * FIFO when VSync is enabled; VSync-off prefers IMMEDIATE, then MAILBOX/FIFO.
- * Resize and provider replacement drain WSI ownership. Ordinary frames wait
- * only when recycling a bounded in-flight slot/acquiring an available image.
+ * With native VSync and automatic presentation, the window normally waits
+ * for a writable image before polling input and requests two images where
+ * supported. Custom providers and unsynchronized windows acquire at present.
+ * Resize and provider replacement drain WSI ownership.
  * On Windows, HDR requests use FP16 scRGB when gamma correction, the active
  * display and the surface format permit it. Otherwise native output stays SDR.
  * Display changes are observed on the window thread. A scene's explicit
@@ -41,7 +43,7 @@ import static org.lwjgl.sdl.SDLVulkan.*;
  * settings.setRenderer(AppSettings.VULKAN_10);
  * settings.setResolution(1280, 720);
  * settings.setRgiBypass(true);
- * settings.setVSync(false);
+ * settings.setVSync(true); // 在采集输入前等待窗口图像。设为 false 恢复非同步呈现。
  * settings.setGammaCorrection(true);
  * settings.setHdrDisplayOutput(true); // 可选，默认关闭。显示器不支持时回退到 SDR。
  * app.setSettings(settings);
@@ -49,7 +51,7 @@ import static org.lwjgl.sdl.SDLVulkan.*;
  * app.start();
  * // 第二步：初始化后在应用线程通过 getRGIPresent() 安装自定义提供者。
  * // app.getContext().getRGIPresent().setCustomPresent(provider);
- * // 第三步：传入 null 恢复原生呈现。尺寸设置在 restart 后生效。
+ * // 第三步：传入 null 恢复原生呈现。修改尺寸或垂直同步后调用 app.restart()。
  * // app.getContext().getRGIPresent().setCustomPresent(null);
  * // 第四步：在应用线程恢复 SDR，场景输出需为 Application。
  * app.enqueue(() -> app.getContext().getSettings().setHdrDisplayOutput(false));
@@ -228,6 +230,8 @@ public final class VulkanWindowContext extends VulkanPresentationContext impleme
 
         @Override
         public boolean beforeFrame(SystemListener callbacks) {
+            // Always pump events, even when a hidden window has timed out acquiring an image.
+            boolean ready = !applied.isVSync() || minimized || prepareWindowInput();
             while (SDL_PollEvent(event)) {
                 keyboard.onSDLEvent(event);
                 mouse.onSDLEvent(event);
@@ -282,7 +286,7 @@ public final class VulkanWindowContext extends VulkanPresentationContext impleme
                     || minimized) {
                 return false;
             }
-            return super.beforeFrame(callbacks);
+            return super.beforeFrame(callbacks) && ready;
         }
 
         @Override

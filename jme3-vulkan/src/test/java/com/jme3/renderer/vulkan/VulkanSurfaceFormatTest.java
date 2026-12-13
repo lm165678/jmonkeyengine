@@ -27,6 +27,29 @@ class VulkanSurfaceFormatTest {
     }
 
     @Test
+    void fifoWindowRequestsTwoImagesWithinSurfaceLimits() {
+        assertEquals(2, VulkanSwapchain.requestedImageCount(true, false, 1, 0));
+        assertEquals(2, VulkanSwapchain.requestedImageCount(true, false, 2, 3));
+        assertEquals(3, VulkanSwapchain.requestedImageCount(true, false, 3, 0));
+        assertEquals(1, VulkanSwapchain.requestedImageCount(true, false, 1, 1));
+        assertEquals(3, VulkanSwapchain.requestedImageCount(false, false, 2, 0));
+        assertEquals(3, VulkanSwapchain.requestedImageCount(true, true, 2, 0));
+        assertEquals(2, VulkanSwapchain.requestedImageCount(false, true, 1, 2));
+    }
+
+    @Test
+    void fenceAcquiredImageOnlySignalsThePresentationSemaphore() {
+        try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            org.lwjgl.vulkan.VkSubmitInfo submit = VulkanSwapchain.transferSubmit(stack, VK_NULL_HANDLE, 11L, 13L);
+            assertEquals(0, submit.waitSemaphoreCount());
+            assertNull(submit.pWaitSemaphores());
+            assertNull(submit.pWaitDstStageMask());
+            assertEquals(11L, submit.pCommandBuffers().get(0));
+            assertEquals(13L, submit.pSignalSemaphores().get(0));
+        }
+    }
+
+    @Test
     void presentSubmissionConsumesTheAcquiredImageSemaphore() {
         try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
             org.lwjgl.vulkan.VkSubmitInfo submit = VulkanSwapchain.transferSubmit(stack, 7L, 11L, 13L);

@@ -153,6 +153,31 @@ public class RGIRenderer implements Renderer {
     }
 
     /**
+     * Reconnects a long-lived editor facade after its former device was closed.
+     * Call only on its owner thread between frames. Old recording routes and
+     * native resources cannot be carried across this boundary.
+     * <pre>{@code
+     * // 第一步：在渲染线程释放旧设备的渲染路径和资源。
+     * manager.cleanupRenderPaths();
+     * cleanup();
+     * // 第二步：接入新设备后重新设置主帧缓冲，再恢复渲染。
+     * initializeReplacement(nextBackend);
+     * setMainFrameBufferOverride(panelTarget);
+     * }</pre>
+     * @param backend fresh, uninitialized backend owned by this facade
+     */
+    protected final void initializeReplacement(RGILegacyBackend backend) {
+        checkRoutingThread();
+        requireRoutingBoundary();
+        if (!routingClosed || backend == rgi) {
+            throw new IllegalStateException("Close the old device before installing a new backend");
+        }
+        rgi = Objects.requireNonNull(backend, "backend");
+        submission = new RGIMeshSubmission(backend);
+        initialize();
+    }
+
+    /**
      * Prepares an optional, explicitly owned recording route for this fixed facade.
      * RenderManager and initialized processors keep the same Renderer object.
      * Each route has independent mesh-submission bindings; the ordinary driver's

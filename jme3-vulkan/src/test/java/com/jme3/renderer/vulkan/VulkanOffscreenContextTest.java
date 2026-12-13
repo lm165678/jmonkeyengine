@@ -6,6 +6,8 @@ import com.jme3.system.AppSettings;
 import com.jme3.system.NullRenderer;
 import com.jme3.system.SystemListener;
 import com.jme3.texture.FrameBuffer;
+import com.jme3.util.BufferAllocatorFactory;
+import com.jme3.util.LWJGLBufferAllocator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -18,6 +20,36 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class VulkanOffscreenContextTest {
+    @Test
+    void onlyExplicitHostSetupSelectsTheAllocatorAndHonorsAnExistingChoice() {
+        String key = BufferAllocatorFactory.PROPERTY_BUFFER_ALLOCATOR_IMPLEMENTATION;
+        String previous = System.clearProperty(key);
+        try {
+            new VulkanOffscreenContext();
+            assertNull(System.getProperty(key));
+            new VulkanOffscreenContext(true);
+            assertNull(System.getProperty(key));
+            VulkanOffscreenContext.configureBufferAllocator();
+            assertEquals(LWJGLBufferAllocator.class.getName(), System.getProperty(key));
+            System.setProperty(key, "example.CustomAllocator");
+            VulkanOffscreenContext.configureBufferAllocator();
+            new VulkanOffscreenContext();
+            assertEquals("example.CustomAllocator", System.getProperty(key));
+        } finally {
+            if (previous == null) {
+                System.clearProperty(key);
+            } else {
+                System.setProperty(key, previous);
+            }
+        }
+    }
+
+    @Test
+    void captureRejectsForeignRendererBeforeNativeAccess() {
+        assertThrows(IllegalStateException.class,
+                () -> VulkanOffscreenContext.synchronizeForCapture(new NullRenderer()));
+    }
+
     @Test
     void initializationFailureReleasesWaiterAndCleansRenderer() {
         FakeBackend backend = new FakeBackend();
