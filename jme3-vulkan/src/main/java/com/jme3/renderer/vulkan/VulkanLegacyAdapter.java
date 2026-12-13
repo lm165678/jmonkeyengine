@@ -35,6 +35,7 @@ import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
 import com.jme3.renderer.*;
 import com.jme3.renderer.rgi.*;
+import com.jme3.renderer.rgi.pso.RGIPSOManager;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.shader.Shader;
@@ -749,6 +750,12 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
     public Statistics RGIGetStatistics() {
         check();
         return statistics;
+    }
+
+    @Override
+    public RGIPSOManager RGIGetPSOManager() {
+        check();
+        return device.RGIGetPSOManager();
     }
 
     @Override

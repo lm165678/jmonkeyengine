@@ -31,6 +31,7 @@
  */
 package com.jme3.system;
 
+import com.jme3.renderer.rgi.pso.RGIPSOSettings;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -512,6 +513,115 @@ public final class AppSettings extends HashMap<String, Object> {
         putBoolean("RgiBypass", bypass);
     }
 
+    /**
+     * Resolve pipeline settings for a new device. Explicit settings override JVM
+     * options, then classpath PSO/project.properties. A development capture is
+     * local to an unpacked project. Neither its id nor its paths are inherited
+     * from the launch dialog's user preferences. All features default to off.
+     * The renderer resolves this once at startup. Avoid calling it from a draw.
+     * <pre>{@code
+     * // 第一步：纯 Java 项目在 start 前配置。SDK 项目可直接沿用项目属性。
+     * AppSettings settings = new AppSettings(true);
+     * settings.setRenderer(AppSettings.VULKAN_13);
+     * settings.setPsoDirectory("PSO"); // 使用外部目录时指定，使用 SDK 项目资源时省略
+     * // 第二步：开发时采集，正常退出时保存。发布时从同一批描述预热。
+     * if (developerCapture) {
+     *     settings.setPsoCollection("Scenes/Atrium");
+     * } else {
+     *     settings.setPsoCollection("");
+     *     settings.setPsoLoadEnabled(true);
+     *     settings.setPsoPreload("Scenes/Atrium"); // 可省略，改为按需调用 preloadPSOList
+     *     settings.setPsoIdleEntries(32);
+     * }
+     * // 第三步：传入配置，启动应用。
+     * app.setSettings(settings);
+     * app.start();
+     * // 第四步：移除自定义配置，或清空采集、预热 ID 并关闭加载后重建设备。
+     * }</pre>
+     * @return a new configuration snapshot, independent of other applications
+     */
+    public RGIPSOSettings getPsoSettings() {
+        return RGIPSOSettings.resolve(this);
+    }
+
+    /**
+     * Select a development capture before creating the device.
+     * @param fileId list id, or an empty string to disable capture
+     * @see #getPsoSettings()
+     */
+    public void setPsoCollection(String fileId) {
+        putString("PsoCollect", fileId);
+    }
+
+    private static boolean isPsoOption(String key) {
+        switch (key) {
+            case "PsoCollect":
+            case "PsoLoad":
+            case "PsoPreload":
+            case "PsoDirectory":
+            case "PsoCacheDirectory":
+            case "PsoIdleEntries":
+            case "PsoDiagnostics":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Enable explicit list loads and the local device cache. An explicit
+     * startup list can also enable preloading.
+     * @param enabled true to allow programmatic preloading
+     * @see #getPsoSettings()
+     */
+    public void setPsoLoadEnabled(boolean enabled) {
+        putBoolean("PsoLoad", enabled);
+    }
+
+    /**
+     * @param fileIds comma-separated startup list ids, empty for manual loads only
+     * @see #getPsoSettings()
+     */
+    public void setPsoPreload(String fileIds) {
+        putString("PsoPreload", fileIds);
+    }
+
+    /**
+     * @param directory directory of portable lists and descriptions, overriding
+     *                  the project location (writable for development captures)
+     * @see #getPsoSettings()
+     */
+    public void setPsoDirectory(String directory) {
+        putString("PsoDirectory", directory);
+    }
+
+    /**
+     * @param directory local device cache directory, empty for memory only
+     * @see #getPsoSettings()
+     */
+    public void setPsoCacheDirectory(String directory) {
+        putString("PsoCacheDirectory", directory);
+    }
+
+    /**
+     * @param enabled true to report PSO preparation and transfer counts at device shutdown
+     * @see #getPsoSettings()
+     */
+    public void setPsoDiagnostics(boolean enabled) {
+        putBoolean("PsoDiagnostics", enabled);
+    }
+
+    /**
+     * @param count maximum entries to retain after list release, zero by default
+     * @see #getPsoSettings()
+     */
+    public void setPsoIdleEntries(int count) {
+        if (count < 0) {
+            throw new IllegalArgumentException("Negative PSO idle limit");
+        }
+        putInteger("PsoIdleEntries", count);
+    }
+
     /** @return startup execution policy; absent keys retain the direct path */
     public boolean isRgiBypass() {
         return !containsKey("RgiBypass") || getBoolean("RgiBypass");
@@ -690,6 +800,9 @@ public final class AppSettings extends HashMap<String, Object> {
         String[] keys = prefs.keys();
         if (keys != null) {
             for (String key : keys) {
+                if (key.startsWith("Pso", 2) && isPsoOption(key.substring(2))) {
+                    continue;
+                }
                 if (key.charAt(1) == '_') {
                     // Try loading using new method
                     switch (key.charAt(0)) {
@@ -747,6 +860,10 @@ public final class AppSettings extends HashMap<String, Object> {
         prefs.clear();
 
         for (String key : keySet()) {
+            // Developer capture must never leak through a shared display profile.
+            if (isPsoOption(key)) {
+                continue;
+            }
             Object val = get(key);
             if (val instanceof Integer) {
                 prefs.putInt("I_" + key, (Integer) val);

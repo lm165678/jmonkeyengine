@@ -1,3 +1,58 @@
+## 2026-12-13 Optional RGI pipeline lists and project settings
+
+- [PSO usage guide](docs/RGI_PSO_USAGE.md) covers startup and manual
+  loading together. Automatic .j3o and world streaming integration remains
+  on the [backlog](代办.md). Documentation only, no runtime changes or tests.
+
+- Local implementation on engine `98c430581` and SDK `e1c9a590e`.
+  Pair the new AppSettings and classpath support with the SDK J2SE project
+  properties page. Neither base revision by itself contains these edits.
+  The user owns all SDK builds and verification. No SDK tests or builds ran.
+- [Usage and lifecycle](jme3-vulkan/README.md#pipeline-collection-and-preloading).
+  All options default off. Choose one development list using
+  `setPsoCollection(id)`. Publish trusted .psolist and objects/*.pso files.
+  For runtime use `setPsoLoadEnabled(true)` and optionally
+  `setPsoPreload(ids)`. On the owning thread between passes use
+  `RGIRenderer.getRGI().RGIGetPSOManager()` and `preloadPSOList(id)`.
+  SDK launch can inherit PSO/project.properties from the assets directory
+  or JAR. Collection metadata stays next to the unpacked assets directory.
+  Application values override JVM options, then project values. Relaunch
+  after changes. There is no automatic .j3o or world-streaming integration.
+- Core owns the portable descriptor, storage, manager and configuration.
+  Vulkan handles material and explicit graphics and compute pipelines on
+  one device. Only the local driver cache is shared by the raw legacy
+  single-texture entry point. Keep native files out of game distributions.
+  Multiple independent programs with identical sources can require extra
+  creations to preserve lifetime and binding identity. Shaderc work still
+  runs at startup. No persistent SPIR-V cache was added.
+- Engine tests passed with JDK 25 and offline Gradle. The core RGI,
+  OpenGL and system suites ran 1,446 tests, Vulkan ran 248, AWT dialogs
+  ran 11. `:jme3-examples:rgiVulkanPSOSmoke` verified explicit and
+  imported graphics, compute, ordinary renderer manager access, JAR
+  autoload, pixels and resource retirement on the RTX 5080.
+- [Windows measurements](docs/validation/2026-12-13-vulkan-pso.md)
+  compare to isolated `132fd9fc5` with the same GLSL preprocessing on
+  both sides. The first 90/90 fixed-frame RGBA8 comparisons matched.
+  Scene6 first frame was 8.55 s off vs 0.83 s preloaded, both about
+  10.79 s from main through the first frame. Loading absorbed shader
+  compilation and 19 graphics plus three compute creations.
+- 8/8 steady runs and 6/6 repeats matched the original RGBA8.
+  Separate timing-free call probes observed no PSO management method
+  entries over 9,600 stable frames. Two capture-only null guards remain.
+  Native window measurements also matched the pre-present source.
+  For Scene6 moving, CPU submit / GPU / host present medians (ms) were
+  0.6528 / 0.3105 / 0.3025 original, 0.6460 / 0.3098 / 0.2926 off,
+  0.6080 / 0.3115 / 0.2825 preload. Do not add overlapping timings.
+- The full-interval FPS target (at least original minus 10) passed in
+  5/8 initial conditions, and 7/8 when including the repeats. Scene6
+  stationary off remained below target. Adjacent runs were 2726 / 2637 /
+  2699 FPS, yet 10k-frame window medians were 2913 / 2904 / 2894. The
+  cause of the slow intervals is unresolved. Do not claim an OS cause or
+  guaranteed FPS parity. If investigating further, use synchronized OS
+  scheduling, clock and GC traces to correlate stalls. Fixed 3200 Draw
+  baselines alone varied by 209 FPS. No SDK validation, other RGIs or
+  game-specific performance claims are implied.
+
 ## 2026-12-13 GLSL struct macros
 
 - Engine base `df5c7424c`, SDK `e1c9a590e` unchanged. Only

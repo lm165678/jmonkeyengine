@@ -36,6 +36,16 @@ tasks.register('rgiVulkanResourceSmoke', JavaExec) {
     workingDir rootProject.projectDir
 }
 
+tasks.register('rgiVulkanPSOSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn classes, ':jme3-vulkan:classes'
+    classpath = sourceSets.main.runtimeClasspath + configurations.rgiVulkanRuntime
+    mainClass = 'jme3test.renderer.TestRGIPSO'
+    args '--verify'
+    jvmArgs '-ea', '--enable-native-access=ALL-UNNAMED'
+    workingDir rootProject.projectDir
+}
+
 tasks.register('rgiVulkanDisplayOutputSmoke', JavaExec) {
     group = 'verification'
     dependsOn classes, ':jme3-vulkan:classes'

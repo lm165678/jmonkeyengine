@@ -134,7 +134,7 @@ public class VulkanOffscreenContext implements JmeContext {
     }
 
     protected Backend createPlatformBackend(AppSettings applied) {
-        VulkanDrv device = new VulkanDrv(applied.getVulkanApiVersion());
+        VulkanDrv device = new VulkanDrv(applied);
         try {
             Renderer facade = device.RGICreateRenderer();
             return new Backend() {

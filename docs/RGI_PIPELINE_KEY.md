@@ -1,6 +1,6 @@
 # RGI graphics pipeline 内容标识
 
-日期：2026-12-04。`RGIPipelineKey` 是阶段 1 的独立数据契约子项；目前没有接入任何 Drv 的管线缓存，也没有实现 PSO 收集、项目清单或预热。创建 key 不改变现有绘制行为。
+`RGIPipelineKey` 是 2026-12-04 定义的独立内容标识。2026-12-13 增加的 [PSO 采集和预热接口](../jme3-vulkan/README.md#pipeline-collection-and-preloading) 复用其规范化编码。原 `forGraphics` 的摘要和使用方式保持不变。
 
 ## 用途和输入边界
 
@@ -61,7 +61,7 @@ binary 编码依次包含：domain 字符串 `jMonkeyEngine/RGI/GraphicsPipeline
 - RenderState 编码顺序为 wireframe、cull mode、depth write/test、color write、blend equation/equationAlpha/mode、poly-offset factor/units/enabled、stencil enabled、line width、depth function、front 三个 stencil operation、back 三个 operation、front/back stencil function、front/back reference、front/back mask、RGB source/destination factor、alpha source/destination factor。
 - 未来增加会影响管线的固定字段、改变排序或归一化规则时，必须审查编码并更新版本。不能维持旧版本号却修改相同输入的编码方式。
 
-这里提供内容标识，不提供 JSON 清单格式、设备句柄还原、shader 源码储存或缓存文件加载接口。未来清单必须额外保存足以重建 pipeline 的描述，不能只保存 SHA-256 后期待恢复源码。
+`forGraphics` 提供包含编译策略与资源布局指纹的内容标识。清单使用 `RGIPSODescriptor` 自己的可移植键，包含版本、源码适配模式、规范化的 shader 输入和已解析的管线状态。清单条目引用 `objects/<key>.pso` 中的完整描述。目标机器根据自身能力编译和反射布局，原生缓存独立校验设备和驱动。两种摘要不可互换。
 
 ## 验证
 

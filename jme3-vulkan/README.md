@@ -8,7 +8,103 @@ embedded example. Install or restore a custom provider on the context thread
 through `JmeContext.getRGIPresent()`. See the [Windows results and limitations](../docs/validation/2026-12-12-present-checkpoint.md)
 for resize, ownership changes, Canvas scaling and SDK preview coverage.
 
-### Display output
+## Pipeline collection and preloading
+
+All switches default to off. Without an enabled service the device returns
+`null` from `RGIGetPSOManager()`. Existing applications need no changes.
+Configure `AppSettings` before starting the application. Options are resolved
+once per device. Explicit settings override matching `-Djme.rgi.pso.*` options,
+then project defaults. Nothing here depends on a scene or world loader.
+
+```java
+// 第一步：纯 Java 使用外部目录。SDK 项目可省略这些设置，使用项目属性。
+AppSettings settings = new AppSettings(true);
+settings.setRenderer(AppSettings.VULKAN_13);
+settings.setPsoDirectory("PSO");
+// 第二步：开发时收集，发布时加载。在开发和发布两次启动间分发清单和描述。
+if (developerCapture) {
+    settings.setPsoCollection("Example");
+} else {
+    settings.setPsoCollection("");
+    settings.setPsoLoadEnabled(true);
+    settings.setPsoPreload("Example"); // 按需预热时省略
+}
+// 第三步：创建设备后不再修改配置。切换配置需重新启动。
+app.setSettings(settings);
+app.start();
+```
+
+For J2SE SDK projects, use Project Properties → Build → Pipeline State
+Objects (PSO). The engine reads `PSO/project.properties` on the classpath
+(`load=true` and optional `preload=Example,Other`). The development-only
+`.jme-pso.dev.properties` beside the unpacked asset root can select
+`collect=Example`. This suppresses project startup preloading during capture.
+Exclude the development file from distribution. A packaged marker cannot
+turn on capture or set a filesystem path. Preserve `PSO/` at the root of
+the assets JAR. No `System.setProperty` calls are required.
+
+1. Start the game with collection enabled. Exercise the relevant materials and effects.
+   On the device thread, between passes, call `manager.finishCollection()`
+   to publish the list. Call `manager.beginCollection("Other")` before
+   collecting another list. Reused pipelines are tracked in capture processes.
+   Select capture before device creation. Restart without the capture
+   option to disable tracking. Normal device shutdown finishes
+   pending capture. Use `manager.cancelCollection()` to abandon partial data.
+2. Ship the trusted `*.psolist` lists and their `objects/*.pso` descriptions.
+   The files include expanded shader text. Use the configured directory or
+   place them under `PSO/` with the project marker. For on-demand preloading,
+   enable loading and leave startup lists empty. Call the following at a loading
+   boundary on the owning thread, outside any render pass, handling IOException.
+
+   ```java
+   // 第一步：从当前 RGI 设备取得可选的管理器。
+   RGIPSOManager manager = ((RGIRenderer) renderer).getRGI().RGIGetPSOManager();
+   if (manager != null) {
+       // 第二步：由上层显式传入清单 ID。仅在加载阶段调用。
+       manager.preloadPSOList("Example");
+       // 第三步：使用正常的材质和绘制路径。无需逐帧查询管理器。
+       // 第四步：该清单不再需要时再释放，已交接给渲染器的对象仍然有效。
+       manager.releasePSOList("Example");
+   }
+   ```
+
+3. Alternatively, queue lists with `queuePSOList(id)` and call
+   `preparePending(limit)` during loading until `pendingCount()` reaches zero.
+   The budget counts objects, not milliseconds. Synchronous `preloadPSOList`
+   drains **all** pending lists. Loading a list repeatedly does not pin it
+   twice. Lists share entries. `settings.setPsoIdleEntries(n)` retains the most
+   recently released unreferenced entries, default 0. The device closes the
+   manager. Only unclaimed objects are evicted. For explicit startup preloading,
+   `settings.setPsoPreload("Example,Other")` enables the service and loads both ids.
+4. Omit all PSO options and restart to restore normal behavior. An unreadable
+   list throws IOException on explicit load. The startup option logs and skips it.
+   Missing, corrupt or unsupported individual entries fall back to on-demand
+   creation. The limit is 65,536 entries per list and 16 MiB per description.
+
+Graphics and compute programs use the same device and source adaptation mode
+during preloading and normal creation. The native program is transferred to one
+owner. A graphics pipeline can be claimed only by its exact program object.
+Canonical vertex locations retain their binding numbers while the CPU arrays
+use the caller's attribute order. Two independently destroyable handles are
+never substituted for one another. Conventional and indexed bindings have
+separate identities. The legacy single-texture tool call
+`RGICreatePipelineResource` shares the native pipeline cache only. Its raw
+backend shaders are outside the portable material/explicit-program list.
+
+A device-local Vulkan cache can accelerate compilation across runs even when
+no ready object is available. Its opaque contents are private to the driver.
+The file defaults to `~/.jme3/vulkan-pso`, configurable via
+`settings.setPsoCacheDirectory(path)`. Supply an empty value for memory only.
+Files are limited to 64 MiB and validated against device, driver, cache UUID,
+platform ABI and checksum. Do not distribute this directory as game content.
+Enabling diagnostics with `settings.setPsoDiagnostics(true)` reports transfers
+and misses at shutdown. Leave diagnostics off for timing.
+
+Run `./gradlew :jme3-examples:rgiVulkanPSOSmoke` on a Vulkan device for a
+capture/reload check with graphics, compute, explicit vertex order and readback.
+The same test verifies startup from a generated assets JAR without a native cache.
+
+## Display output
 
 Windows Display honors `AppSettings.setHdrDisplayOutput(true)` when gamma
 correction is enabled, the current monitor reports active HDR with valid

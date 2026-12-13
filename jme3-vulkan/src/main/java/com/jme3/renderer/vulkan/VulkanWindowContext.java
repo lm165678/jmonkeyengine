@@ -134,7 +134,7 @@ public final class VulkanWindowContext extends VulkanPresentationContext impleme
                     return handle.get(0);
                 }
             }
-        });
+        }, applied);
         try {
             event = SDL_Event.calloc();
             refreshDimensions(applied);

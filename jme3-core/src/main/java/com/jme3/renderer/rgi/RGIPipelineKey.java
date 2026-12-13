@@ -45,8 +45,9 @@ import java.util.Objects;
  * Immutable, versioned content identity for an explicitly described graphics
  * pipeline. The key owns only its SHA-256 digest and manifest string; it owns no
  * device resources. Creation is a preparation/asset-load operation, never a
- * per-draw operation. No backend cache, PSO collection or prewarming is enabled
- * by creating a key.
+ * per-draw operation. Creating a key does not enable PSO collection or prewarming.
+ * For a replayable, device-independent description use
+ * {@link com.jme3.renderer.rgi.pso.RGIPSODescriptor}.
  *
  * <p>Inputs include expanded shader text, defines, language and stage; fixed
  * render state, vertex declaration, topology, patch size, attachment formats and
@@ -101,9 +102,15 @@ import java.util.Objects;
  *         "example-opengl-glsl430-compiler-v1-fixed-state-v1", "example-layout-v1:no-resources");
  * String manifestId = key.toString();
  * byte[] digestCopy = key.getSha256();
- * // 第四步：改变任一输入后生成新 key；旧 key 不变，无需 close。
+ * // 第四步：底层编解码器也可以只写规范化字段，版本和外层格式由调用方管理。
+ * ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+ * try (DataOutputStream output = new DataOutputStream(bytes)) {
+ *     RGIPipelineKey.writeShaders(output, shaders);
+ *     RGIPipelineKey.writeGraphics(output, graphics);
+ * }
+ * // 第五步：改变任一输入后生成新 key；旧 key 不变，无需 close。
  * // 同一组输入可在任意线程计算，但读取时不得并发修改来源数据。
- * // 不把 key 创建加入 Draw 热路径；当前没有自动收集、预热或后端切换。
+ * // 不把 key 创建加入 Draw 热路径；该调用本身不触发收集、预热或后端切换。
  * }</pre>
  */
 public final class RGIPipelineKey {
@@ -143,9 +150,6 @@ public final class RGIPipelineKey {
         Objects.requireNonNull(graphics, "graphics");
         requireFingerprint(compileProfile, "compileProfile");
         requireFingerprint(resourceLayoutFingerprint, "resourceLayoutFingerprint");
-        if (graphics.vertexLayout == null) {
-            throw new IllegalArgumentException("An explicit vertex declaration is required");
-        }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (DataOutputStream output = new DataOutputStream(
@@ -155,26 +159,7 @@ public final class RGIPipelineKey {
                 writeString(output, compileProfile);
                 writeString(output, resourceLayoutFingerprint);
                 writeShaders(output, shaders);
-                writeEnum(output, graphics.topology);
-                output.writeInt(graphics.patchVertices);
-                output.writeInt(graphics.samples);
-                Image.Format[] colors = graphics.RGIColorFormats();
-                output.writeInt(colors.length);
-                for (Image.Format format : colors) {
-                    if (format == null || format.isDepthFormat()) {
-                        throw new IllegalArgumentException("Invalid color attachment format");
-                    }
-                    writeEnum(output, format);
-                }
-                output.writeBoolean(graphics.depthFormat != null);
-                if (graphics.depthFormat != null) {
-                    if (!graphics.depthFormat.isDepthFormat()) {
-                        throw new IllegalArgumentException("Invalid depth attachment format");
-                    }
-                    writeEnum(output, graphics.depthFormat);
-                }
-                writeVertexLayout(output, graphics.vertexLayout);
-                writeRenderState(output, graphics.RGIRenderState());
+                writeGraphics(output, graphics);
             }
             return new RGIPipelineKey(digest.digest());
         } catch (IOException | NoSuchAlgorithmException failure) {
@@ -204,7 +189,15 @@ public final class RGIPipelineKey {
         return Arrays.hashCode(sha256);
     }
 
-    private static void writeShaders(DataOutputStream output, RGIShaderProgram.Descriptor descriptor) throws IOException {
+    /**
+     * Writes the canonical stage fields of {@link #ENCODING_VERSION}. This
+     * low-level operation omits the header and leaves the stream open.
+     *
+     * @param output caller-owned stream
+     * @param descriptor expanded shader stages
+     * @throws IOException on a write failure
+     */
+    public static void writeShaders(DataOutputStream output, RGIShaderProgram.Descriptor descriptor) throws IOException {
         RGIShaderProgram.Stage[] stages = descriptor.RGIStages();
         Arrays.sort(stages, Comparator.comparing(stage -> stage.type.name()));
         output.writeInt(stages.length);
@@ -220,6 +213,40 @@ public final class RGIPipelineKey {
             writeString(output, stage.defines);
             previous = type;
         }
+    }
+
+    /**
+     * Writes the canonical graphics fields of {@link #ENCODING_VERSION}. This
+     * low-level operation omits the header and program and leaves the stream open.
+     *
+     * @param output caller-owned stream
+     * @param graphics resolved pipeline state with an explicit vertex layout
+     * @throws IOException on a write failure
+     */
+    public static void writeGraphics(DataOutputStream output, RGIGraphicsPipeline.Descriptor graphics) throws IOException {
+        if (graphics.vertexLayout == null) {
+            throw new IllegalArgumentException("An explicit vertex declaration is required");
+        }
+        writeEnum(output, graphics.topology);
+        output.writeInt(graphics.patchVertices);
+        output.writeInt(graphics.samples);
+        Image.Format[] colors = graphics.RGIColorFormats();
+        output.writeInt(colors.length);
+        for (Image.Format format : colors) {
+            if (format == null || format.isDepthFormat()) {
+                throw new IllegalArgumentException("Invalid color attachment format");
+            }
+            writeEnum(output, format);
+        }
+        output.writeBoolean(graphics.depthFormat != null);
+        if (graphics.depthFormat != null) {
+            if (!graphics.depthFormat.isDepthFormat()) {
+                throw new IllegalArgumentException("Invalid depth attachment format");
+            }
+            writeEnum(output, graphics.depthFormat);
+        }
+        writeVertexLayout(output, graphics.vertexLayout);
+        writeRenderState(output, graphics.RGIRenderState());
     }
 
     private static void writeVertexLayout(DataOutputStream output, RGIVertexLayout layout) throws IOException {

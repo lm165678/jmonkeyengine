@@ -32,10 +32,13 @@
 package com.jme3.renderer.vulkan;
 
 import com.jme3.renderer.rgi.*;
+import com.jme3.renderer.rgi.pso.RGIPSODescriptor;
+import com.jme3.renderer.rgi.pso.RGIPSOManager;
 import com.jme3.material.RenderState;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.shader.Shader.ShaderType;
 import com.jme3.shader.VarType;
+import com.jme3.system.AppSettings;
 import com.jme3.texture.Image;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -376,6 +379,13 @@ import static org.lwjgl.vulkan.VK10.*;
  * tokens are bounded to 256 live tokens and must be retired. A native submission
  * error poisons this device generation; close and recreate it rather than reuse
  * uncertain resources. No automatic fallback or device recovery is attempted.</p>
+ * <p>PSO collection and loading are opt-in per device. For setup, capture
+ * and restoration see {@link RGIPSOManager} and TestRGIPSO. The optional
+ * jme.rgi.pso.preload property accepts comma-separated startup list ids.
+ * jme.rgi.pso.cache selects a machine-local driver cache directory (default
+ * ~/.jme3/vulkan-pso, empty for memory only). Set jme.rgi.pso.idleEntries
+ * to keep unused preload entries after list release (default zero).
+ * Missing lists and incompatible cache data fall back to runtime creation.</p>
  *
  * <pre>{@code
  * // 第一步：在独立渲染线程创建驱动；当前 OpenGL 上下文不受影响。
@@ -430,6 +440,9 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
     private VkInstance instance;
     private VkPhysicalDevice physical;
     private VkDevice device;
+    private VulkanPSOBackend psoService;
+    private final VulkanPSOBackend collector;
+    private long pipelineCache;
     private VkQueue queue;
     private final VulkanSurfaceProvider surfaceProvider;
     private final int requestedApiVersion;
@@ -944,6 +957,14 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
     private RGIShaderProgram createShaderProgram(RGIShaderProgram.Descriptor descriptor, boolean imported,
             int tableCapacity) {
         checkThread();
+        RGIPSODescriptor.Program sourceKey = null;
+        if (psoService != null) {
+            sourceKey = psoService.describe(descriptor, imported, tableCapacity);
+            RGIShaderProgram prepared = psoService.takeProgram(sourceKey);
+            if (prepared != null) {
+                return prepared;
+            }
+        }
         ShaderProgram program = new ShaderProgram();
         VulkanGlslAdapter.Program adapted = VulkanGlslAdapter.prepare(descriptor, nativeClipDepth, tableCapacity);
         if (adapted.usesDrawParameters && !shaderDrawParameters) {
@@ -1016,10 +1037,13 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                 pipeline.get(0).stage().sType(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO)
                         .stage(VK_SHADER_STAGE_COMPUTE_BIT).module(program.compute).pName(stack.UTF8("main"));
                 LongBuffer result = stack.mallocLong(1);
-                check(vkCreateComputePipelines(device, 0, pipeline, null, result), "vkCreateComputePipelines");
+                check(vkCreateComputePipelines(device, pipelineCache, pipeline, null, result), "vkCreateComputePipelines");
                 program.computePipeline = result.get(0);
             }
             track(program);
+            if (psoService != null) {
+                psoService.createdProgram(sourceKey, program);
+            }
             return program;
         } catch (RuntimeException | Error failure) {
             freeProgram(program);
@@ -1348,6 +1372,18 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         RGIVertexLayout.Attribute[] layout = descriptor.vertexLayout.RGIAttributes();
         VulkanVertexLayout vertexLayout = new VulkanVertexLayout(layout, program.vertexDefaults);
         validateVertexLayout(vertexLayout);
+        RGIPSODescriptor description = null;
+        if (psoService != null) {
+            description = psoService.describe(descriptor, alphaToCoverage, srgbWrite);
+            Pipeline prepared = (Pipeline) psoService.takeGraphics(program, description);
+            if (prepared != null) {
+                // Native bindings are numbered. The CPU stream arrays must follow
+                // this caller's declaration order, not the persisted location order.
+                prepared.layout = layout;
+                prepared.vertexLayout = vertexLayout;
+                return prepared;
+            }
+        }
         Pipeline result = createPipeline(program.vertex, fragmentModule(program, formats.length), program, descriptor.patchVertices,
                 vertexLayout, program.pipelineLayout, state,
                 new VulkanAttachmentLayout(formats, descriptor.depthFormat, descriptor.samples, srgbWrite),
@@ -1355,6 +1391,9 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         result.program = program;
         result.layout = layout;
         result.depthFormat = descriptor.depthFormat;
+        if (psoService != null) {
+            psoService.createdGraphics(description, result);
+        }
         return result;
     }
 
@@ -2205,6 +2244,9 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         if (program.computePipeline == 0) {
             throw new IllegalArgumentException("Compute dispatch requires compute program bindings");
         }
+        if (collector != null) {
+            collector.used(program);
+        }
         for (Handle dependency : bindings.dependencies) {
             own(dependency, Handle.class);
         }
@@ -2294,7 +2336,24 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         this(null, apiVersion);
     }
 
+    /**
+     * Create an offscreen device using the application API version and PSO
+     * options. See {@link AppSettings#getPsoSettings()} and TestRGIPSO.
+     * @param settings application options read once on the creating thread
+     */
+    public VulkanDrv(AppSettings settings) {
+        this(null, settings);
+    }
+
+    VulkanDrv(VulkanSurfaceProvider surfaceProvider, AppSettings settings) {
+        this(surfaceProvider, settings.getVulkanApiVersion(), settings);
+    }
+
     private VulkanDrv(VulkanSurfaceProvider surfaceProvider, int apiVersion) {
+        this(surfaceProvider, apiVersion, null);
+    }
+
+    private VulkanDrv(VulkanSurfaceProvider surfaceProvider, int apiVersion, AppSettings settings) {
         this.surfaceProvider = surfaceProvider;
         if ((apiVersion >>> 22) != 1 || ((apiVersion >>> 12) & 1023) > 4) {
             throw new IllegalArgumentException("Expected Vulkan API1.0..1.4");
@@ -2307,6 +2366,12 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         try {
             createDevice();
             createSharedObjects();
+            psoService = VulkanPSOBackend.open(this, physical, device, settings);
+            collector = psoService != null && psoService.supportsCollection() ? psoService : null;
+            if (psoService != null) {
+                pipelineCache = psoService.cache.handle();
+                psoService.loadStartupLists();
+            }
         } catch (RuntimeException | Error failure) {
             try {
                 RGICloseResourceCommands();
@@ -2958,6 +3023,30 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
     private void checkThread() {
         if (Thread.currentThread() != thread || closed) {
             throw new IllegalStateException("VulkanDrv is closed or called from another thread");
+        }
+    }
+
+    @Override
+    public RGIPSOManager RGIGetPSOManager() {
+        checkThread();
+        return psoService == null ? null : psoService.manager;
+    }
+
+    static boolean isPSORetired(RGIResource resource) {
+        return ((Handle) resource).retired
+                || (resource instanceof Pipeline && ((Pipeline) resource).program.retired);
+    }
+
+    void checkPSOPreload() {
+        outsidePass();
+    }
+
+    // Only unclaimed preload handles are eligible. They have never been recorded.
+    void discardUnusedPSO(RGIResource resource) {
+        Handle handle = own(resource, Handle.class);
+        if (resources.remove(handle)) {
+            invalidateHandle(handle);
+            freeHandle(handle);
         }
     }
 
@@ -4581,7 +4670,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                         .sType$Default().pNext(origin.address()).patchControlPoints(patchVertices));
             }
             LongBuffer value = stack.mallocLong(1);
-            check(vkCreateGraphicsPipelines(device, 0, info, null, value), "vkCreateGraphicsPipelines");
+            check(vkCreateGraphicsPipelines(device, pipelineCache, info, null, value), "vkCreateGraphicsPipelines");
             Pipeline result = new Pipeline();
             result.pipeline = value.get(0);
             result.depthWrite = state != null && state.isDepthTest() && state.isDepthWrite();
@@ -4949,6 +5038,9 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
     }
 
     private void bindGraphicsPipeline(Pipeline next) {
+        if (collector != null) {
+            collector.used(next);
+        }
         if (pipeline == next) {
             return;
         }
@@ -5573,9 +5665,15 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         } else if (handle instanceof ImageResource) {
             freeImage((ImageResource) handle);
         } else if (handle instanceof Pipeline) {
+            if (psoService != null) {
+                psoService.retiring(handle);
+            }
             nativeCommandGeneration++;
             vkDestroyPipeline(device, ((Pipeline) handle).pipeline, null);
         } else if (handle instanceof ShaderProgram) {
+            if (psoService != null) {
+                psoService.retiring(handle);
+            }
             freeProgram((ShaderProgram) handle);
         } else if (handle instanceof ShaderBindings) {
             freeBindings((ShaderBindings) handle);
@@ -5644,6 +5742,11 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
             if (DRAW_DIAGNOSTICS && textureTable != null) {
                 System.out.println("INDEXED_TEXTURES slots=" + textureTable.count()
                         + " writes=" + textureTable.writes() + " capacity=" + textureTable.capacity());
+            }
+            if (psoService != null) {
+                psoService.close(idle == VK_SUCCESS && closeFailure == null);
+                psoService = null;
+                pipelineCache = 0;
             }
             recycleDescriptorSets = false;
             descriptorCache.removeIf(key -> true);

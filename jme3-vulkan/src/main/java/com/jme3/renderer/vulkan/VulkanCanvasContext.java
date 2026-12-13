@@ -262,7 +262,7 @@ public final class VulkanCanvasContext extends VulkanPresentationContext impleme
             Surface surface = new Surface(applied.getVulkanApiVersion());
             VulkanDrv driver = null;
             try {
-                driver = new VulkanDrv(surface);
+                driver = new VulkanDrv(surface, applied);
                 if (surface.peerId != peer.id) {
                     throw new PeerRemoved();
                 }

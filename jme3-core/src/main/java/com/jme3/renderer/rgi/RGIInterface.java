@@ -55,6 +55,25 @@ package com.jme3.renderer.rgi;
  */
 public interface RGIInterface extends RGICommands {
     /**
+     * Optional pipeline list manager for this device. Access from its owner
+     * thread between passes. It is disabled by default and closed by the device.
+     * <pre>{@code
+     * // 第一步：启动前用 settings.setPsoLoadEnabled(true) 配置 AppSettings，或使用 SDK 项目设置。
+     * var manager = device.RGIGetPSOManager();
+     * // 第二步：在加载阶段预热。未启用或后端不支持时仍按需创建管线。
+     * if (manager != null) {
+     *     manager.preloadPSOList("Scenes/Atrium");
+     *     // 第三步：离开场景时释放清单；关闭项目和应用的 PSO 配置后重启恢复默认行为。
+     *     manager.releasePSOList("Scenes/Atrium");
+     * }
+     * }</pre>
+     * @return device manager or null if disabled or unavailable
+     */
+    default com.jme3.renderer.rgi.pso.RGIPSOManager RGIGetPSOManager() {
+        return null;
+    }
+
+    /**
      * Inserts a GPU completion point after this device queue's preceding commands
      * and explicitly submits that prefix without waiting for completion. OpenGL
      * may flush here; polling and zero-timeout waits never perform that flush.
