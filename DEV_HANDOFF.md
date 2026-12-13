@@ -1,10 +1,13 @@
 ## 2026-12-13 Optional RGI pipeline lists and project settings
 
+- Matching implementation revisions are engine `656af0a3c1c62ed7320fe50eedbe11b9c920368d`
+  on `dev_feature_rgi` and SDK `388e64df6c29185bcabf8f63046e5dc2e2554c1c`
+  on `master` (nbm.revision 2912). Documentation commits follow this pair.
 - [PSO usage guide](docs/RGI_PSO_USAGE.md) covers startup and manual
   loading together. Automatic .j3o and world streaming integration remains
   on the [backlog](代办.md). Documentation only, no runtime changes or tests.
 
-- Local implementation on engine `98c430581` and SDK `e1c9a590e`.
+- Development bases were engine `98c430581` and SDK `e1c9a590e`.
   Pair the new AppSettings and classpath support with the SDK J2SE project
   properties page. Neither base revision by itself contains these edits.
   The user owns all SDK builds and verification. No SDK tests or builds ran.
