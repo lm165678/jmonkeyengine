@@ -1,3 +1,11 @@
+## 2026-12-14 Paired Vulkan viewer revisions
+
+Engine `08e1194c8` pairs with SDK `ed2974a04`. The SDK preview uses
+`VulkanPanelContext` from this engine. Both revisions include the local
+reflection changes below. Git diff checks passed. No new build or runtime
+test was run for this pairing. Windows viewer presentation, repeated
+close and reopen, and the shaderc scene comparison remain to be verified.
+
 ## 2026-12-14 Independent local and sky specular scaling deferred
 
 The [engine backlog](代办.md) records the proposed Lighting split, extra RT
