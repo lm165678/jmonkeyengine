@@ -1,3 +1,10 @@
+## 2026-12-14 Vulkan queue experiment proposed
+
+The [backlog](代办.md) records a possible overlap of shadow and GBuffer
+rendering on separate graphics queues. The timings are hypothetical.
+Any future experiment should verify GPU overlap and report submission,
+rendering and presentation separately under the Windows P0 baseline.
+
 ## 2026-12-14 Paired Vulkan viewer revisions
 
 Engine `08e1194c8` pairs with SDK `ed2974a04`. The SDK preview uses
