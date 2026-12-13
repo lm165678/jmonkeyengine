@@ -1,3 +1,17 @@
+## 2026-12-13 RGI implementation pair
+
+- Engine `dev_feature_rgi` at `132fd9fc57cbf644c16be66f1ec13876415fda15`
+  and SDK `master` at `ec90a7ef97c42040d5d872ab56e927b15604323a`
+  are the matching source revisions. SDK metadata records nbm.revision 2910.
+  Earlier references to uncommitted RGI work describe the prior checkpoints.
+- Offline engine preflight passed. The examples compile task was up to date.
+  The selected core RGI and OpenGL suites ran 1,401 tests with no failures
+  or skips. Gradle reused passing results for Vulkan (240) and the AWT
+  dialog (11). Engine validation reports and scripts passed JSON and
+  Python syntax checks. This preflight did not export, build or launch
+  the SDK. Full editor acceptance and the previously listed rendering
+  limitations remain open.
+
 ## 2026-12-13 Startup action buttons
 
 - Engine base `a9ad63029` with local changes, SDK base `1173df65a`.
