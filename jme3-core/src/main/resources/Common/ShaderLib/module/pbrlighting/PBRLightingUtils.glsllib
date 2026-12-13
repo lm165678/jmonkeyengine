@@ -745,6 +745,19 @@
                 #endif
 
                 #ifdef ENVIRONMENT_LIGHTING
+                    // Apply each probe's gain to radiance, never to its coverage.
+                    vec3 localGain = g_ReflectionProbeIntensity;
+                    #if defined(GI_ENVIRONMENT_SPECULAR) && !defined(DEFERRED_GI_LIGHT) && !defined(STATIC_PROBE_LIGHTMAP)
+                        // Match the combined specular payload in deferred Lighting.
+                        localGain *= giEnvironmentSpecularFactor(surface.position);
+                    #endif
+                    color1 *= localGain.x;
+                    #if NB_PROBES >= 2
+                        color2 *= localGain.y;
+                    #endif
+                    #if NB_PROBES == 3
+                        color3 *= localGain.z;
+                    #endif
                     environmentReflectionCoverage = smoothstep(0.0, 0.2, 1.0 - ndf);
                     #if NB_PROBES >= 2
                         environmentReflectionCoverage = max(environmentReflectionCoverage, smoothstep(0.0, 0.2, 1.0 - ndf2));

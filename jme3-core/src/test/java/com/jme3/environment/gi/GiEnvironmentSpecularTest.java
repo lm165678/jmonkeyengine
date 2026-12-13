@@ -2,6 +2,7 @@ package com.jme3.environment.gi;
 
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.export.binary.BinaryImporter;
+import com.jme3.light.LightProbe;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
 import com.jme3.renderer.Renderer;
@@ -16,6 +17,19 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class GiEnvironmentSpecularTest {
+    @Test
+    public void reflectionIntensityUsesExistingLightFieldIncludingOmittedDefault() throws Exception {
+        LightProbe probe = new LightProbe();
+        assertEquals(1f, probe.getIntensity(), 0f);
+        for (float gain : new float[]{1f, 0f, 20f}) {
+            probe.setIntensity(gain);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            BinaryExporter.getInstance().save(probe, bytes);
+            LightProbe copy = (LightProbe) BinaryImporter.getInstance().load(new ByteArrayInputStream(bytes.toByteArray()));
+            assertEquals(gain, copy.getIntensity(), 0f);
+        }
+    }
+
     @Test
     public void volumeDefaultValidationCloneAndJ3oRestoreWithoutChangingBake() throws Exception {
         GiProbeVolume volume = new GiProbeVolume();

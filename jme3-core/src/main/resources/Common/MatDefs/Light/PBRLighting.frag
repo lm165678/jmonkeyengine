@@ -272,7 +272,7 @@ void main(){
         #endif
         #ifdef DEFERRED_GI_LIGHT
             #ifdef ENVIRONMENT_LIGHTING
-                bool deferredSky = true;
+                bool deferredSky = g_EnvironmentData.z > 0.5;
             #else
                 bool deferredSky = false;
             #endif
@@ -280,7 +280,7 @@ void main(){
                     surface.diffuseColor * clamp(surface.ao.r, 0.0, 1.0) * transmission, deferredSky);
             #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
                 if (deferredSpecularReceiver) {
-                    // GI stays deferred. No probe sample is added to this pass.
+                    // Local probes and the uncovered sky share the deferred GI gain.
                     deferredGiReceiver.rgb = deferredEnvironmentSpecular * transmission;
                 }
             #endif

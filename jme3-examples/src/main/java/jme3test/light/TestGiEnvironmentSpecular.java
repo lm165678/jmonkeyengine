@@ -50,7 +50,7 @@ import java.util.Map;
 import static org.lwjgl.opengl.GL33.*;
 
 /**
- * Probe-volume environment-only specular gain regression. Entry point:
+ * Probe-volume and local reflection gain regression. Entry point:
  * {@code jme3test.light.TestGiEnvironmentSpecular}. Requires desktop OpenGL 4.3
  * and float targets. Run {@code ./gradlew :jme3-examples:giEnvironmentSpecularSmoke}
  * or this class with {@code --verify --results directory}. No interactive controls.
@@ -64,6 +64,8 @@ import static org.lwjgl.opengl.GL33.*;
  * samples per block, ordered 1/.05/.05/1. Shader compilation, scalar switching,
  * readback and Windows presentation are excluded from measured spans. Timing is
  * not an actual-scene/window FPS guarantee. {@code --half} selects half GI.
+ * Add {@code --local} to the benchmark for a local probe plus sky. Compare
+ * against {@code --local --material-gi} to force the material-stage route.
  * {@code --prewarm 5000} warms each variant before the measured ABBA sequence.
  * Thread CPU samples use the JVM clock; on Windows zero-valued samples may mean
  * coarse timer resolution and must not be interpreted as zero rendering cost.
@@ -74,10 +76,15 @@ import static org.lwjgl.opengl.GL33.*;
  * GiProbeVolume volume = new GiProbeVolume();
  * volume.setEnvironmentSpecularIntensity(0.05f);
  * rootNode.attachChild(volume);
- * // 第二步：已有烘焙数据不变；有效 GI 内仅环境光镜面使用该倍率。
- * volume.setEnvironmentSpecularIntensity(0f);
- * // 第三步：1 恢复原来的环境镜面响应，不需要重新烘焙。
+ * // 第二步：在渲染线程调整已捕获的局部探针。默认 1，先调局部再混合天空。
+ * // 同时有环境光和动态 GI 时，完整覆盖处的 0.05 倍率会作用于混合结果。
+ * local.setIntensity(20f);
+ * // 第三步：恢复两种镜面的原始强度，不需要重新烘焙。
+ * local.setIntensity(1f);
  * volume.setEnvironmentSpecularIntensity(1f);
+ * // 第四步：可切回材质阶段对照采样位置，两条路径共用相同的强度规则。
+ * renderManager.setDeferredProbeGiInLighting(false);
+ * renderManager.setDeferredProbeGiInLighting(true);
  * }</pre>
  * Construct/bind/close low-level GI resources only on the render thread; this
  * example disables automatic scene services before installing manual bindings.
@@ -94,6 +101,9 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
     private Path directory = Path.of("build/gi-env-native-check/results");
     private RenderPath onlyPath;
     private boolean performance;
+    private boolean benchmarkLocal;
+    private boolean materialGi;
+    private int gBufferAttachments;
     private boolean half;
     private int prewarm;
     private int preparationPhase;
@@ -113,6 +123,8 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
     private GiProbeSet.Binding binding;
     private EnvironmentLight sky;
     private LightProbe local;
+    private LightProbe secondLocal;
+    private LightProbe thirdLocal;
     private DirectionalLight direct;
     private TextureCubeMap cube;
     private Texture2D covered;
@@ -137,6 +149,9 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
         boolean outside;
         boolean sky = true;
         boolean local;
+        float localIntensity = 1f;
+        boolean overlap;
+        boolean phong;
         boolean partialLocal;
         boolean mixedVolumes;
         boolean diffuse;
@@ -177,6 +192,10 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
                 app.onlyPath = RenderPath.valueOf(args[++index]);
             } else if (args[index].equals("--perf")) {
                 app.performance = true;
+            } else if (args[index].equals("--local")) {
+                app.benchmarkLocal = true;
+            } else if (args[index].equals("--material-gi")) {
+                app.materialGi = true;
             } else if (args[index].equals("--half")) {
                 app.half = true;
             } else if (args[index].equals("--record-only")) {
@@ -214,6 +233,7 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
 
     @Override
     public void simpleInitApp() {
+        renderManager.setDeferredProbeGiInLighting(!materialGi);
         getSceneServices().setEnabled(false);
         setDisplayFps(false);
         setDisplayStatView(false);
@@ -236,14 +256,11 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
         sky.setShCoeffs(coefficients);
         sky.setReady(true);
         rootNode.addLight(sky);
-        local = new LightProbe();
-        local.setPrefilteredMap(cube);
-        local.setNbMipMaps(1);
-        local.setShCoeffs(coefficients);
-        local.setPosition(Vector3f.ZERO);
-        local.getArea().setRadius(2);
-        local.setReady(true);
-        rootNode.addLight(local);
+        local = addReflection(1f);
+        if (!performance) {
+            secondLocal = addReflection(2f);
+            thirdLocal = addReflection(6f);
+        }
         direct = new DirectionalLight(new Vector3f(0, 0, -1), ColorRGBA.White);
         rootNode.addLight(direct);
         receiver = new Geometry("Probe environment specular receiver", new Box(performance ? 4 : 0.8f,
@@ -323,7 +340,23 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
         return new Texture2D(new Image(Image.Format.RGBA32F, 1, 1, bytes, ColorSpace.Linear));
     }
 
+    private LightProbe addReflection(float intensity) {
+        LightProbe probe = new LightProbe();
+        probe.setPrefilteredMap(cube);
+        probe.setNbMipMaps(1);
+        probe.setShCoeffs(sky.getShCoeffs());
+        probe.setPosition(Vector3f.ZERO);
+        probe.getArea().setRadius(2);
+        probe.setIntensity(intensity);
+        probe.setReady(true);
+        rootNode.addLight(probe);
+        return probe;
+    }
+
     private void initCases() {
+        viewPort.setGBufferObserver((batch, surfaces) -> {
+            gBufferAttachments = surfaces.getFrameBuffer().getNumColorTargets();
+        });
         for (RenderPath path : PATHS) {
             if (onlyPath != null && onlyPath != path) {
                 continue;
@@ -344,8 +377,27 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
                 localOnly.sky = false;
                 localOnly.local = true;
                 add(path, halfGi, "local-and-environment").local = true;
+                Case overlap = add(path, halfGi, "overlapping-locals");
+                overlap.local = true;
+                overlap.overlap = true;
+                Case colored = add(path, halfGi, "local-colored-diffuse");
+                colored.local = true;
+                colored.color = new ColorRGBA(0.04f, 0.2f, 0.7f, 1);
+                Case boosted = add(path, halfGi, "boosted-local");
+                boosted.local = true;
+                boosted.localIntensity = 20f;
+                Case muted = add(path, halfGi, "muted-local");
+                muted.local = true;
+                muted.localIntensity = 0f;
+                Case phong = add(path, halfGi, "phong-local-and-environment");
+                phong.local = true;
+                phong.phong = true;
+                Case occluded = add(path, halfGi, "occluded-local-and-environment");
+                occluded.local = true;
+                occluded.occlusion = true;
                 Case partial = add(path, halfGi, "partial-local-and-environment");
                 partial.local = true;
+                partial.localIntensity = 2f;
                 partial.partialLocal = true;
                 Case partialStatic = add(path, halfGi, "partial-local-static");
                 partialStatic.local = true;
@@ -393,10 +445,19 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
             set = null;
         }
         if (material == null || step % GAINS.length == 0 || performance) {
-            material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
-            material.setColor("BaseColor", value.color);
-            material.setFloat("Metallic", 0);
-            material.setFloat("Roughness", 0.6f);
+            if (value.phong) {
+                material = new Material(assetManager, "Common/MatDefs/Light/Lighting.j3md");
+                material.setBoolean("UseMaterialColors", true);
+                material.setColor("Diffuse", ColorRGBA.Black);
+                material.setColor("Ambient", ColorRGBA.Black);
+                material.setColor("Specular", ColorRGBA.White);
+                material.setFloat("Shininess", 16);
+            } else {
+                material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
+                material.setColor("BaseColor", value.color);
+                material.setFloat("Metallic", 0);
+                material.setFloat("Roughness", 0.6f);
+            }
             if (value.emission) {
                 material.setColor("Emissive", new ColorRGBA(0.03f, 0.06f, 0.09f, 1));
                 material.setFloat("EmissiveIntensity", 1);
@@ -423,6 +484,11 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
         sky.setEnabled(value.sky);
         sky.setDiffuseEnabled(value.diffuse);
         local.setEnabled(value.local);
+        local.setIntensity(value.localIntensity);
+        if (!performance) {
+            secondLocal.setEnabled(value.overlap);
+            thirdLocal.setEnabled(value.overlap);
+        }
         local.setPosition(value.partialLocal ? new Vector3f(0, 0, -1.72f) : Vector3f.ZERO);
         direct.setEnabled(value.direct);
         viewPort.setRenderPath(value.path);
@@ -435,6 +501,7 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
         if (performance) {
             updatePerformance();
         } else if (frame % 3 == 0) {
+            gBufferAttachments = 0;
             configure(cases.get(step / GAINS.length), GAINS[step % GAINS.length]);
         }
     }
@@ -449,6 +516,15 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
             return;
         }
         try {
+            Case value = cases.get(step / GAINS.length);
+            if (!recordOnly && value.path != RenderPath.Forward && value.local && value.staticMap < 0) {
+                // This fixture has one draw. Location 6 must belong to that receiver.
+                boolean validLayout = materialGi ? gBufferAttachments == 5 || gBufferAttachments == 6
+                        : gBufferAttachments == 7;
+                if (!validLayout) {
+                    throw new AssertionError(value.id() + " unexpected GBuffer attachment count " + gBufferAttachments);
+                }
+            }
             pixels.clear();
             renderer.readFrameBufferWithFormat(target, pixels, Image.Format.RGBA32F);
             float[] sample = new float[size * height * 4];
@@ -458,7 +534,7 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
             passLists.add(new ArrayList<>(graph.getExecutedPasses()));
             targetCounts.add(graph.getPoolStats().transientAllocations + graph.getPoolStats().persistentAllocations);
             if (step % GAINS.length == GAINS.length - 1) {
-                check(cases.get(step / GAINS.length));
+                check(value);
                 snapshots = new float[5][];
                 passLists.clear();
                 targetCounts.clear();
@@ -499,14 +575,41 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
             near(value.id() + " actual 0.05 multiplier", center(snapshots[0], 0) * 0.05f,
                     center(snapshots[1], 0), tolerance(value.path, center(snapshots[1], 0)));
         }
-        if (!recordOnly && value.partialLocal) {
+        if (!recordOnly && value.local && value.sky && value.staticMap < 0) {
+            if (value.color.equals(ColorRGBA.Black)) {
+                near(value.id() + " zero eliminates mixed specular", 0, center(snapshots[2], 0), 0.00001f);
+            }
+            if (value.localIntensity == 0f) {
+                near(value.id() + " muted probe retains coverage", 0, center(snapshots[0], 0), 0.00001f);
+            } else if (!value.occlusion && center(snapshots[0], 0) < 0.005f) {
+                throw new AssertionError(value.id() + " missing reflection");
+            }
+            if (value.name.equals("boosted-local") || value.overlap || value.partialLocal) {
+                float[][] unscaled = results.get(value.id().replace(value.name, "local-and-environment"));
+                if (unscaled != null) {
+                    if (value.overlap) {
+                        // Coincident probes have equal weights. (1 + 2 + 6) / 3 = 3.
+                        near(value.id() + " per-probe gain", 3f * unscaled[0][0], center(snapshots[0], 0),
+                                tolerance(value.path, 3f * unscaled[0][0]));
+                    } else if (value.partialLocal) {
+                        near(value.id() + " partial coverage", 1.5f * unscaled[0][0], center(snapshots[0], 0),
+                                0.01f * unscaled[0][0]);
+                    } else {
+                        near(value.id() + " 20 times 0.05", unscaled[0][0], center(snapshots[1], 0),
+                                tolerance(value.path, unscaled[0][0]));
+                    }
+                }
+            }
+        }
+        if (!recordOnly && value.partialLocal && value.staticMap >= 0) {
             float base = center(snapshots[0], 0);
             float floor = center(snapshots[2], 0);
             if (floor < base * 0.3f || floor > base * 0.7f) {
                 throw new AssertionError(value.id() + " does not exercise partial local coverage: " + floor + "/" + base);
             }
         }
-        if (value.half && value.name.equals("environment-only")
+        if (value.half && !materialGi && !recordOnly
+                && (value.name.equals("environment-only") || (value.local && value.staticMap < 0))
                 && passLists.get(0).stream().noneMatch(name -> name.contains("GI/HalfEvaluate"))) {
             throw new AssertionError(value.id() + " requested half GI was not evaluated");
         }
@@ -565,10 +668,13 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
             if (recordOnly) {
                 break;
             }
-            if (value.name.equals("colored-diffuse") || value.name.equals("sky-diffuse")
-                    || value.name.equals("diffuse-direct-emission")) {
+            if (value.name.equals("colored-diffuse") || value.name.equals("local-colored-diffuse")
+                    || value.name.equals("sky-diffuse") || value.name.equals("diffuse-direct-emission")) {
                 float[][] sample = results.get(value.id());
                 float[][] skyOnly = results.get(value.path + "-" + (value.half ? "half-" : "full-") + "environment-only");
+                if (skyOnly == null) {
+                    continue;
+                }
                 for (int channel = 0; channel < 3; channel++) {
                     near(value.id() + " retains diffuse/direct/emission", skyOnly[0][channel],
                             sample[0][channel] - sample[2][channel], tolerance(value.path, sample[0][channel]) * 2);
@@ -616,6 +722,7 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
             if (preparationFrame == 0) {
                 Case value = new Case();
                 value.name = "preparation";
+                value.local = benchmarkLocal;
                 value.path = onlyPath == null ? RenderPath.TiledDeferredGPU : onlyPath;
                 value.half = half;
                 value.color = new ColorRGBA(0.1f, 0.2f, 0.5f, 1);
@@ -645,6 +752,7 @@ public final class TestGiEnvironmentSpecular extends SimpleApplication {
             blockFrame = 0;
             Case value = new Case();
             value.name = "performance";
+            value.local = benchmarkLocal;
             value.path = onlyPath == null ? RenderPath.TiledDeferredGPU : onlyPath;
             value.half = half;
             value.color = new ColorRGBA(0.1f, 0.2f, 0.5f, 1);

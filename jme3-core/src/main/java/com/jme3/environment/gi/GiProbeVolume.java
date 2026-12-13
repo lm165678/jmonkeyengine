@@ -268,9 +268,11 @@ public final class GiProbeVolume extends Node {
     }
 
     /**
-     * Scales only distant EnvironmentLight specular where this volume supplies
-     * probe GI. Diffuse GI, environment diffuse, local reflection probes and
-     * direct specular are unchanged. This finite nonnegative multiplier is
+     * Scales EnvironmentLight specular where this volume supplies probe GI.
+     * Dynamic receivers with a ready EnvironmentLight apply the gain to the
+     * blended local and sky reflections. Local-only receivers and the local
+     * part of static lightmapped reflections keep their own probe intensities.
+     * Diffuse and direct lighting are unchanged. This finite nonnegative multiplier is
      * runtime-only and does not invalidate baked data. Scene services publish
      * changes automatically; no material setup is required. Coverage fades and
      * volume overlaps blend the multiplier with the same selected GI region.
@@ -282,7 +284,7 @@ public final class GiProbeVolume extends Node {
      * // 第三步：恢复原环境镜面强度；无 GI 覆盖处始终保持原环境强度。
      * volume.setEnvironmentSpecularIntensity(1f);
      * }</pre>
-     * @param value finite nonnegative multiplier; zero removes only sky specular
+     * @param value finite nonnegative multiplier, applied at full GI coverage
      */
     public void setEnvironmentSpecularIntensity(float value) {
         if (!Float.isFinite(value) || value < 0f) {

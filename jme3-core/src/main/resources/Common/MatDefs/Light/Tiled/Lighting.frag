@@ -65,6 +65,12 @@ vec3 evaluateDeferredProbeGi() {
     if (receiver.a < 0.0) {
         irradiance += shNativeIrradiance(m_DeferredGiSky, giSkyDirection(normal))
                 * (giSkyDiffuseWeight * m_DeferredGiSkyIntensity);
+        #ifdef GI_ENVIRONMENT_SPECULAR
+            if (deferredPhongSpecularPayload) {
+                return shLambertResponse(irradiance, deferredPhongDiffuseResponse, 1.0)
+                        + receiver.rgb * giEnvironmentSpecularFactor(getWorldPosition());
+            }
+        #endif
     }
     #if defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)
         if (deferredPbrSpecularPayload) {
@@ -73,7 +79,9 @@ vec3 evaluateDeferredProbeGi() {
                 visibility = giSpecularVisibility(irradiance, deferredPbrSpecularRoughness);
             #endif
             #ifdef GI_ENVIRONMENT_SPECULAR
-                visibility *= giEnvironmentSpecularFactor(getWorldPosition());
+                if (receiver.a < 0.0) {
+                    visibility *= giEnvironmentSpecularFactor(getWorldPosition());
+                }
             #endif
             return shLambertResponse(irradiance, deferredPbrDiffuseResponse, 1.0)
                     + receiver.rgb * visibility;

@@ -64,6 +64,21 @@ import java.util.logging.Logger;
  * A LightProbe will only be taken into account when it's marked as ready and enabled.
  * A light probe is ready when it has valid environment map data set.
  * Note that you should never call setReady yourself.
+ * <p>
+ * The standard environment shaders multiply each local reflection by
+ * {@link #getIntensity()} before blending. The default is one, including
+ * for older J3O files. Zero retains coverage with black radiance. Disable
+ * the probe to let other reflections fill its region. Edit on the render
+ * thread and save the scene to persist the gain. No recapture is required.
+ * <pre>{@code
+ * // 第一步：在渲染线程取得场景中已捕获的局部反射探针。
+ * LightProbe probe = (LightProbe) node.getLocalLightList().get(0);
+ * // 第二步：当动态接收者同时使用环境光和 GI 时，局部和天空镜面共用体积倍率。
+ * // 完整覆盖且倍率为 0.05 时，20 可抵消局部反射的衰减。边界处应按需调低。
+ * probe.setIntensity(20f);
+ * // 第三步：恢复默认的局部强度，保留体积倍率。
+ * probe.setIntensity(1f);
+ * }</pre>
  *
  * @see LightProbeFactory
  * @see EnvironmentCamera

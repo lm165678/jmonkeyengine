@@ -509,7 +509,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
         List<Case> templates = new ArrayList<>(cases);
         cases.clear();
         List<String> halfCases = Arrays.asList("total-dark-sky", "separated-dark-sky", "separated-open-sky",
-                "dark-local-and-sky", "no-binding", "GI-disabled", "half-strength", "static-covered",
+                "dark-local", "dark-local-and-sky", "no-binding", "GI-disabled", "half-strength", "static-covered",
                 "static-missing-map", "custom-luminance-quarter", "viewport-only-defaults");
         for (RenderPath path : verificationPaths) {
             for (Case template : templates) {
@@ -694,7 +694,7 @@ public final class TestGiSpecularOcclusion extends SimpleApplication {
                 throw new AssertionError(value.id() + " toggle changed GBuffer attachments, targets or executed passes");
             }
         }
-        if (value.halfGi && value.volume >= 0 && value.gi && (value.source & 2) == 0) {
+        if (value.halfGi && value.volume >= 0 && value.gi) {
             boolean evaluatedHalf = false;
             for (String pass : executedPasses.get(0)) {
                 evaluatedHalf |= pass.contains("GI/HalfEvaluate");

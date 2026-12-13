@@ -261,10 +261,17 @@ void main(){
             #ifdef DEFERRED_GI_LIGHT
                 giSkyDiffuseWeight = 0.0;
             #endif
-            deferredBase += environmentPhong(giWorldPosition, giSurfaceNormal,
+            vec3 phongEnvironment = environmentPhong(giWorldPosition, giSurfaceNormal,
                     normalize(g_CameraPosition - giWorldPosition),
                     giDiffuseReflectance * diffuseColor.rgb, SpecularSum * specularColor.rgb,
                     m_Shininess, giEnvironmentDiffuseWeight);
+            #if defined(DEFERRED_GI_LIGHT) && defined(GI_ENVIRONMENT_SPECULAR)
+                // Sky diffuse is deferred above. Bit 2 moves the combined environment
+                // specular to receiver.rgb; gbuffer0 already carries the diffuse response.
+                deferredFlags += 4.0;
+            #else
+                deferredBase += phongEnvironment;
+            #endif
     #endif
         float fogTransmission=1.0;
         #ifdef USE_FOG
@@ -284,12 +291,15 @@ void main(){
         #endif
         #ifdef DEFERRED_GI_LIGHT
             #ifdef ENVIRONMENT_LIGHTING
-                bool deferredSky = true;
+                bool deferredSky = g_EnvironmentData.z > 0.5;
             #else
                 bool deferredSky = false;
             #endif
             setDeferredGiReceiver(giWorldPosition, giSurfaceNormal, normalize(giWorldNormal),
                     giDiffuseReflectance * diffuseColor.rgb * fogTransmission, deferredSky);
+            #if defined(ENVIRONMENT_LIGHTING) && defined(GI_ENVIRONMENT_SPECULAR)
+                deferredGiReceiver.rgb = phongEnvironment * fogTransmission;
+            #endif
         #endif
         writeDeferredSurface(deferredDiffuse,deferredN,deferredParameter,deferredSpec,
                              deferredBase,alpha,deferredRef,deferredFlags,deferredModel);

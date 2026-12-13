@@ -7,6 +7,11 @@ uniform sampler2D ColorRamp;
 // gbuffer2.rgb: specular color
 // gbuffer3.rgb: precomputed indirect/emissive; .a: opacity
 // gbuffer4.rgb: reflection; .a: flags (bit 0 ColorRamp, bit 1 reflection)
+#if defined(DEFERRED_GI_LIGHT) && defined(GI_ENVIRONMENT_SPECULAR)
+// Bit 2: receiver.rgb holds local + sky specular. Diffuse already includes fog transmission.
+bool deferredPhongSpecularPayload = false;
+vec3 deferredPhongDiffuseResponse = vec3(0.0);
+#endif
 struct LightingSurface {
     vec3 diffuse;
     vec3 normal;
@@ -33,6 +38,11 @@ LightingSurface decodeLightingSurface() {
     surface.opacity = record3.a;
     surface.reflection = record4.rgb;
     surface.flags = int(record4.a);
+    #if defined(DEFERRED_GI_LIGHT) && defined(GI_ENVIRONMENT_SPECULAR)
+        deferredPhongSpecularPayload = (surface.flags & 4) != 0;
+        deferredPhongDiffuseResponse = surface.diffuse;
+        surface.flags &= 3;
+    #endif
     return surface;
 }
 vec3 evaluateLightingLight(LightingSurface surface, vec3 viewDirection, DeferredLight light) {

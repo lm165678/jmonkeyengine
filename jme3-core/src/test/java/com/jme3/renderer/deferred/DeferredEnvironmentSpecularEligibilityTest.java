@@ -15,7 +15,7 @@ import static org.junit.Assert.*;
 
 public class DeferredEnvironmentSpecularEligibilityTest {
     @Test
-    public void combinedLocalAndSkyNeverEntersSkyOnlyPayload() {
+    public void combinedLocalAndSkyUsesLightingGi() {
         Material material = material();
         Geometry mixed = receiver(material);
         EnvironmentLight sky = new EnvironmentLight();
@@ -27,11 +27,15 @@ public class DeferredEnvironmentSpecularEligibilityTest {
         mixed.updateGeometricState();
         DeferredBatch batch = new DeferredBatch();
         batch.geometries.add(mixed);
+        DeferredProbeGi selected = DeferredProbeGi.select(batch);
+        assertNotNull(selected);
+        assertTrue(selected.includes(mixed));
+        mixed.setMobility(Mobility.Static);
         assertNull(DeferredProbeGi.select(batch));
     }
 
     @Test
-    public void mixedBatchPublishesOnlyDistantSkyReceiver() {
+    public void localOnlyAndSkyReceiversCanShareLightingGiInEitherOrder() {
         Material material = material();
         EnvironmentLight sky = new EnvironmentLight();
         sky.setReady(true);
@@ -49,7 +53,22 @@ public class DeferredEnvironmentSpecularEligibilityTest {
         DeferredProbeGi selected = DeferredProbeGi.select(batch);
         assertNotNull(selected);
         assertTrue(selected.includes(skyOnly));
-        assertFalse(selected.includes(localOnly));
+        assertTrue(selected.includes(localOnly));
+        batch.geometries.clear();
+        batch.geometries.add(skyOnly);
+        batch.geometries.add(localOnly);
+        Geometry other = receiver(material);
+        EnvironmentLight otherSky = new EnvironmentLight();
+        otherSky.setReady(true);
+        other.addLight(otherSky);
+        other.addLight(local);
+        other.updateGeometricState();
+        batch.geometries.add(other);
+        selected = DeferredProbeGi.select(batch);
+        assertNotNull(selected);
+        assertTrue(selected.includes(skyOnly));
+        assertTrue(selected.includes(localOnly));
+        assertFalse(selected.includes(other));
     }
 
     private Material material() {

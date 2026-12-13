@@ -10,6 +10,7 @@ import com.jme3.math.Vector4f;
 import com.jme3.renderer.Renderer;
 import com.jme3.shader.Shader;
 import com.jme3.shader.VarType;
+import com.jme3.util.TempVars;
 
 /** Internal per-draw environment binding shared by Phong and PBR materials. */
 public final class EnvironmentLighting {
@@ -49,6 +50,8 @@ public final class EnvironmentLighting {
         }
         EnvironmentLight sky = null;
         LightProbe local = null;
+        LightProbe second = null;
+        LightProbe third = null;
         for (Light light : lights) {
             if (!light.isEnabled()) {
                 continue;
@@ -57,12 +60,29 @@ public final class EnvironmentLighting {
                 if (sky == null && ((EnvironmentLight) light).isReady()) {
                     sky = (EnvironmentLight) light;
                 }
-            } else if (local == null && light instanceof LightProbe && ((LightProbe) light).isReady()) {
-                local = (LightProbe) light;
+            } else if (light instanceof LightProbe && ((LightProbe) light).isReady()) {
+                // Match the filtered cubemap order used by SinglePassAndImageBasedLightingLogic.
+                if (local == null) {
+                    local = (LightProbe) light;
+                } else if (second == null) {
+                    second = (LightProbe) light;
+                } else if (third == null) {
+                    third = (LightProbe) light;
+                }
             }
         }
         if (local == null && sky == null) {
             return;
+        }
+        if (local != null) {
+            TempVars vars = TempVars.get();
+            try {
+                shader.getUniform("g_ReflectionProbeIntensity").setValue(VarType.Vector3,
+                        vars.vect1.set(local.getIntensity(), second == null ? 1f : second.getIntensity(),
+                                third == null ? 1f : third.getIntensity()));
+            } finally {
+                vars.release();
+            }
         }
         // GLSL validates sampler types even in an inactive uniform branch.
         // Managed-shadow sampler2D uniforms must not alias the first cubemap.

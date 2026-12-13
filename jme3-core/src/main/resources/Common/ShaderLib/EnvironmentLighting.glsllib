@@ -4,6 +4,8 @@
 uniform vec3 g_EnvironmentSh[9];
 uniform vec3 g_SkySh[9];
 uniform vec4 g_EnvironmentData;
+// One runtime gain per selected local cubemap, in the same order as g_PrefEnvMap.
+uniform vec3 g_ReflectionProbeIntensity;
 uniform samplerCube g_EnvironmentMap;
 uniform samplerCube g_SkyMap;
 uniform float g_SkyMipCount;
@@ -97,10 +99,10 @@ vec3 environmentSpecular(vec3 direction, float roughness) {
     float lod = clamp(roughness, 0.0, 1.0) * max(0.0, g_EnvironmentData.x - 1.0);
     #if (__VERSION__ >= 130) || (defined(GL_EXT_shader_texture_lod))
         return textureCubeLod(g_EnvironmentMap, direction, lod).rgb
-                * (g_EnvironmentData.y > 0.5 ? g_SkyIntensity : 1.0);
+                * (g_EnvironmentData.y > 0.5 ? g_SkyIntensity : g_ReflectionProbeIntensity.x);
     #else
         return textureCube(g_EnvironmentMap, direction, lod).rgb
-                * (g_EnvironmentData.y > 0.5 ? g_SkyIntensity : 1.0);
+                * (g_EnvironmentData.y > 0.5 ? g_SkyIntensity : g_ReflectionProbeIntensity.x);
     #endif
 }
 vec3 environmentPhong(vec3 position, vec3 normal, vec3 viewDirection,
@@ -133,13 +135,16 @@ vec3 environmentPhong(vec3 position, vec3 normal, vec3 viewDirection,
             vec3 skySpecular = textureCube(g_SkyMap, direction, lod).rgb * specularReflectance;
         #endif
         specular = mix(skySpecular * g_SkyIntensity
-            #ifdef GI_ENVIRONMENT_SPECULAR
+            #if defined(GI_ENVIRONMENT_SPECULAR) && defined(STATIC_PROBE_LIGHTMAP)
                 * giEnvironmentSpecularFactor(position)
             #endif
             #ifdef GI_CAPTURE_SKY
                 * skyHemisphere
             #endif
             , specular, coverage);
+        #if defined(GI_ENVIRONMENT_SPECULAR) && !defined(STATIC_PROBE_LIGHTMAP) && !defined(DEFERRED_GI_LIGHT)
+            specular *= giEnvironmentSpecularFactor(position);
+        #endif
     } else {
         specular *= coverage;
     }

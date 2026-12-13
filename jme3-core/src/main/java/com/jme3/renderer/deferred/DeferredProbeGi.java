@@ -2,7 +2,6 @@ package com.jme3.renderer.deferred;
 
 import com.jme3.environment.EnvironmentLighting;
 import com.jme3.light.Light;
-import com.jme3.light.LightProbe;
 import com.jme3.light.EnvironmentLight;
 import com.jme3.renderer.Renderer;
 import com.jme3.renderer.RendererException;
@@ -48,23 +47,15 @@ final class DeferredProbeGi {
                 continue;
             }
             EnvironmentLight sky = null;
-            boolean local = false;
             for (Light light : geometry.getWorldLightList()) {
-                if (!light.isEnabled()) {
-                    continue;
-                }
-                if (light instanceof LightProbe && ((LightProbe) light).isReady()) {
-                    // Existing eligibility keeps local/mixed reflection receivers
-                    // in their original material GI path. The deferred RGB
-                    // specular payload therefore contains distant sky only.
-                    local = true;
+                // Local reflections are resolved per draw. Only the diffuse sky
+                // coefficients and volume data need to agree across receivers.
+                if (light instanceof EnvironmentLight && light.isEnabled() && ((EnvironmentLight) light).isReady()) {
+                    sky = (EnvironmentLight) light;
                     break;
                 }
-                if (sky == null && light instanceof EnvironmentLight && ((EnvironmentLight) light).isReady()) {
-                    sky = (EnvironmentLight) light;
-                }
             }
-            if (!local && selected.accept(geometry, sky)) {
+            if (selected.accept(geometry, sky)) {
                 selected.eligible.add(geometry);
             }
         }
@@ -82,7 +73,8 @@ final class DeferredProbeGi {
             }
             return true;
         }
-        if (sky != candidateSky) {
+        // A positive receiver header skips the batch sky, regardless of draw order.
+        if (sky != null && candidateSky != null && sky != candidateSky) {
             return false;
         }
         for (int i = 0; i < textures.length; ++i) {
@@ -94,6 +86,9 @@ final class DeferredProbeGi {
             if (!Objects.equals(values[i], GBufferPass.parameter(geometry, VALUES[i]))) {
                 return false;
             }
+        }
+        if (sky == null) {
+            sky = candidateSky;
         }
         return true;
     }

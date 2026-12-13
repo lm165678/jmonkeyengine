@@ -292,7 +292,7 @@ void main(){
         #endif
         #ifdef DEFERRED_GI_LIGHT
             #ifdef ENVIRONMENT_LIGHTING
-                bool deferredSky = true;
+                bool deferredSky = g_EnvironmentData.z > 0.5;
             #else
                 bool deferredSky = false;
             #endif
