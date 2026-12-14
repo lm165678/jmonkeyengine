@@ -1,5 +1,7 @@
 ## 2026-12-14 Material-owned SceneDepth and VT feedback
 
+Pair engine `87afb0d19901` with SDK `cb1e44016de0`.
+
 Use the matching SDK IsOpaqueMasked editor. See
 [depth policy, measurements and remaining issues](docs/virtual-texturing/VT_IMPLEMENTATION.md).
 SceneDepth lives in each participating J3MD, including FoliagePBRLighting.
