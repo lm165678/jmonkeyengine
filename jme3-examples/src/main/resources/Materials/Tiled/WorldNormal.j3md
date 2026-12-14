@@ -1,0 +1,39 @@
+MaterialDef Custom World Normal {
+    GBufferNormal WorldSpace
+    DeferredLightingShader Materials/Tiled/WorldNormalDebug.frag
+    MaterialParameters {
+        Int DeferredShadingId : 0
+        Float Weight : 0.375
+    }
+
+    Technique {
+        VertexShader GLSL330: Common/MatDefs/Misc/Unshaded.vert
+        FragmentShader GLSL330: Common/MatDefs/Misc/Unshaded.frag
+        WorldParameters {
+            WorldViewProjectionMatrix
+        }
+    }
+
+    Technique PreNormalPass {
+        VertexShader GLSL330: Common/MatDefs/SSAO/normal.vert
+        FragmentShader GLSL330: Common/MatDefs/SSAO/normal.frag
+        WorldParameters {
+            WorldViewProjectionMatrix
+            NormalMatrix
+        }
+    }
+
+    Technique GBuffer {
+        LightModel DeferredSurface
+        VertexShader GLSL330: Common/MatDefs/Light/Tiled/GBuffer.vert
+        FragmentShader GLSL330: Materials/Tiled/WorldNormalGBuffer.frag
+        WorldParameters {
+            WorldViewProjectionMatrix
+            NormalMatrix
+            ViewMatrix
+        }
+        Defines {
+            DEFERRED_GBUFFER
+        }
+    }
+}

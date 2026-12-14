@@ -14,6 +14,10 @@ void main() {
         worldNormal = decodeLightingNormal(texelFetch(m_SurfaceData, pixel, 0));
     } else if (model == SHADING_MODEL_PBR) {
         worldNormal = decodePbrNormal(texelFetch(m_SurfaceData, pixel, 0));
+    } else if (model > SHADING_MODEL_UNSHADED) {
+        // DeferredPipeline admits custom IDs only if every custom writer in
+        // the batch explicitly declares GBufferNormal WorldSpace.
+        worldNormal = normalize(texelFetch(m_SurfaceData, pixel, 0).xyz);
     } else {
         gl_FragColor = m_NormalBackground;
         return;

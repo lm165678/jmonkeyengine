@@ -486,9 +486,11 @@ public final class DeferredPipeline implements OpaquePipeline {
         for (Geometry geometry : batches.get(0).geometries) {
             MaterialDef definition = geometry.getMaterial().getMaterialDef();
             int model = definition.getShadingId();
-            if (definition.getDeferredLightingShader() != null
-                    || (model != ShadingModel.Lighting.getId() && model != ShadingModel.PBRLighting.getId())
-                    || Boolean.TRUE.equals(GBufferPass.parameter(geometry, "VertexLighting"))) {
+            boolean builtIn = definition.getDeferredLightingShader() == null
+                    && (model == ShadingModel.Lighting.getId() || model == ShadingModel.PBRLighting.getId());
+            boolean custom = definition.hasGBufferWorldNormal()
+                    && (model > ShadingModel.Unshaded.getId() || definition.getDeferredLightingShader() != null);
+            if ((!builtIn && !custom) || Boolean.TRUE.equals(GBufferPass.parameter(geometry, "VertexLighting"))) {
                 return false;
             }
         }

@@ -92,6 +92,21 @@ public class J3MLoaderTest {
     }
 
     @Test
+    public void gBufferWorldNormalRequiresExplicitLayout() throws IOException {
+        for (String layout : new String[]{"", "GBufferNormal WorldSpace", "GBufferNormal TangentSpace"}) {
+            String source = "MaterialDef Custom {\n ShadingId 7\n " + layout + "\n}\n";
+            when(assetInfo.openStream()).thenReturn(new java.io.ByteArrayInputStream(
+                    source.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            if (layout.endsWith("TangentSpace")) {
+                org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> j3MLoader.load(assetInfo));
+            } else {
+                MaterialDef definition = (MaterialDef) j3MLoader.load(assetInfo);
+                assertEquals(!layout.isEmpty(), definition.hasGBufferWorldNormal());
+            }
+        }
+    }
+
+    @Test
     public void shadingIdIsParsed() throws IOException {
         when(assetInfo.openStream()).thenReturn(new java.io.ByteArrayInputStream(
                 "MaterialDef Deferred {\n ShadingId 65535\n}\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));

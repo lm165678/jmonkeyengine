@@ -1,0 +1,27 @@
+ShaderNodeDefinitions {
+    ShaderNodeDefinition GBufferWorldNormal {
+        Type: Fragment
+        Shader GLSL150: Common/MatDefs/ShaderNodes/Deferred/GBufferWorldNormal.frag
+        Documentation {
+            Single MRT terminal for a custom GBuffer technique. Use in place of GBufferOutput.
+            Declare GBufferNormal WorldSpace on the material to allow post-process reuse.
+            @input vec3 worldNormal signed world-space shading normal for gbuffer1.xyz
+            @input float gbuffer1W material-specific fourth channel
+            @input vec4 gbuffer0 model-specific RGB, alpha reserved for the shared header
+            @input vec4 gbuffer2 model-specific record 2
+            @input vec4 gbuffer3 model-specific record 3
+            @input vec4 gbuffer4 model-specific record 4
+        }
+        Input {
+            vec3 worldNormal vec3(0.0,0.0,1.0)
+            float gbuffer1W 0.0
+            vec4 gbuffer0 vec4(0.0)
+            vec4 gbuffer2 vec4(0.0)
+            vec4 gbuffer3 vec4(0.0,0.0,0.0,1.0)
+            vec4 gbuffer4 vec4(0.0)
+        }
+        Output {
+            None
+        }
+    }
+}

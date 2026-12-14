@@ -800,7 +800,13 @@ public class J3MLoader implements AssetLoader {
             } else {
                 if (statType.equals("Technique")) {
                     readTechnique(statement);
-                }else if (statType.equals("DeferredLightingShader")) {
+                } else if (statType.equals("GBufferNormal")) {
+                    if (!statement.getLine().trim().matches("GBufferNormal\\s+WorldSpace")
+                            || !statement.getContents().isEmpty()) {
+                        throw new MatParseException("Expected GBufferNormal WorldSpace", statement);
+                    }
+                    materialDef.setGBufferWorldNormal(true);
+                } else if (statType.equals("DeferredLightingShader")) {
                     String path = statement.getLine().substring("DeferredLightingShader".length()).trim();
                     if (path.isEmpty() || !statement.getContents().isEmpty()) {
                         throw new MatParseException("Expected DeferredLightingShader <asset path>", statement);

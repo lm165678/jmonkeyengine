@@ -1,0 +1,61 @@
+MaterialDef Custom World Normal Nodes {
+    GBufferNormal WorldSpace
+    DeferredLightingShader Materials/Tiled/WorldNormalDebug.frag
+    MaterialParameters {
+        Int DeferredShadingId : 0
+        Float Weight : 0.375
+    }
+
+    Technique {
+        VertexShader GLSL330: Common/MatDefs/Misc/Unshaded.vert
+        FragmentShader GLSL330: Common/MatDefs/Misc/Unshaded.frag
+        WorldParameters {
+            WorldViewProjectionMatrix
+        }
+    }
+
+    Technique PreNormalPass {
+        VertexShader GLSL330: Common/MatDefs/SSAO/normal.vert
+        FragmentShader GLSL330: Common/MatDefs/SSAO/normal.frag
+        WorldParameters {
+            WorldViewProjectionMatrix
+            NormalMatrix
+        }
+    }
+
+    Technique GBuffer {
+        LightModel DeferredSurface
+        WorldParameters {
+            WorldViewProjectionMatrix
+            WorldNormalMatrix
+        }
+        VertexShaderNodes {
+            ShaderNode Position {
+                Definition: TransformPosition: Common/MatDefs/ShaderNodes/Basic/TransformPosition.j3sn
+                InputMappings {
+                    inputPosition = Attr.inPosition
+                    transformsMatrix = WorldParam.WorldViewProjectionMatrix
+                }
+                OutputMappings {
+                    Global.position = outPosition
+                }
+            }
+            ShaderNode Normal {
+                Definition: Mat3Vec3Mult: Common/MatDefs/ShaderNodes/Basic/Mat3Vec3Mult.j3sn
+                InputMappings {
+                    matrix3 = WorldParam.WorldNormalMatrix
+                    vector3 = Attr.inNormal
+                }
+            }
+        }
+        FragmentShaderNodes {
+            ShaderNode Surface {
+                Definition: GBufferWorldNormal: Common/MatDefs/ShaderNodes/Deferred/GBufferWorldNormal.j3sn
+                InputMappings {
+                    worldNormal = Normal.outVector3
+                    gbuffer1W = MatParam.Weight
+                }
+            }
+        }
+    }
+}

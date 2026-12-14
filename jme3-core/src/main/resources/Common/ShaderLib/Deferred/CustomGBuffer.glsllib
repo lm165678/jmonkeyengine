@@ -1,0 +1,11 @@
+#import "Common/ShaderLib/DeferredSurface.glsllib"
+#import "Common/ShaderLib/Deferred/WorldNormal.glsllib"
+
+#ifdef DEFERRED_GBUFFER
+// Custom fragment shaders only. Import this library, write the raw records
+// with writeGBuffer(), then call this last. Keep the material's gbuffer1.w,
+// shading ID, shadow flag and every other attachment intact.
+void writeGBufferWorldNormal(vec3 worldNormal) {
+    outGBuffer1.xyz = encodeGBufferWorldNormal(worldNormal);
+}
+#endif

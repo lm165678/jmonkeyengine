@@ -24,15 +24,22 @@ import java.nio.ByteBuffer;
  * Requires five floating-point attachments. Esc exits. The verification run
  * switches between ordinary normals, shared decode and unsupported surfaces.
  * No normal maps are used so both paths should agree on these flat panels.
+ * With customNormals the left panel uses writeGBufferWorldNormal and the
+ * right uses the GBufferWorldNormal fragment terminal. Both use a material-
+ * owned lighting decoder with an automatic ID. Magenta indicates invalid
+ * normal length or a clobbered material channel.
  * Run on the examples classpath with desktop natives available.
  * <pre>{@code
  * java -Dverify=true jme3test.texture.TestDeferredNormals
  * java -Dverify=true -Dvulkan=true -Dpath=TiledDeferredGPU jme3test.texture.TestDeferredNormals
  * java -Dverify=true -Dpath=Forward jme3test.texture.TestDeferredNormals
+ * java -Dverify=true -DcustomNormals=true jme3test.texture.TestDeferredNormals
+ * java -Dverify=true -DcustomNormals=true -Dvulkan=true -Dpath=TiledDeferredGPU jme3test.texture.TestDeferredNormals
  * }</pre>
  */
 public final class TestDeferredNormals extends SimpleApplication {
     private static final boolean VERIFY = Boolean.getBoolean("verify");
+    private static final boolean CUSTOM = Boolean.getBoolean("customNormals");
     private static final int WIDTH = 1600;
     private static final int HEIGHT = 900;
     private final RenderPath path = RenderPath.valueOf(System.getProperty("path", "Deferred"));
@@ -65,8 +72,16 @@ public final class TestDeferredNormals extends SimpleApplication {
         flyCam.setEnabled(!VERIFY);
         cam.setLocation(new Vector3f(0, 0, 5));
         cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
-        panel(-2, "Common/MatDefs/Light/Lighting.j3md", 0.4f);
-        right = panel(0, "Common/MatDefs/Light/PBRLighting.j3md", -0.5f);
+        if (CUSTOM) {
+            // 第一步：普通 FS 导入 CustomGBuffer.glsllib，在写完五组数据后写世界法线。
+            // 节点版只需给 GBufferWorldNormal 的 worldNormal 和 gbuffer1W 接线。
+            // 两份 J3MD 都声明 GBufferNormal WorldSpace，完整定义见 Materials/Tiled。
+            panel(-2, "Materials/Tiled/WorldNormal.j3md", 0.4f);
+            right = panel(0, "Materials/Tiled/WorldNormalNodes.j3md", -0.5f);
+        } else {
+            panel(-2, "Common/MatDefs/Light/Lighting.j3md", 0.4f);
+            right = panel(0, "Common/MatDefs/Light/PBRLighting.j3md", -0.5f);
+        }
         original = right.getMaterial();
         rootNode.addLight(new DirectionalLight(new Vector3f(0, 0, -1)));
 
@@ -104,6 +119,14 @@ public final class TestDeferredNormals extends SimpleApplication {
         if (frame == 4 || frame == 10) {
             ByteBuffer image = BufferUtils.createByteBuffer(WIDTH * HEIGHT * 4);
             renderer.readFrameBufferWithFormat(renderer.getCurrentFrameBuffer(), image, Image.Format.RGBA8);
+            if (CUSTOM && path != RenderPath.Forward) {
+                int left = (HEIGHT / 2 * WIDTH + WIDTH / 2 - 100) * 4;
+                int rightPixel = left + 200 * 4;
+                if ((image.get(left + 1) & 255) < 16 || (image.get(rightPixel + 1) & 255) < 16
+                        || (image.get(left) & 255) <= (image.get(rightPixel) & 255) + 10) {
+                    throw new AssertionError("Invalid normal direction or gbuffer1.w");
+                }
+            }
             if (expected == null) {
                 expected = image;
             } else {
@@ -121,7 +144,10 @@ public final class TestDeferredNormals extends SimpleApplication {
         if (frame == 4) {
             filters.setUseDeferredNormals(true);
         } else if (frame == 10) {
-            right.setMaterial(new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md"));
+            // CustomLambert uses gbuffer3 for normals and leaves gbuffer1 for ambient color.
+            String incompatible = CUSTOM ? "Materials/Tiled/CustomLambert.j3md"
+                    : "Common/MatDefs/Misc/Unshaded.j3md";
+            right.setMaterial(new Material(assetManager, incompatible));
         } else if (frame == 14) {
             right.setMaterial(original);
         } else if (frame == 18) {

@@ -43,6 +43,9 @@ public class J3mdExporter {
 //        }
 
         out.write("MaterialDef " + matDef.getName() + " {\n");
+        if (matDef.hasGBufferWorldNormal()) {
+            out.write("    GBufferNormal WorldSpace\n");
+        }
         if (matDef.getDeferredLightingShader() != null) {
             out.write("    DeferredLightingShader " + matDef.getDeferredLightingShader() + "\n");
         }

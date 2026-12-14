@@ -100,7 +100,9 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
      * Allows compatible deferred views to share a fullscreen normal decode.
      * Disabled by default because shading normals can include normal maps,
      * unlike the geometry-only pre-normal pass. Forward, mixed, multisampled
-     * and unsupported model layouts retain the shared geometry pass. Set on
+     * and unsupported model layouts retain the shared geometry pass. Custom
+     * models must declare {@code GBufferNormal WorldSpace} and write signed
+     * world normals in gbuffer1.xyz in every GBuffer variant. Set on
      * the render thread before attaching the processor or between frames.
      * <pre>{@code
      * // 第一步：为同一个视口建立需要法线的滤镜链。

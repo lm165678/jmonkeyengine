@@ -53,6 +53,7 @@ public class MaterialDef{
     private String assetName;
     private int shadingId;
     private String deferredLightingShader;
+    private boolean gBufferWorldNormal;
     private AssetManager assetManager;
 
     private Map<String, List<TechniqueDef>> techniques;
@@ -98,6 +99,33 @@ public class MaterialDef{
 
     /** @return custom deferred-lighting GLSL asset path, or null for built-in/manual models */
     public String getDeferredLightingShader() { return deferredLightingShader; }
+
+    /**
+     * Whether a custom deferred model explicitly provides signed unit world
+     * normals in gbuffer1.xyz. All of its GBuffer variants must agree.
+     * @return true for the opt-in world normal layout
+     */
+    public boolean hasGBufferWorldNormal() {
+        return gBufferWorldNormal;
+    }
+
+    /**
+     * Declares the custom model's normal layout before the material is used.
+     * Prefer the material-level J3MD declaration below. Omit it (default) or
+     * set false to retain the geometry normal pass for custom layouts.
+     * <pre>{@code
+     * // 第一步：在自定义材质的 MaterialDef 顶层声明法线布局。
+     * GBufferNormal WorldSpace
+     * // 第二步：在 GBuffer 片元着色器导入 Deferred/CustomGBuffer.glsllib，
+     * // 在 writeGBuffer(...) 之后调用 writeGBufferWorldNormal(worldNormal)。
+     * // 节点材质直接使用 GBufferWorldNormal 输出节点。
+     * // 第三步：在渲染线程启用 filters.setUseDeferredNormals(true)。
+     * }</pre>
+     * @param enabled whether every variant writes this layout
+     */
+    public void setGBufferWorldNormal(boolean enabled) {
+        gBufferWorldNormal = enabled;
+    }
 
     /**
      * Declares a material-owned custom lighting model. Applications normally set

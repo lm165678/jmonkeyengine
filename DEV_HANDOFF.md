@@ -1,3 +1,23 @@
+## 2026-12-15 Custom GBuffer world normals
+
+- Use the GBufferWorldNormal fragment terminal or import
+  `Common/ShaderLib/Deferred/CustomGBuffer.glsllib` in a DEFERRED_GBUFFER
+  fragment shader and call `writeGBufferWorldNormal(worldNormal)` after
+  `writeGBuffer(...)`. Signed unit XYZ goes into gbuffer1.xyz. Zero input
+  falls back to +Z. The fourth channel is independent. See
+  `jme3-examples/src/main/resources/Materials/Tiled/WorldNormalNodes.j3md`
+  and `WorldNormal.j3md`. Lighting and PBRLighting are unchanged.
+- Only declare `GBufferNormal WorldSpace` at MaterialDef scope when all
+  custom variants guarantee this layout. Post-processing reuse also requires
+  `FilterPostProcessor.setUseDeferredNormals(true)` on the render thread.
+  Omit the declaration for custom layouts like CustomLambert (RT3).
+- 42 selected engine tests passed. TestDeferredNormals with `-Dverify=true`
+  and with/without `-DcustomNormals=true` passed on Windows in visible
+  1600x900 OpenGL Deferred and Vulkan TiledDeferredGPU windows. Maximum
+  channel delta was zero on the flat panels. The custom run also checked
+  the signed direction, normal length, W and fallback with CustomLambert.
+  This does not imply normal-mapped and geometry normals are identical.
+
 ## 2026-12-14 VT activation on an ordinary loaded scene
 
 Pair engine `6b66b0027d8e` with SDK `674b76b7b24d`.

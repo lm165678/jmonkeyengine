@@ -1,0 +1,7 @@
+// Opt-in custom surfaces use signed, unit-length world normals in gbuffer1.xyz.
+// The fourth channel belongs to the material. Never remap XYZ to [0, 1].
+vec3 encodeGBufferWorldNormal(vec3 worldNormal) {
+    float lengthSquared = dot(worldNormal, worldNormal);
+    return lengthSquared > 1e-12
+            ? worldNormal * inversesqrt(lengthSquared) : vec3(0.0, 0.0, 1.0);
+}
