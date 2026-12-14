@@ -344,6 +344,35 @@ MaterialDef Foliage PBR Lighting {
     }
 
 
+    // Reuse wind and alpha coverage without the shadow bias.
+    Technique SceneDepth {
+        VertexShader GLSL330:   Common/MatDefs/Foliage/foliagePreShadow.vert
+        FragmentShader GLSL330: Common/MatDefs/Foliage/foliagePreShadow.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            WorldViewMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+        }
+
+        Defines {
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_VELOCITY : TemporalVelocity
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            NUM_MORPH_TARGETS : NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS : NumberOfTargetsBuffers
+        }
+    }
+
     Technique PreShadow {
 
         VertexShader GLSL330 GLSL300 GLSL150 GLSL100:   Common/MatDefs/Foliage/foliagePreShadow.vert

@@ -31,6 +31,30 @@ public interface BufferReadback extends AutoCloseable {
      */
     void read(ByteBuffer destination);
 
+    /**
+     * Reissues a completed snapshot of the same source range on its owner
+     * thread. Keep the source alive and the backend unchanged until close.
+     * Unsupported backends return false and leave the old ticket readable.
+     * <pre>{@code
+     * // 第一步：在渲染线程上申请一次，放入有界队列。
+     * BufferReadback slot = renderer.requestBufferReadback(buffer, 0, bytes);
+     * // 第二步：后续帧只消费已完成的快照，在新一轮写入后复用。
+     * if (slot.isReady()) {
+     *     slot.read(result);
+     *     if (!slot.resubmit()) {
+     *         slot.close();
+     *         slot = renderer.requestBufferReadback(buffer, 0, bytes);
+     *     }
+     * }
+     * // 第三步：退出时关闭所有槽，包括尚未完成的快照。
+     * slot.close();
+     * }</pre>
+     * @return true if another asynchronous copy was recorded
+     */
+    default boolean resubmit() {
+        return false;
+    }
+
     /** Releases this snapshot; idempotent, including after renderer cleanup. */
     @Override
     void close();

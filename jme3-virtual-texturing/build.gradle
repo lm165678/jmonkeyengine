@@ -46,8 +46,8 @@ tasks.register('vtShaders') {
                 text = '#import "VirtualTexture/Sample.glsllib"\n' + text
                 if (name in ['Common/MatDefs/Light/PBRLighting.frag',
                              'Common/MatDefs/Light/Lighting.frag', 'Common/MatDefs/Light/SPLighting.frag']) {
-                    text = '''// Avoid page requests from occluded fragments. Discard must still precede depth writes.
-#if !defined(DISCARD_ALPHA) && !defined(VT_MASKED)
+                    text = '''// Early testing of cutouts is safe only with matching read-only scene depth.
+#if defined(SCENE_DEPTH_EQUAL) || (!defined(DISCARD_ALPHA) && !defined(VT_MASKED))
 layout(early_fragment_tests) in;
 #endif
 ''' + text
@@ -68,17 +68,26 @@ layout(early_fragment_tests) in;
             params += '        Vector4 VtStack\n'
             params += '        Boolean VtDirect\n'
             params += '        Boolean VtSparseHits\n'
+            params += '        Boolean SceneDepthEqual\n'
             slots.each { params += '        Vector4 Vt' + it + '\n' }
             defn = defn.replaceFirst(/MaterialParameters\s*\{/, params)
-            defn = defn.replaceAll(/(VertexShader|FragmentShader)\s+(?:GLSL\d+\s*)+:\s*(\S+)/) { full, stage, file ->
-                return stage + ' GLSL430: ' + (stage == 'FragmentShader' ? variant(file) : file)
-            }
             def defines = 'Defines {\n            VT_MASKED : VtMaskedPages\n'
+            defines += '            SCENE_DEPTH_EQUAL : SceneDepthEqual\n'
             defines += '            VT_STACK : VtStack\n'
             defines += '            VT_DIRECT : VtDirect\n'
             defines += '            VT_SPARSE_HITS : VtSparseHits\n'
             slots.each { defines += '            VT_' + it + ' : Vt' + it + '\n' }
-            save(name, defn.replaceAll(/Defines\s*\{/, defines))
+            // SceneDepth samples resident alpha and must not emit page requests.
+            def sections = defn.split(/(?m)(?=^[ \t]*Technique\b)/)
+            save(name, sections.collect { section ->
+                if (section =~ /^\s*Technique\s+SceneDepth\s*\{/) {
+                    return section
+                }
+                def shaders = section.replaceAll(/(VertexShader|FragmentShader)\s+(?:GLSL\d+\s*)+:\s*(\S+)/) { full, stage, file ->
+                    return stage + ' GLSL430: ' + (stage == 'FragmentShader' ? variant(file) : file)
+                }
+                return shaders.replaceAll(/Defines\s*\{/, defines)
+            }.join(''))
         }
         def wrappers = '''#ifdef VT_MASKED
 uniform sampler2D m_VtMaskedPages;

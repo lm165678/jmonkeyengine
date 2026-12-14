@@ -104,11 +104,6 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         return filterGraph;
     }
 
-    private static final class FilterChainState {
-        Texture2D texture;
-        FrameBuffer buffer;
-    }
-
     public static final String FPP = FilterPostProcessor.class.getSimpleName();
 
     private RenderManager renderManager;
@@ -361,17 +356,29 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
     private void initFilter(Filter filter, ViewPort vp) {
         filter.setProcessor(this);
         if (filter.isRequiresDepthTexture()) {
-            if (!computeDepth && renderFrameBuffer != null) {
-                // If depth texture is required and not yet created, create it
-                depthTexture = new Texture2D(width, height, depthFormat);
-                renderFrameBuffer.setDepthTarget(FrameBufferTarget.newTarget(depthTexture));
-            }
-            computeDepth = true; // Mark that depth texture is needed
+            requireSceneDepth();
             filter.init(assetManager, renderManager, vp, filterWidth(filter), filterHeight(filter));
             filter.setDepthTexture(depthTexture);
         } else {
             filter.init(assetManager, renderManager, vp, filterWidth(filter), filterHeight(filter));
+            // Some effects sample depth only in an auxiliary pass.
+            if (!computeDepth && filter.getPostRenderPasses() != null) {
+                for (Filter.Pass pass : filter.getPostRenderPasses()) {
+                    if (pass.requiresDepthAsTexture()) {
+                        requireSceneDepth();
+                        break;
+                    }
+                }
+            }
         }
+    }
+
+    private void requireSceneDepth() {
+        if (!computeDepth && renderFrameBuffer != null) {
+            depthTexture = new Texture2D(width, height, depthFormat);
+            renderFrameBuffer.setDepthTarget(FrameBufferTarget.newTarget(depthTexture));
+        }
+        computeDepth = true;
     }
 
     /**
@@ -437,6 +444,8 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
     @Override
     public void appendPostQueuePasses(FrameGraph graph, RenderQueue queue) {
         filterGraph = graph;
+        normals.clear();
+        normalTargets.clear();
         for (int index = 0; index <= lastFilterIndex; index++) {
             Filter filter = pipeline().get(index);
             graph.addExpansionPass("Filter[" + index + "]:" + filter.getName(), current -> {
@@ -450,77 +459,66 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         }
     }
 
-    /**
-     * Renders the chain of filters. This method is the core of the post-processing.
-     * It iterates through each enabled filter, handling pre-filter passes,
-     * setting up textures (scene, depth), performing the main filter rendering,
-     * and managing intermediate framebuffers.
-     *
-     * @param r The `Renderer` instance.
-     * @param sceneFb The framebuffer containing the rendered scene (either MS or single-sample).
-     */
-    private void appendFilterChain(FrameGraph graph, Renderer r, FrameBuffer sceneFb) {
-        for (int i = 0; i <= lastFilterIndex; i++) {
-            Filter filter = pipeline().get(i);
-            if (active(filter) && filter instanceof FrameGraphFilter) {
-                appendMixedFilterChain(graph, r, sceneFb);
-                return;
-            }
-        }
-        FilterChainState chain = new FilterChainState();
-        chain.texture = filterTexture;
-        chain.buffer = sceneFb;
-        ResourceHandle<FrameBuffer> scene = graph.importResource(
-                "Scene", FrameBuffer.class, () -> sceneFb);
-        FrameGraph.PassBuilder previous = null;
-        for (int i = 0; i <= lastFilterIndex; i++) {
-            final int index = i;
-            Filter filter = pipeline().get(i);
-            if (!active(filter)) {
-                continue;
-            }
-            if (filter.getPostRenderPasses() != null) {
-                int passIndex = 0;
-                for (Filter.Pass filterPass : filter.getPostRenderPasses()) {
-                    String passName = filterPass.name == null ? "Pass" : filterPass.name;
-                    String name = "Filter[" + i + "]:" + filter.getName() + "/" + passIndex++ + ":" + passName;
-                    ResourceHandle<FrameBuffer> passTarget = graph.importResource(
-                            name, FrameBuffer.class, filterPass::getRenderFrameBuffer);
-                    FrameGraph.PassBuilder subpass = graph.addPass(name, context -> runGraphPass(() -> {
-                        context.get(scene);
-                        context.get(passTarget);
-                        renderFilterPass(r, chain, filter, filterPass);
-                    })).read(scene).write(passTarget).sideEffect();
-                    if (previous != null) {
-                        subpass.after(previous);
-                    }
-                    previous = subpass;
-                }
-            }
-            // Borrow actual Filter-owned targets; preserve callback order even for custom filters.
-            ResourceHandle<FrameBuffer> output = graph.importResource(
-                    "FilterOutput" + i, FrameBuffer.class,
-                    () -> index == lastFilterIndex ? outputBuffer : filter.getRenderFrameBuffer());
-            FrameGraph.PassBuilder pass = graph.addPass(
-                    "Filter[" + i + "]:" + filter.getName(), context -> runGraphPass(() -> {
-                        context.get(scene);
-                        context.get(output);
-                        renderFilter(r, sceneFb, chain, filter, index);
-                    })).read(scene).write(output).sideEffect();
-            if (previous != null) {
-                pass.after(previous);
-            }
-            previous = pass;
+    private static final class NormalInput {
+        final ResourceHandle<Texture2D> texture;
+        final java.util.function.Consumer<Texture2D> bind;
+
+        NormalInput(ResourceHandle<Texture2D> texture, java.util.function.Consumer<Texture2D> bind) {
+            this.texture = texture;
+            this.bind = bind;
         }
     }
 
-    private void appendMixedFilterChain(FrameGraph graph, Renderer renderer, FrameBuffer sceneFb) {
+    private final java.util.Map<Filter, NormalInput> normals = new java.util.IdentityHashMap<>();
+    private final java.util.Map<Long, ResourceHandle<Texture2D>> normalTargets = new java.util.HashMap<>();
+
+    // PreNormalPass produces view-space normals in RGBA8. Deferred models
+    // need not store normals in the same encoding or cover forward surfaces.
+    void requestNormals(FrameGraph graph, Filter filter, Filter.Pass target,
+            java.util.function.Consumer<Texture2D> bind) {
+        FrameBuffer buffer = target.getRenderFrameBuffer();
+        if (buffer.getSamples() != 1 || target.getRenderedTexture().getImage().getFormat() != Format.RGBA8) {
+            throw new IllegalArgumentException("Scene normals require a single-sample RGBA8 target");
+        }
+        long key = ((long) buffer.getWidth() << 32) | (buffer.getHeight() & 0xffffffffL);
+        ResourceHandle<Texture2D> handle = normalTargets.get(key);
+        if (handle == null) {
+            handle = graph.importResource("SceneNormals", Texture2D.class, target::getRenderedTexture);
+            normalTargets.put(key, handle);
+            String previous = renderManager.getForcedTechnique();
+            graph.addPass("PreNormalPass/Prepare", context -> {
+                renderer.setFrameBuffer(buffer);
+                renderer.clearBuffers(true, true, true);
+                renderManager.setForcedTechnique("PreNormalPass");
+            }).sideEffect();
+            renderManager.appendQueuePasses(graph, viewPort, false);
+            graph.addPass("PreNormalPass/Restore", context -> {
+                renderManager.setForcedTechnique(previous);
+                renderer.setFrameBuffer(viewPort.getOutputFrameBuffer());
+            }).write(handle).sideEffect();
+        }
+        normals.put(filter, new NormalInput(handle, bind));
+    }
+
+    // Legacy and native filters use the same color versions and original depth.
+    private void appendFilterChain(FrameGraph graph, Renderer renderer, FrameBuffer sceneFb) {
         ResourceHandle<RenderTarget> color = graph.importResource("SceneColor", RenderTarget.class,
             () -> RenderTarget.borrowed(sceneFb, filterTexture, depthTexture));
         ResourceHandle<Texture2D> depth = graph.importResource("OriginalSceneDepth", Texture2D.class,
             () -> depthTexture);
+        if (renderFrameBufferMS != null && sceneFb != renderFrameBufferMS) {
+            ResourceHandle<RenderTarget> resolved = color;
+            ResourceHandle<FrameBuffer> source = graph.importResource("SceneMSAA", FrameBuffer.class,
+                    () -> renderFrameBufferMS);
+            FrameGraph.PassBuilder resolve = graph.addPass("ResolveMSAA", context -> runGraphPass(() -> {
+                renderer.copyFrameBuffer(context.get(source), context.get(resolved).getFrameBuffer(), true, true);
+            })).read(source).write(color).sideEffect();
+            if (depthTexture != null) {
+                resolve.write(depth);
+            }
+        }
         boolean graphOutput = false;
-        FilterChainState chain = new FilterChainState();
+        ResourceHandle<RenderTarget> scene = color;
         for (int i = 0; i <= lastFilterIndex; i++) {
             Filter filter = pipeline().get(i);
             if (!active(filter)) {
@@ -536,48 +534,69 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
                 continue;
             }
 
-            // Legacy adapters declare native input reads so its pooled allocation
-            // cannot be reused before the legacy filter has finished sampling it.
+            NormalInput normal = normals.get(filter);
+            List<ResourceHandle<FrameBuffer>> intermediates = new ArrayList<>();
             if (filter.getPostRenderPasses() != null) {
-                int passIndex = 0;
                 for (Filter.Pass filterPass : filter.getPostRenderPasses()) {
                     String passName = filterPass.name == null ? "Pass" : filterPass.name;
-                    String name = prefix + "/" + passIndex++ + ":" + passName;
+                    String name = prefix + "/" + intermediates.size() + ":" + passName;
                     ResourceHandle<FrameBuffer> target = graph.importResource(name, FrameBuffer.class,
-                        filterPass::getRenderFrameBuffer);
-                    graph.addPass(name, context -> runGraphPass(() -> {
-                        RenderTarget source = context.get(input);
-                        chain.texture = source.getColorTexture(0);
-                        chain.buffer = source.getFrameBuffer();
-                        context.get(target);
-                        renderFilterPass(renderer, chain, filter, filterPass);
-                    })).read(input).read(depth).write(target);
+                            filterPass::getRenderFrameBuffer);
+                    boolean needsDepth = filterPass.requiresDepthAsTexture();
+                    boolean needsColor = filterPass.requiresSceneAsTexture();
+                    boolean bindNormal = normal != null && intermediates.isEmpty();
+                    FrameGraph.PassBuilder pass = graph.addPass(name, context -> runGraphPass(() -> {
+                        if (bindNormal) {
+                            normal.bind.accept(context.get(normal.texture));
+                        }
+                        renderFilterPass(renderer, filter, filterPass, context.get(target),
+                                needsColor ? context.get(input).getColorTexture(0) : null,
+                                needsDepth ? context.get(depth) : null);
+                    })).write(target).sideEffect();
+                    if (needsColor) {
+                        pass.read(input);
+                    }
+                    if (needsDepth) {
+                        pass.read(depth);
+                    }
+                    if (normal != null) {
+                        pass.read(normal.texture);
+                    }
+                    // Legacy subpasses may sample earlier siblings through material bindings.
+                    for (ResourceHandle<FrameBuffer> prior : intermediates) {
+                        pass.read(prior);
+                    }
+                    intermediates.add(target);
                 }
             }
-            final int index = i;
-            if (i != lastFilterIndex) {
-                ResourceHandle<RenderTarget> output = graph.importResource(prefix + "/Color",
+            boolean needsDepth = filter.isRequiresDepthTexture();
+            boolean last = i == lastFilterIndex;
+            ResourceHandle<RenderTarget> next = last ? null : graph.importResource(prefix + "/Color",
                     RenderTarget.class, () -> RenderTarget.borrowed(
-                        filter.getRenderFrameBuffer(), filter.getRenderedTexture(), null));
-                graph.addPass(prefix, context -> runGraphPass(() -> {
-                    RenderTarget source = context.get(input);
-                    chain.texture = source.getColorTexture(0);
-                    chain.buffer = source.getFrameBuffer();
-                    context.get(output);
-                    renderFilter(renderer, sceneFb, chain, filter, index);
-                })).read(input).read(depth).write(output);
-                color = output;
-            } else {
-                ResourceHandle<FrameBuffer> output = graph.importResource(prefix + "/Output",
-                    FrameBuffer.class, () -> outputBuffer);
-                graph.addPass(prefix, context -> runGraphPass(() -> {
-                    RenderTarget source = context.get(input);
-                    chain.texture = source.getColorTexture(0);
-                    chain.buffer = source.getFrameBuffer();
-                    context.get(output);
-                    renderFilter(renderer, sceneFb, chain, filter, index);
-                })).read(input).read(depth).write(output);
+                            filter.getRenderFrameBuffer(), filter.getRenderedTexture(), null));
+            ResourceHandle<FrameBuffer> output = last ? graph.importResource(prefix + "/Output",
+                    FrameBuffer.class, () -> outputBuffer) : null;
+            FrameGraph.PassBuilder pass = graph.addPass(prefix, context -> runGraphPass(() -> {
+                if (normal != null && intermediates.isEmpty()) {
+                    normal.bind.accept(context.get(normal.texture));
+                }
+                renderFilter(renderer, context.get(scene).getFrameBuffer(), context.get(input), filter,
+                        last ? context.get(output) : context.get(next).getFrameBuffer(),
+                        needsDepth ? context.get(depth) : null);
+            })).read(input).write(last ? output : next).sideEffect();
+            if (input != scene) {
+                pass.read(scene);
             }
+            if (needsDepth) {
+                pass.read(depth);
+            }
+            if (normal != null) {
+                pass.read(normal.texture);
+            }
+            for (ResourceHandle<FrameBuffer> prior : intermediates) {
+                pass.read(prior);
+            }
+            color = next;
             graphOutput = false;
         }
         if (graphOutput) {
@@ -589,8 +608,8 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
                 FrameBuffer.class, () -> outputBuffer);
             graph.addPass("GraphFilters/Present", context -> runGraphPass(() -> {
                 drawGraphMaterial(graphCopyMaterial, context.get(result).getColorTexture(0),
-                    context.get(depth), context.get(output));
-            })).read(result).read(depth).write(output);
+                        null, context.get(output));
+            })).read(result).write(output);
         }
     }
 
@@ -639,7 +658,8 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         }
     }
 
-    private void renderFilterPass(Renderer r, FilterChainState chain, Filter filter, Filter.Pass pass) {
+    private void renderFilterPass(Renderer r, Filter filter, Filter.Pass pass, FrameBuffer output,
+            Texture2D color, Texture2D depthTexture) {
         if (!active(filter)) {
             return;
         }
@@ -650,17 +670,17 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         pass.beforeRender();
 
         // Set scene texture if required by the pass.
-        if (pass.requiresSceneAsTexture()) {
-            pass.getPassMaterial().setTexture("Texture", chain.texture);
-            if (chain.texture.getImage().getMultiSamples() > 1) {
-                pass.getPassMaterial().setInt("NumSamples", chain.texture.getImage().getMultiSamples());
+        if (color != null) {
+            pass.getPassMaterial().setTexture("Texture", color);
+            if (color.getImage().getMultiSamples() > 1) {
+                pass.getPassMaterial().setInt("NumSamples", color.getImage().getMultiSamples());
             } else {
                 pass.getPassMaterial().clearParam("NumSamples");
             }
         }
 
         // Set depth texture if required by the pass.
-        if (pass.requiresDepthAsTexture()) {
+        if (depthTexture != null) {
             pass.getPassMaterial().setTexture("DepthTexture", depthTexture);
             if (msDepth) {
                 pass.getPassMaterial().setInt("NumSamplesDepth", depthTexture.getImage().getMultiSamples());
@@ -668,11 +688,12 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
                 pass.getPassMaterial().clearParam("NumSamplesDepth");
             }
         }
-        renderProcessing(r, pass.getRenderFrameBuffer(), pass.getPassMaterial());
+        renderProcessing(r, output, pass.getPassMaterial());
     }
 
-    private void renderFilter(Renderer r, FrameBuffer sceneFb,
-            FilterChainState chain, Filter filter, int i) {
+    private void renderFilter(Renderer r, FrameBuffer sceneFb, RenderTarget input, Filter filter,
+            FrameBuffer output, Texture2D depthTexture) {
+        Texture2D color = input.getColorTexture(0);
         boolean msDepth = depthTexture != null && depthTexture.getImage().getMultiSamples() > 1;
         if (prof != null) {
             prof.spStep(SpStep.ProcPostFrame, FPP, filter.getName());
@@ -681,44 +702,43 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
             if (prof != null) {
                 prof.spStep(SpStep.ProcPostFrame, FPP, filter.getName(), "postFrame");
             }
-            filter.postFrame(renderManager, viewPort, chain.buffer, sceneFb);
+            filter.postFrame(renderManager, viewPort, input.getFrameBuffer(), sceneFb);
 
             Material mat = filter.getMaterial();
-            if (msDepth && filter.isRequiresDepthTexture()) {
+            if (depthTexture != null && mat.getMaterialDef().getMaterialParam("DepthTexture") != null
+                    && mat.getParamValue("DepthTexture") != depthTexture) {
+                filter.setDepthTexture(depthTexture);
+            }
+            if (msDepth) {
                 mat.setInt("NumSamplesDepth", depthTexture.getImage().getMultiSamples());
             }
             if (filter.isRequiresSceneTexture()) {
-                mat.setTexture("Texture", chain.texture);
-                if (chain.texture.getImage().getMultiSamples() > 1) {
-                    mat.setInt("NumSamples", chain.texture.getImage().getMultiSamples());
+                mat.setTexture("Texture", color);
+                if (color.getImage().getMultiSamples() > 1) {
+                    mat.setInt("NumSamples", color.getImage().getMultiSamples());
                 } else {
                     mat.clearParam("NumSamples");
                 }
             }
 
-            Texture sampledTexture = chain.texture;
+            Texture sampledTexture = color;
             Texture.MagFilter previousMag = sampledTexture.getMagFilter();
             Texture.MinFilter previousMin = sampledTexture.getMinFilter();
             boolean wantsBilinear = filter.isRequiresBilinear();
             if (wantsBilinear) {
-                chain.texture.setMagFilter(Texture.MagFilter.Bilinear);
-                chain.texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
+                color.setMagFilter(Texture.MagFilter.Bilinear);
+                color.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
             }
 
-            chain.buffer = outputBuffer;
-            if (i != lastFilterIndex) {
-                chain.buffer = filter.getRenderFrameBuffer();
-                chain.texture = filter.getRenderedTexture();
-            }
             if (prof != null) {
                 prof.spStep(SpStep.ProcPostFrame, FPP, filter.getName(), "render");
             }
             try {
-                renderProcessing(r, chain.buffer, mat);
+                renderProcessing(r, output, mat);
                 if (prof != null) {
                     prof.spStep(SpStep.ProcPostFrame, FPP, filter.getName(), "postFilter");
                 }
-                filter.postFilter(r, chain.buffer);
+                filter.postFilter(r, output);
             } finally {
                 // Restore the sampled input, which may belong to the graph's reusable pool.
                 if (wantsBilinear) {
@@ -743,13 +763,13 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
 
     @Override
     public void appendPostFramePasses(FrameGraph graph, ViewPort viewport) {
+        if (filterGraph != graph) {
+            normals.clear();
+            normalTargets.clear();
+        }
         filterGraph = graph;
         FrameBuffer sceneBuffer = renderFrameBuffer;
-        if (renderFrameBufferMS != null && !renderer.getCaps().contains(Caps.OpenGL32)) {
-            graph.addPass("ResolveMSAA", context -> runGraphPass(() -> {
-                renderer.copyFrameBuffer(renderFrameBufferMS, renderFrameBuffer, true, true);
-            })).sideEffect();
-        } else if (renderFrameBufferMS != null) {
+        if (renderFrameBufferMS != null && renderer.getCaps().contains(Caps.OpenGL32)) {
             sceneBuffer = renderFrameBufferMS;
         }
         appendFilterChain(graph, renderer, sceneBuffer);
@@ -885,6 +905,8 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
     @Override
     public void cleanup() {
         filterGraph = null;
+        normals.clear();
+        normalTargets.clear();
         if (viewPort != null) {
             // Reset FPP render state and restore the original framebuffer.
             restoreSceneCamera();
@@ -1066,6 +1088,8 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
     }
 
     private void cleanupFilterResources() {
+        normals.clear();
+        normalTargets.clear();
         for (Filter filter : filters.getArray()) {
             filter.cleanup(renderer);
         }

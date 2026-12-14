@@ -1,3 +1,25 @@
+## 2026-12-14 Material-owned SceneDepth and VT feedback
+
+Use the matching SDK IsOpaqueMasked editor. See
+[depth policy, measurements and remaining issues](docs/virtual-texturing/VT_IMPLEMENTATION.md).
+SceneDepth lives in each participating J3MD, including FoliagePBRLighting.
+No runtime technique injection or material path whitelist in DepthPrePass.
+The existing PBR color, GI and lightmap shader code is unchanged.
+ViewPort.setDepthPrePassMode(null) uses the active VT recommendation or
+the previous default. Disabled explicitly suppresses both depth paths.
+Keep world-position offsets, discard, time and instancing identical in
+custom depth and color techniques. Unsupported materials keep normal writes.
+
+The VT feedback ring owns at most three GPU copies and three decoder batches.
+Only the render thread mutates residency. Compact still uses the graphics
+queue. The filter graph shares scene color, depth and compatible normals.
+Verified the five modes with and without post effects in Forward and
+TiledDeferredGPU on Windows GL and Vulkan. TestVirtualTextures capture and
+TestVirtualTerrain passed. 117 targeted core, 18 VT, 2 plugin and 4 Vulkan
+readback tests passed. SDK editor checks were isolated, with no SDK build.
+Track GL upload churn, teleport latency and the isolated CPU spike noted
+in the measurements. Retest other GPUs and actual cold storage separately.
+
 ## 2026-12-14 VT feedback and atlas follow-up
 
 Pair engine `dcc6a2fc76fe` with SDK `747d015b2212`.

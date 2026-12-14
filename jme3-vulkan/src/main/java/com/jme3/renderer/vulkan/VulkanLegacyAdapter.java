@@ -3362,8 +3362,11 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         if (source == null || offset < 0 || size <= 0) {
             throw new IllegalArgumentException("Expected a source, nonnegative offset and positive snapshot size");
         }
-        suspend();
-        return device.requestBufferReadback(RGILegacyBuffer(source), offset, size);
+        return device.requestBufferReadback(() -> {
+            check();
+            suspend();
+            return RGILegacyBuffer(source);
+        }, offset, size);
     }
 
     @Override

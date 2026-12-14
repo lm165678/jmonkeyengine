@@ -12,6 +12,7 @@ import com.jme3.light.DirectionalLight;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.DepthPrePassMode;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.shape.Box;
 import com.jme3.scene.shape.Quad;
@@ -195,7 +196,16 @@ public final class TestVirtualTextures extends SimpleApplication {
         if (frames == (batches ? 1200 : 240)) {
             System.out.println(vt.statistics());
             boolean valid = capture == null && vt.isActive() && vt.uploadedPages() > 0 && vt.failedPages() == 0;
+            checkDepth(DepthPrePassMode.OpaqueAndMasked);
+            viewPort.setDepthPrePassMode(DepthPrePassMode.Disabled);
+            checkDepth(DepthPrePassMode.Disabled);
+            vt.park();
+            viewPort.setDepthPrePassMode(null);
+            checkDepth(DepthPrePassMode.Disabled);
+            vt.resume();
+            checkDepth(DepthPrePassMode.OpaqueAndMasked);
             vt.close();
+            checkDepth(DepthPrePassMode.Disabled);
             stop();
             if (memory.remaining() != (64L << 20) || batches && (batch != null || sectors < 2 || coverage != 1f)) {
                 throw new AssertionError("Incomplete partitioned capture or leaked atlas reservation");
@@ -203,6 +213,12 @@ public final class TestVirtualTextures extends SimpleApplication {
             if (!valid) {
                 throw new IllegalStateException("No VT pages loaded");
             }
+        }
+    }
+
+    private void checkDepth(DepthPrePassMode expected) {
+        if (viewPort.getDepthPrePassMode() != expected) {
+            throw new AssertionError("Expected depth policy " + expected);
         }
     }
 

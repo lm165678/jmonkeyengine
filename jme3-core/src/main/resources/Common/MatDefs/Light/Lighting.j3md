@@ -304,6 +304,30 @@ MaterialDef Phong Lighting {
         }
     }
 
+    Technique SceneDepth {
+        VertexShader GLSL330: Common/MatDefs/Depth/SceneDepth.vert
+        FragmentShader GLSL330: Common/MatDefs/Depth/SceneDepth.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            ViewProjectionMatrix
+            WorldViewMatrix
+            ViewMatrix
+        }
+
+        Defines {
+            NUM_BONES : NumberOfBones
+            INSTANCING : UseInstancing
+            NUM_MORPH_TARGETS : NumberOfMorphTargets
+            NUM_TARGETS_BUFFERS : NumberOfTargetsBuffers
+            DEPTH_MASK : AlphaDiscardThreshold
+            DEPTH_MATERIAL_COLORS : UseMaterialColors
+            DEPTH_DIFFUSE_MAP : DiffuseMap
+            DEPTH_ALPHA_MAP : AlphaMap
+            DEPTH_VERTEX_COLOR : UseVertexColor
+        }
+    }
+
     Technique PreShadow {
 
         VertexShader GLSL330 GLSL310 GLSL300 GLSL150 GLSL100:   Common/MatDefs/Shadow/PreShadow.vert

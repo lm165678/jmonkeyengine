@@ -108,6 +108,7 @@ public class RenderManager {
     private final java.util.Map<ViewPort, com.jme3.shadow.ShadowManager> shadowManagers = new java.util.IdentityHashMap<>();
     private com.jme3.shadow.ShadowManager currentShadows;
     private ViewPort currentViewPort;
+    private DepthPrePass forwardDepth;
     private final Vector2f giSpecularRoughness = new Vector2f();
 
     /** Internal terrain variant policy; captures keep their material settings. */
@@ -1432,7 +1433,17 @@ public class RenderManager {
             lightList = filteredLightList;
         }
 
-        renderGeometry(geom, lightList);
+        if (forwardDepth == null) {
+            renderGeometry(geom, lightList);
+        } else {
+            RenderState previous = forcedRenderState;
+            boolean overridden = forwardDepth.beginColor(this, geom);
+            try {
+                renderGeometry(geom, lightList);
+            } finally {
+                forwardDepth.endColor(this, previous, overridden);
+            }
+        }
     }
 
     /**
@@ -1931,8 +1942,12 @@ public class RenderManager {
             setCamera(camera, true, vp.getRenderTargetWidth(), vp.getRenderTargetHeight());
         }
         try {
+            if (bucket == Bucket.Opaque && flush && vp == currentViewPort) {
+                forwardDepth = vp.getDepthPrePass();
+            }
             queue.renderQueue(bucket, this, camera, flush);
         } finally {
+            forwardDepth = null;
             if (bucket == Bucket.Gui) {
                 setCamera(camera, false, vp.getRenderTargetWidth(), vp.getRenderTargetHeight());
             }
@@ -2304,6 +2319,7 @@ public class RenderManager {
             }
         }).sideEffect().after(sceneQueue);
         FrameGraph.PassBuilder opaquePipeline = graph.addExpansionPass("OpaquePipeline", current -> {
+            vp.beginDepthPrePass(this);
             current.addPass("BeginTemporalMain", context -> {
                 currentTemporal = vp.getTemporalScene();
                 var temporalPipeline = getPipeline(vp);
@@ -2316,6 +2332,10 @@ public class RenderManager {
             pipelines.appendPasses(current, vp);
         }).sideEffect().after(shadowAndPostQueue);
         FrameGraph.PassBuilder forwardAndBuckets = graph.addExpansionPass("ForwardAndBuckets", current -> {
+            DepthPrePass depthPass = vp.getDepthPrePass();
+            if (depthPass != null && !vp.getQueue().isQueueEmpty(Bucket.Opaque)) {
+                current.addPass("DepthPrePass", context -> depthPass.forward(this, vp)).sideEffect();
+            }
             if (prof != null) {
                 prof.vpStep(VpStep.FlushQueue, vp, null);
             }
@@ -2417,6 +2437,9 @@ public class RenderManager {
             if (skyRedirected[0]) {
                 vp.setOutputFrameBuffer(skyOriginalOutput[0]);
                 renderer.setFrameBuffer(skyOriginalOutput[0]);
+            }
+            if (vp.getDepthPrePass() != null) {
+                vp.getDepthPrePass().reset();
             }
             currentViewPort = previousViewPort;
             setForcedMaterial(previousMaterial);

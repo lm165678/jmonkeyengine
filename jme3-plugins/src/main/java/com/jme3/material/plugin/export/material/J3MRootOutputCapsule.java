@@ -58,6 +58,7 @@ public class J3MRootOutputCapsule extends J3MOutputCapsule {
     private String materialDef;
     // Indicates whether the material is transparent
     private Boolean isTransparent;
+    private String isOpaqueMasked;
     // Indicates whether the material receives shadows
     private Boolean receivesShadows;
 
@@ -79,6 +80,7 @@ public class J3MRootOutputCapsule extends J3MOutputCapsule {
     public void clear() {
         super.clear();
         isTransparent = null;
+        isOpaqueMasked = null;
         receivesShadows = null;
         name = "";
         materialDef = "";
@@ -104,6 +106,9 @@ public class J3MRootOutputCapsule extends J3MOutputCapsule {
     public void writeToStream(Writer out) throws IOException {
         out.write("Material " + name + " : " + materialDef + " {\n\n");
 
+        if (isOpaqueMasked != null) {
+            out.write("    IsOpaqueMasked " + isOpaqueMasked + "\n\n");
+        }
         if (isTransparent != null)
             out.write("    Transparent " + (isTransparent ? "On" : "Off") + "\n\n");
         if (receivesShadows != null)
@@ -125,6 +130,9 @@ public class J3MRootOutputCapsule extends J3MOutputCapsule {
         switch (name) {
             case "material_def":
                 materialDef = value;
+                break;
+            case "is_opaque_masked":
+                isOpaqueMasked = value;
                 break;
             case "name":
                 this.name = value;

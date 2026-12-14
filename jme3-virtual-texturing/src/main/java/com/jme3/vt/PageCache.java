@@ -153,6 +153,11 @@ final class PageCache {
     private final TreeMap<Integer, Asset[]> stacks = new TreeMap<>();
     private int firstStack = Integer.MAX_VALUE;
     private final Map<Integer, Slot> resident = new HashMap<>();
+    // A hit is valid only while the physical slot still names this virtual
+    // page. Collisions fall through to the authoritative residency map.
+    private final Slot[] recent = new Slot[4096];
+    private final java.util.function.IntConsumer feedbackRequest = this::requestPage;
+
     private final Map<Integer, Job> pending = new HashMap<>();
     private final Map<Integer, Integer> locked = new HashMap<>();
     private final Set<Integer> failed = new HashSet<>();
@@ -257,6 +262,10 @@ final class PageCache {
             graph.sceneTexture(preFrame, "VT/Pool" + index++, pool.texture);
         }
         graph.sceneTexture(preFrame, "VT/Table", table.texture);
+    }
+
+    FeedbackDecoder decoder() {
+        return new FeedbackDecoder(pages, assets, stacks);
     }
 
     void start() {
@@ -364,19 +373,21 @@ final class PageCache {
     }
 
     private void requestPage(int id) {
-        if (failed.contains(id)) {
-            return;
-        }
         requests++;
-        Slot slot = resident.get(id);
+        int index = id & (recent.length - 1);
+        Slot slot = recent[index];
+        if (slot == null || slot.page != id) {
+            slot = resident.get(id);
+            recent[index] = slot;
+        }
         if (slot != null) {
-            if (!slot.pinned && slot.used != frame && !locked.containsKey(id)) {
+            if (!slot.pinned && slot.used != frame && (locked.isEmpty() || !locked.containsKey(id))) {
                 slot.pool.touch(slot, frame);
             }
             return;
         }
         misses++;
-        if (pending.containsKey(id) || scratch.isEmpty()) {
+        if (scratch.isEmpty() || pending.containsKey(id) || failed.contains(id)) {
             return;
         }
         Asset asset = assets.floorEntry(id).getValue();
@@ -523,7 +534,7 @@ final class PageCache {
             asset.terrain.select(eye);
             asset.terrain.request(asset.base, this::request);
         }
-        feedback.collect(this::request);
+        feedback.collect(feedbackRequest);
         while (!encoding.isEmpty() && encoding.peek().transfer.isReady()) {
             Job job = encoding.remove();
             try (BufferReadback transfer = job.transfer) {

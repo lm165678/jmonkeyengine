@@ -10,6 +10,7 @@ import com.jme3.profile.AppProfiler;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.DepthPrePassMode;
 import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
@@ -54,7 +55,17 @@ import java.util.logging.Logger;
  * viewPort.removeProcessor(vt);
  * }</pre>
  */
-public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneInputs, AutoCloseable {
+public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneInputs,
+        DepthPrePassMode.Provider, AutoCloseable {
+    /**
+     * Recommends full masked depth only while the material replacements are live.
+     * See {@link ViewPort#setDepthPrePassMode} for overrides and restoration.
+     */
+    @Override
+    public DepthPrePassMode preferredDepthPrePass() {
+        return active && !parked && !capturing && !closed ? DepthPrePassMode.OpaqueAndMasked : null;
+    }
+
     private static final Logger LOG = Logger.getLogger(VirtualTextures.class.getName());
     private static final List<String> DEFINITIONS = Arrays.asList("Common/MatDefs/Light/PBRLighting.j3md",
             "Common/MatDefs/Light/Lighting.j3md", "Common/MatDefs/Misc/Unshaded.j3md",
@@ -381,7 +392,12 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
 
     private static boolean needsAlpha(Geometry geometry) {
         Material original = geometry.getMaterial();
-        return original.getParam("AlphaDiscardThreshold") != null || original.isTransparent()
+        for (com.jme3.material.MatParamOverride param : geometry.getWorldMatParamOverrides()) {
+            if (param.isEnabled() && param.getValue() != null && "AlphaDiscardThreshold".equals(param.getName())) {
+                return true;
+            }
+        }
+        return original.isAlphaDiscard() || original.getParam("AlphaDiscardThreshold") != null || original.isTransparent()
                 || geometry.getQueueBucket() == RenderQueue.Bucket.Transparent
                 || geometry.getQueueBucket() == RenderQueue.Bucket.Translucent;
     }
@@ -436,6 +452,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         }
         result.setName(original.getName());
         result.setTransparent(original.isTransparent());
+        result.setOpaqueMasked(original.getOpaqueMaskedOverride());
         result.setReceivesShadows(original.isReceivesShadows());
         result.getAdditionalRenderState().set(original.getAdditionalRenderState());
         return result;
@@ -494,7 +511,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         if (bindless) {
             cache.makeResident(rm.getRenderer());
         }
-        feedback = new Feedback(rm.getRenderer(), assets, cache.pages, compute);
+        feedback = new Feedback(rm.getRenderer(), assets, cache.pages, compute, cache.decoder());
         for (Material variant : materials()) {
             variant.setTexture("VtTable", cache.table.texture);
             variant.setBoolean("VtDirect", cache.table.direct);
@@ -968,7 +985,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
 
     public String statistics() {
         return "active=" + active + " materials=" + variants.size() + " lightmaps=" + lightmaps.size()
-                + " " + cache.stats();
+                + " " + cache.stats() + (feedback == null ? "" : feedback.statistics());
     }
 
     @Override

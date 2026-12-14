@@ -9,8 +9,6 @@ import com.jme3.renderer.Renderer;
 import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.renderer.framegraph.ResourceAccess;
 import com.jme3.shader.bufferobject.BufferObject;
-import com.jme3.util.BufferUtils;
-import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.function.IntConsumer;
 
@@ -24,10 +22,23 @@ final class Feedback {
     private final ArrayDeque<BufferReadback> pending = new ArrayDeque<>();
     private final Renderer renderer;
     private final Material compact;
-    private final ByteBuffer result;
+    private static final int SLOTS = 3;
+    private static final int MAX_REQUESTS = 8192;
+    private final ArrayDeque<BufferReadback> recycled = new ArrayDeque<>(SLOTS);
+    private final ArrayDeque<FeedbackDecoder.Batch> available = new ArrayDeque<>(SLOTS);
+    private final ArrayDeque<FeedbackDecoder.Batch> submitted = new ArrayDeque<>(SLOTS);
+    private final java.util.concurrent.ExecutorService worker =
+            java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+                Thread thread = new Thread(task, "VT feedback");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private final int bytes;
+    private long snapshots;
+    private long reuses;
     private final int words;
 
-    Feedback(Renderer renderer, AssetManager assets, int pages, boolean compute) {
+    Feedback(Renderer renderer, AssetManager assets, int pages, boolean compute, FeedbackDecoder decoder) {
         this.renderer = renderer;
         words = (pages + 31) / 32;
         flags.initializeEmpty(HEADER_BYTES + words * 128);
@@ -42,61 +53,80 @@ final class Feedback {
         } else {
             compact = null;
         }
-        result = BufferUtils.createByteBuffer(compact == null ? words * 128 : words * 4);
-    }
-
-    void collect(IntConsumer request) {
-        while (!pending.isEmpty() && pending.peek().isReady()) {
-            result.clear();
-            try (BufferReadback transfer = pending.remove()) {
-                transfer.read(result);
-            }
-            result.clear();
-            for (int i = 0; i < result.capacity() / 4; i++) {
-                int mask = result.getInt(4 * i);
-                if (compact == null) {
-                    if (mask != 0) {
-                        request.accept(i);
-                    }
-                } else {
-                    while (mask != 0) {
-                        request.accept(32 * i + Integer.numberOfTrailingZeros(mask));
-                        mask &= mask - 1;
-                    }
-                }
-            }
+        bytes = compact == null ? words * 128 : words * 4;
+        for (int i = 0; i < SLOTS; i++) {
+            available.add(decoder.new Batch(bytes, compact != null));
         }
     }
 
+    void collect(IntConsumer request) {
+        int budget = MAX_REQUESTS;
+        while (!submitted.isEmpty() && budget > 0) {
+            FeedbackDecoder.Batch batch = submitted.peek();
+            if (!batch.complete) {
+                break;
+            }
+            budget = batch.drain(request, budget);
+            if (!batch.complete) {
+                available.add(submitted.remove());
+            }
+        }
+        while (!available.isEmpty() && !pending.isEmpty() && pending.peek().isReady()) {
+            FeedbackDecoder.Batch batch = available.remove();
+            batch.input.clear();
+            pending.peek().read(batch.input);
+            recycled.add(pending.remove());
+            submitted.add(batch);
+            worker.execute(batch);
+        }
+    }
+
+    String statistics() {
+        return " feedbackCopies=" + snapshots + " reusedCopies=" + reuses;
+    }
+
     void append(FrameGraph graph, RenderManager manager) {
+        if (pending.size() >= SLOTS) {
+            // Preserve accumulated flags until a slot becomes available.
+            return;
+        }
         var source = graph.importResource("VT/Requests", BufferObject.class, () -> flags);
         if (compact != null) {
             var packed = graph.importResource("VT/Bitset", BufferObject.class, () -> bits);
-            graph.addPass("VT/Compact", context -> reduce(manager))
+            graph.addPass("VT/Compact", context -> {
+                context.get(source);
+                context.get(packed);
+                reduce(manager);
+            })
                     .write(source, ResourceAccess.STORAGE_BUFFER)
                     .write(packed, ResourceAccess.STORAGE_BUFFER)
                     .sideEffect();
-            graph.addPass("VT/Readback", context -> snapshot())
-                    .read(source, ResourceAccess.STORAGE_BUFFER)
+            graph.addPass("VT/Readback", context -> {
+                context.get(packed);
+                snapshot();
+            })
                     .read(packed, ResourceAccess.BUFFER_TRANSFER)
                     .sideEffect();
         } else {
-            graph.addPass("VT/Readback", context -> capture(manager))
+            graph.addPass("VT/Readback", context -> {
+                context.get(source);
+                capture(manager);
+            })
                     .read(source, ResourceAccess.BUFFER_TRANSFER)
                     .sideEffect();
         }
     }
 
     private void reduce(RenderManager manager) {
-        if (pending.size() < 3) {
-            // Fragment writes in the ordinary buckets precede this subgraph.
-            renderer.memoryBarrier(0x2000);
+        if (pending.size() < SLOTS) {
             compact.dispatchCompute(manager, (words + 63) / 64, 1, 1);
         }
     }
 
     void capture(RenderManager manager) {
         if (compact != null) {
+            // Outside the graph there is no automatic STORAGE_BUFFER barrier.
+            renderer.resourceBarrier(com.jme3.renderer.rgi.RGIBarrier.STORAGE_BUFFER);
             reduce(manager);
         }
         renderer.memoryBarrier(0x2200);
@@ -104,11 +134,20 @@ final class Feedback {
     }
 
     private void snapshot() {
-        if (pending.size() >= 3) {
+        if (pending.size() >= SLOTS) {
             return;
         }
-        pending.add(renderer.requestBufferReadback(compact == null ? flags : bits,
-                compact == null ? HEADER_BYTES : 0, result.capacity()));
+        if (!recycled.isEmpty() && recycled.peek().resubmit()) {
+            pending.add(recycled.remove());
+            reuses++;
+        } else {
+            if (!recycled.isEmpty()) {
+                recycled.remove().close();
+            }
+            pending.add(renderer.requestBufferReadback(compact == null ? flags : bits,
+                    compact == null ? HEADER_BYTES : 0, bytes));
+        }
+        snapshots++;
         if (compact == null) {
             // Only the phase changes in the zeroed CPU mirror. Advance it after
             // recording a snapshot, never when the readback queue is full.
@@ -124,6 +163,11 @@ final class Feedback {
             transfer.close();
         }
         pending.clear();
+        worker.shutdownNow();
+        for (BufferReadback transfer : recycled) {
+            transfer.close();
+        }
+        recycled.clear();
         renderer.deleteBuffer(flags);
         if (compact != null) {
             renderer.deleteBuffer(bits);

@@ -10,6 +10,21 @@ import static org.junit.Assert.assertThrows;
 
 public class VulkanBufferReadbackTest {
     @Test
+    public void reuseRequiresCompletedCommandsAndLiveTicket() {
+        AtomicInteger pending = new AtomicInteger(1);
+        AtomicInteger releases = new AtomicInteger();
+        VulkanBufferReadback ticket = new VulkanBufferReadback(4, () -> true, () -> pending.get() == 0,
+                bytes -> bytes.putInt(7), releases::incrementAndGet, pending::incrementAndGet);
+        assertThrows(IllegalStateException.class, ticket::resubmit);
+        pending.set(0);
+        org.junit.Assert.assertTrue(ticket.resubmit());
+        assertFalse(ticket.isReady());
+        ticket.close();
+        assertThrows(IllegalStateException.class, ticket::resubmit);
+        assertEquals(1, releases.get());
+    }
+
+    @Test
     public void pendingReadDoesNotCopyAndCloseReleasesOnce() {
         AtomicInteger copies = new AtomicInteger();
         AtomicInteger releases = new AtomicInteger();

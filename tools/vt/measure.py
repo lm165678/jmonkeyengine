@@ -45,7 +45,7 @@ def change(text, before, after):
     return text.replace(before, after)
 
 
-def prepare(directory, scene):
+def prepare(directory, scene, prepass, hiz):
     # Compile an isolated copy. No hooks or timing branches in the shipped renderer.
     job = (ROOT / "tools/rgi/RgiSceneBenchmark.java").read_text(encoding="utf-8")
     job = change(job, "private int frame;", """private int frame;
@@ -90,6 +90,13 @@ def prepare(directory, scene):
             original.setFloat("AlphaDiscardThreshold", .25f);
         }""")
     start = "int motionFrame = wallWarmupDone ? frame : wallWarmupFrames;"
+    if prepass:
+        job = change(job, start, f"viewPort.setDepthPrePassMode(com.jme3.renderer.DepthPrePassMode.{prepass});\n        " + start)
+    if hiz:
+        job = change(job, start, """if (frame == 4) {
+            ((com.jme3.renderer.gpuscene.GpuScenePipeline) renderManager.getPipeline(viewPort)).setOcclusionCulling(true);
+        }
+        """ + start)
     job = change(job, start, start + """
         int n = frame - WARMUP;
         boolean warm = Boolean.getBoolean("prewarm");
@@ -279,6 +286,8 @@ def main():
     parser.add_argument("--mode", choices=["off", "cpu", "compute"], default="compute")
     parser.add_argument("--model", default="Unshaded", choices=["Unshaded", "PBRLighting", "Lighting"])
     parser.add_argument("--path", default="Forward")
+    parser.add_argument("--prepass", choices=["Disabled", "OccludersOnly", "OpaqueOnly", "MaskedOnly", "OpaqueAndMasked"])
+    parser.add_argument("--hiz", action="store_true")
     parser.add_argument("--first-use", action="store_true")
     parser.add_argument("--mask", action="store_true")
     parser.add_argument("--alpha-bucket", choices=["Transparent", "Translucent"],
@@ -318,7 +327,7 @@ def main():
         parser.error("--freeze-reports needs --scene, --fixed, compute feedback and 300+ warmup frames")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    prepare(out, args.scene)
+    prepare(out, args.scene, args.prepass, args.hiz)
     if args.freeze_reports:
         # Override just the diagnostic classpath. The low bits still rotate
         # through all sample positions. Keep lookup, shading and dispatch active.

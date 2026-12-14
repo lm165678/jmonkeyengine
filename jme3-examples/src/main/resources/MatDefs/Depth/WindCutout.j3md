@@ -1,0 +1,31 @@
+MaterialDef WindCutout {
+    MaterialParameters {
+        Float Wind : 0.2
+    }
+
+    Technique {
+        VertexShader GLSL330: MatDefs/Depth/WindCutout.vert
+        FragmentShader GLSL330: MatDefs/Depth/WindCutout.frag
+
+        WorldParameters {
+            Time
+            WorldMatrix
+            ViewProjectionMatrix
+        }
+    }
+
+    Technique SceneDepth {
+        VertexShader GLSL330: MatDefs/Depth/WindCutout.vert
+        FragmentShader GLSL330: MatDefs/Depth/WindCutout.frag
+
+        WorldParameters {
+            Time
+            WorldMatrix
+            ViewProjectionMatrix
+        }
+
+        Defines {
+            DEPTH_ONLY
+        }
+    }
+}

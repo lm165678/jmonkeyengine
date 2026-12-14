@@ -3283,14 +3283,32 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
     }
 
     /** Copy a snapshot now; normal frame submission advances its nonblocking ticket. */
-    com.jme3.renderer.BufferReadback requestBufferReadback(RGIBuffer resource, long offset, int size) {
+    com.jme3.renderer.BufferReadback requestBufferReadback(java.util.function.Supplier<RGIBuffer> resource,
+            long offset, int size) {
+        Buffer source = own(resource.get(), Buffer.class);
         outsidePass();
-        Buffer source = own(resource, Buffer.class);
         if (offset < 0 || size <= 0 || offset > source.size - (long) size) {
             throw new IllegalArgumentException("Buffer snapshot exceeds allocation");
         }
         Buffer snapshot = allocateBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
         track(snapshot);
+        try {
+            long[] prefix = {recordSnapshot(source, snapshot, offset, size)};
+            return new VulkanBufferReadback(size, () -> !closed && commandQueue.isHealthy(),
+                    () -> commandQueue.isPrefixComplete(prefix[0]),
+                    destination -> copyCompletedBuffer(snapshot, destination), () -> retireBufferSnapshot(snapshot),
+                    () -> prefix[0] = recordSnapshot(own(resource.get(), Buffer.class), snapshot, offset, size));
+        } catch (RuntimeException | Error failure) {
+            releaseTemporary(snapshot, failure);
+            throw failure;
+        }
+    }
+
+    private long recordSnapshot(Buffer source, Buffer snapshot, long offset, int size) {
+        outsidePass();
+        if (offset > source.size - (long) size) {
+            throw new IllegalArgumentException("Buffer snapshot exceeds resized allocation");
+        }
         try (MemoryStack stack = deviceStack.push()) {
             record();
             VkBufferMemoryBarrier.Buffer before = VkBufferMemoryBarrier.calloc(1, stack);
@@ -3315,13 +3333,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                     .buffer(snapshot.buffer).offset(0).size(size);
             vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT, 0, null, after, null);
-            long prefix = commandQueue.currentPrefix();
-            return new VulkanBufferReadback(size, () -> !closed && commandQueue.isHealthy(),
-                    () -> commandQueue.isPrefixComplete(prefix),
-                    destination -> copyCompletedBuffer(snapshot, destination), () -> retireBufferSnapshot(snapshot));
-        } catch (RuntimeException | Error failure) {
-            releaseTemporary(snapshot, failure);
-            throw failure;
+            return commandQueue.currentPrefix();
         }
     }
 

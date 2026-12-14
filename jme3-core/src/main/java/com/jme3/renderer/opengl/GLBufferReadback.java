@@ -8,6 +8,11 @@ import java.nio.IntBuffer;
 /** Context-owned GPU copy plus fence; no polling call waits. */
 final class GLBufferReadback implements BufferReadback {
     private final GL gl;
+    private final GL3 gl3;
+    private final com.jme3.shader.bufferobject.BufferObject source;
+    private final long offset;
+    private final Runnable barrier;
+    private final Thread thread = Thread.currentThread();
     private final GLExt ext;
     private final int size;
     private final IntBuffer scratch = BufferUtils.createIntBuffer(16);
@@ -16,26 +21,53 @@ final class GLBufferReadback implements BufferReadback {
     private boolean closed;
     private final java.util.Set<GLBufferReadback> owner;
 
-    GLBufferReadback(GL gl, GL3 gl3, GLExt ext, int source, long offset, int size,
-            java.util.Set<GLBufferReadback> owner) {
+    GLBufferReadback(GL gl, GL3 gl3, GLExt ext, com.jme3.shader.bufferobject.BufferObject source,
+            long offset, int size, java.util.Set<GLBufferReadback> owner, Runnable barrier) {
         this.gl = gl;
+        this.gl3 = gl3;
+        this.source = source;
+        this.offset = offset;
+        this.barrier = barrier;
         this.ext = ext;
         this.size = size;
         this.owner = owner;
+        submit();
+    }
+
+    @Override
+    public boolean resubmit() {
+        if (Thread.currentThread() != thread || !isReady()) {
+            throw new IllegalStateException("Only a completed snapshot on its owner thread can be reused");
+        }
+        if (source.getId() < 0) {
+            throw new IllegalStateException("Snapshot source was deleted");
+        }
+        barrier.run();
+        ext.glDeleteSync(fence);
+        fence = null;
+        submit();
+        return true;
+    }
+
+    private void submit() {
         int previousRead = binding(0x8F36);
         int previousWrite = binding(0x8F37);
         try {
-            gl.glBindBuffer(0x8F36, source);
+            gl.glBindBuffer(0x8F36, source.getId());
             long capacity = gl3.glGetBufferParameter(0x8F36, 0x8764);
             if (offset > capacity || size > capacity - offset) {
                 throw new IllegalArgumentException("Snapshot exceeds source storage");
             }
-            scratch.clear();
-            scratch.limit(1);
-            gl.glGenBuffers(scratch);
-            buffer = scratch.get(0);
-            gl.glBindBuffer(0x8F37, buffer);
-            gl.glBufferData(0x8F37, size, 0x88E1);
+            if (buffer == 0) {
+                scratch.clear();
+                scratch.limit(1);
+                gl.glGenBuffers(scratch);
+                buffer = scratch.get(0);
+                gl.glBindBuffer(0x8F37, buffer);
+                gl.glBufferData(0x8F37, size, 0x88E1);
+            } else {
+                gl.glBindBuffer(0x8F37, buffer);
+            }
             gl3.glCopyBufferSubData(0x8F36, 0x8F37, offset, 0, size);
             fence = ext.glFenceSync(0x9117, 0);
         } catch (RuntimeException failure) {

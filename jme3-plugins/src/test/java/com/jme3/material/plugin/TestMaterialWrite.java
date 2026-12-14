@@ -64,6 +64,37 @@ public class TestMaterialWrite {
     }
 
     @Test
+    public void testOpaqueMaskedOverrides() throws IOException {
+        Material material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
+        material.setName("Cutout");
+        material.setFloat("AlphaDiscardThreshold", 0.4f);
+        assertTrue(material.isOpaqueMasked());
+        material.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Alpha);
+        assertTrue(!material.isOpaqueMasked());
+        material.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Off);
+        for (Boolean marker : new Boolean[]{false, true, null}) {
+            material.setOpaqueMasked(marker);
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            new J3MExporter().save(material, text);
+            Material loaded = (Material) new J3MLoader().load(new AssetInfo(assetManager, new com.jme3.asset.MaterialKey("test.j3m")) {
+                @Override
+                public InputStream openStream() {
+                    return new ByteArrayInputStream(text.toByteArray());
+                }
+            });
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            new com.jme3.export.binary.BinaryExporter().save(material, bytes);
+            com.jme3.export.binary.BinaryImporter importer = new com.jme3.export.binary.BinaryImporter();
+            importer.setAssetManager(assetManager);
+            Material binary = (Material) importer.load(new ByteArrayInputStream(bytes.toByteArray()));
+            for (Material copy : new Material[]{loaded, binary, material.clone()}) {
+                org.junit.jupiter.api.Assertions.assertEquals(marker, copy.getOpaqueMaskedOverride());
+                org.junit.jupiter.api.Assertions.assertEquals(!Boolean.FALSE.equals(marker), copy.isOpaqueMasked());
+            }
+        }
+    }
+
+    @Test
     public void testWriteMat() throws Exception {
         Material mat = new Material(assetManager, "Common/MatDefs/Light/Lighting.j3md");
         mat.setName("TestMaterial");

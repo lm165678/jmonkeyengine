@@ -110,22 +110,14 @@ public class SSAOFilter extends Filter {
     @Override
     public void appendPostQueuePasses(com.jme3.renderer.framegraph.FrameGraph graph, RenderQueue queue) {
         if (!approximateNormals) {
-            graph.addPass("PreNormalPass/Prepare", context -> {
-                renderManager.getRenderer().setFrameBuffer(normalPass.getRenderFrameBuffer());
-                renderManager.getRenderer().clearBuffers(true, true, true);
-                renderManager.setForcedTechnique("PreNormalPass");
-            }).sideEffect();
-            renderManager.appendQueuePasses(graph, viewPort, false);
-            graph.addPass("PreNormalPass/Restore", context -> {
-                renderManager.setForcedTechnique(null);
-                renderManager.getRenderer().setFrameBuffer(viewPort.getOutputFrameBuffer());
-            }).sideEffect();
+            requestSceneNormals(graph, normalPass, texture -> ssaoMat.setTexture("Normals", texture));
         }
     }
 
     @Override
     protected void postQueue(RenderQueue queue) {
-        if(!approximateNormals) {
+        if (!approximateNormals) {
+            ssaoMat.setTexture("Normals", normalPass.getRenderedTexture());
             Renderer r = renderManager.getRenderer();
             r.setFrameBuffer(normalPass.getRenderFrameBuffer());
             renderManager.getRenderer().clearBuffers(true, true, true);
@@ -299,8 +291,18 @@ public class SSAOFilter extends Filter {
 
     /**
      * Sets whether to use approximate normals for the SSAO calculation.
-     * If `true`, normals are derived from the depth buffer. If `false`, a separate
-     * normal pass is rendered.
+     * If true, reconstruct normals from the scene depth. Otherwise (default),
+     * request view-space normals shared with compatible filters in this graph.
+     * This does not request another scene depth pass.
+     * <pre>{@code
+     * // 第一步：将 SSAO 加入滤镜链，默认按分辨率共享法线。
+     * SSAOFilter ao = new SSAOFilter();
+     * processor.addFilter(ao);
+     * // 第二步：在渲染线程的帧间切换为深度重建。其他滤镜仍可请求法线。
+     * ao.setApproximateNormals(true);
+     * // 第三步：恢复共享的法线绘制。
+     * ao.setApproximateNormals(false);
+     * }</pre>
      *
      * @param approximateNormals `true` to use approximate normals, `false` to use a normal pass.
      */

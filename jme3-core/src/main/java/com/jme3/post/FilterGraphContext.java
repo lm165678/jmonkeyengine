@@ -156,13 +156,17 @@ public final class FilterGraphContext {
         if (input == output || bindings.containsValue(output)) {
             throw new IllegalArgumentException("Use a separate output, not texture feedback");
         }
+        boolean needsDepth = material.getMaterialDef().getMaterialParam("DepthTexture") != null;
         FrameGraph.PassBuilder pass = graph.addPass(name(local), context -> {
             for (java.util.Map.Entry<String, ResourceHandle<RenderTarget>> entry : bindings.entrySet()) {
                 material.setTexture(entry.getKey(), context.get(entry.getValue()).getColorTexture(0));
             }
             processor.drawGraphMaterial(material, context.get(input).getColorTexture(0),
-                context.get(depth), context.get(output).getFrameBuffer());
-        }).read(input).read(depth).write(output);
+                needsDepth ? context.get(depth) : null, context.get(output).getFrameBuffer());
+        }).read(input).write(output);
+        if (needsDepth) {
+            pass.read(depth);
+        }
         for (ResourceHandle<RenderTarget> handle : bindings.values()) {
             pass.read(handle);
         }

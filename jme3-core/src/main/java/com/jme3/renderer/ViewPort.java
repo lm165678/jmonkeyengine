@@ -68,6 +68,78 @@ import com.jme3.util.SafeArrayList;
  * @see Camera
  */
 public class ViewPort {
+    private DepthPrePassMode depthMode;
+    private DepthPrePass depthPass;
+
+    /**
+     * Selects the opaque depth policy on the render thread between frames.
+     * Null restores automatic selection. An active virtual texture session
+     * recommends OpaqueAndMasked, otherwise the default is Disabled.
+     * Unsupported shaders and nonstandard depth states retain normal writes.
+     * Each participating .j3md must declare a SceneDepth technique whose
+     * world-position offset, skinning, time and discard rules match its
+     * color technique. Shadow bias is not appropriate here. A material's
+     * IsOpaqueMasked hint only selects a group. It cannot provide a missing
+     * shader. See the WindCutout material in TestDepthPrePass.
+     * OccludersOnly requires GPU Scene. Its legacy occlusion switch is
+     * independent when no viewport mode is specified.
+     * <pre>{@code
+     * // 第一步：在 .j3md 的 Technique SceneDepth 中复用颜色阶段的顶点偏移与裁剪。
+     * // 第二步：在视口渲染前选择包含裁剪材质的深度预绘制。
+     * viewPort.setDepthPrePassMode(DepthPrePassMode.OpaqueAndMasked);
+     * // 第三步：即使启用 VT，也可以显式关闭。
+     * viewPort.setDepthPrePassMode(DepthPrePassMode.Disabled);
+     * // 第四步：恢复自动选择，关闭 VT 后自动回到普通模式。
+     * viewPort.setDepthPrePassMode(null);
+     * }</pre>
+     * @param mode explicit policy or null
+     */
+    public void setDepthPrePassMode(DepthPrePassMode mode) {
+        depthMode = mode;
+    }
+
+    /** @return the effective depth mode, including active processor defaults */
+    public DepthPrePassMode getDepthPrePassMode() {
+        if (depthMode != null) {
+            return depthMode;
+        }
+        for (SceneProcessor processor : processors.getArray()) {
+            if (processor instanceof DepthPrePassMode.Provider) {
+                DepthPrePassMode preferred = ((DepthPrePassMode.Provider) processor).preferredDepthPrePass();
+                if (preferred != null) {
+                    return preferred;
+                }
+            }
+        }
+        return DepthPrePassMode.Disabled;
+    }
+
+    /** @return whether the application explicitly suppressed even the GPU Scene prepass */
+    public boolean isDepthPrePassDisabled() {
+        return depthMode == DepthPrePassMode.Disabled;
+    }
+
+    void beginDepthPrePass(RenderManager manager) {
+        DepthPrePassMode mode = getDepthPrePassMode();
+        if (depthPass != null) {
+            depthPass.reset();
+        }
+        if ((mode == DepthPrePassMode.OpaqueOnly || mode == DepthPrePassMode.MaskedOnly
+                || mode == DepthPrePassMode.OpaqueAndMasked)
+                && !isEnvironmentCapture() && manager.getForcedMaterial() == null
+                && manager.getForcedTechnique() == null && manager.getForcedRenderState() == null
+                && manager.getClass() == RenderManager.class) {
+            if (depthPass == null) {
+                depthPass = new DepthPrePass();
+            }
+            depthPass.mode = mode;
+        }
+    }
+
+    /** @return current frame's full-depth coordinator or null outside its scope */
+    public DepthPrePass getDepthPrePass() {
+        return depthPass == null || depthPass.mode == null ? null : depthPass;
+    }
     private boolean environmentCapture;
     private boolean environmentBackgroundOverride;
     private Spatial environmentBackground;

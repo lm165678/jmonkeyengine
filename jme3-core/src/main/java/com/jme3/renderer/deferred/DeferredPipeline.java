@@ -431,10 +431,36 @@ public final class DeferredPipeline implements OpaquePipeline {
             }
             selected.geometries.add(geometry);
         }
-        for (int i = 0; i < batchCount; i++) {
-            appendBatch(batches.get(i), i);
+        com.jme3.renderer.DepthPrePass depthPass = vp.getDepthPrePass();
+        ResourceHandle<FrameBuffer> sharedDepth = null;
+        ResourceHandle<RenderTarget> commonDepth = null;
+        if (depthPass != null && batchCount > 0) {
+            depthPass.preserveDeferredDepth();
         }
-        graph.addScenePass("ForwardFallbackQueue", context -> {
+        if (depthPass != null && depthPass.pyramidSource() != null) {
+            sharedDepth = graph.importResource("SceneDepth/HiZ", FrameBuffer.class, depthPass::pyramidSource);
+        } else if (depthPass != null && batchCount > 1) {
+            // Separate lighting scopes must agree on visibility. Keep the
+            // prepass immutable while each batch writes its own attachments.
+            ResourceHandle<RenderTarget> sceneDepth = graph.createResource("SceneDepth",
+                    new RenderTargetDefinition(1f, 1, Image.Format.Depth24));
+            int count = batchCount;
+            graph.addPass("DepthPrePass", context -> {
+                renderer.setFrameBuffer(context.get(sceneDepth).getFrameBuffer());
+                renderer.clearBuffers(false, true, false);
+                rm.setCamera(frame.camera(), false);
+                for (int i = 0; i < count; i++) {
+                    for (Geometry geometry : batches.get(i).geometries) {
+                        depthPass.draw(rm, geometry);
+                    }
+                }
+            }).write(sceneDepth);
+            commonDepth = sceneDepth;
+        }
+        for (int i = 0; i < batchCount; i++) {
+            appendBatch(batches.get(i), i, sharedDepth, commonDepth);
+        }
+        graph.addPass("ForwardFallbackQueue", context -> {
             opaque.clear();
             for (Geometry geometry : forward) {
                 opaque.add(geometry);
@@ -443,7 +469,8 @@ public final class DeferredPipeline implements OpaquePipeline {
         }).sideEffect();
     }
 
-    private void appendBatch(DeferredBatch batch, int index) {
+    private void appendBatch(DeferredBatch batch, int index, ResourceHandle<FrameBuffer> sharedDepth,
+            ResourceHandle<RenderTarget> commonDepth) {
         String name = "Batch[" + index + "]/";
         boolean[] ready = {false};
         boolean temporal = vp.getTemporalScene() != null && vp.getTemporalScene().isGBufferPass();
@@ -462,8 +489,10 @@ public final class DeferredPipeline implements OpaquePipeline {
             colors[5] = temporal ? Image.Format.RGBA16F : Image.Format.RGBA8;
             colors[6] = Image.Format.RGBA32F;
         }
-        ResourceHandle<RenderTarget> surfaces = graph.createResource(name + "GBuffer",
+        com.jme3.renderer.DepthPrePass depthPass = vp.getDepthPrePass();
+        ResourceHandle<RenderTarget> target = graph.createResource(name + (depthPass == null ? "GBuffer" : "SceneDepth"),
             new RenderTargetDefinition(1f, 1, Image.Format.Depth24, colors));
+        ResourceHandle<RenderTarget> surfaces = depthPass == null ? target : graph.nextVersion(name + "GBuffer", target);
         ResourceHandle<FrameBuffer> output = graph.importResource(name + "Output",
             FrameBuffer.class, () -> vp.getOutputFrameBuffer());
         graph.addPass(name + "LightCulling", context -> {
@@ -478,6 +507,34 @@ public final class DeferredPipeline implements OpaquePipeline {
                 forward.addAll(batch.geometries);
             }
         }).sideEffect();
+        if (depthPass != null) {
+            String pass = sharedDepth == null && commonDepth == null ? "DepthPrePass" : "LoadSceneDepth";
+            FrameGraph.PassBuilder prepare = graph.addPass(name + pass, context -> {
+                if (!ready[0]) {
+                    return;
+                }
+                FrameBuffer buffer = context.get(target).getFrameBuffer();
+                if (sharedDepth != null) {
+                    renderer.copyFrameBuffer(context.get(sharedDepth), buffer, false, true);
+                } else if (commonDepth != null) {
+                    renderer.copyFrameBuffer(context.get(commonDepth).getFrameBuffer(), buffer, false, true);
+                } else {
+                    renderer.setFrameBuffer(buffer);
+                    renderer.clearBuffers(false, true, false);
+                    rm.setCamera(frame.camera(), false);
+                    for (Geometry geometry : batch.geometries) {
+                        depthPass.draw(rm, geometry);
+                    }
+                }
+            }).write(target);
+            if (sharedDepth != null) {
+                prepare.read(sharedDepth);
+            } else if (commonDepth != null) {
+                prepare.read(commonDepth);
+            }
+        }
+        // nextVersion orders attachment loads. A read here would instead mean sampling
+        // a texture while rendering to it, which is invalid on both backends.
         graph.addScenePass(name + "GBuffer", context -> {
             if (ready[0]) {
                 frame.resources.borrowTargets(context.get(surfaces), temporal);

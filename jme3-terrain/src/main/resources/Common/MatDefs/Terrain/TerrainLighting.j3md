@@ -246,6 +246,15 @@ MaterialDef Terrain Lighting {
     }
 
 
+    Technique SceneDepth {
+        VertexShader GLSL330: Common/MatDefs/Depth/SceneDepth.vert
+        FragmentShader GLSL330: Common/MatDefs/Depth/SceneDepth.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+        }
+    }
+
     Technique PreShadow {
 
         VertexShader   GLSL300 GLSL150 GLSL100:   Common/MatDefs/Shadow/PreShadow.vert

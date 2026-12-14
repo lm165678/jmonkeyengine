@@ -5034,7 +5034,8 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
             throw new IllegalArgumentException("Invalid GPU snapshot source/range");
         }
         RGIMemoryBarrier(0x200);
-        GLBufferReadback request = new GLBufferReadback(gl, gl3, glext, source.getId(), offset, size, bufferReadbacks);
+        GLBufferReadback request = new GLBufferReadback(gl, gl3, glext, source, offset, size,
+                bufferReadbacks, () -> RGIMemoryBarrier(0x200));
         bufferReadbacks.add(request);
         return request;
     }

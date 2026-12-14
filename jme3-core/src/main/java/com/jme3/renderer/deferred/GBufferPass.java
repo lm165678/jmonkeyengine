@@ -71,7 +71,8 @@ final class GBufferPass implements DeferredPass {
         try {
             renderer.setFrameBuffer(frame.resources.gbuffer);
             renderer.setBackgroundColor(ColorRGBA.BlackNoAlpha);
-            renderer.clearBuffers(true, true, true);
+            com.jme3.renderer.DepthPrePass depthPass = frame.viewport.getDepthPrePass();
+            renderer.clearBuffers(true, depthPass == null, true);
             rm.setCamera(camera, false);
             rm.setForcedTechnique("GBuffer");
             if (probeGi != null) {
@@ -100,6 +101,8 @@ final class GBufferPass implements DeferredPass {
                     giInLighting.setEnabled(probeGi.includes(geometry));
                 }
                 boolean direct = frame.batch.directShadowId != null && geometry.getResidentDirectLightmap() != null;
+                com.jme3.material.RenderState oldState = rm.getForcedRenderState();
+                boolean overridden = depthPass != null && depthPass.beginColor(rm, geometry);
                 try {
                     if (direct) {
                         // Forced capture techniques suppress normal shadow and Lightmap bindings.
@@ -109,6 +112,9 @@ final class GBufferPass implements DeferredPass {
                     }
                     rm.renderGeometry(geometry);
                 } finally {
+                    if (depthPass != null) {
+                        depthPass.endColor(rm, oldState, overridden);
+                    }
                     if (direct) {
                         rm.setForcedTechnique("GBuffer");
                     }

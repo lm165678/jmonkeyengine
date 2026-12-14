@@ -14,10 +14,17 @@ final class VulkanBufferReadback implements BufferReadback {
     private final BooleanSupplier ready;
     private final Consumer<ByteBuffer> copy;
     private final Runnable release;
+    private final Runnable repeat;
     private boolean closed;
 
     VulkanBufferReadback(int size, BooleanSupplier valid, BooleanSupplier ready,
             Consumer<ByteBuffer> copy, Runnable release) {
+        this(size, valid, ready, copy, release, null);
+    }
+
+    VulkanBufferReadback(int size, BooleanSupplier valid, BooleanSupplier ready,
+            Consumer<ByteBuffer> copy, Runnable release, Runnable repeat) {
+        this.repeat = repeat;
         this.size = size;
         this.valid = valid;
         this.ready = ready;
@@ -52,6 +59,18 @@ final class VulkanBufferReadback implements BufferReadback {
         ByteBuffer range = destination.duplicate();
         range.limit(range.position() + size);
         copy.accept(range);
+    }
+
+    @Override
+    public boolean resubmit() {
+        if (repeat == null) {
+            return false;
+        }
+        if (!isReady()) {
+            throw new IllegalStateException("Snapshot is still pending");
+        }
+        repeat.run();
+        return true;
     }
 
     @Override

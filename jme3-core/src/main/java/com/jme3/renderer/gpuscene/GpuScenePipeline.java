@@ -168,6 +168,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             // Each render pass selects its own active technique.
             com.jme3.util.ListMap<String, com.jme3.material.MatParam> values = material.getParamsMap();
             if (snapshot.isTransparent() != material.isTransparent()
+                    || !Objects.equals(snapshot.getOpaqueMaskedOverride(), material.getOpaqueMaskedOverride())
                     || snapshot.isReceivesShadows() != material.isReceivesShadows()
                     || snapshot.isBindlessTextures() != material.isBindlessTextures()
                     || parameters.length != values.size()) {
@@ -1162,8 +1163,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
         }
         // Frozen culling still needs fresh motion attributes.
+        boolean submitted = false;
         if (viewport.getTemporalScene() != null || !freezeCulling || !frozenSnapshot || !structuralChanges.isEmpty()) {
-            updateVisibility();
+            submitted = updateVisibility(queue);
             if (freezeCulling) {
                 frozenSnapshot = true;
                 frozenCamera = viewport.getCamera().clone();
@@ -1171,7 +1173,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
         } else if (hizDiagnostics != null) {
             hizDiagnostics.poll();
         }
-        submitQueue(queue);
+        if (!submitted) {
+            submitQueue(queue);
+        }
         if (viewport.getTemporalScene() != null) {
             // Registration is ready by now. Use GPU history and skip CPU vertex copies for
             // native instances, even on the first frame or in a newly attached batch.
@@ -1212,7 +1216,14 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
     }
 
-    private void updateVisibility() {
+    private boolean useOcclusion() {
+        return !viewport.isDepthPrePassDisabled() && (occlusion
+                || viewport.getDepthPrePassMode() == com.jme3.renderer.DepthPrePassMode.OccludersOnly);
+    }
+
+    // Queue ownership is per pipeline, even when several roots share a viewport.
+    private boolean updateVisibility(RenderQueue queue) {
+        boolean submitted = false;
         if (rebuild) {
             clear();
             collect(root);
@@ -1231,7 +1242,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
         for (Batch batch : batches) {
             batch.prepare(false);
         }
-        if (occlusion && !batches.isEmpty()) {
+        if (useOcclusion() && !batches.isEmpty()) {
             if (hizDiagnosticsEnabled && hizDiagnostics == null) {
                 hizDiagnostics = new HiZDiagnostics(manager.getRenderer());
             }
@@ -1247,7 +1258,8 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
             try {
                 Camera camera = viewport.getCamera();
-                boolean useHistory = hiZMode == HiZMode.HISTORY_TWO_PHASE && historyValid
+                boolean useHistory = viewport.getDepthPrePass() == null
+                        && hiZMode == HiZMode.HISTORY_TWO_PHASE && historyValid
                         && hiz != null && hiz.width == viewport.getRenderTargetWidth() && hiz.height == viewport.getRenderTargetHeight();
                 if (useHistory) {
                     for (Batch batch : batches) {
@@ -1266,7 +1278,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
                     hizDiagnostics.snapshotDepth(batch.commands, batch.proxies.size());
                 }
             }
-            buildHiZ();
+            if (viewport.getDepthPrePass() != null) {
+                submitQueue(queue);
+                submitted = true;
+            }
+            buildHiZ(queue);
             historyViewProjection.set(viewport.getCamera().getViewProjectionMatrix());
             historyValid = true;
             if (hizDiagnostics != null) {
@@ -1292,6 +1308,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 hizDiagnostics.finishSample();
             }
         }
+        return submitted;
     }
 
     private static int depth(Spatial spatial) {
@@ -1442,7 +1459,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
     }
 
-    private void buildHiZ() {
+    private void buildHiZ(RenderQueue queue) {
         Renderer renderer = manager.getRenderer();
         Camera camera = viewport.getCamera();
         if (hiz == null || hiz.width != viewport.getRenderTargetWidth() || hiz.height != viewport.getRenderTargetHeight()) {
@@ -1462,11 +1479,15 @@ public final class GpuScenePipeline implements OpaquePipeline {
             renderer.setViewPort(0, 0, viewport.getRenderTargetWidth(), viewport.getRenderTargetHeight());
             renderer.clearBuffers(false, true, false);
             manager.setForcedMaterial(null);
-            manager.setForcedTechnique("PreShadow");
-            for (Batch batch : batches) {
-                if (batch.occluder && batch.proxy.getMaterial().getMaterialDef().getTechniqueDefs("PreShadow") != null) {
-                    for (int draw = 0; draw < batch.drawPacketCount(); draw++) {
-                        manager.renderGeometry(batch.proxies.get(draw));
+            if (viewport.getDepthPrePass() != null) {
+                viewport.getDepthPrePass().renderPyramid(manager, hiz.targets.get(0), queue.getOpaqueQueue());
+            } else {
+                manager.setForcedTechnique("PreShadow");
+                for (Batch batch : batches) {
+                    if (batch.occluder && batch.proxy.getMaterial().getMaterialDef().getTechniqueDefs("PreShadow") != null) {
+                        for (int draw = 0; draw < batch.drawPacketCount(); draw++) {
+                            manager.renderGeometry(batch.proxies.get(draw));
+                        }
                     }
                 }
             }
@@ -1805,7 +1826,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 }
             }
             cull.setInt("TemporalFrame", temporalFrame);
-            cull.setBoolean("TemporalMarkVisible", !occlusion || !queryOcclusion
+            cull.setBoolean("TemporalMarkVisible", !useOcclusion() || !queryOcclusion
                     || (useHiZ && occlusionProjection != historyViewProjection));
         }
 

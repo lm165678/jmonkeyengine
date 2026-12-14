@@ -2,6 +2,76 @@
 
 更新于 2026-12-14。配套实现为引擎 `dcc6a2fc76fe`、SDK `747d015b2212`。第一轮为引擎 `e756264ba8e2`、SDK `d223e146042f`。引擎对照基线 `eeb90a6b69b7`，SDK 基线 `0a2faed44991`。原计划见 [VT 讨论](VT_DISCUSSION_2026-11-25.md)。
 
+## 2026-12-14 第三轮，静态深度技术、流送和后处理
+
+### 开关和材质
+
+在渲染线程的帧边界设置视口。普通视口默认沿用旧流程，独立设置的 GPU Scene 遮挡开关仍有效。VT 替换生效时自动推荐 `OpaqueAndMasked`。显式模式优先，暂停、捕获、关闭 VT 不会改写应用选择。
+
+```java
+// 第一步，自动识别 AlphaDiscardThreshold。没有这个参数的自定义裁剪着色器可显式标记。
+material.setOpaqueMasked(true);
+// 第二步，显式选择模式。只有未混合且深度状态兼容的候选物体才会预绘制。
+viewPort.setDepthPrePassMode(DepthPrePassMode.MaskedOnly);
+// 第三步，关闭预绘制。恢复默认时将两个覆盖值分别设为 null。
+viewPort.setDepthPrePassMode(DepthPrePassMode.Disabled);
+viewPort.setDepthPrePassMode(null);
+material.setOpaqueMasked(null);
+```
+
+| 模式 | 覆盖范围 |
+|---|---|
+| Disabled | 显式关闭视口预绘制和 GPU Scene 遮挡预绘制 |
+| OccludersOnly | 复用已有的 GPU Scene 遮挡物列表、PreShadow 和 Hi-Z 流程 |
+| OpaqueOnly | 普通不透明物体 |
+| MaskedOnly | 未混合且有裁剪标记的物体 |
+| OpaqueAndMasked | 上述两组 |
+
+SDK 材质编辑器的 States 页提供 IsOpaqueMasked。Auto 在 j3m 里省略该字段，On 和 Off 为实例级声明，在 j3m、j3o 和克隆中保留。它只负责分组，不能替代片元着色器里的 discard。混合状态始终优先排除。
+
+参与完整预绘制的材质直接在 j3md 中声明 `Technique SceneDepth`。渲染器不按材质路径匹配，也不在运行时注入技术。PBRLighting、Lighting、PreintegratedSkin、Unshaded、Terrain、HeightBasedTerrain、TerrainLighting 和 FoliagePBRLighting 已声明。Foliage 的深度技术复用含风动、渐隐及裁剪的着色器，不套用阴影偏移。自定义模型参考 `jme3-examples/src/main/resources/MatDefs/Depth/WindCutout.j3md`，顶点偏移、时间、裁剪和实例参数须与着色一致。VT 变体原样保留深度技术，深度阶段使用常驻透明度。
+
+无对应技术、设备不支持、非标准深度状态或带视差位移的裁剪等情况保留正常写深度。含特殊多层透明规则的 PBRTerrain 和 AdvancedPBRTerrain 未加通用深度技术，避免错误封洞。没有改动原有 PBR 颜色技术、Probe GI 和 Lightmap 着色器。
+
+### 帧图和流送
+
+- 完整预绘制可直接写入 GBuffer 的 Depth24 附件。多光照分组从同一深度复制。启用 GPU Scene Hi-Z 时先提交当前视锥结果，再由同一深度建立金字塔并剔除。延迟光照合并到输出深度，后续前向队列不能覆盖已合并深度。不兼容的前向目标保持正常深度写入。只有成功预绘制且目标匹配的绘制使用 Equal 和只读深度。
+- 原有颜色通道仍写 VT 请求。支持的 VT 材质在深度只读且已匹配时可提前测试裁剪片元。共面、相等深度和多采样等情况不能保证每像素只执行一次。没有加入单独的反馈生成通道。
+- P0/P1。三槽快照循环复用，按完成顺序非阻塞轮询。计算压缩开启时回读位图，否则回读原始标记。三批 CPU 缓冲在单个 VT 工作线程上解码、展开栈、去重并按粗到细排序。渲染线程每帧最多消费 8192 个请求，校验驻留、更新 LRU、决定实际 I/O 分发、提交局部上传并发布页表。I/O 线程读取和校验文件。没有把可变页池或 GPU 对象跨线程共享。
+- P2/P3。Sponza 两种模式都是 103 个实例、25 批、1 次注册。VT 首次换材质累计构建 50 批，关闭时 25 批。没有复现先前的 0.047 ms 固定剔除增量，无法断言原因为剔除本身。优化了帧图访问合并，压缩后只读取位图，满槽时保留标记并跳过本轮反馈提交。
+- P4 评估。Vulkan 现有单队列提交和完成序号需要一起维护。两端压缩约 0.01 ms，暂未拆独立计算队列，未改动 Vulkan 完整绘制记录复用。
+- 旧式滤镜和帧图滤镜共用导入的颜色、原始深度和必要的 MSAA 解析。声明子通道输入和输出，FXAA 只采样颜色。SSAO 与 CartoonEdge 同尺寸时共用一次法线绘制，SSAO 可用 `setApproximateNormals(true)` 从深度重建。没有额外的 SSAO 场景深度绘制。不同模型的 GBuffer 编码并不统一，不能直接假设其为视空间法线。专用法线、物体辉光和滤镜自己的中间结果仍按需生成。
+
+### Windows 实测
+
+RTX 5080，1600×900 窗口。固定机位用 Sponza、TiledDeferredGPU、每池边长 32、每帧上传上限 16，预热 550 帧、采样 650 帧。以下为分析器末段的平均 GPU 毫秒。表中两种 VT 配置均开启反馈压缩，使用默认命中轮换。
+
+| API / 配置 | CullAndCompact | 深度 | GBuffer | 光照 | VT 压缩 | VT 回读 |
+|---|---:|---:|---:|---:|---:|---:|
+| GL，关闭 VT | 0.1673 | — | 0.2681 | 0.0531 | — | — |
+| GL，VT 无预绘制 | 0.1710 | — | 0.7645 | 0.0622 | 0.0120 | 0.0060 |
+| GL，VT 自动 | 0.1677 | 0.0754 | 0.3142 | 0.0619 | 0.0119 | 0.0058 |
+| Vulkan，关闭 VT | 0.1669 | — | 0.2241 | 0.0623 | — | — |
+| Vulkan，VT 无预绘制 | 0.1664 | — | 0.4188 | 0.0635 | 0.0093 | 0.0057 |
+| Vulkan，VT 自动 | 0.1642 | 0.0305 | 0.1665 | 0.0622 | 0.0093 | 0.0059 |
+
+自动模式的深度 CPU 提交为 GL 0.2111 ms、Vulkan 0.0946 ms。回读 CPU 提交分别为 0.0780 和 0.0185 ms。两端 1191 次快照各复用 1189 次。与开启 VT 但禁用预绘制相比，自动模式和额外打开 Hi-Z 后截图的最大通道差都不超过 2/255。未压缩反馈另测单个 PBR 裁剪面片，MaskedOnly 对 Disabled 最大差 1/255。
+
+运动测试仍用同一模型和上传预算，另开 `--sparse-hits`。预热 600 帧、采样 2400 帧。冷缓存只清细页，未清操作系统磁盘缓存。CPU、GPU 和呈现取中位数，尾延迟为整帧 P95/P99，单位 ms。这些时间可能重叠。呈现统计 OpenGL 交换和 Vulkan 呈现调用，不代表显示器扫描。
+
+| API / 版本 | FPS | CPU | GPU | 呈现 | 冷细页 | 快速转向 | 瞬移 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| GL，对照 | 1101.83 | 0.781 | 0.716 | 0.034 | 1.471/1.928 | 1.413/1.821 | 1.238/1.493 |
+| GL，自动 | 1090.05 | 0.788 | 0.489 | 0.035 | 1.386/1.799 | 1.434/1.798 | 1.301/1.646 |
+| Vulkan，对照 | 932.78 | 0.675 | 0.555 | 0.105 | 1.766/2.428 | 1.695/2.091 | 1.317/1.615 |
+| Vulkan，自动 | 1244.01 | 0.537 | 0.401 | 0.095 | 1.461/1.871 | 1.078/1.634 | 1.024/1.298 |
+
+对照使用改动前保留的引擎包。GL 瞬移 P99 上升约 0.15 ms。两端均无页面失败，但运动测试 GL 累计上传 23038 页、Vulkan 2723 页，应继续分析驻留和淘汰压力。不能由静态 GBuffer 耗时推断全帧必然更快。
+
+关闭 VT，交替运行改动前后 TestScene6，预热 1600 帧、采样 2600 帧。GL 四轮吞吐中位数 711.43 → 708.31 FPS，截图字节一致。第三轮新版本首个采样帧 CPU 91.19 ms、GPU 1.32 ms，复测首帧尖峰未重现。Vulkan 三轮中位数 687.23 → 692.98 FPS，个别轮次差异超过 10 FPS，截图最大通道差 3/255。独立复用用例 940.43 → 938.35 FPS，前后 retainedHits 130868、sequenceHits 24928、sequenceCaptures 4。
+
+自动检查入口为 `jme3test.texture.TestDepthPrePass`。用 `-Dverify=true`，分别搭配 `-Dvulkan=true`、`-Dpath=TiledDeferredGPU`、`-Dpost=true` 完成 8 组。另测 TestVirtualTextures 的捕获、暂停和恢复，以及 TestVirtualTerrain。工具 `tools/vt/measure.py` 可传 `--prepass MaskedOnly` 或 `--hiz`，其余参数见脚本帮助。
+
 ## 2026-12-14 第二轮验证
 
 以下为后续变更。第一轮结果留作对照。

@@ -1473,15 +1473,25 @@ public final class FrameGraph implements AutoCloseable {
     }
     private void synchronizeAccesses(PassBuilder pass) {
         int barriers = 0;
-        Map<Integer, ResourceAccess> accesses = new LinkedHashMap<>(pass.readAccess);
-        for (Map.Entry<Integer, ResourceAccess> entry : pass.writeAccess.entrySet()) {
-            accesses.merge(entry.getKey(), entry.getValue(), (a, b) -> a == b ? a : ResourceAccess.GENERAL);
-        }
-        for (Map.Entry<Integer, ResourceAccess> access : accesses.entrySet()) {
-            Resource resource = resources.get(access.getKey());
-            Integer published = shaderWrites.get(resource.value);
-            if (published != null) {
-                barriers |= access.getValue().barrierBits & ~published;
+        // Most scene passes only sample uploads. Do not construct a merged
+        // access map per pass and per frame just to find no shader writes.
+        if (!shaderWrites.isEmpty()) {
+            for (Map.Entry<Integer, ResourceAccess> access : pass.readAccess.entrySet()) {
+                Integer published = shaderWrites.get(resources.get(access.getKey()).value);
+                if (published != null) {
+                    ResourceAccess intent = access.getValue();
+                    ResourceAccess write = pass.writeAccess.get(access.getKey());
+                    if (write != null && write != intent) {
+                        intent = ResourceAccess.GENERAL;
+                    }
+                    barriers |= intent.barrierBits & ~published;
+                }
+            }
+            for (Map.Entry<Integer, ResourceAccess> access : pass.writeAccess.entrySet()) {
+                Integer published = shaderWrites.get(resources.get(access.getKey()).value);
+                if (published != null) {
+                    barriers |= access.getValue().barrierBits & ~published;
+                }
             }
         }
         for (ResourceAccess write : pass.writeAccess.values()) {

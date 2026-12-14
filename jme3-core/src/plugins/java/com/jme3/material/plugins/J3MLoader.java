@@ -792,6 +792,8 @@ public class J3MLoader implements AssetLoader {
                     readAdditionalRenderState(statement.getContents());
                 } else if (statType.equals("Transparent")) {
                     readTransparentStatement(statement.getLine());
+                } else if (statType.equals("IsOpaqueMasked")) {
+                    material.setOpaqueMasked(readBooleanStatement(statement.getLine(), "IsOpaqueMasked"));
                 } else if (statType.equals("ReceivesShadows")) {
                     readReceivesShadowsStatement(statement.getLine());
                 }

@@ -72,6 +72,27 @@ public abstract class Filter implements Savable {
     private transient int captureSuspensions;
     protected FilterPostProcessor processor;
 
+    /**
+     * Requests view-space normals during appendPostQueuePasses. The initialized
+     * filter owns a single-sample RGBA8/Depth fallback. The viewport graph
+     * draws it once for matching dimensions and binds the live result during
+     * the filter's passes. Never retain the shared texture beyond this frame.
+     * <pre>{@code
+     * // 第一步：在 initFilter 为法线准备 RGBA8 和深度附件。
+     * normalPass.init(renderer, width, height, Format.RGBA8, Format.Depth);
+     * // 第二步：在渲染线程的 appendPostQueuePasses 里声明依赖。
+     * requestSceneNormals(graph, normalPass, tex -> material.setTexture("Normals", tex));
+     * // 第三步：切换到深度重建时跳过请求，清理时只释放自身的 normalPass。
+     * }</pre>
+     * @param graph current viewport graph
+     * @param fallback initialized normal pass
+     * @param bind consumer for the current texture
+     */
+    protected final void requestSceneNormals(com.jme3.renderer.framegraph.FrameGraph graph,
+            Pass fallback, java.util.function.Consumer<Texture2D> bind) {
+        processor.requestNormals(graph, this, fallback, bind);
+    }
+
     public Filter(String name) {
         this.name = name;
     }

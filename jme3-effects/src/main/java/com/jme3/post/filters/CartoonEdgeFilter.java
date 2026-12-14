@@ -80,22 +80,12 @@ public class CartoonEdgeFilter extends Filter {
     /** Registers the pre-render geometry passes in the shared viewport graph. */
     @Override
     public void appendPostQueuePasses(com.jme3.renderer.framegraph.FrameGraph graph, RenderQueue queue) {
-        if (true) {
-            graph.addPass("PreNormalPass/Prepare", context -> {
-                renderManager.getRenderer().setFrameBuffer(normalPass.getRenderFrameBuffer());
-                renderManager.getRenderer().clearBuffers(true, true, true);
-                renderManager.setForcedTechnique("PreNormalPass");
-            }).sideEffect();
-            renderManager.appendQueuePasses(graph, viewPort, false);
-            graph.addPass("PreNormalPass/Restore", context -> {
-                renderManager.setForcedTechnique(null);
-                renderManager.getRenderer().setFrameBuffer(viewPort.getOutputFrameBuffer());
-            }).sideEffect();
-        }
+        requestSceneNormals(graph, normalPass, texture -> material.setTexture("NormalsTexture", texture));
     }
 
     @Override
     protected void postQueue(RenderQueue queue) {
+        material.setTexture("NormalsTexture", normalPass.getRenderedTexture());
         Renderer r = renderManager.getRenderer();
         r.setFrameBuffer(normalPass.getRenderFrameBuffer());
         renderManager.getRenderer().clearBuffers(true, true, true);
@@ -107,7 +97,6 @@ public class CartoonEdgeFilter extends Filter {
 
     @Override
     protected Material getMaterial() {
-        material.setTexture("NormalsTexture", normalPass.getRenderedTexture());
         return material;
     }
 
@@ -118,6 +107,7 @@ public class CartoonEdgeFilter extends Filter {
         normalPass = new Pass();
         normalPass.init(renderManager.getRenderer(), w, h, Format.RGBA8, Format.Depth);
         material = new Material(manager, "Common/MatDefs/Post/CartoonEdge.j3md");
+        material.setTexture("NormalsTexture", normalPass.getRenderedTexture());
         material.setFloat("EdgeWidth", edgeWidth);
         material.setFloat("EdgeIntensity", edgeIntensity);
         material.setFloat("NormalThreshold", normalThreshold);

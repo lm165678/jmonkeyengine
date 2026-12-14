@@ -123,6 +123,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
 
     private final RenderState mergedRenderState = new RenderState();
     private boolean transparent = false;
+    private Boolean isOpaqueMasked;
     private boolean receivesShadows = false;
     private int sortingId = -1;
     // Rebuilt only when texture parameters are added/removed. Values and native
@@ -321,7 +322,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         }
 
         // Check material definition
-        if (this.getMaterialDef() != other.getMaterialDef()) {
+        if (this.getMaterialDef() != other.getMaterialDef()
+                || !java.util.Objects.equals(isOpaqueMasked, other.isOpaqueMasked)) {
             return false;
         }
 
@@ -390,6 +392,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         hash = 29 * hash + (this.paramValues != null ? this.paramValues.hashCode() : 0);
         hash = 29 * hash + (this.technique != null ? this.technique.getDef().getName().hashCode() : 0);
         hash = 29 * hash + (this.additionalState != null ? this.additionalState.contentHashCode() : 0);
+        if (isOpaqueMasked != null) {
+            hash = 29 * hash + isOpaqueMasked.hashCode();
+        }
         return hash;
     }
 
@@ -432,6 +437,44 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     public void setTransparent(boolean transparent) {
         contentRevision++;
         this.transparent = transparent;
+    }
+
+    /**
+     * Marks a material's coverage contract for the depth prepass. This is a
+     * classification hint, independent of blending and the shader threshold.
+     * Custom cutouts must provide a matching SceneDepth technique. Serialized
+     * as IsOpaqueMasked On/Off in a j3m, omitted for automatic detection.
+     * <pre>{@code
+     * // 第一步：在渲染线程上配置材质的实际裁剪行为。
+     * material.setFloat("AlphaDiscardThreshold", 0.5f);
+     * material.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Off);
+     * // 第二步：手动标记裁剪，或传入 null 恢复自动识别。
+     * material.setOpaqueMasked(true);
+     * material.setOpaqueMasked(null);
+     * }</pre>
+     * @param enabled true for cutouts, false for solid, null for automatic
+     */
+    public void setOpaqueMasked(Boolean enabled) {
+        if (!java.util.Objects.equals(isOpaqueMasked, enabled)) {
+            isOpaqueMasked = enabled;
+            contentRevision++;
+        }
+    }
+
+    /** @return explicit coverage hint, or null for automatic detection */
+    public Boolean getOpaqueMaskedOverride() {
+        return isOpaqueMasked;
+    }
+
+    /** @return whether the shader is marked for discard, before blend classification */
+    public boolean isAlphaDiscard() {
+        return isOpaqueMasked != null ? isOpaqueMasked : getParam("AlphaDiscardThreshold") != null;
+    }
+
+    /** @return true only for unblended alpha-discard material instances */
+    public boolean isOpaqueMasked() {
+        return (additionalState == null || additionalState.getBlendMode() == RenderState.BlendMode.Off)
+                && isAlphaDiscard();
     }
 
     /**
@@ -1495,6 +1538,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         oc.write(def.getAssetName(), "material_def", null);
         oc.write(additionalState, "render_state", null);
         oc.write(transparent, "is_transparent", false);
+        if (isOpaqueMasked != null) {
+            oc.write(isOpaqueMasked ? "On" : "Off", "is_opaque_masked", null);
+        }
         oc.write(receivesShadows, "receives_shadows", false);
         oc.write(name, "name", null);
         oc.writeStringSavableMap(paramValues, "parameters", null);
@@ -1511,6 +1557,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         name = ic.readString("name", null);
         additionalState = (RenderState) ic.readSavable("render_state", null);
         transparent = ic.readBoolean("is_transparent", false);
+        String discard = ic.readString("is_opaque_masked", null);
+        isOpaqueMasked = discard == null ? null : "On".equals(discard);
         receivesShadows = ic.readBoolean("receives_shadows", false);
 
         // Load the material def
