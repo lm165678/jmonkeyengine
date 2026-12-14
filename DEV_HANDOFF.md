@@ -1,5 +1,7 @@
 ## 2026-12-15 GPU batch lifetime during preview changes
 
+Pair engine `489db93ceece` with SDK `3b3aa0c372c4`.
+
 - Managed shadows keep their packed buffers across catalog notifications when
   the effective caster mesh, material, eligibility and alpha inputs still match.
   Per-draw buffer revision and LOD checks still handle real edits. GPU Scene,
