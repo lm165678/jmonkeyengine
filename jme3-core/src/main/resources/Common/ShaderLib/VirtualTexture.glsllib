@@ -1,3 +1,12 @@
+// Enabled by VtTable on an active material instance. Keep the ordinary
+// shader version and sampler path when this feature is disabled.
+#ifdef VT_ENABLED
+#if __VERSION__ < 430
+    #extension GL_ARB_shader_storage_buffer_object : require
+    #extension GL_ARB_gpu_shader5 : require
+    #extension GL_ARB_shader_image_load_store : require
+#endif
+
 // The page directory occupies the first rows. A leaf row maps 256 logical
 // pages. Empty leaves and missing tiles walk up to the pinned coarse page.
 uniform sampler2D m_VtTable;
@@ -10,6 +19,12 @@ layout(std430) buffer m_VtFeedback {
 // pages. Keep the derivatives and page lookup at full resolution. Missing
 // pages always report every fourth phase. Hits only refresh LRU timestamps.
 void vtReport(int id, bool resident) {
+    #ifdef VT_FEEDBACK_FRAMES
+        // Isolate feedback cost after warming a fixed scene in the benchmark.
+        if (vtPhase.x >= uint(VT_FEEDBACK_FRAMES)) {
+            return;
+        }
+    #endif
     uvec2 pixel = uvec2(gl_FragCoord.xy);
 #ifdef VT_SPARSE_HITS
     uint mask = resident ? 31u : 3u;
@@ -188,4 +203,69 @@ vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
     return vec4(0.0);
 }
 
-#import "VirtualTexture/Slots.glsllib"
+#ifdef VT_BaseColorMap
+uniform vec4 m_VtBaseColorMap;
+#endif
+#ifdef VT_NormalMap
+uniform vec4 m_VtNormalMap;
+#endif
+#ifdef VT_MetallicRoughnessMap
+uniform vec4 m_VtMetallicRoughnessMap;
+#endif
+#ifdef VT_RoughnessMap
+uniform vec4 m_VtRoughnessMap;
+#endif
+#ifdef VT_MetallicMap
+uniform vec4 m_VtMetallicMap;
+#endif
+#ifdef VT_EmissiveMap
+uniform vec4 m_VtEmissiveMap;
+#endif
+#ifdef VT_LightMap
+uniform vec4 m_VtLightMap;
+#endif
+#ifdef VT_DiffuseMap
+uniform vec4 m_VtDiffuseMap;
+#endif
+#ifdef VT_ColorMap
+uniform vec4 m_VtColorMap;
+#endif
+#ifdef VT_Alpha
+uniform vec4 m_VtAlpha;
+#endif
+#ifdef VT_Tex1
+uniform vec4 m_VtTex1;
+#endif
+#ifdef VT_Tex2
+uniform vec4 m_VtTex2;
+#endif
+#ifdef VT_Tex3
+uniform vec4 m_VtTex3;
+#endif
+
+// Alpha stays resident for exact agreement with SceneDepth and shadows.
+#ifdef VT_MASKED
+uniform sampler2D m_VtMaskedPages;
+#endif
+
+vec4 vtColor(sampler2D sourceMap, vec2 uv, vec4 descriptor) {
+    #ifdef VT_MASKED
+        vec3 rgb = vtLookup(m_VtMaskedPages, uv, descriptor).rgb;
+        return vec4(rgb, texture(sourceMap, uv).a);
+    #else
+        return vtLookup(sourceMap, uv, descriptor);
+    #endif
+}
+
+#ifdef VT_GiStaticLightmap
+uniform sampler2D m_VtIndirectPages;
+uniform vec4 m_VtGiStaticLightmap;
+
+vec4 vtGiStaticLightmap(sampler2D resident, vec2 uv) {
+    vec2 dx = dFdx(uv);
+    vec2 dy = dFdy(uv);
+    vec4 page = vtLookup(m_VtIndirectPages, uv, m_VtGiStaticLightmap);
+    return page.a < 0.0 ? textureGrad(resident, uv, dx, dy) : page;
+}
+#endif
+#endif

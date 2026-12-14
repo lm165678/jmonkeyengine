@@ -1,5 +1,6 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
-#import "Common/ShaderLib/DeferredSurface.glsllib"
+#define TERRAIN_LIT
+#import "Common/MatDefs/Terrain/Modular/TerrainIndirect.frag.glsllib"
 #import "Common/ShaderLib/BlinnPhongLighting.glsllib"
 #import "Common/ShaderLib/Lighting.glsllib"
 
@@ -640,18 +641,24 @@ void main(){
     //-----------------------
     // lighting calculations
     //-----------------------
-#ifdef DEFERRED_GBUFFER
+#if defined(DEFERRED_GBUFFER) || defined(TERRAIN_INDIRECT)
     vec3 viewNormal = normal;
 #if defined(NORMALMAP) || defined(NORMALMAP_1) || defined(NORMALMAP_2) || defined(NORMALMAP_3) || defined(NORMALMAP_4) || defined(NORMALMAP_5) || defined(NORMALMAP_6) || defined(NORMALMAP_7) || defined(NORMALMAP_8) || defined(NORMALMAP_9) || defined(NORMALMAP_10) || defined(NORMALMAP_11)
     viewNormal = tbnMat * normal;
 #endif
-    vec3 worldNormal = normalize(transpose(mat3(g_ViewMatrix)) * viewNormal);
+    vec3 worldNormal = normalize(viewNormal * mat3(g_ViewMatrix));
+#endif
+    vec3 base = AmbientSum.rgb * diffuseColor.rgb;
+    #ifdef TERRAIN_INDIRECT
+        base += terrainIndirect(diffuseColor.rgb, worldNormal, specularColor.rgb * 0.04, finalShininessValue);
+    #endif
+#ifdef DEFERRED_GBUFFER
     writeDeferredSurface(DiffuseSum.rgb * diffuseColor.rgb,
-        worldNormal, m_Shininess, SpecularSum.rgb, AmbientSum.rgb * diffuseColor.rgb,
+        worldNormal, m_Shininess, SpecularSum.rgb, base,
         diffuseColor.a, vec3(0.0), 0.0, m_DeferredShadingId);
     return;
 #endif
-    gl_FragColor = AmbientSum * diffuseColor;
+    gl_FragColor = vec4(base, AmbientSum.a * diffuseColor.a);
     for( int i = 0;i < NB_LIGHTS; i+=3){
         #if (defined(GL_ES) && __VERSION__ >= 300) || (!defined(GL_ES) && __VERSION__ >= 150)
         if(i >= g_LightCount * 3){

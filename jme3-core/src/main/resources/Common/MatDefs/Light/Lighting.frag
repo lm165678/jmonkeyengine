@@ -1,3 +1,9 @@
+#import "Common/ShaderLib/VirtualTexture.glsllib"
+
+// Early writes are safe for cutouts only with matching read-only scene depth.
+#if defined(VT_ENABLED) && (defined(SCENE_DEPTH_EQUAL) || (!defined(DISCARD_ALPHA) && !defined(VT_MASKED)))
+    layout(early_fragment_tests) in;
+#endif
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/ManagedShadows.glsllib"
 uniform float g_ShadowIndex;
@@ -134,7 +140,11 @@ void main(){
     #endif
     
    #ifdef DIFFUSEMAP
-      vec4 diffuseColor = texture2D(m_DiffuseMap, newTexCoord);
+      #if defined(VT_ENABLED) && defined(VT_DiffuseMap)
+          vec4 diffuseColor = vtColor(m_DiffuseMap, newTexCoord, m_VtDiffuseMap);
+      #else
+          vec4 diffuseColor = texture2D(m_DiffuseMap, newTexCoord);
+      #endif
     #else
       vec4 diffuseColor = vec4(1.0);
     #endif
@@ -159,7 +169,11 @@ void main(){
     // Read from textures
     // ***********************
     #if defined(NORMALMAP) && !defined(VERTEX_LIGHTING)
-      vec4 normalHeight = texture2D(m_NormalMap, newTexCoord);
+      #if defined(VT_ENABLED) && defined(VT_NormalMap)
+          vec4 normalHeight = vtLookup(m_NormalMap, newTexCoord, m_VtNormalMap);
+      #else
+          vec4 normalHeight = texture2D(m_NormalMap, newTexCoord);
+      #endif
       // Note we invert directx style normal maps to opengl style
       vec3 normal = normalize((normalHeight.xyz * vec3(2.0,NORMAL_TYPE * 2.0,2.0) - vec3(1.0,NORMAL_TYPE * 1.0,1.0)));
       #ifdef LATC
@@ -192,9 +206,17 @@ void main(){
     #ifdef LIGHTMAP
        vec3 lightMapColor;
        #ifdef SEPARATE_TEXCOORD
-          lightMapColor = texture2D(m_LightMap, texCoord2).rgb;
+          #if defined(VT_ENABLED) && defined(VT_LightMap)
+              lightMapColor = vtLookup(m_LightMap, texCoord2, m_VtLightMap).rgb;
+          #else
+              lightMapColor = texture2D(m_LightMap, texCoord2).rgb;
+          #endif
        #else
-          lightMapColor = texture2D(m_LightMap, texCoord).rgb;
+          #if defined(VT_ENABLED) && defined(VT_LightMap)
+              lightMapColor = vtLookup(m_LightMap, texCoord, m_VtLightMap).rgb;
+          #else
+              lightMapColor = texture2D(m_LightMap, texCoord).rgb;
+          #endif
        #endif
        specularColor.rgb *= lightMapColor;
        diffuseColor.rgb  *= lightMapColor;

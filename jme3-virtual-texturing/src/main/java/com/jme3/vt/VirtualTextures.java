@@ -4,6 +4,7 @@ import com.jme3.asset.AssetManager;
 import com.jme3.asset.TextureKey;
 import com.jme3.material.MatParam;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialDef;
 import com.jme3.math.Vector4f;
 import com.jme3.post.SceneProcessor;
 import com.jme3.profile.AppProfiler;
@@ -15,6 +16,7 @@ import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
+import com.jme3.shader.VarType;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
@@ -67,9 +69,6 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     }
 
     private static final Logger LOG = Logger.getLogger(VirtualTextures.class.getName());
-    private static final List<String> DEFINITIONS = Arrays.asList("Common/MatDefs/Light/PBRLighting.j3md",
-            "Common/MatDefs/Light/Lighting.j3md", "Common/MatDefs/Misc/Unshaded.j3md",
-            "Common/MatDefs/Terrain/Terrain.j3md");
     private static final List<String> SLOTS = Arrays.asList("ColorMap", "BaseColorMap", "DiffuseMap",
             "NormalMap", "MetallicRoughnessMap", "RoughnessMap", "MetallicMap", "LightMap",
             "GiStaticLightmap", "EmissiveMap", "Tex1", "Tex2", "Tex3", "Alpha");
@@ -170,7 +169,39 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         fallbackFrames = frames;
     }
 
-    /** Resolve enabled DDS packs once, sharing physical allocations across materials. */
+    private static boolean supports(Material material, String slot) {
+        if (material == null || !SLOTS.contains(slot)) {
+            return false;
+        }
+        MaterialDef definition = material.getMaterialDef();
+        if ("GiStaticLightmap".equals(slot) && !declares(definition, "VtIndirectPages", VarType.Texture2D)) {
+            return false;
+        }
+        if (("BaseColorMap".equals(slot) || "DiffuseMap".equals(slot) || "ColorMap".equals(slot))
+                && !declares(definition, "VtMaskedPages", VarType.Texture2D)) {
+            return false;
+        }
+        return declares(definition, slot, VarType.Texture2D)
+                && declares(definition, "Vt" + slot, VarType.Vector4)
+                && declares(definition, "VtTable", VarType.Texture2D)
+                && declares(definition, "VtFeedback", VarType.ShaderStorageBufferObject)
+                && declares(definition, "VtStack", VarType.Vector4)
+                && declares(definition, "VtSparseHits", VarType.Boolean)
+                && declares(definition, "VtDirect", VarType.Boolean);
+    }
+
+    private static boolean declares(MaterialDef definition, String name, VarType type) {
+        MatParam parameter = definition.getMaterialParam(name);
+        return parameter != null && parameter.getVarType() == type;
+    }
+
+    /**
+     * Resolve enabled DDS packs once, sharing physical allocations across materials.
+     * Each supported slot declares a matching Vt descriptor in the original J3MD.
+     * Its fragment shader selects virtual sampling only while the session is active.
+     * See Common/MatDefs/Light/PBRLighting.j3md and Common/ShaderLib/VirtualTexture.glsllib.
+     * The original material is restored by park or close on the render thread.
+     */
     public void discover(Spatial scene, TextureCatalog catalog) {
         checkMutable();
         scene.depthFirstTraversal(spatial -> {
@@ -179,7 +210,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             }
             Geometry geometry = (Geometry) spatial;
             Material original = geometry.getMaterial();
-            if (original == null || !DEFINITIONS.contains(original.getMaterialDef().getAssetName())) {
+            if (original == null || original.getMaterialDef().getMaterialParam("VtTable") == null) {
                 return;
             }
             bindLightmap(geometry, catalog.lightmap(geometry));
@@ -193,7 +224,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
                     continue;
                 }
                 MatParam parameter = original.getParam(slot);
-                if (parameter == null || !(parameter.getValue() instanceof Texture2D)) {
+                if (parameter == null || !(parameter.getValue() instanceof Texture2D) || !supports(original, slot)) {
                     continue;
                 }
                 Texture texture = (Texture) parameter.getValue();
@@ -249,7 +280,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     private void bindLightmap(Geometry geometry, Path path) {
         Material original = geometry.getMaterial();
         if (path == null || !Files.isRegularFile(PagePack.path(path))
-                || original.getMaterialDef().getMaterialParam("GiStaticLightmap") == null) {
+                || !supports(original, "GiStaticLightmap")) {
             return;
         }
         try {
@@ -280,8 +311,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     public void bind(Geometry geometry, String slot, PageSource source, ColorSpace space) {
         checkMutable();
         Material original = geometry.getMaterial();
-        if (!SLOTS.contains(slot) || !DEFINITIONS.contains(original.getMaterialDef().getAssetName())
-                || original.getMaterialDef().getMaterialParam(slot) == null) {
+        if (!supports(original, slot)) {
             throw new IllegalArgumentException("Unsupported VT material slot " + slot);
         }
         bind(geometry, slot, cache.register(source, space), false);
@@ -311,8 +341,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             if (spatial instanceof Geometry) {
                 Geometry patch = (Geometry) spatial;
                 Material original = patch.getMaterial();
-                if (original != null && DEFINITIONS.contains(original.getMaterialDef().getAssetName())
-                        && SLOTS.contains(slot) && original.getMaterialDef().getMaterialParam(slot) != null) {
+                if (original != null && supports(original, slot)) {
                     patches.add(patch);
                 }
             }
@@ -444,8 +473,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     }
 
     private Material variant(Material original) {
-        String path = "VirtualTexture/" + original.getMaterialDef().getAssetName();
-        Material result = bindless ? new Material(assets, path) : new BoundMaterial(assets, path);
+        MaterialDef definition = original.getMaterialDef();
+        Material result = bindless ? new Material(definition) : new BoundMaterial(definition);
         result.setBindlessTextures(bindless);
         for (MatParam p : original.getParams()) {
             result.setParam(p.getName(), p.getVarType(), p.getValue());
@@ -483,8 +512,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     // policy. Keep mutable page atlases out of bindless texture snapshots
     // without replacing the viewport's pipelines or touching other draws.
     private static final class BoundMaterial extends Material {
-        BoundMaterial(AssetManager assets, String definition) {
-            super(assets, definition);
+        BoundMaterial(MaterialDef definition) {
+            super(definition);
         }
 
         @Override

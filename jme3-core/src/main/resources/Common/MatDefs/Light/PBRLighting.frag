@@ -1,3 +1,9 @@
+#import "Common/ShaderLib/VirtualTexture.glsllib"
+
+// Early writes are safe for cutouts only with matching read-only scene depth.
+#if defined(VT_ENABLED) && (defined(SCENE_DEPTH_EQUAL) || (!defined(DISCARD_ALPHA) && !defined(VT_MASKED)))
+    layout(early_fragment_tests) in;
+#endif
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/ManagedShadows.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"

@@ -2,6 +2,8 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/GI/SpecularOcclusion.glsllib"
+#import "Common/MatDefs/Terrain/Modular/PBRTerrainCoverage.glsllib"
 #import "Common/ShaderLib/DeferredSurface.glsllib"
 
 uniform vec3 g_CameraPosition;
@@ -49,7 +51,8 @@ void main(){
     TriPlanarUtils_calculateBlending(surface.geometryNormal);
 
     //reads terrain alphaMaps
-    PBRTerrainUtils_readAlphaMaps();   
+    PBRTerrainUtils_readAlphaMaps();
+    terrainCoverage(alphaBlend_0.r);
    
     //CUSTOM LIB EXAMPLE:
     #ifdef AFFLICTIONTEXTURE
@@ -66,14 +69,6 @@ void main(){
     #for i=0..12 (#ifdef ALBEDOMAP_$i $0 #endif)
     
         PBRTerrainTextureLayer terrainTextureLayer_$i = PBRTerrainUtils_createAdvancedPBRTerrainLayer($i, surface.geometryNormal);
-        
-        #ifdef USE_FIRST_LAYER_AS_TRANSPARENCY
-            if($i == 0){
-                if(terrainTextureLayer_$i.blendValue > 0.01f){ 
-                    discard;
-                }     
-            }    
-        #endif 
         
         terrainTextureLayer_$i.roughness = m_Roughness_$i;
         terrainTextureLayer_$i.metallic = m_Metallic_$i;
@@ -195,12 +190,6 @@ void main(){
         terrainApplyMacro(surface);
     #endif
 
-    #ifdef DISCARD_ALPHA
-        if(surface.alpha < m_AlphaDiscardThreshold){
-            discard;
-        }
-    #endif   
-
     PBRLightingUtils_readSunLightExposureParams(surface);
 
     //CUSTOM LIB EXAMPLE: uses a custom alpha map and noise to blend an extra splat layer overtop of all other layers
@@ -232,52 +221,87 @@ void main(){
 
     prepareDeferredPbrIndirect(surface);
 
-    // Calculate env probes
-    PBRLightingUtils_computeProbesContribution(surface);
-    #if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
-    // Evaluate once in Forward. Deferred terrain stores indirect light in its existing payload.
-    #ifndef DEFERRED_GBUFFER
+    #if !defined(DEFERRED_GBUFFER) && (defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP))
     if (g_IsFirstLightPass) {
     #endif
-        #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
-            vec3 irradiance = giSampleIrradiance(wpos, surface.normal, surface.geometryNormal);
-            surface.bakedLightContribution += shLambertResponse(irradiance, surface.diffuseColor, surface.ao.r);
+        vec3 volumeIrradiance = vec3(0.0);
+        #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT)
+            volumeIrradiance = giSampleIrradiance(wpos, surface.normal, surface.geometryNormal);
+        #endif
+        #ifdef GI_FORWARD_SPECULAR_OCCLUSION
+            vec3 specularIllumination = volumeIrradiance;
+            #ifdef ENVIRONMENT_LIGHTING
+                // Include visible live sky in separated mode and at volume edges.
+                specularIllumination += shNativeIrradiance(g_SkySh, giSkyDirection(surface.normal))
+                        * giSkyDiffuseWeight * g_SkyIntensity;
+            #endif
+            float giSpecularWeight = giSpecularVisibility(specularIllumination, surface.roughness);
+        #endif
+        // Local cubemaps are draw-specific. Diffuse probes can run in DeferredLighting.
+        PBRLightingUtils_computeProbesContribution(surface);
+        #ifdef GI_FORWARD_SPECULAR_OCCLUSION
+            // The local reflection binding supplies zero diffuse SH.
+            surface.envLightContribution *= giSpecularWeight;
+        #endif
+        #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT)
+            surface.bakedLightContribution += shLambertResponse(volumeIrradiance, surface.diffuseColor, surface.ao.r);
         #endif
         #ifdef ENVIRONMENT_LIGHTING
+            #ifdef GI_CAPTURE_SKY
+                float skyHemisphere;
+                vec3 skyMask = giCaptureSkyMask(wpos, surface.geometryNormal, surface.normal, skyHemisphere);
+            #endif
+            #ifndef DEFERRED_GI_LIGHT
+            surface.envLightContribution += shLambertResponse(shNativeIrradiance(g_SkySh, giSkyDirection(surface.normal)),
+                    surface.diffuseColor, surface.ao.r) * giSkyDiffuseWeight * g_SkyIntensity
+                    #ifdef GI_CAPTURE_SKY
+                        * skyMask
+                    #endif
+                    ;
+            #endif
+            // Local reflections replace distant sky specular; they do not add energy.
             if (g_EnvironmentData.z > 0.5) {
-                #ifdef GI_CAPTURE_SKY
-                    float skyHemisphere;
-                    vec3 skyMask = giCaptureSkyMask(wpos, surface.geometryNormal, surface.normal, skyHemisphere);
-                #endif
-                surface.envLightContribution += shLambertResponse(shNativeIrradiance(g_SkySh,
-                        giSkyDirection(surface.normal)), surface.diffuseColor, surface.ao.r)
-                        * giSkyDiffuseWeight * g_SkyIntensity
-                        #ifdef GI_CAPTURE_SKY
-                            * skyMask
-                        #endif
-                        ;
                 vec3 reflected = getSpecularDominantDir(surface.normal,
                         reflect(-surface.viewDir, surface.normal), surface.roughness * surface.roughness);
                 surface.envLightContribution += ApproximateSpecularIBLPolynomial(g_SkyMap,
                         surface.specularColor, surface.roughness, surface.NdotV, reflected,
-                        g_SkyMipCount) * g_SkyIntensity * (1.0 - environmentReflectionCoverage)
-                        * computeSpecularAO(clamp(surface.ao.r, 0.0, 1.0), surface.roughness, surface.NdotV)
+                        g_SkyMipCount) * g_SkyIntensity
+                        #if defined(GI_ENVIRONMENT_SPECULAR) && !defined(DEFERRED_GI_LIGHT)
+                            * giEnvironmentSpecularFactor(wpos)
+                        #endif
+                        * (1.0 - environmentReflectionCoverage) * computeSpecularAO(clamp(surface.ao.r, 0.0, 1.0),
+                        surface.roughness, surface.NdotV)
+                        #ifdef GI_FORWARD_SPECULAR_OCCLUSION
+                            * giSpecularWeight
+                        #endif
                         #ifdef GI_CAPTURE_SKY
                             * skyHemisphere
                         #endif
                         ;
             }
         #endif
-    #ifndef DEFERRED_GBUFFER
+
+    #if !defined(DEFERRED_GBUFFER) && (defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP))
     }
     #endif
+
+    #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+        // Only the built-in PBR decoder owns this alternate receiver layout.
+        bool deferredSpecularReceiver = m_DeferredShadingId == 2;
+        vec3 deferredEnvironmentSpecular = surface.envLightContribution;
     #endif
 
     // Put it all together
     gl_FragColor.rgb = vec3(0.0);
     gl_FragColor.rgb += surface.bakedLightContribution;
     gl_FragColor.rgb += surface.directLightContribution;
-    gl_FragColor.rgb += surface.envLightContribution;
+    #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+        if (!deferredSpecularReceiver) {
+            gl_FragColor.rgb += surface.envLightContribution;
+        }
+    #else
+        gl_FragColor.rgb += surface.envLightContribution;
+    #endif
     gl_FragColor.rgb += surface.emission;
     gl_FragColor.a = surface.alpha;  
     
@@ -321,9 +345,34 @@ void main(){
         #ifdef DEBUG_VALUES_MODE
             model = 3;
         #endif
+        #ifdef DEFERRED_GI_LIGHT
+            #ifdef ENVIRONMENT_LIGHTING
+                bool deferredSky = g_EnvironmentData.z > 0.5;
+            #else
+                bool deferredSky = false;
+            #endif
+            setDeferredGiReceiver(wpos, surface.normal, surface.geometryNormal,
+                    surface.diffuseColor * clamp(surface.ao.r, 0.0, 1.0) * transmission, deferredSky);
+            #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+                if (deferredSpecularReceiver) {
+                    // Local probes and the uncovered sky share the deferred GI gain.
+                    deferredGiReceiver.rgb = deferredEnvironmentSpecular * transmission;
+                }
+            #endif
+        #endif
         // Terrain PBR decoder: record4 holds fog transmission, sun exposure, and flag 1.
         writeDeferredSurface(surface.diffuseColor, surface.normal, deferredRoughness,
                 surface.fZero, gl_FragColor.rgb, surface.alpha,
                 vec3(transmission, surface.exposure, 0.0), 1.0, model);
+        #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+            if (deferredSpecularReceiver) {
+                // PBR-only, enabled live-GI receiver layout: .b is diffuse AO,
+                // .a is negative unfiltered roughness (-2 encodes exact zero).
+                // The decoder restores flag 1 and zero baked coverage. Other
+                // surfaces retain their original modifier/coverage contract.
+                outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
+                outGBuffer4.a = surface.roughness > 0.0 ? -surface.roughness : -2.0;
+            }
+        #endif
     #endif
 }

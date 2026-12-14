@@ -8,6 +8,8 @@ uniform float m_terrainSize;
 
 attribute vec4 inTexCoord;
 attribute vec3 inNormal;
+#import "Common/MatDefs/Terrain/Modular/TerrainIndirect.vert.glsllib"
+
 attribute vec3 inPosition;
 
 varying vec3 normal;
@@ -15,6 +17,7 @@ varying vec4 position;
 
 void main()
 {
+    terrainIndirectVertex(inPosition, inNormal);
  	normal = normalize(inNormal);
  	position = g_WorldMatrix * vec4(inPosition, 0.0);
     gl_Position = g_WorldViewProjectionMatrix * vec4(inPosition, 1);

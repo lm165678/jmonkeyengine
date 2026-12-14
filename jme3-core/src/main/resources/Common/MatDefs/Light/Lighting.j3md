@@ -184,6 +184,23 @@ MaterialDef Phong Lighting {
 
         // Internal scene-owned macro; never set on application materials.
         Boolean GiEnvironmentSpecular
+
+        // VirtualTextures binds these only on its temporary material instance.
+        // SceneDepth and the shadow techniques keep the resident cutout mask.
+        Texture2D VtTable -LINEAR
+        ShaderStorageBufferObject VtFeedback
+        Boolean VtDirect
+        Boolean VtSparseHits
+        // Fixed-camera diagnostics only. Unset keeps reporting throughout the session.
+        Int VtFeedbackFrames
+        Vector4 VtStack
+        Texture2D VtMaskedPages
+        Boolean SceneDepthEqual
+        Texture2D VtIndirectPages -LINEAR
+        Vector4 VtDiffuseMap
+        Vector4 VtNormalMap
+        Vector4 VtLightMap
+        Vector4 VtGiStaticLightmap
     }
 
     Technique {
@@ -243,6 +260,18 @@ MaterialDef Phong Lighting {
 
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
             VOLUMETRIC_FOG_BLEND : VolumetricFogBlend
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_DiffuseMap : VtDiffuseMap
+            VT_NormalMap : VtNormalMap
+            VT_LightMap : VtLightMap
+            VT_GiStaticLightmap : VtGiStaticLightmap
         }
     }
 
@@ -301,6 +330,18 @@ MaterialDef Phong Lighting {
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_DiffuseMap : VtDiffuseMap
+            VT_NormalMap : VtNormalMap
+            VT_LightMap : VtLightMap
+            VT_GiStaticLightmap : VtGiStaticLightmap
         }
     }
 
@@ -519,6 +560,18 @@ MaterialDef Phong Lighting {
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_DiffuseMap : VtDiffuseMap
+            VT_NormalMap : VtNormalMap
+            VT_LightMap : VtLightMap
+            VT_GiStaticLightmap : VtGiStaticLightmap
         }
     }
     // Static surface attributes only; no scene lighting or fog is captured.
@@ -562,6 +615,18 @@ MaterialDef Phong Lighting {
 
             // fog - jayfella
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_DiffuseMap : VtDiffuseMap
+            VT_NormalMap : VtNormalMap
+            VT_LightMap : VtLightMap
+            VT_GiStaticLightmap : VtGiStaticLightmap
         }
     }
 }

@@ -279,6 +279,14 @@ MaterialDef AdvancedPBRTerrain {
         Texture2D DeferredLightData
         Int DeferredLightCount
         Int DeferredShadingId
+        // GBufferPass selects receivers per draw. Leave both unset in material instances.
+        Boolean DeferredGiPayload
+        Boolean DeferredGiInLighting
+        Boolean GiEnvironmentSpecular
+        Boolean GiSpecularOcclusion
+        Float GiSpecularOcclusionStrength
+        Float GiSpecularOcclusionLuminance
+        Vector2 GiSpecularOcclusionRoughness
         Int BoundDrawBuffer
 
         Texture2D SunLightExposureMap
@@ -577,6 +585,11 @@ MaterialDef AdvancedPBRTerrain {
             SPECULAR_AA : UseSpecularAA
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             GI_PROBES : GiIrradiance
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+            GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
+            GI_SPECULAR_OCCLUSION_STRENGTH : GiSpecularOcclusionStrength
+            GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
+            GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             GI_CAPTURE_SKY : GiCaptureSkyDepth
@@ -793,6 +806,8 @@ MaterialDef AdvancedPBRTerrain {
 
         Defines {
             DEFERRED_GBUFFER
+            DEFERRED_GI_PAYLOAD : DeferredGiPayload
+            DEFERRED_GI_LIGHT : DeferredGiInLighting
             BOUND_DRAW_BUFFER: BoundDrawBuffer
 
             USE_FOG : UseFog
@@ -812,6 +827,11 @@ MaterialDef AdvancedPBRTerrain {
             SPECULAR_AA : UseSpecularAA
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             GI_PROBES : GiIrradiance
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+            GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
+            GI_SPECULAR_OCCLUSION_STRENGTH : GiSpecularOcclusionStrength
+            GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
+            GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             SPECULAR_AA_SCREEN_SPACE_VARIANCE : SpecularAASigma
@@ -943,6 +963,26 @@ MaterialDef AdvancedPBRTerrain {
 
 
             USE_TEXTURE_ARRAYS : AlbedoTextureArray
+        }
+    }
+
+    Technique SceneDepth {
+        VertexShader GLSL330: Common/MatDefs/Terrain/PBRTerrain.vert
+        FragmentShader GLSL330: Common/MatDefs/Terrain/PBRTerrainDepth.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            WorldMatrix
+            WorldNormalMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+        }
+
+        Defines {
+            USE_FIRST_LAYER_AS_TRANSPARENCY : UseFirstLayerAsTransparency
+            ALBEDOMAP_0 : AlbedoMap_0
+            ALPHAMAP : AlphaMap
+            DISCARD_ALPHA : AlphaDiscardThreshold
         }
     }
 }

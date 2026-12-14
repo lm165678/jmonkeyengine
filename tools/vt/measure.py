@@ -210,6 +210,16 @@ def prepare(directory, scene, prepass, hiz):
         end = job.index('if (Boolean.getBoolean("diagnosticDisableAlphaDiscard"))', start)
         job = job[:start] + """Spatial scene = assetManager.loadModel(System.getProperty("modelKey"));
         modelRoot = scene;
+        if (Boolean.getBoolean("freezeReports")) {
+            scene.depthFirstTraversal(spatial -> {
+                if (spatial instanceof com.jme3.scene.Geometry geometry) {
+                    var material = geometry.getMaterial();
+                    if (material.getMaterialDef().getMaterialParam("VtFeedbackFrames") != null) {
+                        material.setInt("VtFeedbackFrames", WARMUP);
+                    }
+                }
+            });
+        }
         for (int sign : new int[]{-1, 1}) {
             var direction = new com.jme3.math.Vector3f(1, -.65f, sign).normalizeLocal();
             var fill = new com.jme3.light.DirectionalLight(direction);
@@ -328,23 +338,12 @@ def main():
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     prepare(out, args.scene, args.prepass, args.hiz)
-    if args.freeze_reports:
-        # Override just the diagnostic classpath. The low bits still rotate
-        # through all sample positions. Keep lookup, shading and dispatch active.
-        source = ROOT / "jme3-virtual-texturing/src/main/resources/VirtualTexture"
-        overlay = out / "VirtualTexture"
-        overlay.mkdir()
-        compact = change((source / "Compact.comp").read_text(), "(phase.x + 1u) & 31u", "phase.x + 1u")
-        sample = change((source / "Sample.glsllib").read_text(), "atomicOr(vtRequests[id], 1u);",
-                        f"if (vtPhase.x < {args.warmup}u) {{\n            atomicOr(vtRequests[id], 1u);\n        }}")
-        (overlay / "Compact.comp").write_text(compact, encoding="ascii")
-        (overlay / "Sample.glsllib").write_text(sample, encoding="ascii")
     cp = str(out) + os.pathsep + args.cp.read_text(encoding="utf-8").strip()
     subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "-cp", cp, "-d", str(out),
                     str(out / "RgiSceneBenchmark.java"), str(out / "VulkanSwapchain.java")], check=True, cwd=ROOT)
     options = dict(display=True, fullscreen=False, width=1600, height=900,
                    gpuSceneBindless=args.bindless or args.vt_bindless, vtBindless=args.vt_bindless,
-                   sparseHits=args.sparse_hits,
+                   sparseHits=args.sparse_hits, freezeReports=args.freeze_reports,
                    backend=args.backend, nativeFolder=args.natives.resolve(), dds=args.dds.resolve(),
                    assetRoot=args.dds.resolve().parent, output=out / "render", samples=args.samples,
                    warmup=args.warmup, path=args.path, model=args.model, mask=args.mask, restore=args.restore,
@@ -368,10 +367,10 @@ def main():
     if result.returncode:
         raise SystemExit(f"Renderer exited with {result.returncode}. See {out / 'log.txt'}")
     if args.freeze_reports:
-        stats = [line.split("requests=")[-1] for line in (out / "log.txt").read_text(errors="replace").splitlines()
+        stats = [int(line.split("requests=")[-1].split()[0]) for line in (out / "log.txt").read_text(errors="replace").splitlines()
                  if line.startswith("VT ") and "requests=" in line]
         if len(stats) < 2 or stats[-2] != stats[-1]:
-            raise SystemExit("Feedback still changing. Check shader overlay and warmup.")
+            raise SystemExit("Feedback still changing. Check VtFeedbackFrames and warmup.")
     if args.passes:
         with (out / "render-passes.csv").open() as stream:
             rows = list(csv.DictReader(stream))

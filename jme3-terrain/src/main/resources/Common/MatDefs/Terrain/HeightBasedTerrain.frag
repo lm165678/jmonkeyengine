@@ -1,4 +1,5 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
+#import "Common/MatDefs/Terrain/Modular/TerrainIndirect.frag.glsllib"
 uniform vec3 m_region1;
 uniform vec3 m_region2;
 uniform vec3 m_region3;
@@ -72,6 +73,5 @@ vec4 GenerateTerrainColor() {
 }
 
 void main() {
-	vec4 color = GenerateTerrainColor();
-    gl_FragColor = color;
+    writeTerrainColor(GenerateTerrainColor());
 }

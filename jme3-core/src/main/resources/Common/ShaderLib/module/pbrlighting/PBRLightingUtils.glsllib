@@ -379,7 +379,11 @@
             #endif
 
             #ifdef BASECOLORMAP
-                vec4 baseColor = texture2D(m_BaseColorMap, newTexCoord) * Color;
+                #if defined(VT_ENABLED) && defined(VT_BaseColorMap)
+                    vec4 baseColor = vtColor(m_BaseColorMap, newTexCoord, m_VtBaseColorMap) * Color;
+                #else
+                    vec4 baseColor = texture2D(m_BaseColorMap, newTexCoord) * Color;
+                #endif
             #else
                 vec4 baseColor = Color;
             #endif
@@ -398,17 +402,29 @@
             //ao in r channel, roughness in green channel, metallic in blue channel!
             vec3 aoRoughnessMetallicValue = vec3(1.0, 1.0, 0.0);
             #ifdef USE_PACKED_MR
-                aoRoughnessMetallicValue = texture2D(m_MetallicRoughnessMap, newTexCoord).rgb;
+                #if defined(VT_ENABLED) && defined(VT_MetallicRoughnessMap)
+                    aoRoughnessMetallicValue = vtLookup(m_MetallicRoughnessMap, newTexCoord, m_VtMetallicRoughnessMap).rgb;
+                #else
+                    aoRoughnessMetallicValue = texture2D(m_MetallicRoughnessMap, newTexCoord).rgb;
+                #endif
                 surface.roughness = aoRoughnessMetallicValue.g * max(m_Roughness, 1e-4);
                 surface.metallic = aoRoughnessMetallicValue.b * max(m_Metallic, 0.0);
             #else
                 #ifdef ROUGHNESSMAP
-                    surface.roughness = texture2D(m_RoughnessMap, newTexCoord).r * max(m_Roughness, 1e-4);
+                    #if defined(VT_ENABLED) && defined(VT_RoughnessMap)
+                        surface.roughness = vtLookup(m_RoughnessMap, newTexCoord, m_VtRoughnessMap).r * max(m_Roughness, 1e-4);
+                    #else
+                        surface.roughness = texture2D(m_RoughnessMap, newTexCoord).r * max(m_Roughness, 1e-4);
+                    #endif
                 #else
                     surface.roughness =  max(m_Roughness, 1e-4);
                 #endif
                 #ifdef METALLICMAP
-                    surface.metallic = texture2D(m_MetallicMap, newTexCoord).r * max(m_Metallic, 0.0);
+                    #if defined(VT_ENABLED) && defined(VT_MetallicMap)
+                        surface.metallic = vtLookup(m_MetallicMap, newTexCoord, m_VtMetallicMap).r * max(m_Metallic, 0.0);
+                    #else
+                        surface.metallic = texture2D(m_MetallicMap, newTexCoord).r * max(m_Metallic, 0.0);
+                    #endif
                 #else
                     surface.metallic =  max(m_Metallic, 0.0);
                 #endif
@@ -420,7 +436,11 @@
 
             #if defined(NORMALMAP)
                 if (surface.hasTangents) {
-                    vec4 normalHeight = texture2D(m_NormalMap, newTexCoord);
+                    #if defined(VT_ENABLED) && defined(VT_NormalMap)
+                        vec4 normalHeight = vtLookup(m_NormalMap, newTexCoord, m_VtNormalMap);
+                    #else
+                        vec4 normalHeight = texture2D(m_NormalMap, newTexCoord);
+                    #endif
                     // Note we invert directx style normal maps to opengl style
                     #ifdef NORMALSCALE
                         vec3 normal = normalize((normalHeight.xyz * vec3(2.0, NORMAL_TYPE * 2.0, 2.0) - vec3(1.0, NORMAL_TYPE * 1.0, 1.0)) * vec3(m_NormalScale, m_NormalScale, 1.0));
@@ -461,9 +481,17 @@
             #ifdef LIGHTMAP
                 vec3 lightMapColor;
                 #ifdef SEPARATE_TEXCOORD
-                    lightMapColor = texture2D(m_LightMap, texCoord2).rgb;
+                    #if defined(VT_ENABLED) && defined(VT_LightMap)
+                        lightMapColor = vtLookup(m_LightMap, texCoord2, m_VtLightMap).rgb;
+                    #else
+                        lightMapColor = texture2D(m_LightMap, texCoord2).rgb;
+                    #endif
                 #else
-                    lightMapColor = texture2D(m_LightMap, texCoord).rgb;
+                    #if defined(VT_ENABLED) && defined(VT_LightMap)
+                        lightMapColor = vtLookup(m_LightMap, texCoord, m_VtLightMap).rgb;
+                    #else
+                        lightMapColor = texture2D(m_LightMap, texCoord).rgb;
+                    #endif
                 #endif               
                 #ifdef AO_MAP
                     ao = lightMapColor.rrr;
@@ -486,7 +514,11 @@
 
             #if defined(EMISSIVE) || defined (EMISSIVEMAP)
                 #ifdef EMISSIVEMAP
-                    vec4 emissive = texture2D(m_EmissiveMap, newTexCoord);
+                    #if defined(VT_ENABLED) && defined(VT_EmissiveMap)
+                        vec4 emissive = vtLookup(m_EmissiveMap, newTexCoord, m_VtEmissiveMap);
+                    #else
+                        vec4 emissive = texture2D(m_EmissiveMap, newTexCoord);
+                    #endif
                     #ifdef EMISSIVE
                         emissive *= m_Emissive;
                     #endif

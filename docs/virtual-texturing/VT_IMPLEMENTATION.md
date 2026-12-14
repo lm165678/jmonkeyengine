@@ -2,6 +2,50 @@
 
 更新于 2026-12-14。深度提交优化使用引擎 `1e594b88bfba`、SDK `cb1e44016de0`。第三轮配套实现为引擎 `87afb0d19901`、SDK `cb1e44016de0`。第二轮为引擎 `dcc6a2fc76fe`、SDK `747d015b2212`。第一轮为引擎 `e756264ba8e2`、SDK `d223e146042f`。引擎对照基线 `eeb90a6b69b7`，SDK 基线 `0a2faed44991`。原计划见 [VT 讨论](VT_DISCUSSION_2026-11-25.md)。
 
+## 2026-12-14 材质直接声明 VT 与地形接收 GI
+
+对照引擎 `e01f34d24032`。引擎和 SDK 的配套版本见两边的 DEV_HANDOFF.md。
+
+### 阅读与接入
+
+1. 查看 `Common/MatDefs/Light/PBRLighting.j3md` 的 MaterialParameters 和每个相关 Technique 的 Defines。`VtTable` 驱动 `VT_ENABLED`，`VtBaseColorMap` 驱动 `VT_BaseColorMap`。在 PBRLighting.frag 开头导入 `Common/ShaderLib/VirtualTexture.glsllib`。实际颜色采样见 `Common/ShaderLib/module/pbrlighting/PBRLightingUtils.glsllib`，静态 GI 采样见 `Common/ShaderLib/GI/ProbeSampling.glsllib`。两个宏同时成立才使用对应槽位的 VT 采样，否则使用原采样。
+2. 内置接入覆盖 PBRLighting、Lighting、Unshaded、Terrain。自定义材质按 `VirtualTextures.supports` 声明同类型参数，在使用该纹理的颜色技术里接入相同宏和采样。标准槽名共 14 个，详见 `VirtualTextures.SLOTS`。颜色贴图需要 `VtMaskedPages`，静态 GI 需要 `VtIndirectPages`。深度和阴影继续用常驻透明度。自定义位移和裁剪也要同步到 SceneDepth。只声明参数无法改变采样行为。
+3. J3M 继续引用原始资源。会话在加载时发现页包，帧边界在渲染线程绑定同一 MaterialDef 的临时材质实例，暂停或关闭时恢复原实例。不要手填 Vt 参数。无会话时没有反馈、页表查询或流送。采样库随 core 打包，流送和 Compute 程序仍由可选模块提供。Gradle 不再生成第二套材质，性能工具也通过显式的 VtFeedbackFrames 参数进行定机位诊断。自定义 ShadingModelId 的组装逻辑保持原样。
+
+### 地形验证
+
+运行 `jme3test.terrain.TestTerrainDepthGi`，加 `-Dverify=true` 自动验证，加 `-Dvulkan=true` 使用 Vulkan。再加 `-DsingleGrid=true -DmultiPass=true` 验证单网格与多遍照明。两后端两种配置均通过。样例关闭 GPU Scene 以检查逐物体技术和宏，使用五个 TerrainQuad 和局部反射探针，检查像素、首层挖洞、深度只读复用、天空遮挡、半分辨率与回退。
+
+- Terrain、HeightBasedTerrain 保留原有底色并叠加间接光。TerrainLighting、PBRTerrain、AdvancedPBRTerrain 使用各自的光照模型。首层挖洞的 PBR 地形建议显式调用 `setOpaqueMasked(true)`，便于区分 MaskedOnly 和 OpaqueOnly。
+- Forward 在材质中求值。Deferred、TiledDeferredCPU、TiledDeferredGPU 在加入反射探针前后均有 5 个动态接收者使用 DeferredLighting，镜面局部反射单独处理。单网格忽略未采样的元数据占位纹理。不同的有效探针数据、静态光照贴图、强制关闭延迟 GI 等仍遵守各自的路径。
+- OpenGL 和 Vulkan 分别跑通三纹理 PBR、Lighting、Unshaded 和可调整分辨率的 Terrain VT 示例，8 次均无页加载失败。另验证了固定机位停止反馈和材质定义换路径的情况。274 项定向自动化测试通过。未构建或启动 SDK，未验证移动端。
+
+### Windows 窗口性能
+
+1600×900 窗口，Sponza.gltf 副本，TiledDeferredGPU，GPU Scene 25 批。基线在独立类路径优先加载旧实现和旧着色资源。CPU 提交、GPU 渲染、呈现调用耗时取中位数，独立计量，单位均为 ms。未锁定前台活动和浏览器负载。
+
+关闭 VT，预热 650 帧，按新版、旧版、旧版、新版各 12000 帧，合并每版的原始样本。OpenGL 另按旧版、新版、新版、旧版延长到预热 4000 帧、采集 24000 帧。全部对照的最终 RGBA8 在同一后端逐字节一致。
+
+| 后端与采样 | 版本 | FPS | CPU | GPU | 呈现 | 整帧 P95 / P99 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Vulkan 2×12000 | 旧 | 1896.49 | 0.3161 | 0.44886 | 0.0864 | 0.7677 / 1.0689 |
+| Vulkan 2×12000 | 新 | 1904.85 | 0.3160 | 0.44915 | 0.0868 | 0.7465 / 0.9889 |
+| OpenGL 2×12000 | 旧 | 1825.94 | 0.3527 | 0.44394 | 0.1255 | 0.7418 / 1.0829 |
+| OpenGL 2×12000 | 新 | 1769.39 | 0.3644 | 0.44419 | 0.1261 | 0.8055 / 1.2203 |
+| OpenGL 2×24000 | 旧 | 2011.19 | 0.3310 | 0.44354 | 0.1210 | 0.6046 / 0.7907 |
+| OpenGL 2×24000 | 新 | 2025.48 | 0.3921 | 0.44371 | 0.0343 | 0.6472 / 0.8771 |
+
+Vulkan 合并差 +8.36 FPS。OpenGL 两组方向相反，延长预热的两次新版呈现中位数分别为 0.1199 和 0.0257 ms。GPU 中位数差均小于 0.001 ms，但无法确认 OpenGL 稳定在 ±10 FPS。后续可在前台及呈现状态一致时复测。
+
+开启 VT，移动测试每版预热 650 帧，新版采集 2400 帧，16×16 页池，每帧最多上传 8 页，Compute 压缩反馈。冷缓存指页驻留初期，未清操作系统磁盘缓存。转向和瞬移按工具划分，瞬移不含最后 65 帧收敛期。
+
+| 后端 | CPU / GPU / 呈现 | 冷缓存 P95 / P99 | 快速转向 P95 / P99 | 瞬移 P95 / P99 | 最长帧 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OpenGL | 0.7247 / 0.5703 / 0.0323 | 1.4437 / 1.8333 | 1.2036 / 1.4003 | 1.1636 / 1.4221 | 6.1820 |
+| Vulkan | 0.5801 / 0.4904 / 0.1011 | 1.4302 / 1.9258 | 1.2274 / 1.8172 | 1.2476 / 1.5843 | 6.4587 |
+
+开启 VT，固定机位用 64×64 页池比对新旧最终帧。OpenGL 2400 帧对照有 2401 个通道值不同，Vulkan 12000 帧对照有 3030 个通道值不同，每张共 5760000 个通道值。两者最大绝对差均为 2/255，不能视为完全相同。
+
 ## 2026-12-14 Vulkan 深度提交复用与剩余工作
 
 Vulkan 默认在 SceneDepth 选好着色器和渲染状态后检查实际使用的资源。标准绘制逻辑且只有自动绑定的输入时，跳过无关材质参数准备，复用现有管线、顶点输入、绑定及提交记录。相机、时间、变换、实例缓冲、间接命令和可见数量仍取当前值。首次编译、材质参数、纹理、存储资源或自定义逻辑依然走普通材质准备。没有增加材质名或植被判断，也没有开启全局绘制复用。
@@ -32,8 +76,8 @@ Vulkan 默认在 SceneDepth 选好着色器和渲染状态后检查实际使用�
 ### 尚未完成或待验证
 
 - 优先调查 Vulkan 快速转向 P99 与短测波动，复查 OpenGL 上传和淘汰量、瞬移长帧及开启 VT 时的局部过滤差异。复测首次编译、模式切换、系统冷盘、其他 GPU、实际大世界和完整 SDK 工程。另查原有直接缓冲释放警告及 GBuffer 定义编号测试失败。
-- 当前只跳过无材质输入的深度准备。需要采样或材质参数的裁剪和顶点偏移仍按原逻辑处理。PBRTerrain 和 AdvancedPBRTerrain 的多层覆盖尚无专用 SceneDepth。SDK 已有 IsOpaqueMasked 和 VT 预览，五种深度模式当前由 ViewPort 设置。
-- VT 变体仍只支持预定义材质和槽位，通用自定义材质接入尚未完成。烘焙已能按 UV 分区，世界空间点位仍由调用方安排。预算只覆盖图集载荷，地形受预注册上限约束，混合粗页修改只在会话内有效。
+- 当前只跳过无材质输入的深度准备。需要采样或材质参数的裁剪和顶点偏移仍按原逻辑处理。PBRTerrain 和 AdvancedPBRTerrain 已补上共用的首层挖洞覆盖判断与 SceneDepth。SDK 已有 IsOpaqueMasked 和 VT 预览，五种深度模式当前由 ViewPort 设置。
+- VT 已移除材质路径限制，目前支持 14 个标准槽名，自定义槽名映射尚未实现。烘焙已能按 UV 分区，世界空间点位仍由调用方安排。预算只覆盖图集载荷，地形受预注册上限约束，混合粗页修改只在会话内有效。
 - 后处理已经共享颜色、深度及兼容的法线。任意 GBuffer 的法线仍需按着色模型解码。独立反馈生成 Pass 暂不计划，单独计算队列已评估后暂缓。LRU 和最终 I/O 调度由渲染线程管理。
 
 ## 2026-12-14 第三轮，静态深度技术、流送和后处理
@@ -63,7 +107,7 @@ material.setOpaqueMasked(null);
 
 SDK 材质编辑器的 States 页提供 IsOpaqueMasked。Auto 在 j3m 里省略该字段，On 和 Off 为实例级声明，在 j3m、j3o 和克隆中保留。它只负责分组，不能替代片元着色器里的 discard。混合状态始终优先排除。
 
-参与完整预绘制的材质直接在 j3md 中声明 `Technique SceneDepth`。渲染器不按材质路径匹配，也不在运行时注入技术。PBRLighting、Lighting、PreintegratedSkin、Unshaded、Terrain、HeightBasedTerrain、TerrainLighting 和 FoliagePBRLighting 已声明。Foliage 的深度技术复用含风动、渐隐及裁剪的着色器，不套用阴影偏移。自定义模型参考 `jme3-examples/src/main/resources/MatDefs/Depth/WindCutout.j3md`，顶点偏移、时间、裁剪和实例参数须与着色一致。VT 变体原样保留深度技术，深度阶段使用常驻透明度。
+参与完整预绘制的材质直接在 j3md 中声明 `Technique SceneDepth`。渲染器不按材质路径匹配，也不在运行时注入技术。PBRLighting、Lighting、PreintegratedSkin、Unshaded、Terrain、HeightBasedTerrain、TerrainLighting、PBRTerrain、AdvancedPBRTerrain 和 FoliagePBRLighting 已声明。Foliage 的深度技术复用含风动、渐隐及裁剪的着色器，不套用阴影偏移。自定义模型参考 `jme3-examples/src/main/resources/MatDefs/Depth/WindCutout.j3md`，顶点偏移、时间、裁剪和实例参数须与着色一致。VT 变体原样保留深度技术，深度阶段使用常驻透明度。
 
 无对应技术、设备不支持、非标准深度状态或带视差位移的裁剪等情况保留正常写深度。含特殊多层透明规则的 PBRTerrain 和 AdvancedPBRTerrain 未加通用深度技术，避免错误封洞。没有改动原有 PBR 颜色技术、Probe GI 和 Lightmap 着色器。
 
@@ -154,7 +198,7 @@ TestScene6 对照冻结基线，关闭 VT。各次 1600 帧预热、2600 帧采�
 | P1 | 新增可选模块 `jme3-virtual-texturing`。PageSource、页表、按格式与色彩空间共享的页池、驻留、锁页、LRU 和上传预算 | 每个会话服务一个视口和自己管理的场景。物理页池总预算上限 256 MiB，另有页表、反馈、暂存、原材质等开销 |
 | P2 | 固定偏移 `.dds.vt` 和 `.j3o.vt`，逐页 CRC，两个读盘线程，最多三批异步反馈。相同尺寸和采样规则的图层可共用反馈和 mip 回退。StreamedModel 支持先解析映射、按需加载 | 128×128 内区，每边 4 像素边界，BC 页保留压缩块。需 2 的幂次尺寸，可为矩形。只支持本地文件，不直接在压缩 JAR 内随机访问 |
 | P3 | CPU 按页处理请求，或通过 Compute 将 32 个标记压缩到 1 个字。轮换反馈位置减少原子冲突。两种路径都测过 | 缺页轮换 4 相，命中轮换 8 相，导数与着色始终按完整分辨率计算。极细物体可能隔几帧才发出请求 |
-| P4 | 独立生成 Unshaded、Lighting、PBRLighting、Terrain 变体。Forward、Deferred、TiledDeferredCPU、TiledDeferredGPU 及 GPU Scene 均有运行记录。支持普通绑定、普通 Bindless 和 VT 传统绑定切换。SDK 批量生成、独立预览、Lightmap 及捕获锁页 | 未修改原版 PBRLighting、Probe GI、Lightmap 着色代码。帧图的已有 PreFrame 阶段先上传再发布，后处理阶段增加 VT/Compact、VT/Readback。物理池和页表由会话跨帧持有，未给常规桶插入额外 VT 资源声明 |
+| P4 | Unshaded、Lighting、PBRLighting、Terrain 在原材质中声明 VT 宏。Forward、Deferred、TiledDeferredCPU、TiledDeferredGPU 及 GPU Scene 均有运行记录。支持普通绑定、普通 Bindless 和 VT 传统绑定切换。SDK 批量生成、独立预览、Lightmap 及捕获锁页 | 关闭 VT 时走普通采样分支。帧图的已有 PreFrame 阶段先上传再发布，后处理阶段增加 VT/Compact、VT/Readback。物理池和页表由会话跨帧持有，未给常规桶插入额外 VT 资源声明 |
 | P5 | RuntimePages 在 GPU 绘制页面，Compute 编码不透明 BC1，可按 UV 区域和边界失效 | 编码块经异步暂存读回再上传，未做 GPU 直接拷贝。默认地表绘制器适合独立不透明场景，其他输出可写 Painter |
 | P6 | 稀疏两级目录，按驻留区域分配和回收 256 项叶行。TerrainQuad 使用共享地表来源，支持 16K 示例和局部刷新 | 虚拟分辨率在注册时确定。`trackTerrain` 按相机位置细分和合并四叉树优先区域，使用固定虚拟地址。反馈容量仍随逻辑页数增长 |
 | P7 | 同一个 RuntimePages 在指定 mip 边界切换磁盘粗页和运行时细页。两后端都实测了混合模式和动态失效 | 需同布局、颜色编码及绘制内容匹配的 BC1 粗层。实时编辑只刷新动态层，离线粗层要另行重建 |
@@ -171,7 +215,7 @@ P0～P3 的基础目标已验证。P4～P7 都有可运行路径，仍需区分�
 
 ## 使用
 
-默认不创建会话。已有应用不需要添加依赖或更改代码。按需加入 `org.jmonkeyengine:jme3-virtual-texturing`，版本与引擎一致。使用桌面 OpenGL 4.3 或 Vulkan、SSBO、异步缓冲传输以及对应纹理格式。RVT 需要 Compute 和 BC1。模块的 `vtShaders` 任务将变体放在 `VirtualTexture/` 命名空间。
+默认不创建会话。已有应用不需要添加依赖或更改代码。按需加入 `org.jmonkeyengine:jme3-virtual-texturing`，版本与引擎一致。使用桌面 OpenGL 4.3 或 Vulkan、SSBO、异步缓冲传输以及对应纹理格式。RVT 需要 Compute 和 BC1。内置材质在原始 .j3md 的 Defines 中声明 VT_ENABLED 与各纹理槽位宏，运行时由 VT 会话绑定。
 
 1. SDK 使用配套本地引擎。原始 PNG/JPG 先按现有流程生成带 mip 的 DDS。Asset Browser 单选或多选 DDS、已转码源图、J3O，右键 **Build virtual textures**。同一个 DDS 只需转换一次。旧包会验证后复用或原子替换。模型 Preview 的 **VT** 按钮控制私有预览，悬停查看统计。不会改写原图、J3M 或 J3O。
 2. 初次加载希望省去完整 DDS 解码时，使用 `StreamedModel.load`。它使用独立标准 DesktopAssetManager。映射校验会在加载期间读取源图和生成物的 SHA-256。已生成映射时这部分磁盘读取仍有成本。嵌入式纹理、裁剪遮罩、不支持的材质槽走普通加载。完整纹理首次恢复后会保留。

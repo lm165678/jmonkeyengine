@@ -882,12 +882,20 @@ vec3 giSampleIrradiance(vec3 worldPosition, vec3 normal, vec3 geometryNormal) {
             if (inset > 0.0) {
                 lookup.y = clamp(lookup.y * 0.5, inset, 0.5 - inset);
             }
-            vec4 cached = texture2D(m_GiStaticLightmap, lookup);
+            #if defined(VT_ENABLED) && defined(VT_GiStaticLightmap)
+                vec4 cached = vtGiStaticLightmap(m_GiStaticLightmap, lookup);
+            #else
+                vec4 cached = texture2D(m_GiStaticLightmap, lookup);
+            #endif
             #if defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)
                 giSpecularSupport = clamp(cached.a, 0.0, 1.0);
             #endif
             if (inset > 0.0) {
-                vec4 cachedSky = texture2D(m_GiStaticLightmap, vec2(lookup.x, lookup.y + 0.5));
+                #if defined(VT_ENABLED) && defined(VT_GiStaticLightmap)
+                    vec4 cachedSky = vtGiStaticLightmap(m_GiStaticLightmap, vec2(lookup.x, lookup.y + 0.5));
+                #else
+                    vec4 cachedSky = texture2D(m_GiStaticLightmap, vec2(lookup.x, lookup.y + 0.5));
+                #endif
                 giSkyBentMoment = cachedSky.rgb;
                 giSkyDiffuseWeight = cachedSky.a;
             } else {

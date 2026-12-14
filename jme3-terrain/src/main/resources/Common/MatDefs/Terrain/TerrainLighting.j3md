@@ -6,6 +6,35 @@ MaterialDef Terrain Lighting {
     MaterialParameters {
         Int BoundDrawBuffer
         Int DeferredShadingId
+        // GBufferPass selects receivers per draw. Leave both unset in material instances.
+        Boolean DeferredGiPayload
+        Boolean DeferredGiInLighting
+        Boolean EnvironmentLighting : true
+        // Dynamic terrain reads probes. Static patches use resident UV2 lightmaps.
+        Texture2D GiStaticLightmap -LINEAR
+        Texture2D GiDirectionalLightmap -LINEAR
+        Float GiLightmapAtlasInset : 0.0
+        Texture2D GiIrradiance -LINEAR
+        Texture2D GiMoments -LINEAR
+        Texture2D GiSkyVisibility -LINEAR
+        Texture2D GiVolumeData -LINEAR
+        Vector3 GiOrigin
+        Vector3 GiSpacing
+        Vector3 GiCounts
+        Vector4 GiAtlas
+        Int GiVolumeCount : 0
+        Int GiVolumeDataHeight : 0
+        Vector4 GiTextureSize
+        Vector2 GiEncoding : 1.0 1.0
+        Float GiBias : 0.05
+        Float GiFadeDistance : 1.0
+        Float GiEnvironmentMix : 0.0
+        Boolean GiEnabled : false
+        Boolean GiBakeBounce : false
+        Texture2D GiCaptureSkyDepth -LINEAR
+        Matrix4Array GiCaptureSkyMatrices
+        Vector4Array GiCaptureSkyRays
+        Vector2 GiCaptureSkyTexelScale
 
         // use tri-planar mapping
         Boolean useTriPlanarMapping
@@ -121,12 +150,20 @@ MaterialDef Terrain Lighting {
 
         WorldParameters {
             WorldViewProjectionMatrix
+            WorldMatrix
+            WorldNormalMatrix
+            CameraPosition
             NormalMatrix
             WorldViewMatrix
             ViewMatrix
         }
 
         Defines {
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
+            GI_CAPTURE_SKY : GiCaptureSkyDepth
             BOUND_DRAW_BUFFER: BoundDrawBuffer
             TRI_PLANAR_MAPPING : useTriPlanarMapping
             TERRAIN_GRID : isTerrainGrid
@@ -188,12 +225,20 @@ MaterialDef Terrain Lighting {
 
         WorldParameters {
             WorldViewProjectionMatrix
+            WorldMatrix
+            WorldNormalMatrix
+            CameraPosition
             NormalMatrix
             WorldViewMatrix
             ViewMatrix
         }
 
         Defines {
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
+            GI_CAPTURE_SKY : GiCaptureSkyDepth
             BOUND_DRAW_BUFFER: BoundDrawBuffer
             TRI_PLANAR_MAPPING : useTriPlanarMapping
             TERRAIN_GRID : isTerrainGrid
@@ -330,13 +375,22 @@ MaterialDef Terrain Lighting {
 
         WorldParameters {
             WorldViewProjectionMatrix
+            WorldMatrix
+            WorldNormalMatrix
+            CameraPosition
             NormalMatrix
             WorldViewMatrix
             ViewMatrix
         }
 
         Defines {
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             DEFERRED_GBUFFER
+            DEFERRED_GI_PAYLOAD : DeferredGiPayload
+            DEFERRED_GI_LIGHT : DeferredGiInLighting
             TRI_PLANAR_MAPPING : useTriPlanarMapping
             TERRAIN_GRID : isTerrainGrid
             WARDISO   : WardIso

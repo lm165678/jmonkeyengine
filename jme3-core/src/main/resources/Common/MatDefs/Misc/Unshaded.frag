@@ -1,3 +1,4 @@
+#import "Common/ShaderLib/VirtualTexture.glsllib"
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #ifdef GI_PROBES
@@ -50,7 +51,11 @@ void main(){
     vec4 color = vec4(1.0);
 
     #ifdef HAS_COLORMAP
-        color *= texture2D(m_ColorMap, texCoord1);
+        #if defined(VT_ENABLED) && defined(VT_ColorMap)
+            color *= vtColor(m_ColorMap, texCoord1, m_VtColorMap);
+        #else
+            color *= texture2D(m_ColorMap, texCoord1);
+        #endif
     #endif
 
     #ifdef HAS_VERTEXCOLOR
@@ -63,9 +68,17 @@ void main(){
 
     #if defined(HAS_LIGHTMAP) && !defined(SURFACE_CAPTURE)
         #ifdef SEPARATE_TEXCOORD
-            color.rgb *= texture2D(m_LightMap, texCoord2).rgb;
+            #if defined(VT_ENABLED) && defined(VT_LightMap)
+                color.rgb *= vtLookup(m_LightMap, texCoord2, m_VtLightMap).rgb;
+            #else
+                color.rgb *= texture2D(m_LightMap, texCoord2).rgb;
+            #endif
         #else
-            color.rgb *= texture2D(m_LightMap, texCoord1).rgb;
+            #if defined(VT_ENABLED) && defined(VT_LightMap)
+                color.rgb *= vtLookup(m_LightMap, texCoord1, m_VtLightMap).rgb;
+            #else
+                color.rgb *= texture2D(m_LightMap, texCoord1).rgb;
+            #endif
         #endif
     #endif
 

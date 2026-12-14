@@ -1,0 +1,61 @@
+#import "Common/ShaderLib/GI/ProbeSampling.glsllib"
+#import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/DeferredSurface.glsllib"
+
+#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+    #define TERRAIN_INDIRECT
+    varying vec3 terrainPosition;
+    varying vec3 terrainGeometryNormal;
+    #ifdef ENVIRONMENT_LIGHTING
+        uniform vec3 g_CameraPosition;
+    #endif
+    #if defined(TERRAIN_LIT) && !defined(DEFERRED_GBUFFER)
+        uniform bool g_IsFirstLightPass;
+    #endif
+
+    // Local reflections belong to this draw. The shared receiver carries
+    // diffuse reflectance and the sky flag to the lighting pass.
+    vec3 terrainIndirect(vec3 diffuse, vec3 normal, vec3 specular, float shininess) {
+        #if defined(TERRAIN_LIT) && !defined(DEFERRED_GBUFFER)
+            if (!g_IsFirstLightPass) {
+                return vec3(0.0);
+            }
+        #endif
+        vec3 result = vec3(0.0);
+        vec3 geometryNormal = normalize(terrainGeometryNormal);
+        #ifdef DEFERRED_GI_LIGHT
+            bool sky = false;
+            #ifdef ENVIRONMENT_LIGHTING
+                sky = g_EnvironmentData.z > 0.5;
+            #endif
+            setDeferredGiReceiver(terrainPosition, normal, geometryNormal, diffuse, sky);
+            giSkyDiffuseWeight = 0.0;
+        #elif defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+            vec3 irradiance = giSampleIrradiance(terrainPosition, normal, geometryNormal);
+            result += shLambertResponse(irradiance, diffuse, 1.0);
+        #endif
+        #ifdef ENVIRONMENT_LIGHTING
+            result += environmentPhong(terrainPosition, normal, normalize(g_CameraPosition - terrainPosition),
+                    diffuse, specular, shininess, giEnvironmentDiffuseWeight);
+        #endif
+        return result;
+    }
+#endif
+
+#ifndef TERRAIN_LIT
+    // Keep the unlit base of the legacy splat and height materials, just as
+    // the Unshaded receiver does. Its decoder reads the final color in record3.
+    void writeTerrainColor(vec4 color) {
+        vec3 normal = vec3(0.0, 1.0, 0.0);
+        #ifdef TERRAIN_INDIRECT
+            normal = normalize(terrainGeometryNormal);
+            color.rgb += terrainIndirect(color.rgb, normal, vec3(0.04), 0.0);
+        #endif
+        #ifdef DEFERRED_GBUFFER
+            writeDeferredSurface(vec3(0.0), normal, 0.0, vec3(0.0), color.rgb,
+                    color.a, vec3(0.0), 0.0, m_DeferredShadingId);
+        #else
+            gl_FragColor = color;
+        #endif
+    }
+#endif

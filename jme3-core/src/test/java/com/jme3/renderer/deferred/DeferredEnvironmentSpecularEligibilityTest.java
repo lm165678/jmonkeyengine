@@ -71,6 +71,31 @@ public class DeferredEnvironmentSpecularEligibilityTest {
         assertFalse(selected.includes(other));
     }
 
+    @Test
+    public void singleGridIgnoresUnusedArraySamplerButMultiVolumeRequiresSharedMetadata() {
+        Material plain = material();
+        plain.getMaterialDef().addMaterialParam(VarType.Int, "GiVolumeCount", 0);
+        plain.getMaterialDef().addMaterialParamTexture(VarType.Texture2D, "GiVolumeData",
+                com.jme3.texture.image.ColorSpace.Linear, null);
+        plain.setInt("GiVolumeCount", 0);
+        Material array = plain.clone();
+        array.setTexture("GiVolumeData", new Texture2D(1, 1, com.jme3.texture.Image.Format.RGBA32F));
+        Geometry first = receiver(plain);
+        Geometry second = receiver(array);
+        DeferredBatch batch = new DeferredBatch();
+        batch.geometries.add(first);
+        batch.geometries.add(second);
+        assertTrue(DeferredProbeGi.select(batch).includes(second));
+        batch.geometries.clear();
+        batch.geometries.add(second);
+        batch.geometries.add(first);
+        assertTrue(DeferredProbeGi.select(batch).includes(first));
+        plain.setInt("GiVolumeCount", 1);
+        array.setInt("GiVolumeCount", 1);
+        plain.setTexture("GiVolumeData", new Texture2D(1, 1, com.jme3.texture.Image.Format.RGBA32F));
+        assertFalse(DeferredProbeGi.select(batch).includes(first));
+    }
+
     private Material material() {
         MaterialDef definition = new MaterialDef(new DesktopAssetManager(false), "Eligibility");
         definition.addMaterialParam(VarType.Boolean, "DeferredGiPayload", null);

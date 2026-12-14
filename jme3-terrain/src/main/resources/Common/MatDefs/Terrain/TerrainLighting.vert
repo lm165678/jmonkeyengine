@@ -12,6 +12,9 @@ uniform vec4 g_AmbientLightColor;
 
 uniform float m_Shininess;
 
+uniform mat4 g_WorldMatrix;
+#import "Common/MatDefs/Terrain/Modular/TerrainIndirect.vert.glsllib"
+
 attribute vec3 inPosition;
 attribute vec3 inNormal;
 attribute vec2 inTexCoord;
@@ -27,6 +30,10 @@ varying vec4 vLightDir;
 varying vec4 vnLightDir;
 
 varying vec3 lightVec;
+#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+    varying vec3 terrainTangent;
+    varying vec3 terrainBinormal;
+#endif
 
 varying vec4 AmbientSum;
 varying vec4 DiffuseSum;
@@ -39,6 +46,7 @@ varying vec4 SpecularSum;
 
 
 void main(){
+    terrainIndirectVertex(inPosition, inNormal);
     vec4 pos = vec4(inPosition, 1.0);
     gl_Position = g_WorldViewProjectionMatrix * pos;
     #ifdef TERRAIN_GRID
@@ -64,6 +72,10 @@ void main(){
         wvTangent = normalize(wvTangent - tbnNormal * dot(wvTangent, tbnNormal));
         vec3 wvBinormal = normalize(cross(tbnNormal, wvTangent)) * inTangent.w;
 
+        #if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+            terrainTangent = wvTangent * mat3(g_ViewMatrix);
+            terrainBinormal = wvBinormal * mat3(g_ViewMatrix);
+        #endif
         mat3 tbnMat = mat3(wvTangent, wvBinormal, tbnNormal);
 
         vPosition = wvPosition * tbnMat;

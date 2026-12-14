@@ -14,7 +14,8 @@ void main() {
         return;
     }
     if (word == 0u) {
-        phase.x = (phase.x + 1u) & 31u;
+        // The sparse pattern uses only low bits. Diagnostics also need the frame count.
+        phase.x += 1u;
     }
     uint mask = 0u;
     for (uint i = 0u; i < 32u; ++i) {

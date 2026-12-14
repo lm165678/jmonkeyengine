@@ -62,11 +62,21 @@ final class DeferredProbeGi {
         return selected.eligible.isEmpty() ? null : selected;
     }
 
+    private static Texture texture(Geometry geometry, String name) {
+        // With a single legacy grid the shader never reads the metadata sampler.
+        // Array materials may bind a dummy 2D texture to avoid aliasing unit 0.
+        if ("GiVolumeData".equals(name)
+                && Integer.valueOf(0).equals(GBufferPass.parameter(geometry, "GiVolumeCount"))) {
+            return null;
+        }
+        return (Texture) GBufferPass.parameter(geometry, name);
+    }
+
     private boolean accept(Geometry geometry, EnvironmentLight candidateSky) {
         if (eligible.isEmpty()) {
             sky = candidateSky;
             for (int i = 0; i < textures.length; ++i) {
-                textures[i] = (Texture) GBufferPass.parameter(geometry, TEXTURES[i]);
+                textures[i] = texture(geometry, TEXTURES[i]);
             }
             for (int i = 0; i < values.length; ++i) {
                 values[i] = GBufferPass.parameter(geometry, VALUES[i]);
@@ -78,7 +88,7 @@ final class DeferredProbeGi {
             return false;
         }
         for (int i = 0; i < textures.length; ++i) {
-            if (textures[i] != GBufferPass.parameter(geometry, TEXTURES[i])) {
+            if (textures[i] != texture(geometry, TEXTURES[i])) {
                 return false;
             }
         }

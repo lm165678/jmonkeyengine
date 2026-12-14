@@ -167,7 +167,10 @@
  * retains reflection, color ramps and material fog. VertexLighting deliberately
  * evaluates direct lighting at vertices and stores the interpolated result as
  * unlit surface data, preserving its original interpolation semantics.
- * Terrain, TerrainLighting, PBRTerrain and AdvancedPBRTerrain have adapters.
+ * Terrain, HeightBasedTerrain, TerrainLighting, PBRTerrain and AdvancedPBRTerrain
+ * declare SceneDepth and GBuffer. Compatible dynamic patches defer diffuse
+ * probe lighting even with local reflections. Terrain and HeightBasedTerrain
+ * keep their unlit base. See jme3test.terrain.TestTerrainDepthGi.
  *
  * Independent scene light scopes and color-ramp textures form separate batches;
  * they are not unioned across unrelated geometry. Batch results compose with

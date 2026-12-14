@@ -1,4 +1,5 @@
 MaterialDef Terrain {
+    ShadingModelId 3
 
     // Parameters to material:
     // regionXColorMap: X = 1..4 the texture that should be applied to state X
@@ -13,6 +14,36 @@ MaterialDef Terrain {
 
     MaterialParameters {
         Int BoundDrawBuffer
+        Int DeferredShadingId
+        // GBufferPass selects receivers per draw. Leave both unset in material instances.
+        Boolean DeferredGiPayload
+        Boolean DeferredGiInLighting
+        Boolean EnvironmentLighting : true
+        // Dynamic terrain reads probes. Static patches use resident UV2 lightmaps.
+        Texture2D GiStaticLightmap -LINEAR
+        Texture2D GiDirectionalLightmap -LINEAR
+        Float GiLightmapAtlasInset : 0.0
+        Texture2D GiIrradiance -LINEAR
+        Texture2D GiMoments -LINEAR
+        Texture2D GiSkyVisibility -LINEAR
+        Texture2D GiVolumeData -LINEAR
+        Vector3 GiOrigin
+        Vector3 GiSpacing
+        Vector3 GiCounts
+        Vector4 GiAtlas
+        Int GiVolumeCount : 0
+        Int GiVolumeDataHeight : 0
+        Vector4 GiTextureSize
+        Vector2 GiEncoding : 1.0 1.0
+        Float GiBias : 0.05
+        Float GiFadeDistance : 1.0
+        Float GiEnvironmentMix : 0.0
+        Boolean GiEnabled : false
+        Boolean GiBakeBounce : false
+        Texture2D GiCaptureSkyDepth -LINEAR
+        Matrix4Array GiCaptureSkyMatrices
+        Vector4Array GiCaptureSkyRays
+        Vector2 GiCaptureSkyTexelScale
         Texture2D region1ColorMap
         Texture2D region2ColorMap
         Texture2D region3ColorMap
@@ -41,13 +72,41 @@ MaterialDef Terrain {
 
         WorldParameters {
             WorldViewProjectionMatrix
+            WorldNormalMatrix
+            CameraPosition
             WorldMatrix
             NormalMatrix
         }
 
         Defines {
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
+            GI_CAPTURE_SKY : GiCaptureSkyDepth
             BOUND_DRAW_BUFFER: BoundDrawBuffer
         }
     }
 
+    Technique GBuffer {
+        VertexShader GLSL330: Common/MatDefs/Terrain/HeightBasedTerrain.vert
+        FragmentShader GLSL330: Common/MatDefs/Terrain/HeightBasedTerrain.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            WorldNormalMatrix
+            CameraPosition
+            WorldMatrix
+        }
+
+        Defines {
+            ENVIRONMENT_LIGHTING : EnvironmentLighting
+            GI_PROBES : GiIrradiance
+            STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
+            DEFERRED_GBUFFER
+            DEFERRED_GI_PAYLOAD : DeferredGiPayload
+            DEFERRED_GI_LIGHT : DeferredGiInLighting
+        }
+    }
 }

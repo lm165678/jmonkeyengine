@@ -1,4 +1,6 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
+#define TERRAIN_LIT
+#import "Common/MatDefs/Terrain/Modular/TerrainIndirect.frag.glsllib"
 #import "Common/ShaderLib/BlinnPhongLighting.glsllib"
 #import "Common/ShaderLib/Lighting.glsllib"
 
@@ -587,6 +589,11 @@ varying vec3 lightVec;
 
 
 
+#ifdef TERRAIN_INDIRECT
+    varying vec3 terrainTangent;
+    varying vec3 terrainBinormal;
+#endif
+
 void main(){
 
     //----------------------
@@ -605,25 +612,6 @@ void main(){
     #else
       vec4 diffuseColor = vec4(1.0);
     #endif
-
-        float spotFallOff = 1.0;
-        if(g_LightDirection.w!=0.0){
-              vec3 L=normalize(lightVec.xyz);
-              vec3 spotdir = normalize(g_LightDirection.xyz);
-              float curAngleCos = dot(-L, spotdir);             
-              float innerAngleCos = floor(g_LightDirection.w) * 0.001;
-              float outerAngleCos = fract(g_LightDirection.w);
-              float innerMinusOuter = innerAngleCos - outerAngleCos;
-
-              spotFallOff = (curAngleCos - outerAngleCos) / innerMinusOuter;
-
-              if(spotFallOff <= 0.0){
-                  gl_FragColor = AmbientSum * diffuseColor;
-                  return;
-              }else{
-                  spotFallOff = clamp(spotFallOff, 0.0, 1.0);
-              }
-        }
 
     //---------------------
     // normal calculations
@@ -653,6 +641,30 @@ void main(){
     #endif
 
     //-----------------------
+    vec4 base = AmbientSum * diffuseColor;
+    #ifdef TERRAIN_INDIRECT
+        vec3 worldNormal = normalize(terrainGeometryNormal);
+        #if defined(NORMALMAP) || defined(NORMALMAP_1) || defined(NORMALMAP_2) || defined(NORMALMAP_3) || defined(NORMALMAP_4) || defined(NORMALMAP_5) || defined(NORMALMAP_6) || defined(NORMALMAP_7) || defined(NORMALMAP_8) || defined(NORMALMAP_9) || defined(NORMALMAP_10) || defined(NORMALMAP_11)
+            worldNormal = normalize(mat3(terrainTangent, terrainBinormal, worldNormal) * normal);
+        #endif
+        base.rgb += terrainIndirect(diffuseColor.rgb, worldNormal, specularColor.rgb * 0.04, finalShininessValue);
+    #endif
+
+    float spotFallOff = 1.0;
+    if (g_LightDirection.w != 0.0) {
+        vec3 L = normalize(lightVec.xyz);
+        vec3 spotdir = normalize(g_LightDirection.xyz);
+        float curAngleCos = dot(-L, spotdir);
+        float innerAngleCos = floor(g_LightDirection.w) * 0.001;
+        float outerAngleCos = fract(g_LightDirection.w);
+        spotFallOff = (curAngleCos - outerAngleCos) / (innerAngleCos - outerAngleCos);
+        if (spotFallOff <= 0.0) {
+            gl_FragColor = base;
+            return;
+        }
+        spotFallOff = clamp(spotFallOff, 0.0, 1.0);
+    }
+
     // lighting calculations
     //-----------------------
     vec4 lightDir = vLightDir;
@@ -663,7 +675,7 @@ void main(){
     //--------------------------
     // final color calculations
     //--------------------------
-    gl_FragColor =  AmbientSum * diffuseColor +
+    gl_FragColor = base +
                     DiffuseSum * diffuseColor  * light.x +
                     SpecularSum * specularColor * light.y;
 

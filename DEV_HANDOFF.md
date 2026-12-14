@@ -1,3 +1,39 @@
+## 2026-12-14 Material-owned VT and shared terrain lighting
+
+Engine baseline `e01f34d24032`, SDK baseline `c56dedcc9513`. Use both changes
+together. The SDK's local-engine check now requires the common VT sampler in
+core and the streaming classes and compute resources in the VT module.
+
+PBRLighting, Lighting, Unshaded and Terrain select VT in the checked-in J3MD
+definitions and GLSL sampling sites. No build-time shader copies or runtime
+source patches are needed. Discovery checks parameter types and 14 known
+slot names, not material paths. Custom materials need the matching shader
+branches. No session means ordinary sampling. Leave Vt parameters unset in
+saved J3M files. The session owns temporary material instances and restores
+the originals. Existing custom ShadingModelId assembly stays in place.
+
+Terrain, HeightBasedTerrain, TerrainLighting, PBRTerrain and AdvancedPBRTerrain
+support SceneDepth, GBuffer, environment and probe lighting. The first two
+keep their original unlit base. The PBR pair shares one hole test between
+color and depth. Mark hole materials with setOpaqueMasked(true). Compatible
+dynamic terrain keeps diffuse probe GI in DeferredLighting with local
+reflections. Ignore unused GiVolumeData placeholders only for a zero count.
+Static lightmaps and incompatible inputs keep the per-material path.
+
+Validation on Windows used 1600x900 windows only. No SDK build or launch.
+274 targeted tests passed. TestTerrainDepthGi passed on OpenGL and Vulkan
+across four paths with both shared sets and single-grid multipass lighting.
+The terrain diagnostic checks individual draws with GPU Scene disabled.
+Eight VT smoke runs reported zero failed pages. Verified actual engine JAR
+resources. No driver or Vulkan draw-reuse edits. Mobile remains untested.
+
+See [VT measurements](docs/virtual-texturing/VT_IMPLEMENTATION.md) for
+Sponza, timing splits and tail latency. With VT off, final captures matched
+byte for byte per backend. Vulkan pooled difference was +8.36 FPS. OpenGL
+changed sign on longer warmup and the presentation baseline varied. Repeat
+under stable foreground conditions before claiming a +/-10 FPS result.
+With VT on the fixed-camera maximum channel difference was 2/255.
+
 ## 2026-12-14 Vulkan SceneDepth submission reuse
 
 Pair engine `1e594b88bfba` with SDK implementation `cb1e44016de0`.

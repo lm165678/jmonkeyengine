@@ -101,6 +101,19 @@ MaterialDef Unshaded {
 
         // 1.0 indicates 100% desaturation
         Float DesaturationValue
+
+        // VirtualTextures binds these only on its temporary material instance.
+        // SceneDepth and the shadow techniques keep the resident cutout mask.
+        Texture2D VtTable -LINEAR
+        ShaderStorageBufferObject VtFeedback
+        Boolean VtDirect
+        Boolean VtSparseHits
+        // Fixed-camera diagnostics only. Unset keeps reporting throughout the session.
+        Int VtFeedbackFrames
+        Vector4 VtStack
+        Texture2D VtMaskedPages
+        Vector4 VtColorMap
+        Vector4 VtLightMap
     }
 
     Technique {
@@ -134,6 +147,15 @@ MaterialDef Unshaded {
             DESATURATION : DesaturationValue
             HSV_OFFSET : HSVOffset
             VOLUMETRIC_FOG_BLEND : VolumetricFogBlend
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            VT_ColorMap : VtColorMap
+            VT_LightMap : VtLightMap
         }
     }
 
@@ -314,6 +336,15 @@ MaterialDef Unshaded {
             DISCARD_ALPHA : AlphaDiscardThreshold
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            VT_ColorMap : VtColorMap
+            VT_LightMap : VtLightMap
         }
     }
     // Static surface attributes only; no scene lighting or fog is captured.
@@ -342,6 +373,15 @@ MaterialDef Unshaded {
             HAS_POINTSIZE : PointSize
             HAS_COLOR : Color
             DISCARD_ALPHA : AlphaDiscardThreshold
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            VT_ColorMap : VtColorMap
+            VT_LightMap : VtLightMap
         }
     }
 }

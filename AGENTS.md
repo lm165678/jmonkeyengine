@@ -58,6 +58,10 @@
 - Prefer material-owned shader declarations in .j3md for application-facing usage.
   Keep explicit source loading/ID registration examples clearly marked as low-level
   extensions, not as the default way to create a Material.
+- Keep feature switches in the checked-in .j3md and the matching conditional
+  sampling or shading code in GLSL. Do not generate parallel material trees or
+  patch shader text from build scripts, diagnostics or runtime code to add a
+  feature. Keep the existing DeferredResources custom ShadingModelId assembly.
 
 - Keep independent statements on separate lines. Expand method/control-flow bodies,
   use braces for new conditionals/loops, and format Java/GLSL with four-space

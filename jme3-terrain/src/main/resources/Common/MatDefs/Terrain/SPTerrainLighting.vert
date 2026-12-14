@@ -6,6 +6,9 @@ uniform mat4 g_ViewMatrix;
 
 uniform vec4 g_AmbientLightColor;
 
+uniform mat4 g_WorldMatrix;
+#import "Common/MatDefs/Terrain/Modular/TerrainIndirect.vert.glsllib"
+
 attribute vec3 inPosition;
 attribute vec3 inNormal;
 attribute vec2 inTexCoord;
@@ -29,6 +32,7 @@ varying vec4 SpecularSum;
 
 
 void main(){
+    terrainIndirectVertex(inPosition, inNormal);
     vec4 pos = vec4(inPosition, 1.0);
     gl_Position = g_WorldViewProjectionMatrix * pos;
     #ifdef TERRAIN_GRID

@@ -33,6 +33,44 @@ class StreamedModelTest {
     Path root;
 
     @Test
+    void originalDefinitionsOwnVirtualSamplingAndCustomPathsAreAllowed() throws Exception {
+        var assets = new DesktopAssetManager(true);
+        for (String path : Set.of("Light/PBRLighting", "Light/Lighting", "Misc/Unshaded")) {
+            var material = new Material(assets, "Common/MatDefs/" + path + ".j3md");
+            assertNull(material.getParam("VtTable"));
+            var definition = material.getMaterialDef();
+            for (String pass : Set.of("Default", "GBuffer")) {
+                for (var technique : definition.getTechniqueDefs(pass)) {
+                    assertEquals("VT_ENABLED", technique.getShaderParamDefine("VtTable"));
+                }
+            }
+            for (var technique : definition.getTechniqueDefs("SceneDepth")) {
+                assertNull(technique.getShaderParamDefine("VtTable"));
+            }
+        }
+        // A project may place a compatible material at any asset key.
+        try (var source = getClass().getResourceAsStream("/Common/MatDefs/Misc/Unshaded.j3md")) {
+            Files.copy(source, root.resolve("ProjectSurface.j3md"));
+        }
+        assets.registerLocator(root.toString(), com.jme3.asset.plugins.FileLocator.class);
+        var material = new Material(assets, "ProjectSurface.j3md");
+        var texture = new Texture2D(1, 1, Image.Format.RGBA8);
+        texture.getImage().setColorSpace(ColorSpace.sRGB);
+        texture.setKey(new TextureKey("custom.dds", false));
+        material.setTexture("ColorMap", texture);
+        var quad = new Geometry("Custom", new Quad(1, 1));
+        quad.setMaterial(material);
+        writeDds(root.resolve("custom.dds"));
+        assertTrue(PagePack.build(root.resolve("custom.dds")));
+        try (var vt = new VirtualTextures(assets, 4, 2, true)) {
+            vt.discover(quad, new TextureCatalog(root));
+            assertTrue(vt.statistics().contains("assets=1 "));
+            assertSame(material, quad.getMaterial());
+            assertNull(material.getParam("VtTable"));
+        }
+    }
+
+    @Test
     void sharedMaterialKeepsOriginalAlphaInEitherOrder() throws Exception {
         Path dds = root.resolve("glass.dds");
         writeDds(dds);

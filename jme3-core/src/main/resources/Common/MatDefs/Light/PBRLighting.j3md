@@ -226,6 +226,27 @@ MaterialDef PBR Lighting {
         // Internal scene-owned macro; never set on application materials.
         Boolean GiEnvironmentSpecular
         Int VolumetricFogBlend
+
+        // VirtualTextures binds these only on its temporary material instance.
+        // SceneDepth and the shadow techniques keep the resident cutout mask.
+        Texture2D VtTable -LINEAR
+        ShaderStorageBufferObject VtFeedback
+        Boolean VtDirect
+        Boolean VtSparseHits
+        // Fixed-camera diagnostics only. Unset keeps reporting throughout the session.
+        Int VtFeedbackFrames
+        Vector4 VtStack
+        Texture2D VtMaskedPages
+        Boolean SceneDepthEqual
+        Texture2D VtIndirectPages -LINEAR
+        Vector4 VtBaseColorMap
+        Vector4 VtNormalMap
+        Vector4 VtMetallicRoughnessMap
+        Vector4 VtRoughnessMap
+        Vector4 VtMetallicMap
+        Vector4 VtEmissiveMap
+        Vector4 VtLightMap
+        Vector4 VtGiStaticLightmap
     }
 
     Technique {
@@ -302,6 +323,22 @@ MaterialDef PBR Lighting {
             GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
             VOLUMETRIC_FOG_BLEND : VolumetricFogBlend
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_BaseColorMap : VtBaseColorMap
+            VT_NormalMap : VtNormalMap
+            VT_MetallicRoughnessMap : VtMetallicRoughnessMap
+            VT_RoughnessMap : VtRoughnessMap
+            VT_MetallicMap : VtMetallicMap
+            VT_EmissiveMap : VtEmissiveMap
+            VT_LightMap : VtLightMap
+            VT_GiStaticLightmap : VtGiStaticLightmap
         }
     }
 
@@ -452,6 +489,13 @@ MaterialDef PBR Lighting {
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_EmissiveMap : VtEmissiveMap
         }
     }
 
@@ -535,12 +579,29 @@ MaterialDef PBR Lighting {
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
             HSV_OFFSET : HSVOffset
+            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_BaseColorMap : VtBaseColorMap
+            VT_NormalMap : VtNormalMap
+            VT_MetallicRoughnessMap : VtMetallicRoughnessMap
+            VT_RoughnessMap : VtRoughnessMap
+            VT_MetallicMap : VtMetallicMap
+            VT_EmissiveMap : VtEmissiveMap
+            VT_LightMap : VtLightMap
+            VT_GiStaticLightmap : VtGiStaticLightmap
+
             // Append to preserve existing material-mapped define IDs and sort keys.
             GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
             GI_SPECULAR_OCCLUSION_STRENGTH : GiSpecularOcclusionStrength
             GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
             GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
-            GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
         }
     }
     // Static surface attributes only; no scene lighting or fog is captured.
@@ -609,6 +670,22 @@ MaterialDef PBR Lighting {
             FOG_EXPSQ : ExpSqFog
             HSV_OFFSET : HSVOffset
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
+
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_BaseColorMap : VtBaseColorMap
+            VT_NormalMap : VtNormalMap
+            VT_MetallicRoughnessMap : VtMetallicRoughnessMap
+            VT_RoughnessMap : VtRoughnessMap
+            VT_MetallicMap : VtMetallicMap
+            VT_EmissiveMap : VtEmissiveMap
+            VT_LightMap : VtLightMap
+            VT_GiStaticLightmap : VtGiStaticLightmap
         }
     }
 }
