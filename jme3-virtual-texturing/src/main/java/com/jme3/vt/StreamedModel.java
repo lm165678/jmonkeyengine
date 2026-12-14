@@ -142,11 +142,31 @@ public final class StreamedModel implements AutoCloseable {
     /** Load on a worker with a snapshot of renderer capabilities. See the class example. */
     public static StreamedModel load(Path directory, String key, Set<Caps> caps, int poolSide,
             int uploadsPerFrame, boolean compute) throws IOException {
+        return load(directory, key, caps, poolSide, uploadsPerFrame, compute, Map.of());
+    }
+
+    /**
+     * Adds custom texture-to-descriptor mappings before dependency analysis.
+     * An empty map retains ordinary discovery. Slots used for resident alpha
+     * or displacement must not be remapped in place.
+     * <pre>{@code
+     * // 第一步：在加载线程使用已复制的能力集合和材质声明的参数名。
+     * StreamedModel model = StreamedModel.load(directory, key, caps, 16, 8, true,
+     *         Map.of("SurfaceTex", "PageInfo"));
+     * // 第二步：回到渲染线程，按类示例挂接并在使用完毕后释放。
+     * model.attach(viewPort);
+     * // ... render frames ...
+     * model.close();
+     * }</pre>
+     */
+    public static StreamedModel load(Path directory, String key, Set<Caps> caps, int poolSide,
+            int uploadsPerFrame, boolean compute, Map<String, String> slots) throws IOException {
         Loader loader = new Loader(directory, caps);
         Spatial scene = loader.loadModel(key);
         loader.streaming = false;
         VirtualTextures vt = new VirtualTextures(loader, poolSide, uploadsPerFrame, compute);
         try {
+            slots.forEach(vt::registerSlot);
             if (caps.contains(Caps.GLSL430) && caps.contains(Caps.ShaderStorageBufferObject)) {
                 vt.discover(scene, loader.catalog);
             }

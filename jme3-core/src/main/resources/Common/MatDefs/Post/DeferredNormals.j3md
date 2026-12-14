@@ -1,0 +1,13 @@
+MaterialDef DeferredNormals {
+    MaterialParameters {
+        Texture2D SurfaceHeader -LINEAR
+        Texture2D SurfaceData -LINEAR
+        Matrix4 ViewTransform
+        Color NormalBackground
+    }
+
+    Technique {
+        VertexShader GLSL330: Common/MatDefs/Post/FrameGraphFullscreen.vert
+        FragmentShader GLSL330: Common/MatDefs/Post/DeferredNormals.frag
+    }
+}

@@ -20,6 +20,11 @@ public final class MaterialParams {
     /** Enable the deferred indirect receiver attachments. */
     public static final String DEFERRED_GI_PAYLOAD = "DeferredGiPayload";
 
+    /** Optional page table used to enable virtual sampling on a material. */
+    public static final String VT_TABLE = "VtTable";
+    /** Optional storage buffer for reporting visible virtual pages. */
+    public static final String VT_FEEDBACK = "VtFeedback";
+
     private MaterialParams() {
     }
 }

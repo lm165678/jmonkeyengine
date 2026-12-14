@@ -31,7 +31,7 @@ LightingSurface decodeLightingSurface() {
 
     LightingSurface surface;
     surface.diffuse = record0.rgb;
-    surface.normal = normalize(record1.xyz);
+    surface.normal = decodeLightingNormal(record1);
     surface.shininess = record1.w;
     surface.specular = record2.rgb;
     surface.indirect = record3.rgb;

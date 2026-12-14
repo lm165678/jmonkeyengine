@@ -9,6 +9,22 @@ import static org.junit.Assert.*;
 
 public class FrameGraphTest {
     @Test
+    public void normalPlanningIsSingleUseAndNeverLeaksAcrossFrames() {
+        try (FrameGraph graph = new FrameGraph()) {
+            List<Boolean> results = new ArrayList<>();
+            assertTrue(graph.deferNormalPass((targets, ready) -> results.add(targets == null)));
+            assertFalse(graph.deferNormalPass((targets, ready) -> fail()));
+            graph.planSceneNormals(null, null);
+            graph.planSceneNormals(null, null);
+            assertEquals(Collections.singletonList(true), results);
+            assertFalse(graph.needsSceneNormals());
+            assertTrue(graph.deferNormalPass((targets, ready) -> fail()));
+            graph.beginFrame();
+            assertFalse(graph.needsSceneNormals());
+        }
+    }
+
+    @Test
     public void sceneSamplersAreLocalToTheirDeclaredFrame() {
         List<String> order = new ArrayList<>();
         try (FrameGraph graph = new FrameGraph()) {

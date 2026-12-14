@@ -31,6 +31,7 @@ final class PageCache {
     private static final int EDGE = PageLayout.STRIDE;
 
     static final class Pool {
+        private static final int PROTECTED_FRAMES = 8;
         final AtlasTexture texture;
         final ColorSpace space;
         private final ArrayDeque<Slot> empty = new ArrayDeque<>();
@@ -39,6 +40,24 @@ final class PageCache {
         final int side;
         int roots;
         int locked;
+        int outstanding;
+        private long admissionFrame = -1;
+        private int admissionLimit;
+
+        // A single reclaimable slot must not authorize a full queue of reads.
+        // Count only the bounded prefix we could fill. Publication still
+        // checks the actual slot because another frame may have touched it.
+        boolean canSchedule(long frame, int capacity) {
+            if (admissionFrame != frame) {
+                admissionFrame = frame;
+                admissionLimit = empty.size();
+                for (Slot slot = oldest; slot != null && admissionLimit < capacity
+                        && slot.used < frame - PROTECTED_FRAMES; slot = slot.next) {
+                    admissionLimit++;
+                }
+            }
+            return outstanding < admissionLimit;
+        }
 
         Pool(PageLayout layout, ColorSpace space, int side) {
             this.side = side;
@@ -61,7 +80,7 @@ final class PageCache {
             }
             // Protect two miss cycles. Longer retention can starve newly visible
             // regions during a rapid turn, even with sparse hit reporting.
-            return oldest != null && (priority || oldest.used < frame - 8) ? oldest : null;
+            return oldest != null && (priority || oldest.used < frame - PROTECTED_FRAMES) ? oldest : null;
         }
 
         void unlink(Slot slot) {
@@ -156,7 +175,16 @@ final class PageCache {
     // A hit is valid only while the physical slot still names this virtual
     // page. Collisions fall through to the authoritative residency map.
     private final Slot[] recent = new Slot[4096];
-    private final java.util.function.IntConsumer feedbackRequest = this::requestPage;
+    private final FeedbackDecoder.Request feedbackRequest = this::collectPage;
+    private final Asset[] candidates = new Asset[Feedback.MAX_REQUESTS];
+    private final int[] candidateIds = new int[Feedback.MAX_REQUESTS];
+    private int candidateCount;
+    // Small address spaces have an exact directory. Cap it independently of
+    // virtual resolution so large terrains still scale with pool capacity.
+    private Slot[] directory;
+    private long evictions;
+    private long deferredAdmissions;
+    private long noUploadSlot;
 
     private final Map<Integer, Job> pending = new HashMap<>();
     private final Map<Integer, Integer> locked = new HashMap<>();
@@ -269,6 +297,10 @@ final class PageCache {
     }
 
     void start() {
+        int count = Math.min(firstStack, pages);
+        if (count <= 65536) {
+            directory = new Slot[count];
+        }
         for (int i = 0; i < budget * 3; i++) {
             scratch.add(BufferUtils.createByteBuffer(largest + 4));
         }
@@ -365,21 +397,29 @@ final class PageCache {
             Map.Entry<Integer, Asset[]> stack = stacks.floorEntry(id);
             int local = id - stack.getKey();
             for (Asset layer : stack.getValue()) {
-                requestPage(layer.base + local);
+                collectPage(layer.base + local, null, true);
             }
         } else {
-            requestPage(id);
+            collectPage(id, null, true);
         }
     }
 
-    private void requestPage(int id) {
-        requests++;
+    private Slot lookup(int id) {
+        if (directory != null) {
+            return directory[id];
+        }
         int index = id & (recent.length - 1);
         Slot slot = recent[index];
         if (slot == null || slot.page != id) {
             slot = resident.get(id);
             recent[index] = slot;
         }
+        return slot;
+    }
+
+    private void collectPage(int id, Asset owner, boolean repeated) {
+        requests++;
+        Slot slot = lookup(id);
         if (slot != null) {
             if (!slot.pinned && slot.used != frame && (locked.isEmpty() || !locked.containsKey(id))) {
                 slot.pool.touch(slot, frame);
@@ -387,11 +427,31 @@ final class PageCache {
             return;
         }
         misses++;
-        if (scratch.isEmpty() || pending.containsKey(id) || failed.contains(id)) {
+        if (owner == null) {
+            schedule(id, assets.floorEntry(id).getValue(), true);
+        } else {
+            // Complete the visible set's LRU touches before picking victims.
+            candidates[candidateCount] = owner;
+            candidateIds[candidateCount++] = repeated ? ~id : id;
+        }
+    }
+
+    private void schedule(int id, Asset asset, boolean repeated) {
+        if (scratch.isEmpty()) {
             return;
         }
-        Asset asset = assets.floorEntry(id).getValue();
-        if (asset.pool.victim(frame, id == asset.root || locked.containsKey(id)) == null) {
+        boolean priority = id == asset.root || (!locked.isEmpty() && locked.containsKey(id));
+        Slot victim = asset.pool.victim(frame, priority);
+        if (victim == null || (!priority && !asset.pool.canSchedule(frame, budget * 3))) {
+            return;
+        }
+        // Do not let a one-frame glimpse replace a recently visible page.
+        // Cold slots, pinned requests and a repeated miss bypass this filter.
+        if (!priority && !repeated && victim.page >= 0 && frame - victim.used <= 32) {
+            deferredAdmissions++;
+            return;
+        }
+        if (pending.containsKey(id) || (!failed.isEmpty() && failed.contains(id))) {
             return;
         }
         ByteBuffer data = scratch.remove();
@@ -399,6 +459,7 @@ final class PageCache {
         data.limit(asset.layout.bytes);
         Job job = new Job(asset, id, data);
         pending.put(id, job);
+        asset.pool.outstanding++;
         if (asset.source instanceof RuntimePages
                 && ((RuntimePages) asset.source).dynamic(id - asset.base)) {
             draws.add(job);
@@ -434,6 +495,9 @@ final class PageCache {
         }
         Slot slot = resident.remove(page);
         if (slot != null) {
+            if (directory != null) {
+                directory[page] = null;
+            }
             table.remove(page);
             asset.pool.unlink(slot);
             asset.pool.empty.addLast(slot);
@@ -535,6 +599,11 @@ final class PageCache {
             asset.terrain.request(asset.base, this::request);
         }
         feedback.collect(feedbackRequest);
+        for (int i = 0; i < candidateCount && !scratch.isEmpty(); i++) {
+            int value = candidateIds[i];
+            schedule(value < 0 ? ~value : value, candidates[i], value < 0);
+        }
+        candidateCount = 0;
         while (!encoding.isEmpty() && encoding.peek().transfer.isReady()) {
             Job job = encoding.remove();
             try (BufferReadback transfer = job.transfer) {
@@ -551,6 +620,7 @@ final class PageCache {
             Slot slot = pool.victim(frame, job.id == job.asset.root || locked.containsKey(job.id));
             if (job.cancelled || slot == null) {
                 pending.remove(job.id);
+                pool.outstanding--;
                 scratch.add(job.buffer);
                 continue;
             }
@@ -560,6 +630,7 @@ final class PageCache {
             if (job.transfer == null) {
                 publish(job, slot);
                 pending.remove(job.id);
+                pool.outstanding--;
                 scratch.add(job.buffer);
                 gpuCopies++;
                 remaining--;
@@ -574,6 +645,7 @@ final class PageCache {
                 break;
             }
             pending.remove(job.id);
+            job.asset.pool.outstanding--;
             if (!job.cancelled) {
                 if (job.error != null) {
                     LOG.log(Level.WARNING, "Cannot read VT page " + job.id, job.error);
@@ -593,6 +665,7 @@ final class PageCache {
         boolean keep = locked.containsKey(job.id);
         Slot slot = pool.victim(frame, job.id == asset.root || keep);
         if (slot == null) {
+            noUploadSlot++;
             return;
         }
         int x = slot.index % pool.side;
@@ -610,6 +683,10 @@ final class PageCache {
         int y = slot.index / pool.side;
         if (slot.page >= 0) {
             pool.unlink(slot);
+            evictions++;
+            if (directory != null) {
+                directory[slot.page] = null;
+            }
             resident.remove(slot.page);
             table.remove(slot.page);
         } else {
@@ -622,6 +699,9 @@ final class PageCache {
             roots++;
         } else if (!keep) {
             pool.touch(slot, frame);
+        }
+        if (directory != null) {
+            directory[job.id] = slot;
         }
         resident.put(job.id, slot);
         table.map(job.id, x, y);
@@ -640,6 +720,8 @@ final class PageCache {
                 + " locked=" + locked.size()
                 + " uploaded=" + uploaded + " bytes=" + transferred + " poolBytes=" + allocated
                 + " gpuCopies=" + gpuCopies + " pageReadbacks=" + snapshots
+                + " evictions=" + evictions + " deferredAdmissions=" + deferredAdmissions
+                + " noUploadSlot=" + noUploadSlot
                 + " misses=" + misses + " requests=" + requests;
     }
 
@@ -669,6 +751,8 @@ final class PageCache {
         stacks.clear();
         stackOffsets.clear();
         resident.clear();
+        directory = null;
+        java.util.Arrays.fill(candidates, null);
         scratch.clear();
         encoding.clear();
         draws.clear();

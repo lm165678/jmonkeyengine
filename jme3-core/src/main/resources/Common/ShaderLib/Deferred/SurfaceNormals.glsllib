@@ -1,0 +1,14 @@
+const int SHADING_MODEL_BACKGROUND = 0;
+const int SHADING_MODEL_LIGHTING = 1;
+const int SHADING_MODEL_PBR = 2;
+const int SHADING_MODEL_UNSHADED = 3;
+
+// Lighting owns gbuffer1.xyz in world space. Shininess is in w.
+vec3 decodeLightingNormal(vec4 record1) {
+    return normalize(record1.xyz);
+}
+
+// PBR owns gbuffer1.xyz in world space. Roughness is in w.
+vec3 decodePbrNormal(vec4 record1) {
+    return normalize(record1.xyz);
+}

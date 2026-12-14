@@ -45,6 +45,7 @@ import com.jme3.material.MatParamOverride;
 import com.jme3.material.MaterialDef;
 import com.jme3.material.MaterialParams;
 import com.jme3.material.RenderState;
+import com.jme3.material.ShadingModel;
 import com.jme3.material.TechniqueDef;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.Caps;
@@ -433,13 +434,16 @@ public final class DeferredPipeline implements OpaquePipeline {
             selected.geometries.add(geometry);
         }
         com.jme3.renderer.DepthPrePass depthPass = vp.getDepthPrePass();
+        if (graph.needsSceneNormals() && !canDecodeNormals(queue)) {
+            graph.planSceneNormals(null, null);
+        }
         ResourceHandle<FrameBuffer> sharedDepth = null;
         ResourceHandle<RenderTarget> commonDepth = null;
         if (depthPass != null && batchCount > 0) {
             depthPass.preserveDeferredDepth();
         }
         if (depthPass != null && depthPass.pyramidSource() != null) {
-            sharedDepth = graph.importResource("SceneDepth/HiZ", FrameBuffer.class, depthPass::pyramidSource);
+            sharedDepth = graph.importResource(MaterialParams.SCENE_DEPTH + "/HiZ", FrameBuffer.class, depthPass::pyramidSource);
         } else if (depthPass != null && batchCount > 1) {
             // Separate lighting scopes must agree on visibility. Keep the
             // prepass immutable while each batch writes its own attachments.
@@ -468,6 +472,27 @@ public final class DeferredPipeline implements OpaquePipeline {
             }
             forwardCount = forward.size();
         }).sideEffect();
+    }
+
+    private boolean canDecodeNormals(RenderQueue queue) {
+        // Different light batches own different transient surfaces. Do not
+        // decode a partial image or interpret a custom payload as a normal.
+        if (batchCount != 1 || !forward.isEmpty()
+                || !queue.isQueueEmpty(RenderQueue.Bucket.Transparent)
+                || !queue.isQueueEmpty(RenderQueue.Bucket.Gui)
+                || !queue.isQueueEmpty(RenderQueue.Bucket.Sky)) {
+            return false;
+        }
+        for (Geometry geometry : batches.get(0).geometries) {
+            MaterialDef definition = geometry.getMaterial().getMaterialDef();
+            int model = definition.getShadingId();
+            if (definition.getDeferredLightingShader() != null
+                    || (model != ShadingModel.Lighting.getId() && model != ShadingModel.PBRLighting.getId())
+                    || Boolean.TRUE.equals(GBufferPass.parameter(geometry, "VertexLighting"))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void appendBatch(DeferredBatch batch, int index, ResourceHandle<FrameBuffer> sharedDepth,
@@ -543,6 +568,11 @@ public final class DeferredPipeline implements OpaquePipeline {
                 vp.notifyGBuffer(index, context.get(surfaces));
             }
         }).write(surfaces);
+        if (graph.needsSceneNormals()) {
+            // Declare the consumer in the same scope as the transient.
+            // Culling readiness is known only at execution time.
+            graph.planSceneNormals(surfaces, () -> ready[0]);
+        }
         boolean halfGi = vp.isHalfResolutionProbeGi() && batch.probeGi != null
                 && renderer.getLimits().get(Limits.FragmentTextureUnits) >= 24;
         ResourceHandle<RenderTarget> resolvedGi;

@@ -13,10 +13,7 @@ uniform mat4 InverseViewProjection;
 uniform vec3 CameraPosition;
 uniform vec2 Resolution;
 
-const int SHADING_MODEL_BACKGROUND = 0;
-const int SHADING_MODEL_LIGHTING = 1;
-const int SHADING_MODEL_PBR = 2;
-const int SHADING_MODEL_UNSHADED = 3;
+#import "Common/ShaderLib/Deferred/SurfaceNormals.glsllib"
 
 ivec2 getGBufferPixel() {
     #ifdef GI_HALF_SAMPLE

@@ -2,6 +2,7 @@ package com.jme3.foliage;
 
 import com.jme3.app.SimpleApplication;
 import com.jme3.material.Material;
+import com.jme3.material.TechniqueDef;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
@@ -21,7 +22,7 @@ import java.util.Arrays;
 
 /** Compares actual cutout coverage of front/back shadow, normal and glow passes. */
 public final class FoliageCoverageAcceptance extends SimpleApplication {
-    private static final String[] PASSES = {"PreShadow", "PreNormalPass", "Glow"};
+    private static final String[] PASSES = {"PreShadow", TechniqueDef.PRE_NORMAL_PASS, "Glow"};
     private final FloatBuffer depth = BufferUtils.createFloatBuffer(128 * 128);
     private FrameBuffer target;
     private Node pivot;

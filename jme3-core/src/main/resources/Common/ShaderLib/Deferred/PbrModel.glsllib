@@ -77,7 +77,7 @@ PbrSurface decodePbrSurface() {
 
     PbrSurface surface;
     surface.diffuse = record0.rgb;
-    surface.normal = normalize(record1.xyz);
+    surface.normal = decodePbrNormal(record1);
     surface.roughness = record1.w;
     surface.f0 = record2.rgb;
     surface.indirect = record3.rgb;

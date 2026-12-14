@@ -36,6 +36,8 @@ import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.queue.RenderQueue;
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -376,6 +378,50 @@ public final class FrameGraph implements AutoCloseable {
         void declareSceneInputs(FrameGraph graph, PassBuilder preFrame);
     }
 
+    private BiConsumer<ResourceHandle<RenderTarget>, BooleanSupplier> normalPlanner;
+
+    /**
+     * Registers one optional scene-normal consumer during post-queue planning.
+     * The opaque pipeline resolves it while the GBuffer is live, or supplies
+     * null while the original queue can still be drawn. Evaluate readiness
+     * only inside the consuming pass, after light culling. A second consumer must
+     * provide its own fallback. All callbacks belong to the current frame.
+     * <pre>{@code
+     * // 第一步：在渲染线程的规划阶段登记法线依赖。
+     * if (!graph.deferNormalPass((surfaces, ready) -> {
+     *     if (surfaces == null) {
+     *         appendNormalsFromQueue(graph);
+     *     } else {
+     *         appendNormalDecode(graph, surfaces, ready);
+     *     }
+     * })) {
+     *     appendNormalsFromQueue(graph);
+     * }
+     * // 第二步：由内置管线在覆盖完整时提供附件，否则在清空队列前回退。
+     * }</pre>
+     */
+    public boolean deferNormalPass(BiConsumer<ResourceHandle<RenderTarget>, BooleanSupplier> planner) {
+        if (normalPlanner != null) {
+            return false;
+        }
+        normalPlanner = Objects.requireNonNull(planner);
+        return true;
+    }
+
+    /** Whether this frame has an unresolved {@link #deferNormalPass} request. */
+    public boolean needsSceneNormals() {
+        return normalPlanner != null;
+    }
+
+    /** Resolves the pending {@link #deferNormalPass} once during graph expansion. */
+    public void planSceneNormals(ResourceHandle<RenderTarget> surfaces, BooleanSupplier ready) {
+        if (normalPlanner != null) {
+            BiConsumer<ResourceHandle<RenderTarget>, BooleanSupplier> planner = normalPlanner;
+            normalPlanner = null;
+            planner.accept(surfaces, ready);
+        }
+    }
+
     /** Register a transfer destination for all later scene draws. See {@link SceneInputs}. */
     public void sceneTexture(PassBuilder producer, String name, com.jme3.texture.Texture2D texture) {
         Objects.requireNonNull(texture);
@@ -452,6 +498,7 @@ public final class FrameGraph implements AutoCloseable {
         importedIdentities.clear();
         importedNames.clear();
         sceneSamplers = null;
+        normalPlanner = null;
         passes.clear();
         executedPasses.clear();
         schedule = null;
@@ -1762,6 +1809,7 @@ public final class FrameGraph implements AutoCloseable {
             clearResources();
         } finally {
             compiledTopologies.clear();
+            normalPlanner = null;
             closed = true;
             ownerManager = null;
             ownerViewport = null;

@@ -37,6 +37,7 @@ import java.util.Arrays;
  * Run from an examples runtime classpath:
  * <pre>{@code
  * java -Dverify=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
+ * java -Dverify=true -Ddds=road.dds -Dmodel=Custom jme3test.texture.TestVirtualTextures
  * }</pre>
  * The verification run stops after 240 frames and prints residency statistics.
  * Add -DverifyCapture=true with the default Unshaded fixture and a nonuniform
@@ -91,11 +92,12 @@ public final class TestVirtualTextures extends SimpleApplication {
         assets.registerLocator(file.getParent().toString(), FileLocator.class);
         String model = System.getProperty("model", "Unshaded");
         String path = model.equals("Unshaded") ? "Misc/" : "Light/";
-        Material material = new Material(assets, "Common/MatDefs/" + path + model + ".j3md");
+        Material material = new Material(assets, model.equals("Custom")
+                ? "MatDefs/VirtualTexture/Custom.j3md" : "Common/MatDefs/" + path + model + ".j3md");
         Texture texture = assets.loadTexture(new TextureKey(file.getFileName().toString(), false));
         texture.setWrap(Texture.WrapMode.Repeat);
         String slot = model.equals("Unshaded") ? "ColorMap" : model.equals("Lighting") ? "DiffuseMap" : "BaseColorMap";
-        material.setTexture(slot, texture);
+        material.setTexture(model.equals("Custom") ? "SurfaceTex" : slot, texture);
         Geometry quad = new Geometry("Streaming surface", new Quad(32, 32));
         quad.setMaterial(material);
         if (Boolean.getBoolean("stack")) {
@@ -142,6 +144,10 @@ public final class TestVirtualTextures extends SimpleApplication {
             vt.shareBudget(memory);
             vt.useSparseHits(Boolean.getBoolean("sparseHits"));
             vt.useBindless(Boolean.getBoolean("vtBindless"));
+            if ("Custom".equals(System.getProperty("model"))) {
+                // 自定义纹理槽使用自己的 Vector4 名称，着色器显式选择采样路径。
+                vt.registerSlot("SurfaceTex", "PageInfo");
+            }
             try {
                 vt.discover(ground, new TextureCatalog(DDS.getParent()));
             } catch (IOException e) {
@@ -196,6 +202,9 @@ public final class TestVirtualTextures extends SimpleApplication {
         if (frames == (batches ? 1200 : 240)) {
             System.out.println(vt.statistics());
             boolean valid = capture == null && vt.isActive() && vt.uploadedPages() > 0 && vt.failedPages() == 0;
+            if ("Custom".equals(System.getProperty("model"))) {
+                valid &= ground.getMaterial().getParam("PageInfo") != null && vt.uploadedPages() > 1;
+            }
             checkDepth(DepthPrePassMode.OpaqueAndMasked);
             viewPort.setDepthPrePassMode(DepthPrePassMode.Disabled);
             checkDepth(DepthPrePassMode.Disabled);

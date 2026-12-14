@@ -181,7 +181,7 @@ public final class TestDepthPrePass extends SimpleApplication {
             DepthPrePassMode mode = viewPort.getDepthPrePassMode();
             if (filters != null) {
                 long normalDraws = filters.getFrameGraph().getExecutedPasses().stream()
-                        .filter(name -> name.endsWith("PreNormalPass/Prepare")).count();
+                        .filter(name -> name.endsWith(TechniqueDef.PRE_NORMAL_PASS + "/Prepare")).count();
                 if (normalDraws != (ao.isApproximateNormals() && !edge.isEnabled() ? 0 : 1)
                         || filters.getDepthTexture() == null) {
                     throw new AssertionError("Unexpected shared normals/depth " + normalDraws);

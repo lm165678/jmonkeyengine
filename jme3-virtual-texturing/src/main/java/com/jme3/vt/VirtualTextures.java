@@ -72,6 +72,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     private static final List<String> SLOTS = Arrays.asList("ColorMap", "BaseColorMap", "DiffuseMap",
             "NormalMap", "MetallicRoughnessMap", "RoughnessMap", "MetallicMap", "LightMap",
             "GiStaticLightmap", "EmissiveMap", "Tex1", "Tex2", "Tex3", "Alpha");
+    private final Map<String, String> descriptors = new java.util.LinkedHashMap<>();
+    private final Map<String, String> separateAtlases = new HashMap<>();
     private final AssetManager assets;
     private final PageCache cache;
     private final boolean compute;
@@ -138,6 +140,73 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         this.assets = assets;
         this.cache = new PageCache(poolSide, uploadsPerFrame);
         this.compute = compute;
+        for (String slot : SLOTS) {
+            descriptors.put(slot, "Vt" + slot);
+        }
+    }
+
+    /**
+     * Registers an independent color or data sampler before discovery on the
+     * session construction thread. The defaults are the standard material slots.
+     * With no matching Texture2D and Vector4 declarations the ordinary sampler
+     * is retained. The shader must implement the sampling branch explicitly.
+     * Use a separate atlas when another pass needs the original texture.
+     * <pre>{@code
+     * // 第一步：加载声明了 SurfaceTex、PageInfo 和 VT 公共参数的材质。
+     * Material material = new Material(assetManager, "MatDefs/VirtualTexture/Custom.j3md");
+     * material.setTexture("SurfaceTex", assetManager.loadTexture("road.dds"));
+     * geometry.setMaterial(material);
+     * // 第二步：创建会话并声明纹理与页描述参数的映射。
+     * VirtualTextures vt = new VirtualTextures(assetManager, 16, 8, true);
+     * vt.registerSlot("SurfaceTex", "PageInfo");
+     * vt.discover(geometry, new TextureCatalog(assetsDirectory));
+     * // 第三步：在渲染线程的帧边界启用，退出时还原普通材质。
+     * vt.attach(viewPort);
+     * // ... render frames ...
+     * vt.close();
+     * }</pre>
+     */
+    public void registerSlot(String slot, String descriptor) {
+        registerSlot(slot, descriptor, null);
+    }
+
+    /**
+     * As above, optionally binding the atlas to a separate Texture2D so
+     * coverage, depth and shadow shaders can keep the original sampler.
+     * <pre>{@code
+     * // 第一步：在自定义材质中声明 LeafTex、PageInfo 和 LeafPages。
+     * vt.registerSlot("LeafTex", "PageInfo", "LeafPages");
+     * // 第二步：颜色着色器从 LeafPages 采样，裁剪继续读取 LeafTex。
+     * vt.discover(scene, catalog);
+     * // 第三步：在渲染线程启用，之后可用 park 恢复原材质。
+     * vt.attach(viewPort);
+     * }</pre>
+     */
+    public void registerSlot(String slot, String descriptor, String atlas) {
+        checkMutable();
+        if (cache.pages != 0 || planned) {
+            throw new IllegalStateException("Register VT slots before binding pages");
+        }
+        checkName(slot);
+        checkName(descriptor);
+        if (atlas != null) {
+            checkName(atlas);
+        }
+        if (slot.equals(descriptor) || slot.equals(atlas) || descriptor.equals(atlas)) {
+            throw new IllegalArgumentException("Expected distinct VT parameter names");
+        }
+        descriptors.put(slot, descriptor);
+        if (atlas != null) {
+            separateAtlases.put(slot, atlas);
+        }
+    }
+
+    private void checkName(String name) {
+        if (name == null || !name.matches("[A-Za-z_][A-Za-z_0-9]*")
+                || descriptors.containsKey(name) || descriptors.containsValue(name)
+                || separateAtlases.containsValue(name) || VtParams.reserved(name)) {
+            throw new IllegalArgumentException("Invalid or conflicting VT parameter: " + name);
+        }
     }
 
     /** Share an optional physical pool limit before discovery. See {@link AtlasBudget}. */
@@ -169,8 +238,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         fallbackFrames = frames;
     }
 
-    private static boolean supports(Material material, String slot) {
-        if (material == null || !SLOTS.contains(slot)) {
+    private boolean supports(Material material, String slot) {
+        if (material == null || !descriptors.containsKey(slot)) {
             return false;
         }
         MaterialDef definition = material.getMaterialDef();
@@ -182,7 +251,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             return false;
         }
         return declares(definition, slot, VarType.Texture2D)
-                && declares(definition, "Vt" + slot, VarType.Vector4)
+                && declares(definition, descriptors.get(slot), VarType.Vector4)
+                && (!separateAtlases.containsKey(slot) || declares(definition, separateAtlases.get(slot), VarType.Texture2D))
                 && declares(definition, VtParams.TABLE, VarType.Texture2D)
                 && declares(definition, VtParams.FEEDBACK, VarType.ShaderStorageBufferObject)
                 && declares(definition, VtParams.STACK, VarType.Vector4)
@@ -219,7 +289,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
                 originals.put(geometry, original);
                 return;
             }
-            for (String slot : SLOTS) {
+            for (String slot : descriptors.keySet()) {
                 if (slot.equals("NormalMap") && Boolean.TRUE.equals(original.getParamValue("PackedNormalParallax"))) {
                     continue;
                 }
@@ -249,10 +319,12 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         for (Map.Entry<Geometry, Material> entry : lightmaps.entrySet()) {
             Material common = variants.get(originals.get(entry.getKey()));
             if (common != null) {
-                for (String slot : SLOTS) {
-                    if (common.getParam("Vt" + slot) != null && !slot.equals("GiStaticLightmap")) {
-                        entry.getValue().setTexture(slot, common.getTextureParam(slot).getTextureValue());
-                        entry.getValue().setVector4("Vt" + slot, common.getParamValue("Vt" + slot));
+                for (String slot : descriptors.keySet()) {
+                    String descriptor = descriptors.get(slot);
+                    if (common.getParam(descriptor) != null && !slot.equals("GiStaticLightmap")) {
+                        String atlas = separateAtlases.getOrDefault(slot, slot);
+                        entry.getValue().setTexture(atlas, common.getTextureParam(atlas).getTextureValue());
+                        entry.getValue().setVector4(descriptor, common.getParamValue(descriptor));
                     }
                 }
                 if (common.getParam(VtParams.MASKED_PAGES) != null) {
@@ -405,7 +477,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         int base = asset.base + asset.layout.index(asset.terrain.finest(), 0, 0);
         boolean found = false;
         for (Material variant : materials()) {
-            for (String name : List.of("VtAlpha", "VtTex1", "VtTex2", "VtTex3")) {
+            for (String name : descriptors.values()) {
                 Vector4f desc = variant.getParamValue(name);
                 if (desc != null && cache.at((int) desc.z) == asset) {
                     variant.setVector4(name, new Vector4f(resolution, resolution, base, desc.w));
@@ -415,7 +487,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         }
         if (!found) {
             asset.terrain.setResolution(asset.layout.width >> previous);
-            throw new IllegalArgumentException("Expected a tracked Terrain.j3md layer");
+            throw new IllegalArgumentException("Expected a tracked terrain layer");
         }
     }
 
@@ -432,12 +504,12 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     }
 
     // The same material can be discovered on an opaque geometry first.
-    private static void preserveSharedAlpha(Geometry geometry, Material variant) {
+    private void preserveSharedAlpha(Geometry geometry, Material variant) {
         if (variant.getParam(VtParams.MASKED_PAGES) != null || !needsAlpha(geometry)) {
             return;
         }
         for (String slot : List.of("ColorMap", "BaseColorMap", "DiffuseMap")) {
-            if (variant.getParam("Vt" + slot) != null && geometry.getMaterial().getParam(slot) != null) {
+            if (variant.getParam(descriptors.get(slot)) != null && geometry.getMaterial().getParam(slot) != null) {
                 variant.setTexture(VtParams.MASKED_PAGES, variant.getTextureParam(slot).getTextureValue());
                 variant.setTexture(slot, geometry.getMaterial().getTextureParam(slot).getTextureValue());
                 break;
@@ -460,8 +532,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         boolean color = slot.equals("ColorMap") || slot.equals("BaseColorMap") || slot.equals("DiffuseMap");
         boolean mask = color && parameter != null && (needsAlpha(geometry) || variant.getParam(VtParams.MASKED_PAGES) != null);
         String target = mask ? VtParams.MASKED_PAGES : slot.equals("GiStaticLightmap") ? VtParams.INDIRECT_PAGES : slot;
-        variant.setTexture(target, asset.pool.texture);
-        variant.setVector4("Vt" + slot, new Vector4f(asset.layout.width, asset.layout.height, asset.base, flags));
+        variant.setTexture(separateAtlases.getOrDefault(slot, target), asset.pool.texture);
+        variant.setVector4(descriptors.get(slot), new Vector4f(asset.layout.width, asset.layout.height, asset.base, flags));
         originals.put(geometry, original);
     }
 
@@ -580,7 +652,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         Vector4f first = null;
         for (String name : List.of("BaseColorMap", "DiffuseMap", "NormalMap",
                 "MetallicRoughnessMap", "RoughnessMap", "MetallicMap")) {
-            Vector4f descriptor = variant.getParamValue("Vt" + name);
+            Vector4f descriptor = variant.getParamValue(descriptors.get(name));
             if (descriptor == null) {
                 continue;
             }
@@ -643,7 +715,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     // original slot. Such dependencies must be fully loaded before rendering.
     boolean replaces(Geometry geometry, String slot) {
         Material material = replacement(geometry);
-        return material != null && material.getParam("Vt" + slot) != null
+        return material != null && descriptors.containsKey(slot) && material.getParam(descriptors.get(slot)) != null
                 && material.getParamValue(slot) != geometry.getMaterial().getParamValue(slot);
     }
 
@@ -788,8 +860,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             throw new IllegalArgumentException("Geometry is not registered for VT");
         }
         Set<Integer> pages = new LinkedHashSet<>();
-        for (String slot : SLOTS) {
-            Vector4f desc = variant.getParamValue("Vt" + slot);
+        for (String slot : descriptors.keySet()) {
+            Vector4f desc = variant.getParamValue(descriptors.get(slot));
             if (desc == null) {
                 continue;
             }
@@ -1012,6 +1084,13 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         return lightmaps.size();
     }
 
+    /**
+     * Render-thread snapshot of cumulative streaming counters. An eviction
+     * replaces an occupied slot. Deferred admissions wait for repeated demand
+     * under pressure. NoUploadSlot counts completed reads without a usable
+     * destination, excluding explicitly invalidated jobs. Compare counters as
+     * deltas over equal camera paths, not as per-frame rates.
+     */
     public String statistics() {
         return "active=" + active + " materials=" + variants.size() + " lightmaps=" + lightmaps.size()
                 + " " + cache.stats() + (feedback == null ? "" : feedback.statistics());

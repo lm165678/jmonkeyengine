@@ -25,7 +25,7 @@ class TerrainMaterialTechniquesTest {
             assertNotNull(definition.getTechniqueDefs(TechniqueDef.SCENE_DEPTH), name);
             for (TechniqueDef technique : definition.getTechniqueDefs(TechniqueDef.SCENE_DEPTH)) {
                 assertNull(technique.getShaderParamDefine("GiIrradiance"), name);
-                assertNull(technique.getShaderParamDefine("VtTable"), name);
+                assertNull(technique.getShaderParamDefine(MaterialParams.VT_TABLE), name);
                 if (name.contains("PBR")) {
                     assertEquals("USE_FIRST_LAYER_AS_TRANSPARENCY",
                             technique.getShaderParamDefine("UseFirstLayerAsTransparency"), name);

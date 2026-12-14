@@ -6,7 +6,6 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Map;
 import java.util.NavigableMap;
-import java.util.function.IntConsumer;
 
 /**
  * Immutable virtual address ranges, captured after the stack layout is sealed.
@@ -14,9 +13,19 @@ import java.util.function.IntConsumer;
  * renderer-owned residency, mutable terrain focus, or page-source handles.
  */
 final class FeedbackDecoder {
+    @FunctionalInterface
+    interface Request {
+        void accept(int page, PageCache.Asset asset, boolean repeated);
+    }
+
     private final int pages;
     private final int[] bases;
-    private final int[][] layers;
+    private final PageCache.Asset[][] layers;
+    // Two four-phase miss cycles. Use only a priority hint: an invisible
+    // slot may have been reassigned before this batch is consumed.
+    private BitSet previous = new BitSet();
+    private BitSet current = new BitSet();
+    private int phase;
     private final PageLayout[] layouts;
     private final BitSet seen = new BitSet();
     private final int levels;
@@ -25,19 +34,19 @@ final class FeedbackDecoder {
             NavigableMap<Integer, PageCache.Asset[]> stacks) {
         this.pages = pages;
         bases = new int[assets.size() + stacks.size() + 1];
-        layers = new int[bases.length - 1][];
+        layers = new PageCache.Asset[bases.length - 1][];
         layouts = new PageLayout[layers.length];
         int i = 0;
         int maximum = 1;
         for (PageCache.Asset asset : assets.values()) {
             bases[i] = asset.base;
-            layers[i] = new int[]{asset.base};
+            layers[i] = new PageCache.Asset[]{asset};
             layouts[i++] = asset.layout;
             maximum = Math.max(maximum, asset.layout.levels);
         }
         for (Map.Entry<Integer, PageCache.Asset[]> entry : stacks.entrySet()) {
             bases[i] = entry.getKey();
-            layers[i] = Arrays.stream(entry.getValue()).mapToInt(asset -> asset.base).toArray();
+            layers[i] = entry.getValue().clone();
             layouts[i++] = entry.getValue()[0].layout;
         }
         bases[i] = pages;
@@ -49,6 +58,7 @@ final class FeedbackDecoder {
         final ByteBuffer input;
         private final boolean packed;
         private final int[][] ids = new int[levels][];
+        private final PageCache.Asset[][] owners = new PageCache.Asset[levels][];
         private final int[] counts = new int[levels];
         private int cursor;
         private int level;
@@ -61,12 +71,21 @@ final class FeedbackDecoder {
             this.packed = packed;
             for (int i = 0; i < levels; i++) {
                 ids[i] = new int[32];
+                owners[i] = new PageCache.Asset[32];
             }
         }
 
         @Override
         public void run() {
             try {
+                if (phase == 4) {
+                    BitSet expired = previous;
+                    previous = current;
+                    current = expired;
+                    current.clear();
+                    phase = 0;
+                }
+                phase++;
                 seen.clear();
                 Arrays.fill(counts, 0);
                 cursor = 0;
@@ -103,21 +122,25 @@ final class FeedbackDecoder {
             }
             int local = id - bases[cursor];
             int mip = layouts[cursor].level(local);
-            for (int base : layers[cursor]) {
-                int page = base + local;
+            for (PageCache.Asset owner : layers[cursor]) {
+                int page = owner.base + local;
                 if (!seen.get(page)) {
                     seen.set(page);
                     if (counts[mip] == ids[mip].length) {
                         ids[mip] = Arrays.copyOf(ids[mip], counts[mip] * 2);
+                        owners[mip] = Arrays.copyOf(owners[mip], ids[mip].length);
                     }
-                    ids[mip][counts[mip]++] = page;
+                    owners[mip][counts[mip]] = owner;
+                    boolean repeated = previous.get(page) || current.get(page);
+                    current.set(page);
+                    ids[mip][counts[mip]++] = repeated ? ~page : page;
                 }
             }
         }
 
         // Coarser requests restore coverage first. Leave unconsumed requests
         // in the slot if a camera jump exceeds the per-frame CPU budget.
-        int drain(IntConsumer consumer, int budget) {
+        int drain(Request consumer, int budget) {
             if (error != null) {
                 throw new IllegalStateException("VT feedback decoding failed", error);
             }
@@ -126,7 +149,9 @@ final class FeedbackDecoder {
                     if (budget == 0) {
                         return 0;
                     }
-                    consumer.accept(ids[level][next++]);
+                    int value = ids[level][next];
+                    consumer.accept(value < 0 ? ~value : value, owners[level][next], value < 0);
+                    next++;
                     budget--;
                 }
                 next = 0;

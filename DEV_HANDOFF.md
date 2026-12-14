@@ -1,3 +1,31 @@
+## 2026-12-14 VT page pressure and opt-in deferred normals
+
+Compare against engine `93926a0b90cd`. The depth input and buffer fixes are
+in `f86355c123a8`. No SDK build, installation or launch. See
+[the VT validation log](docs/virtual-texturing/VT_IMPLEMENTATION.md) for
+per-phase timings, workload details and outstanding checks.
+
+- Register custom samplers with `VirtualTextures.registerSlot` before
+  discovery. See TestVirtualTextures and MatDefs/VirtualTexture/Custom.j3md.
+  Feedback workers track recent demand and order page requests. The render
+  thread still owns LRU changes and dispatches asynchronous reads. Under
+  pressure, admissions are bounded by eligible slots and outstanding work.
+- `FilterPostProcessor.setUseDeferredNormals(true)` enables shared
+  view-space shading normals for compatible Lighting and PBRLighting draws.
+  Default off because normal maps can change the result. Unsupported models,
+  mixed coverage and MSAA keep the existing fallback. TestDeferredNormals
+  checks the shared path and fallback within the GBuffer lifetime.
+- Windows RTX 5080, visible 1600x900. VT-off pooled ABBA changes were
+  +4.61 FPS OpenGL and -5.54 FPS Vulkan with matching captures per backend.
+  OpenGL presentation varied between runs. With VT enabled, Vulkan turn
+  and teleport P99 rose slightly. First activation remains a CPU stall
+  on both revisions, up to 334 ms OpenGL and 2569 ms Vulkan on this one.
+  Profile discovery, pool setup and first material/pipeline use separately.
+  Check small-pool recovery and OpenGL churn before tuning further.
+- The engine selection passed 349/351. Both OpaqueComparatorTest failures
+  reproduce on the baseline. Rerunning without that five-test class passed
+  346/346. Large-world, OS-cold, additional GPU and SDK checks remain open.
+
 ## 2026-12-14 Vulkan depth inputs and direct buffers
 
 Engine baseline `93926a0b90cd`, SDK implementation `72ab29045f7d` unchanged.

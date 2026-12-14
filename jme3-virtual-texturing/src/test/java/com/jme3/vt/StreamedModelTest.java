@@ -34,6 +34,39 @@ class StreamedModelTest {
     Path root;
 
     @Test
+    void customSlotsAreSessionLocalAndSeparateAtlasPreservesTheOriginal() throws Exception {
+        var assets = new DesktopAssetManager(true);
+        var material = new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md");
+        var definition = material.getMaterialDef();
+        definition.addMaterialParamTexture(com.jme3.shader.VarType.Texture2D, "LeafTex", ColorSpace.sRGB, null);
+        definition.addMaterialParamTexture(com.jme3.shader.VarType.Texture2D, "LeafPages", ColorSpace.sRGB, null);
+        definition.addMaterialParam(com.jme3.shader.VarType.Vector4, "PageInfo", null);
+        var texture = new Texture2D(1, 1, Image.Format.RGBA8);
+        texture.getImage().setColorSpace(ColorSpace.sRGB);
+        texture.setKey(new TextureKey("leaf.dds", false));
+        material.setTexture("LeafTex", texture);
+        var leaf = new Geometry("Leaf", new Quad(1, 1));
+        leaf.setMaterial(material);
+        writeDds(root.resolve("leaf.dds"));
+        assertTrue(PagePack.build(root.resolve("leaf.dds")));
+        for (int mode = 0; mode < 3; mode++) {
+            try (var vt = new VirtualTextures(assets, 4, 2, true)) {
+                assertThrows(IllegalArgumentException.class, () -> vt.registerSlot("LeafTex", VtParams.STACK));
+                assertThrows(IllegalArgumentException.class, () -> vt.registerSlot("ColorMap", "PageInfo"));
+                if (mode == 0) {
+                    vt.registerSlot("LeafTex", "PageInfo");
+                } else if (mode == 1) {
+                    vt.registerSlot("LeafTex", "PageInfo", "LeafPages");
+                }
+                vt.discover(leaf, new TextureCatalog(root));
+                assertEquals(mode == 0, vt.replaces(leaf, "LeafTex"));
+                assertTrue(vt.statistics().contains(mode == 2 ? "assets=0 " : "assets=1 "));
+                assertSame(texture, material.getParamValue("LeafTex"));
+            }
+        }
+    }
+
+    @Test
     void originalDefinitionsOwnVirtualSamplingAndCustomPathsAreAllowed() throws Exception {
         var assets = new DesktopAssetManager(true);
         for (String path : Set.of("Light/PBRLighting", "Light/Lighting", "Misc/Unshaded")) {

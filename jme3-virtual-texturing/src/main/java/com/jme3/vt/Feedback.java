@@ -10,7 +10,6 @@ import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.renderer.framegraph.ResourceAccess;
 import com.jme3.shader.bufferobject.BufferObject;
 import java.util.ArrayDeque;
-import java.util.function.IntConsumer;
 
 /** The CPU path reads per-page flags. Compute reduces 32 flags to one word. */
 final class Feedback {
@@ -23,7 +22,7 @@ final class Feedback {
     private final Renderer renderer;
     private final Material compact;
     private static final int SLOTS = 3;
-    private static final int MAX_REQUESTS = 8192;
+    static final int MAX_REQUESTS = 8192;
     private final ArrayDeque<BufferReadback> recycled = new ArrayDeque<>(SLOTS);
     private final ArrayDeque<FeedbackDecoder.Batch> available = new ArrayDeque<>(SLOTS);
     private final ArrayDeque<FeedbackDecoder.Batch> submitted = new ArrayDeque<>(SLOTS);
@@ -48,8 +47,8 @@ final class Feedback {
             renderer.updateShaderStorageBufferObjectData(bits);
             compact = new Material(assets, "VirtualTexture/Compact.j3md");
             compact.setShaderStorageBufferObject(VtParams.FEEDBACK, flags);
-            compact.setShaderStorageBufferObject("VtBits", bits);
-            compact.setInt("WordCount", words);
+            compact.setShaderStorageBufferObject(VtParams.BITS, bits);
+            compact.setInt(VtParams.WORD_COUNT, words);
         } else {
             compact = null;
         }
@@ -59,7 +58,7 @@ final class Feedback {
         }
     }
 
-    void collect(IntConsumer request) {
+    void collect(FeedbackDecoder.Request request) {
         int budget = MAX_REQUESTS;
         while (!submitted.isEmpty() && budget > 0) {
             FeedbackDecoder.Batch batch = submitted.peek();

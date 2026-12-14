@@ -45,6 +45,7 @@ import com.jme3.renderer.Camera;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.Renderer;
+import com.jme3.renderer.RenderPath;
 import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.renderer.framegraph.ResourceHandle;
@@ -87,6 +88,40 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
 
     private FrameGraph filterGraph;
     private Material graphCopyMaterial;
+    private static final String DEFERRED_NORMALS = "useDeferredNormals";
+    private static final String SURFACE_HEADER = "SurfaceHeader";
+    private static final String SURFACE_DATA = "SurfaceData";
+    private static final String VIEW_TRANSFORM = "ViewTransform";
+    private static final String NORMAL_BACKGROUND = "NormalBackground";
+    private Material normalDecode;
+    private boolean useDeferredNormals;
+
+    /**
+     * Allows compatible deferred views to share a fullscreen normal decode.
+     * Disabled by default because shading normals can include normal maps,
+     * unlike the geometry-only pre-normal pass. Forward, mixed, multisampled
+     * and unsupported model layouts retain the shared geometry pass. Set on
+     * the render thread before attaching the processor or between frames.
+     * <pre>{@code
+     * // 第一步：为同一个视口建立需要法线的滤镜链。
+     * FilterPostProcessor filters = new FilterPostProcessor(assetManager);
+     * filters.addFilter(new com.jme3.post.ssao.SSAOFilter());
+     * filters.addFilter(new com.jme3.post.filters.CartoonEdgeFilter());
+     * // 第二步：允许从当前帧的延迟附件解码一次，供两个滤镜共享。
+     * filters.setUseDeferredNormals(true);
+     * viewPort.addProcessor(filters);
+     * // 第三步：需要原几何法线时，在帧边界恢复。
+     * filters.setUseDeferredNormals(false);
+     * }</pre>
+     */
+    public void setUseDeferredNormals(boolean enabled) {
+        useDeferredNormals = enabled;
+    }
+
+    /** Returns the requested policy, including while a frame uses fallback. */
+    public boolean isUseDeferredNormals() {
+        return useDeferredNormals;
+    }
 
     /**
      * Returns the shared viewport graph after this processor has registered passes.
@@ -486,22 +521,88 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         if (handle == null) {
             handle = graph.importResource("SceneNormals", Texture2D.class, target::getRenderedTexture);
             normalTargets.put(key, handle);
-            String previous = renderManager.getForcedTechnique();
-            graph.addPass("PreNormalPass/Prepare", context -> {
-                renderer.setFrameBuffer(buffer);
-                renderer.clearBuffers(true, true, true);
-                renderManager.setForcedTechnique(TechniqueDef.PRE_NORMAL_PASS);
-            }).sideEffect();
-            renderManager.appendQueuePasses(graph, viewPort, false);
-            graph.addPass("PreNormalPass/Restore", context -> {
-                renderManager.setForcedTechnique(previous);
-                renderer.setFrameBuffer(viewPort.getOutputFrameBuffer());
-            }).write(handle).sideEffect();
+            if (!deferNormals(graph, buffer, handle)) {
+                appendGeometryNormals(graph, buffer, handle);
+            }
         }
         normals.put(filter, new NormalInput(handle, bind));
     }
 
-    // Legacy and native filters use the same color versions and original depth.
+    private boolean deferNormals(FrameGraph graph, FrameBuffer buffer, ResourceHandle<Texture2D> output) {
+        if (!useDeferredNormals || numSamples > 1 || buffer.getWidth() != viewPort.getRenderTargetWidth()
+                || buffer.getHeight() != viewPort.getRenderTargetHeight()) {
+            return false;
+        }
+        RenderPath path = viewPort.getRenderPath() == RenderPath.Inherit
+                ? renderManager.getRenderPath() : viewPort.getRenderPath();
+        if (path == RenderPath.Forward) {
+            return false;
+        }
+        return graph.deferNormalPass((surfaces, ready) -> {
+            if (surfaces == null) {
+                appendGeometryNormals(graph, buffer, output);
+            } else {
+                graph.addScenePass("DecodeNormals", context -> {
+                    context.get(output);
+                    if (ready.getAsBoolean()) {
+                        decodeNormals(context.get(surfaces), buffer);
+                    } else {
+                        // This request was admitted for a single opaque batch.
+                        // A late culling failure leaves its original queue intact.
+                        drawRejectedBatchNormals(buffer);
+                    }
+                }).read(surfaces).write(output);
+            }
+        });
+    }
+
+    private void drawRejectedBatchNormals(FrameBuffer buffer) {
+        String previous = renderManager.getForcedTechnique();
+        try {
+            renderer.setFrameBuffer(buffer);
+            renderer.clearBuffers(true, true, true);
+            renderManager.setForcedTechnique(TechniqueDef.PRE_NORMAL_PASS);
+            viewPort.getQueue().renderQueue(RenderQueue.Bucket.Opaque, renderManager, viewPort.getCamera(), false);
+        } finally {
+            renderManager.setForcedTechnique(previous);
+            renderer.setFrameBuffer(viewPort.getOutputFrameBuffer());
+        }
+    }
+
+    private void decodeNormals(RenderTarget source, FrameBuffer buffer) {
+        if (normalDecode == null) {
+            normalDecode = new Material(assetManager, "Common/MatDefs/Post/DeferredNormals.j3md");
+        }
+        try {
+            normalDecode.setTexture(SURFACE_HEADER, source.getColorTexture(0));
+            normalDecode.setTexture(SURFACE_DATA, source.getColorTexture(1));
+            normalDecode.setMatrix4(VIEW_TRANSFORM, viewPort.getCamera().getViewMatrix());
+            normalDecode.setColor(NORMAL_BACKGROUND, viewPort.getBackgroundColor());
+            renderProcessing(renderer, buffer, normalDecode);
+        } finally {
+            // Do not retain borrowed attachments beyond their graph lifetime.
+            normalDecode.clearParam(SURFACE_HEADER);
+            normalDecode.clearParam(SURFACE_DATA);
+            renderer.setFrameBuffer(viewPort.getOutputFrameBuffer());
+            renderManager.setCamera(viewPort.getCamera(), false,
+                    viewPort.getRenderTargetWidth(), viewPort.getRenderTargetHeight());
+        }
+    }
+
+    private void appendGeometryNormals(FrameGraph graph, FrameBuffer buffer, ResourceHandle<Texture2D> output) {
+        String previous = renderManager.getForcedTechnique();
+        graph.addPass(TechniqueDef.PRE_NORMAL_PASS + "/Prepare", context -> {
+            renderer.setFrameBuffer(buffer);
+            renderer.clearBuffers(true, true, true);
+            renderManager.setForcedTechnique(TechniqueDef.PRE_NORMAL_PASS);
+        }).sideEffect();
+        renderManager.appendQueuePasses(graph, viewPort, false);
+        graph.addPass(TechniqueDef.PRE_NORMAL_PASS + "/Restore", context -> {
+            renderManager.setForcedTechnique(previous);
+            renderer.setFrameBuffer(viewPort.getOutputFrameBuffer());
+        }).write(output).sideEffect();
+    }
+
     private void appendFilterChain(FrameGraph graph, Renderer renderer, FrameBuffer sceneFb) {
         ResourceHandle<RenderTarget> color = graph.importResource("SceneColor", RenderTarget.class,
             () -> RenderTarget.borrowed(sceneFb, filterTexture, depthTexture));
@@ -1207,6 +1308,7 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         oc.write(numSamples, "numSamples", 0);
         oc.write(configuredFbFormat, "frameBufferFormat", null);
         oc.write(depthFormat, "depthFormat", Format.Depth);
+        oc.write(useDeferredNormals, DEFERRED_NORMALS, false);
         oc.write(useFullscreenTriangle, "useFullscreenTriangle", false);
         oc.writeSavableArrayList(new ArrayList(filters), "filters", null);
     }
@@ -1219,6 +1321,7 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         configuredFbFormat = ic.readEnum("frameBufferFormat", Format.class, null);
         fbFormat = configuredFbFormat;
         depthFormat = ic.readEnum("depthFormat", Format.class, Format.Depth);
+        useDeferredNormals = ic.readBoolean(DEFERRED_NORMALS, false);
         useFullscreenTriangle = ic.readBoolean("useFullscreenTriangle", false);
         filters = new SafeArrayList<>(Filter.class, ic.readSavableArrayList("filters", null));
         for (Filter filter : filters.getArray()) {

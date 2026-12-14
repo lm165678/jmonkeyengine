@@ -1,0 +1,41 @@
+MaterialDef CustomVirtualTexture {
+    MaterialParameters {
+        Texture2D SurfaceTex
+        Vector4 PageInfo
+        Texture2D VtTable -LINEAR
+        ShaderStorageBufferObject VtFeedback
+        Boolean VtDirect
+        Boolean VtSparseHits
+        Vector4 VtStack
+    }
+
+    Technique {
+        VertexShader GLSL330: Common/MatDefs/Misc/Unshaded.vert
+        FragmentShader GLSL330: MatDefs/VirtualTexture/Custom.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+        }
+
+        Defines {
+            HAS_COLORMAP : SurfaceTex
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            USE_SURFACE_PAGES : PageInfo
+        }
+    }
+
+    Technique SceneDepth {
+        VertexShader GLSL330: Common/MatDefs/Misc/Unshaded.vert
+        FragmentShader GLSL330: MatDefs/VirtualTexture/Custom.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+        }
+
+        Defines {
+            DEPTH_ONLY
+        }
+    }
+}

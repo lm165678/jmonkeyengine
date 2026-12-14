@@ -2333,6 +2333,8 @@ public class RenderManager {
             pipelines.appendPasses(current, vp);
         }).sideEffect().after(shadowAndPostQueue);
         FrameGraph.PassBuilder forwardAndBuckets = graph.addExpansionPass("ForwardAndBuckets", current -> {
+            // An unsupported deferred viewport can fall back before creating any batch.
+            current.planSceneNormals(null, null);
             DepthPrePass depthPass = vp.getDepthPrePass();
             if (depthPass != null && !vp.getQueue().isQueueEmpty(Bucket.Opaque)) {
                 current.addPass("DepthPrePass", context -> depthPass.forward(this, vp)).sideEffect();

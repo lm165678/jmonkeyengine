@@ -32,6 +32,7 @@
 package com.jme3.post;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.export.binary.BinaryExporter;
 import com.jme3.material.Material;
 import com.jme3.material.MaterialDef;
 import com.jme3.math.Matrix4f;
@@ -51,6 +52,17 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class FilterPostProcessorTest {
+
+    @Test
+    void deferredNormalsAreOptInAndSurviveSerialization() {
+        FilterPostProcessor processor = new FilterPostProcessor(null);
+        assertEquals(false, processor.isUseDeferredNormals());
+        for (boolean enabled : new boolean[]{true, false}) {
+            processor.setUseDeferredNormals(enabled);
+            FilterPostProcessor loaded = BinaryExporter.saveAndLoad(null, processor);
+            assertEquals(enabled, loaded.isUseDeferredNormals());
+        }
+    }
 
     @Test
     void processingCameraCopiesSceneStateWithoutMutatingIt() {
