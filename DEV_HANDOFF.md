@@ -1,5 +1,7 @@
 ## 2026-12-14 Project VT, terrain streaming and independent depth tests
 
+Pair engine `1abc6184726f` with SDK `674b76b7b24d`.
+
 - The optional VT module registers a ProjectAppStateProvider. Place
   `VT/project.properties` on the asset classpath with `enabled=true` to
   activate before simpleInitApp or attach VirtualTextureAppState explicitly

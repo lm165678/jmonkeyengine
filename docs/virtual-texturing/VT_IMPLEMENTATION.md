@@ -2,6 +2,8 @@
 
 ## 2026-12-14 项目级 VT、地形流送和非 VT 深度预绘制
 
+配套实现为引擎 `1abc6184726f` 和 SDK `674b76b7b24d`。
+
 ### 配置与使用
 
 1. 加入 `jme3-virtual-texturing`，保留其 `META-INF/services` 注册文件。在 SDK 的项目属性 → Build → Virtual Textures 启用，或在资源根目录的 `VT/project.properties` 写入 `enabled=true`。默认关闭。启用后在 `simpleInitApp` 之前创建 `VirtualTextureAppState`。也可在加载场景前显式挂载，无需修改 AppSettings。
