@@ -1,5 +1,6 @@
 ## 2026-12-14 VT feedback and atlas follow-up
 
+Pair engine `dcc6a2fc76fe` with SDK `747d015b2212`.
 See [VT measurements](docs/virtual-texturing/VT_IMPLEMENTATION.md) for the
 fixed-camera isolation and motion results. Keep the default eight-phase hit
 pattern unless measurements favor useSparseHits(true). Vulkan still records
@@ -12,6 +13,9 @@ covered transparent queues, 4K capture partitions, 16K–64K terrain, runtime
 BC1/3/5 copies and hybrid session edits. Check full IDE use, other GPUs,
 large production scenes, tail latency, local filtering differences and OS
 cold disk behavior separately. No independent compute queue was implemented.
+Vulkan fixed-view readback request cost averaged 0.102 ms CPU in sparse
+mode. Investigate snapshot allocation and retirement separately from
+PreFrame request handling before considering a dedicated compute queue.
 
 ## 2026-12-14 Optional virtual texturing
 
