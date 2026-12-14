@@ -1,7 +1,7 @@
 ## 2026-12-14 Optional virtual texturing
 
-Pair the engine changes based on `eeb90a6b69b7` with the SDK changes based on
-`0a2faed44991`. See [implementation, usage, measured results and remaining checks](docs/virtual-texturing/VT_IMPLEMENTATION.md).
+Pair engine `e756264ba8e2` with SDK `d223e146042f`.
+See [implementation, usage, measured results and remaining checks](docs/virtual-texturing/VT_IMPLEMENTATION.md).
 The module is opt-in. StreamedModel loads a file-backed model with deferred
 ordinary textures. VirtualTextures.discover keeps existing material objects
 for restoration. Use TestVirtualTextures, TestStreamedModel and
