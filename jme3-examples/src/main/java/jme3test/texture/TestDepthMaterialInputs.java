@@ -25,6 +25,15 @@ import java.nio.ByteBuffer;
 
 /**
  * Windowed depth regression for sampled coverage and animated vertex offsets.
+ * This scene uses ordinary textures. WindCutout demonstrates a custom
+ * color shader with early tests and a matching depth-only technique.
+ * <pre>{@code
+ * // 第一步：只在颜色技术中绑定 SCENE_DEPTH_EQUAL 并导入 SceneDepthTests.glsllib。
+ * // 第二步：渲染线程上启用预绘制。无需挂载虚拟纹理。
+ * viewPort.setDepthPrePassMode(DepthPrePassMode.OpaqueAndMasked);
+ * // 第三步：恢复视口默认设置。硬件不支持强制提前测试时仍使用等深度比较。
+ * viewPort.setDepthPrePassMode(null);
+ * }</pre>
  * Requires desktop OpenGL 4.3 or Vulkan. Esc exits. Verification compares the
  * actual color buffer with and without prepass at identical animation times.
  * Run on the examples classpath with the desktop native libraries available.

@@ -3,6 +3,58 @@ MaterialDef AdvancedPBRTerrain {
     ShadingModelId 2
 
     MaterialParameters {
+        Boolean SceneDepthEqual
+        // Bound by the VT session. Coverage and height inputs remain resident.
+        Texture2D VtTable -LINEAR
+        ShaderStorageBufferObject VtFeedback
+        Boolean VtDirect
+        Boolean VtSparseHits
+        Int VtFeedbackFrames
+        Vector4 VtStack
+        Texture2D VtIndirectPages -LINEAR
+        Vector4 VtGiStaticLightmap
+        Texture2D VtAlbedoTextureArray
+        Texture2D VtNormalParallaxTextureArray -LINEAR
+        Texture2D VtMetallicRoughnessAoEiTextureArray -LINEAR
+        Vector4 VtTerrainColorMap
+        Vector4 VtTerrainNormalMap
+        Vector4 VtAlbedoMap_0
+        Vector4 VtAlbedoMap_1
+        Vector4 VtAlbedoMap_2
+        Vector4 VtAlbedoMap_3
+        Vector4 VtAlbedoMap_4
+        Vector4 VtAlbedoMap_5
+        Vector4 VtAlbedoMap_6
+        Vector4 VtAlbedoMap_7
+        Vector4 VtAlbedoMap_8
+        Vector4 VtAlbedoMap_9
+        Vector4 VtAlbedoMap_10
+        Vector4 VtAlbedoMap_11
+        Vector4 VtNormalMap_0
+        Vector4 VtNormalMap_1
+        Vector4 VtNormalMap_2
+        Vector4 VtNormalMap_3
+        Vector4 VtNormalMap_4
+        Vector4 VtNormalMap_5
+        Vector4 VtNormalMap_6
+        Vector4 VtNormalMap_7
+        Vector4 VtNormalMap_8
+        Vector4 VtNormalMap_9
+        Vector4 VtNormalMap_10
+        Vector4 VtNormalMap_11
+        Vector4 VtMetallicRoughnessMap_0
+        Vector4 VtMetallicRoughnessMap_1
+        Vector4 VtMetallicRoughnessMap_2
+        Vector4 VtMetallicRoughnessMap_3
+        Vector4 VtMetallicRoughnessMap_4
+        Vector4 VtMetallicRoughnessMap_5
+        Vector4 VtMetallicRoughnessMap_6
+        Vector4 VtMetallicRoughnessMap_7
+        Vector4 VtMetallicRoughnessMap_8
+        Vector4 VtMetallicRoughnessMap_9
+        Vector4 VtMetallicRoughnessMap_10
+        Vector4 VtMetallicRoughnessMap_11
+
         // Optional terrain surface construction. False preserves existing materials and shader cost.
         Boolean TerrainSurfaceFeatures : false
         // Opt-in detail blending and roughness floors; false preserves legacy shading.
@@ -566,6 +618,54 @@ MaterialDef AdvancedPBRTerrain {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_GiStaticLightmap : VtGiStaticLightmap
+            VT_AlbedoTextureArray : VtAlbedoTextureArray
+            VT_NormalParallaxTextureArray : VtNormalParallaxTextureArray
+            VT_MetallicRoughnessAoEiTextureArray : VtMetallicRoughnessAoEiTextureArray
+            VT_TerrainColorMap : VtTerrainColorMap
+            VT_TerrainNormalMap : VtTerrainNormalMap
+            VT_AlbedoMap_0 : VtAlbedoMap_0
+            VT_AlbedoMap_1 : VtAlbedoMap_1
+            VT_AlbedoMap_2 : VtAlbedoMap_2
+            VT_AlbedoMap_3 : VtAlbedoMap_3
+            VT_AlbedoMap_4 : VtAlbedoMap_4
+            VT_AlbedoMap_5 : VtAlbedoMap_5
+            VT_AlbedoMap_6 : VtAlbedoMap_6
+            VT_AlbedoMap_7 : VtAlbedoMap_7
+            VT_AlbedoMap_8 : VtAlbedoMap_8
+            VT_AlbedoMap_9 : VtAlbedoMap_9
+            VT_AlbedoMap_10 : VtAlbedoMap_10
+            VT_AlbedoMap_11 : VtAlbedoMap_11
+            VT_NormalMap_0 : VtNormalMap_0
+            VT_NormalMap_1 : VtNormalMap_1
+            VT_NormalMap_2 : VtNormalMap_2
+            VT_NormalMap_3 : VtNormalMap_3
+            VT_NormalMap_4 : VtNormalMap_4
+            VT_NormalMap_5 : VtNormalMap_5
+            VT_NormalMap_6 : VtNormalMap_6
+            VT_NormalMap_7 : VtNormalMap_7
+            VT_NormalMap_8 : VtNormalMap_8
+            VT_NormalMap_9 : VtNormalMap_9
+            VT_NormalMap_10 : VtNormalMap_10
+            VT_NormalMap_11 : VtNormalMap_11
+            VT_MetallicRoughnessMap_0 : VtMetallicRoughnessMap_0
+            VT_MetallicRoughnessMap_1 : VtMetallicRoughnessMap_1
+            VT_MetallicRoughnessMap_2 : VtMetallicRoughnessMap_2
+            VT_MetallicRoughnessMap_3 : VtMetallicRoughnessMap_3
+            VT_MetallicRoughnessMap_4 : VtMetallicRoughnessMap_4
+            VT_MetallicRoughnessMap_5 : VtMetallicRoughnessMap_5
+            VT_MetallicRoughnessMap_6 : VtMetallicRoughnessMap_6
+            VT_MetallicRoughnessMap_7 : VtMetallicRoughnessMap_7
+            VT_MetallicRoughnessMap_8 : VtMetallicRoughnessMap_8
+            VT_MetallicRoughnessMap_9 : VtMetallicRoughnessMap_9
+            VT_MetallicRoughnessMap_10 : VtMetallicRoughnessMap_10
+            VT_MetallicRoughnessMap_11 : VtMetallicRoughnessMap_11
             BOUND_DRAW_BUFFER: BoundDrawBuffer
 
             USE_FOG : UseFog
@@ -805,6 +905,54 @@ MaterialDef AdvancedPBRTerrain {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_GiStaticLightmap : VtGiStaticLightmap
+            VT_AlbedoTextureArray : VtAlbedoTextureArray
+            VT_NormalParallaxTextureArray : VtNormalParallaxTextureArray
+            VT_MetallicRoughnessAoEiTextureArray : VtMetallicRoughnessAoEiTextureArray
+            VT_TerrainColorMap : VtTerrainColorMap
+            VT_TerrainNormalMap : VtTerrainNormalMap
+            VT_AlbedoMap_0 : VtAlbedoMap_0
+            VT_AlbedoMap_1 : VtAlbedoMap_1
+            VT_AlbedoMap_2 : VtAlbedoMap_2
+            VT_AlbedoMap_3 : VtAlbedoMap_3
+            VT_AlbedoMap_4 : VtAlbedoMap_4
+            VT_AlbedoMap_5 : VtAlbedoMap_5
+            VT_AlbedoMap_6 : VtAlbedoMap_6
+            VT_AlbedoMap_7 : VtAlbedoMap_7
+            VT_AlbedoMap_8 : VtAlbedoMap_8
+            VT_AlbedoMap_9 : VtAlbedoMap_9
+            VT_AlbedoMap_10 : VtAlbedoMap_10
+            VT_AlbedoMap_11 : VtAlbedoMap_11
+            VT_NormalMap_0 : VtNormalMap_0
+            VT_NormalMap_1 : VtNormalMap_1
+            VT_NormalMap_2 : VtNormalMap_2
+            VT_NormalMap_3 : VtNormalMap_3
+            VT_NormalMap_4 : VtNormalMap_4
+            VT_NormalMap_5 : VtNormalMap_5
+            VT_NormalMap_6 : VtNormalMap_6
+            VT_NormalMap_7 : VtNormalMap_7
+            VT_NormalMap_8 : VtNormalMap_8
+            VT_NormalMap_9 : VtNormalMap_9
+            VT_NormalMap_10 : VtNormalMap_10
+            VT_NormalMap_11 : VtNormalMap_11
+            VT_MetallicRoughnessMap_0 : VtMetallicRoughnessMap_0
+            VT_MetallicRoughnessMap_1 : VtMetallicRoughnessMap_1
+            VT_MetallicRoughnessMap_2 : VtMetallicRoughnessMap_2
+            VT_MetallicRoughnessMap_3 : VtMetallicRoughnessMap_3
+            VT_MetallicRoughnessMap_4 : VtMetallicRoughnessMap_4
+            VT_MetallicRoughnessMap_5 : VtMetallicRoughnessMap_5
+            VT_MetallicRoughnessMap_6 : VtMetallicRoughnessMap_6
+            VT_MetallicRoughnessMap_7 : VtMetallicRoughnessMap_7
+            VT_MetallicRoughnessMap_8 : VtMetallicRoughnessMap_8
+            VT_MetallicRoughnessMap_9 : VtMetallicRoughnessMap_9
+            VT_MetallicRoughnessMap_10 : VtMetallicRoughnessMap_10
+            VT_MetallicRoughnessMap_11 : VtMetallicRoughnessMap_11
             DEFERRED_GBUFFER
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting

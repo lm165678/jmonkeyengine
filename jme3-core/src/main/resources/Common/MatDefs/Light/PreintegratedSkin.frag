@@ -1,3 +1,4 @@
+#import "Common/ShaderLib/SceneDepthTests.glsllib"
 // Skin owns its light loop; shared PBR and Lightmap sources remain unchanged.
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/ManagedShadows.glsllib"

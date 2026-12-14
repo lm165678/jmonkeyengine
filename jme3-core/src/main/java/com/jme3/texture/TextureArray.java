@@ -49,6 +49,25 @@ import java.util.List;
  * @author phate666
  */
 public class TextureArray extends Texture {
+    /**
+     * Optional source metadata for keyed arrays. Keep layer interpretation
+     * with the producer. Anonymous arrays continue using resident sampling.
+     * <pre>{@code
+     * // 第一步：取得原始图层列表，普通内嵌数组没有此接口。
+     * if (array instanceof TextureArray.Sources sources) {
+     *     List<Texture> layers = sources.getLayers();
+     *     // 第二步：使用材质定义的图层参数前缀查找对应下标。
+     *     String prefix = sources.layerPrefix(arrayParameter);
+     * }
+     * }</pre>
+     */
+    public interface Sources {
+        List<Texture> getLayers();
+
+        /** Parameter prefix including the separator, or null if not streamable. */
+        String layerPrefix(String arrayParameter);
+    }
+
 
     private WrapMode wrapS = WrapMode.EdgeClamp;
     private WrapMode wrapT = WrapMode.EdgeClamp;

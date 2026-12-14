@@ -1,3 +1,4 @@
+#import "Common/ShaderLib/SceneDepthTests.glsllib"
 #import "Common/ShaderLib/VirtualTexture.glsllib"
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"

@@ -1,5 +1,6 @@
 MaterialDef WindCutout {
     MaterialParameters {
+        Boolean SceneDepthEqual
         Float Wind : 0.2
     }
 
@@ -11,6 +12,9 @@ MaterialDef WindCutout {
             Time
             WorldMatrix
             ViewProjectionMatrix
+        }
+        Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
         }
     }
 

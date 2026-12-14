@@ -33,6 +33,7 @@ package com.jme3.app;
 
 import com.jme3.app.state.AppState;
 import com.jme3.app.state.AppStateManager;
+import com.jme3.app.state.ProjectAppStateProvider;
 import com.jme3.asset.AssetManager;
 import com.jme3.audio.AudioContext;
 import com.jme3.audio.AudioRenderer;
@@ -689,6 +690,10 @@ public class LegacyApplication implements Application, SystemListener {
             initInput();
         }
         initAudio();
+
+        for (ProjectAppStateProvider provider : java.util.ServiceLoader.load(ProjectAppStateProvider.class)) {
+            provider.configure(this);
+        }
 
         // update timer so that the next delta is not too large
         //        timer.update();

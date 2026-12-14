@@ -1,3 +1,4 @@
+#import "Common/ShaderLib/SceneDepthTests.glsllib"
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 
 varying vec2 uv;

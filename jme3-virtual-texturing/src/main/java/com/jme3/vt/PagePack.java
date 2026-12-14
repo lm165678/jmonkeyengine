@@ -35,7 +35,8 @@ import java.util.zip.CRC32;
  */
 public final class PagePack implements PageSource {
     private static final long ORIGINAL = 0x4a4d455654000001L;
-    private static final long MAGIC = 0x4a4d455654000002L;
+    private static final long FIXED = 0x4a4d455654000002L;
+    private static final long MAGIC = 0x4a4d455654000003L;
     private static final int HEADER = 64;
     private final FileChannel channel;
     private final PageLayout layout;
@@ -61,21 +62,22 @@ public final class PagePack implements PageSource {
             load(channel, 0, header);
             header.flip();
             long magic = header.getLong();
-            if ((magic != MAGIC && magic != ORIGINAL) || header.getLong() != Files.size(source)
-                    || header.getLong() != Files.getLastModifiedTime(source).toMillis()) {
+            if ((magic != MAGIC && magic != FIXED && magic != ORIGINAL) || header.getLong() != Files.size(source)
+                    || !matchesTimestamp(source, header.getLong())) {
                 throw new IOException("Obsolete VT pack for " + source);
             }
             int width = header.getInt();
             int height = header.getInt();
             int length = header.getInt();
-            if (length <= 0 || length > 56 - header.position()) {
+            if (length <= 0 || length > (magic == MAGIC ? 52 : 56) - header.position()) {
                 throw new IOException("Invalid VT format length");
             }
             byte[] name = new byte[length];
             header.get(name);
             int tailMips = magic == ORIGINAL ? 0 : header.getInt(56);
             PageLayout layout = new PageLayout(width, height, Image.Format.valueOf(
-                    new String(name, java.nio.charset.StandardCharsets.US_ASCII)), tailMips);
+                    new String(name, java.nio.charset.StandardCharsets.US_ASCII)), tailMips,
+                    magic == MAGIC ? header.getInt(52) : PageLayout.TILE);
             int levels = header.getInt(60);
             if (levels == 0) {
                 levels = layout.levels;
@@ -92,6 +94,13 @@ public final class PagePack implements PageSource {
             channel.close();
             throw new IOException("Cannot open VT pack for " + source, e);
         }
+    }
+
+    private static boolean matchesTimestamp(Path source, long stamp) throws IOException {
+        long stored = Files.getLastModifiedTime(source).toMillis();
+        // ZIP's DOS timestamps may round down to a two-second boundary.
+        return stamp == stored || ("jar".equals(source.getFileSystem().provider().getScheme())
+                && stored == stamp - Math.floorMod(stamp, 2000L));
     }
 
     private static void load(FileChannel channel, long offset, ByteBuffer dst) throws IOException {
@@ -119,7 +128,7 @@ public final class PagePack implements PageSource {
         int width = Math.max(1, layout.width >> level);
         int height = Math.max(1, layout.height >> level);
         int rows = (height + 3) / 4;
-        int stride = PageLayout.STRIDE / 4 * layout.unit;
+        int stride = layout.stride / 4 * layout.unit;
         int length = (width + 3) / 4 * layout.unit;
         ByteBuffer data = BufferUtils.createByteBuffer(rows * length);
         ByteBuffer tile = ByteBuffer.allocate(layout.bytes);
@@ -182,9 +191,26 @@ public final class PagePack implements PageSource {
 
     /** Verify all pages before skipping an existing file in an offline build. */
     public static boolean build(Path dds) throws IOException {
+        return build(dds, PageLayout.TILE);
+    }
+
+    /**
+     * Build a page pack with 64, 128 (default) or 256 interior pixels.
+     * Changing the size requires repacking. Existing v1/v2 files use 128.
+     * <pre>{@code
+     * // 第一步：在工作线程为源 DDS 构建 64 像素页。
+     * PagePack.build(source, 64);
+     * // 第二步：打开页包，运行时从文件头读取实际布局。
+     * try (PagePack pack = PagePack.open(source)) {
+     *     int size = pack.layout().pageSize;
+     * }
+     * }</pre>
+     */
+    public static boolean build(Path dds, int pageSize) throws IOException {
+        PageLayout.checkSize(pageSize);
         if (Files.isRegularFile(path(dds))) {
             try (PagePack existing = open(dds)) {
-                if (existing.original) {
+                if (existing.original || existing.layout.pageSize != pageSize) {
                     throw new IOException("Repack using the current mip layout");
                 }
                 PageLayout layout = existing.layout;
@@ -200,15 +226,19 @@ public final class PagePack implements PageSource {
                 // Replace only after a complete build.
             }
         }
+        convert(dds, path(dds), pageSize);
+        return true;
+    }
+
+    static void convert(Path dds, Path target, int pageSize) throws IOException {
         long stamp = Files.getLastModifiedTime(dds).toMillis();
         long size = Files.size(dds);
         try (InputStream input = new BufferedInputStream(Files.newInputStream(dds))) {
             Image image = isLightmap(dds)
                     ? ProbeLightmapAsset.fromSaved(new BinaryImporter().load(input)).getTexture().getImage()
                     : new DDSLoader().load(input);
-            write(dds, image, stamp, size);
+            write(dds, image, stamp, size, target, pageSize);
         }
-        return true;
     }
 
     private static boolean isLightmap(Path source) {
@@ -268,25 +298,29 @@ public final class PagePack implements PageSource {
     }
 
     static void write(Path file, Image image, long stamp, long size) throws IOException {
-        PageLayout layout = new PageLayout(image.getWidth(), image.getHeight(), image.getFormat());
+        write(file, image, stamp, size, path(file), PageLayout.TILE);
+    }
+
+    private static void write(Path file, Image image, long stamp, long size, Path target, int pageSize) throws IOException {
+        PageLayout layout = new PageLayout(image.getWidth(), image.getHeight(), image.getFormat(), 0, pageSize);
         int levels = Math.min(layout.levels, image.hasMipmaps() ? image.getMipMapSizes().length : 1);
         int tailMips = image.hasMipmaps() && image.getFormat().isCompressed() && !isLightmap(file)
                 ? image.getMipMapSizes().length - levels : 0;
-        if (tailMips > Math.min(7, Integer.numberOfTrailingZeros(Math.max(layout.width, layout.height)))) {
+        if (tailMips > Math.min(layout.pageShift, Integer.numberOfTrailingZeros(Math.max(layout.width, layout.height)))) {
             throw new IOException("Unexpected number of DDS mip levels");
         }
         if (image.getData().size() != 1 || image.getDepth() > 1
                 || levels < layout.levels && !isLightmap(file)) {
             throw new IOException("VT requires a single 2D image with supplied mip levels");
         }
-        Path target = path(file).toAbsolutePath();
+        target = target.toAbsolutePath();
         Path tmp = Files.createTempFile(target.getParent(), "jme-vt-", ".tmp");
         try {
             try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(tmp)))) {
                 byte[] name = layout.format.name().getBytes(java.nio.charset.StandardCharsets.US_ASCII);
                 out.write(ByteBuffer.allocate(HEADER).putLong(MAGIC).putLong(size).putLong(stamp)
                         .putInt(layout.width).putInt(layout.height).putInt(name.length).put(name)
-                        .putInt(56, tailMips).putInt(60, levels + (tailMips > 0 ? 1 : 0)).array());
+                        .putInt(52, pageSize).putInt(56, tailMips).putInt(60, levels + (tailMips > 0 ? 1 : 0)).array());
                 ByteBuffer input = image.getData(0).duplicate();
                 byte[] tile = new byte[layout.bytes];
                 CRC32 crc = new CRC32();
@@ -323,14 +357,22 @@ public final class PagePack implements PageSource {
     }
 
     // Origins in BC blocks, excluding the one-block gutter. Keep paired
-    // with vtTailOrigin. The first row fits 64, 32 and 16 plus six gutters.
-    private static final int[] TAIL_X = {1, 19, 29, 1, 5, 8, 11};
-    private static final int[] TAIL_Y = {1, 1, 1, 19, 19, 19, 19};
+    // with vtTailOrigin in VirtualTexture.glsllib. Preserve v2's 128 layout.
+    private static final int[][] TAIL_X = {
+        {1, 11, 1, 5, 8, 11},
+        {1, 19, 29, 1, 5, 8, 11},
+        {1, 35, 53, 1, 7, 11, 14, 17}
+    };
+    private static final int[][] TAIL_Y = {
+        {1, 1, 11, 11, 11, 11},
+        {1, 1, 1, 19, 19, 19, 19},
+        {1, 1, 1, 35, 35, 35, 35, 35}
+    };
 
     private static void writeTail(DataOutputStream out, Image image, PageLayout layout,
             ByteBuffer input, int start, int tailMips) throws IOException {
         byte[] tile = new byte[layout.bytes];
-        int stride = PageLayout.STRIDE / layout.block;
+        int stride = layout.stride / layout.block;
         for (int i = 0; i < tailMips; i++) {
             int level = layout.levels + i;
             int w = Math.max(1, (layout.width >> level) / layout.block);
@@ -341,7 +383,7 @@ public final class PagePack implements PageSource {
             }
             for (int y = -1; y <= h; y++) {
                 int row = start + Math.floorMod(y, h) * w * layout.unit;
-                int dest = ((TAIL_Y[i] + y) * stride + TAIL_X[i]) * layout.unit;
+                int dest = ((TAIL_Y[layout.pageShift - 6][i] + y) * stride + TAIL_X[layout.pageShift - 6][i]) * layout.unit;
                 input.position(row + (w - 1) * layout.unit);
                 input.get(tile, dest - layout.unit, layout.unit);
                 input.position(row);
@@ -359,9 +401,9 @@ public final class PagePack implements PageSource {
 
     private static void extract(ByteBuffer input, PageLayout layout, int start, int w, int h,
             int x, int y, byte[] tile) {
-        int left = (x * PageLayout.TILE - PageLayout.BORDER) / layout.block;
-        int top = (y * PageLayout.TILE - PageLayout.BORDER) / layout.block;
-        int edge = PageLayout.STRIDE / layout.block;
+        int left = (x * layout.pageSize - PageLayout.BORDER) / layout.block;
+        int top = (y * layout.pageSize - PageLayout.BORDER) / layout.block;
+        int edge = layout.stride / layout.block;
         int p = 0;
         for (int row = 0; row < edge; row++) {
             int v = Math.floorMod(top + row, h);

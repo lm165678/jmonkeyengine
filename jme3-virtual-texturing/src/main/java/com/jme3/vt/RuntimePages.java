@@ -42,7 +42,6 @@ public final class RuntimePages implements PageSource {
         void paint(RenderManager manager, float u, float v, float width, float height);
     }
 
-    private static final int SIZE = PageLayout.STRIDE;
     private final PageLayout layout;
     private final Painter painter;
     private final PageSource coarse;
@@ -99,7 +98,7 @@ public final class RuntimePages implements PageSource {
      */
     public static RuntimePages editable(PageSource disk, int firstDiskMip, Painter painter) {
         PageLayout stored = disk.layout();
-        PageLayout tiles = new PageLayout(stored.width, stored.height, stored.format);
+        PageLayout tiles = new PageLayout(stored.width, stored.height, stored.format, 0, stored.pageSize);
         RuntimePages pages = new RuntimePages(tiles, painter, disk, firstDiskMip);
         pages.edited = new BitSet(tiles.count - tiles.index(firstDiskMip, 0, 0));
         return pages;
@@ -120,15 +119,34 @@ public final class RuntimePages implements PageSource {
 
     /** Top-down projection of an origin-centered XZ square. +U is +X and +V is -Z. */
     public static RuntimePages terrain(int resolution, Spatial scene, float size, float altitude) {
-        return new RuntimePages(resolution, resolution, topDown(scene, size, altitude));
+        return terrain(resolution, scene, size, altitude, PageLayout.TILE);
+    }
+
+    /**
+     * Use the same physical page layout as the project.
+     * <pre>{@code
+     * // 第一步：按项目页尺寸创建实时页。
+     * var pages = RuntimePages.terrain(16384, writer, 1024, 256, state.getPageSize());
+     * // 第二步：在挂接前绑定独立的接收者。
+     * vt.bindTerrain(terrain, "Tex1", pages, ColorSpace.Linear);
+     * }</pre>
+     */
+    public static RuntimePages terrain(int resolution, Spatial scene, float size, float altitude, int pageSize) {
+        PageLayout layout = new PageLayout(resolution, resolution, Image.Format.DXT1, 0, pageSize);
+        return new RuntimePages(layout, topDown(scene, size, altitude, pageSize), null, Integer.MAX_VALUE);
     }
 
     /** Use this painter with the disk constructor for a hybrid landscape. */
     public static Painter topDown(Spatial scene, float size, float altitude) {
+        return topDown(scene, size, altitude, PageLayout.TILE);
+    }
+
+    static Painter topDown(Spatial scene, float size, float altitude, int pageSize) {
+        int edge = PageLayout.checkSize(pageSize) + 2 * PageLayout.BORDER;
         if (!(size > 0) || !(altitude > 0)) {
             throw new IllegalArgumentException("Expected a positive terrain size and altitude");
         }
-        Camera camera = new Camera(SIZE, SIZE);
+        Camera camera = new Camera(edge, edge);
         camera.setParallelProjection(true);
         camera.lookAtDirection(new Vector3f(0, -1, 0), new Vector3f(0, 0, -1));
         return (manager, u, v, w, h) -> {
@@ -169,10 +187,10 @@ public final class RuntimePages implements PageSource {
         for (int level = split; level < layout.levels; level++) {
             int width = Math.max(1, layout.width >> level);
             int height = Math.max(1, layout.height >> level);
-            int x0 = Math.max(0, (int) (u0 * width - PageLayout.BORDER) / PageLayout.TILE);
-            int y0 = Math.max(0, (int) (v0 * height - PageLayout.BORDER) / PageLayout.TILE);
-            int x1 = Math.min(layout.columns(level), (int) Math.ceil((u1 * width + PageLayout.BORDER) / PageLayout.TILE));
-            int y1 = Math.min(layout.rows(level), (int) Math.ceil((v1 * height + PageLayout.BORDER) / PageLayout.TILE));
+            int x0 = Math.max(0, (int) (u0 * width - PageLayout.BORDER) / layout.pageSize);
+            int y0 = Math.max(0, (int) (v0 * height - PageLayout.BORDER) / layout.pageSize);
+            int x1 = Math.min(layout.columns(level), (int) Math.ceil((u1 * width + PageLayout.BORDER) / layout.pageSize));
+            int y1 = Math.min(layout.rows(level), (int) Math.ceil((v1 * height + PageLayout.BORDER) / layout.pageSize));
             for (int row = y0; row < y1; row++) {
                 int first = layout.index(level, x0, row) - base;
                 edited.set(first, first + x1 - x0);
@@ -192,8 +210,8 @@ public final class RuntimePages implements PageSource {
             Texture2D destination, int x, int y) {
         if (target == null) {
             renderer = manager.getRenderer();
-            target = new FrameBuffer(SIZE, SIZE, 1);
-            color = new Texture2D(SIZE, SIZE, Image.Format.RGBA8);
+            target = new FrameBuffer(layout.stride, layout.stride, 1);
+            color = new Texture2D(layout.stride, layout.stride, Image.Format.RGBA8);
             color.setMinFilter(Texture.MinFilter.NearestNoMipMaps);
             target.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(color));
             target.setDepthTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.Depth));
@@ -212,11 +230,11 @@ public final class RuntimePages implements PageSource {
         float h = Math.max(1, layout.height >> level);
         try {
             renderer.setFrameBuffer(target);
-            renderer.setViewPort(0, 0, SIZE, SIZE);
+            renderer.setViewPort(0, 0, layout.stride, layout.stride);
             renderer.clearClipRect();
             renderer.clearBuffers(true, true, false);
-            painter.paint(manager, (layout.x(index) * PageLayout.TILE - PageLayout.BORDER) / w,
-                    (layout.y(index) * PageLayout.TILE - PageLayout.BORDER) / h, SIZE / w, SIZE / h);
+            painter.paint(manager, (layout.x(index) * layout.pageSize - PageLayout.BORDER) / w,
+                    (layout.y(index) * layout.pageSize - PageLayout.BORDER) / h, layout.stride / w, layout.stride / h);
         } finally {
             renderer.setFrameBuffer(old);
             if (previous != null) {
@@ -225,8 +243,9 @@ public final class RuntimePages implements PageSource {
             }
         }
         renderer.memoryBarrier(0x0408);
-        encode.dispatchCompute(manager, 5, 5, 1);
-        if (destination != null && renderer.copyCompressedBlocks(blocks, destination, x, y, SIZE, SIZE)) {
+        int groups = (layout.stride / 4 + 7) / 8;
+        encode.dispatchCompute(manager, groups, groups, 1);
+        if (destination != null && renderer.copyCompressedBlocks(blocks, destination, x, y, layout.stride, layout.stride)) {
             return null;
         }
         renderer.memoryBarrier(0x2200);

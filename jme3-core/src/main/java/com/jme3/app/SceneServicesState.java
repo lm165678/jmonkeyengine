@@ -72,6 +72,7 @@ public final class SceneServicesState extends AbstractAppState {
     private SimpleApplication app;
     private Start activeStart;
     private boolean startCameraEnabled = true;
+    private WorldSettings activeWorld;
     private final com.jme3.post.WorldSettingsRuntime worldSettings = new com.jme3.post.WorldSettingsRuntime();
     private boolean directionalLightmapsActive;
     private DisplayOutput displayOutput = DisplayOutput.Application;
@@ -112,6 +113,14 @@ public final class SceneServicesState extends AbstractAppState {
         catalog.refresh(app.getRootNode());
         physics.update(app, catalog.controls);
         WorldSettings selected = selectWorld();
+        if (selected != activeWorld) {
+            activeWorld = selected;
+            if (selected != null && selected.getEditorOptions().containsKey(WorldSettings.GAME_VIRTUAL_TEXTURES)) {
+                for (var provider : java.util.ServiceLoader.load(com.jme3.app.state.ProjectAppStateProvider.class)) {
+                    provider.worldChanged(app, selected);
+                }
+            }
+        }
         app.getViewPort().setGiSpecularOcclusionRoughnessRange(
                 selected == null ? WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START
                         : selected.getGiSpecularOcclusionRoughnessStart(),

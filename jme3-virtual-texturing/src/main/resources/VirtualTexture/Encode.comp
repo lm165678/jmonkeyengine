@@ -41,10 +41,11 @@ uvec2 vtChannel(vec4 values[16], int channel, float low, float high) {
 
 void main() {
     uvec2 p = gl_GlobalInvocationID.xy;
-    if (any(greaterThanEqual(p, uvec2(34)))) {
+    uvec2 blockGrid = uvec2(textureSize(m_Page, 0)) / 4u;
+    if (any(greaterThanEqual(p, blockGrid))) {
         return;
     }
-    uint index = p.y * 34u + p.x;
+    uint index = p.y * blockGrid.x + p.x;
     vec4 colors[16];
     vec4 lo = vec4(1);
     vec4 hi = vec4(0);

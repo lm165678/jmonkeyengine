@@ -1,3 +1,35 @@
+## 2026-12-14 Project VT, terrain streaming and independent depth tests
+
+- The optional VT module registers a ProjectAppStateProvider. Place
+  `VT/project.properties` on the asset classpath with `enabled=true` to
+  activate before simpleInitApp or attach VirtualTextureAppState explicitly
+  before loading a model. Standard DesktopAssetManager J3O loads can use
+  coarse placeholders without mutating regular cached assets. The game
+  option in WorldSettings can inherit, enable or disable VT per scene.
+  A scene-only opt-in first loads ordinary textures. Disable between frames
+  after background model loads finish. Restoring full images can block.
+- ProjectPagePacks stages a rebuild on page size changes (64/128/256,
+  default 128, four texels of border per side). Use compatible assets and
+  engine together. Older packs still read as 128. Lod bias defaults to 0.
+  All five terrain definitions declare VT sampling. VirtualTerrain stores
+  RVT source and adaptive settings on a square origin-centered XZ surface.
+  AVT still reserves logical feedback addresses for the full range.
+- SceneDepthTests.glsllib guards early tests for read-only equal-depth
+  color draws independent of VT. Keep alpha discard for coincident surfaces.
+  Uncovered masked draws and depth writers keep normal coverage tests.
+  No OpenGLDrv or VulkanDrv modifications.
+- Windows RTX 5080, visible 1600x900. 87 selected engine tests passed.
+  TestDepthPrePass, TestDepthMaterialInputs, TestVirtualTerrain and
+  TestVirtualWorld ran on OpenGL and Vulkan. Renamed the grid variable in
+  Encode.comp to avoid shadowing the output block array during PreFrame.
+  The world example exercised three page sizes. Repeated the 64 case after
+  the final shader change. See [measurements](docs/virtual-texturing/VT_IMPLEMENTATION.md)
+  for non-VT capture parity, time distributions, PSO trials and limitations.
+- Keep existing feedback policy. Priority experiments had mixed results.
+  Remaining checks include OpenGL page churn, small-pool recovery, render
+  thread LRU costs, first activation, real content, cold start, more GPUs
+  and integrated SDK use. The user owns SDK builds.
+
 ## 2026-12-14 VT page pressure and opt-in deferred normals
 
 Pair engine `2a1494ca3cfb` with SDK implementation `72ab29045f7d` (unchanged).

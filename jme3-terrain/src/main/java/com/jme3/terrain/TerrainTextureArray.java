@@ -41,7 +41,21 @@ import java.util.List;
  * See {@code jme3test.terrain.TestTerrainIndirectLighting} for the offscreen
  * terrain regression entry point and lighting setup.
  */
-public class TerrainTextureArray extends TextureArray {
+public class TerrainTextureArray extends TextureArray implements TextureArray.Sources {
+    @Override
+    public String layerPrefix(String parameter) {
+        switch (parameter) {
+            case "AlbedoTextureArray":
+                return "AlbedoMap_";
+            case "NormalParallaxTextureArray":
+                return "NormalMap_";
+            case "MetallicRoughnessAoEiTextureArray":
+                return "MetallicRoughnessMap_";
+            default:
+                return null;
+        }
+    }
+
     private List<Texture> layers = List.of();
 
     /** For binary import only. */
@@ -115,6 +129,15 @@ public class TerrainTextureArray extends TextureArray {
         try {
             if (sources != null) {
                 for (Texture source : sources) {
+                    // A partially virtualized array still needs a compatible resident fallback.
+                    if (source != null && source.getKey() instanceof com.jme3.asset.TextureKey
+                            && importer.getAssetManager() instanceof com.jme3.asset.DesktopAssetManager) {
+                        var manager = (com.jme3.asset.DesktopAssetManager) importer.getAssetManager();
+                        if (manager.hasModelLoadScope()) {
+                            var key = (com.jme3.asset.TextureKey) source.getKey();
+                            source.setImage(manager.loadResidentTexture(key).getImage());
+                        }
+                    }
                     if (source != null && source.getImage() != null && source.getImage().getColorSpace() != colorSpace) {
                         source.setImage(source.getImage().clone());
                         source.getImage().setColorSpace(colorSpace);

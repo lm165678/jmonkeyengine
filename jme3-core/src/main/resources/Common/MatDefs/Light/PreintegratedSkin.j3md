@@ -2,6 +2,7 @@ MaterialDef Preintegrated Skin {
     // This material uses the forward queue in deferred viewports.
 
     MaterialParameters {
+        Boolean SceneDepthEqual
         Boolean BakedDirectionalShadows
         // SkinLutGenerator supplies matching texture/range/dimensions.
         Texture2D SkinLut -LINEAR
@@ -261,6 +262,7 @@ MaterialDef Preintegrated Skin {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
             SKIN_LUT : SkinLut
             SKIN_CURVATURE : SkinCurvatureMap

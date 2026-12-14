@@ -71,6 +71,25 @@ public class DesktopAssetManager implements AssetManager {
     private final ImplHandler handler = new ImplHandler(this);
     private final GeneratedTextureResolver generatedTextures = new GeneratedTextureResolver(this, handler);
     private volatile boolean useGeneratedTextures = true;
+    private volatile ModelLoadPolicy modelPolicy;
+    private final ThreadLocal<ModelLoadPolicy.Scope> modelScope = new ThreadLocal<>();
+
+    /**
+     * Install or remove an application-owned model loading policy. Only one
+     * owner can intercept a given manager. Existing cache entries stay intact.
+     * Call on the application thread before starting model loads.
+     * @param expected current policy, null when installing
+     * @param replacement new policy, null when removing
+     * @return false if another policy owns this manager
+     * @see ModelLoadPolicy
+     */
+    public synchronized boolean replaceModelLoadPolicy(ModelLoadPolicy expected, ModelLoadPolicy replacement) {
+        if (modelPolicy != expected) {
+            return false;
+        }
+        modelPolicy = replacement;
+        return true;
+    }
 
     final private CopyOnWriteArrayList<AssetEventListener> eventListeners =
             new CopyOnWriteArrayList<>();
@@ -432,6 +451,34 @@ public class DesktopAssetManager implements AssetManager {
             listener.assetRequested(key);
         }
 
+        ModelLoadPolicy policy = modelPolicy;
+        if (policy != null) {
+            ModelLoadPolicy.Scope scope = modelScope.get();
+            if (scope != null && key.getClass() == TextureKey.class) {
+                Texture texture = scope.resolve((TextureKey) key);
+                if (texture != null) {
+                    return (T) texture;
+                }
+            }
+            if (scope != null && (key instanceof MaterialKey || key instanceof ModelKey)) {
+                return loadPrivate(key);
+            }
+            if (scope == null && key.getClass() == ModelKey.class && handler.getParentKey() == null) {
+                scope = policy.begin((ModelKey) key);
+                if (scope != null) {
+                    modelScope.set(scope);
+                    T model;
+                    try {
+                        model = loadPrivate(key);
+                    } finally {
+                        modelScope.remove();
+                    }
+                    scope.loaded((Spatial) model);
+                    return model;
+                }
+            }
+        }
+
         AssetCache cache = handler.getCache(key.getCacheType());
         AssetProcessor proc = handler.getProcessor(key.getProcessorType());
 
@@ -478,9 +525,51 @@ public class DesktopAssetManager implements AssetManager {
         return clone;
     }
 
+    // A model containing provisional images and its dependent materials must
+    // never become templates for ordinary cache hits on another thread.
+    private <T> T loadPrivate(AssetKey<T> key) {
+        AssetInfo info = handler.tryLocate(key);
+        if (info == null) {
+            throw new AssetNotFoundException(key.toString());
+        }
+        T value = loadLocatedAsset(key, info, handler.getProcessor(key.getProcessorType()), null);
+        if (value instanceof CloneableSmartAsset) {
+            ((CloneableSmartAsset) value).setKey(key);
+        }
+        return value;
+    }
+
     @Override
     public Object loadAsset(String name) {
         return loadAsset(new AssetKey<>(name));
+    }
+
+    /**
+     * Resolve a source at its ordinary size while assembling a resource that
+     * cannot mix preview and resident layers. Only affects the calling thread.
+     * <pre>{@code
+     * // 第一步：在数组反序列化时取得完整图像。
+     * Texture source = manager.loadResidentTexture(key);
+     * // 第二步：用相同尺寸的图层组装纹理数组。
+     * images.add(source.getImage());
+     * }</pre>
+     */
+    public Texture loadResidentTexture(TextureKey key) {
+        ModelLoadPolicy.Scope scope = modelPolicy == null ? null : modelScope.get();
+        if (scope == null) {
+            return loadTexture(key);
+        }
+        modelScope.remove();
+        try {
+            return loadTexture(key);
+        } finally {
+            modelScope.set(scope);
+        }
+    }
+
+    /** Whether the current thread is loading a private model with substitutions. */
+    public boolean hasModelLoadScope() {
+        return modelPolicy != null && modelScope.get() != null;
     }
 
     @Override

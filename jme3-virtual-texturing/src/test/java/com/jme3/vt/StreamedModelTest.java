@@ -136,7 +136,7 @@ class StreamedModelTest {
         }
     }
 
-    private static void writeDds(Path dds) throws Exception {
+    static void writeDds(Path dds) throws Exception {
         // 256x256 BC3 with two levels.
         ByteBuffer data = ByteBuffer.allocate(128 + 65536 + 16384).order(ByteOrder.LITTLE_ENDIAN);
         data.putInt(0x20534444).putInt(124).putInt(0xa1007);

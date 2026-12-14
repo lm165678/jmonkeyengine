@@ -1,6 +1,7 @@
 package com.jme3.vt;
 
 import com.jme3.asset.AssetKey;
+import com.jme3.asset.AssetManager;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.TextureKey;
 import com.jme3.asset.plugins.FileLocator;
@@ -81,31 +82,39 @@ public final class StreamedModel implements AutoCloseable {
         public <T> T loadAsset(AssetKey<T> key) {
             if (streaming && key != null && key.getClass() == TextureKey.class) {
                 TextureKey textureKey = (TextureKey) key;
-                if (textureKey.getTextureTypeHint() == Texture.Type.TwoDimensional) {
-                    Path file = catalog.resolve(key.getName(), true);
-                    if (file != null) {
-                        try (PagePack pack = PagePack.open(file)) {
-                            if (pack.layout().supported(caps)) {
-                                Image image = pack.preview(textureKey.isFlipY());
-                                previews.add(image);
-                                Texture2D texture = new Texture2D(image);
-                                texture.setName(key.getName());
-                                texture.setKey(textureKey);
-                                texture.setAnisotropicFilter(textureKey.getAnisotropy());
-                                texture.setMinFilter(Texture.MinFilter.Trilinear);
-                                return (T) texture;
-                            }
-                        } catch (IOException | UnsupportedOperationException invalid) {
-                            // Fall through to the ordinary generated DDS / source resolver.
-                        }
-                    }
+                Texture texture = preview(textureKey, catalog, caps);
+                if (texture != null) {
+                    previews.add(texture.getImage());
+                    return (T) texture;
                 }
             }
             return super.loadAsset(key);
         }
     }
 
-    private static final class Deferred {
+    static Texture preview(TextureKey textureKey, TextureCatalog catalog, Set<Caps> caps) {
+        if (textureKey.getTextureTypeHint() == Texture.Type.TwoDimensional) {
+            Path file = catalog.resolve(textureKey.getName(), true);
+            if (file != null) {
+                try (PagePack pack = PagePack.open(file)) {
+                    if (pack.layout().supported(caps)) {
+                        Image image = pack.preview(textureKey.isFlipY());
+                        Texture2D texture = new Texture2D(image);
+                        texture.setName(textureKey.getName());
+                        texture.setKey(textureKey);
+                        texture.setAnisotropicFilter(textureKey.getAnisotropy());
+                        texture.setMinFilter(Texture.MinFilter.Trilinear);
+                        return texture;
+                    }
+                } catch (IOException | UnsupportedOperationException invalid) {
+                    // Fall through to the ordinary generated DDS / source resolver.
+                }
+            }
+        }
+        return null;
+    }
+
+    static final class Deferred {
         final Texture texture;
         final TextureKey key;
         final Texture.MinFilter filter;
@@ -118,13 +127,22 @@ public final class StreamedModel implements AutoCloseable {
             space = texture.getImage().getColorSpace();
         }
 
-        Image load(Loader loader) {
+        Image load(AssetManager loader) {
             Image image = loader.loadTexture(key).getImage();
             if (image.getColorSpace() != space) {
                 image = image.clone();
                 image.setColorSpace(space);
             }
             return image;
+        }
+
+        void usePreview() {
+            texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
+            Image image = texture.getImage();
+            if (image.isGeneratedMipmapsRequired()) {
+                texture.setImage(new Image(image.getFormat(), image.getWidth(), image.getHeight(),
+                        image.getData(0), image.getColorSpace()));
+            }
         }
 
         void install(Image image) {
@@ -201,12 +219,7 @@ public final class StreamedModel implements AutoCloseable {
             Deferred slot = new Deferred(texture);
             if (stream) {
                 // Coarse previews contain just one compressed level.
-                texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
-                Image image = texture.getImage();
-                if (image.isGeneratedMipmapsRequired()) {
-                    texture.setImage(new Image(image.getFormat(), image.getWidth(), image.getHeight(),
-                            image.getData(0), image.getColorSpace()));
-                }
+                slot.usePreview();
                 deferred.add(slot);
             } else {
                 slot.install(slot.load(loader));

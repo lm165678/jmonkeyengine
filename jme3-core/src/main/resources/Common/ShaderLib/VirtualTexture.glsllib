@@ -82,6 +82,11 @@ vec4 vtFilter(sampler2D atlas, vec2 fine, vec2 coarse, float blend) {
 
 // BC block-aligned origins of the authored small mips in a single pinned
 // tile. Match PagePack.writeTail. Each rectangle has its own wrap gutter.
+const vec2 vtTail64[6] = vec2[6](
+    vec2(4, 4), vec2(44, 4), vec2(4, 44), vec2(20, 44), vec2(32, 44), vec2(44, 44));
+const vec2 vtTail256[8] = vec2[8](
+    vec2(4, 4), vec2(140, 4), vec2(212, 4), vec2(4, 140),
+    vec2(28, 140), vec2(44, 140), vec2(56, 140), vec2(68, 140));
 const vec2 vtTailOrigin[7] = vec2[7](
     vec2(4, 4), vec2(76, 4), vec2(116, 4), vec2(4, 76),
     vec2(20, 76), vec2(32, 76), vec2(44, 76));
@@ -89,8 +94,8 @@ const vec2 vtTailOrigin[7] = vec2[7](
 // Sum the page counts up to a requested level without traversing finer
 // mips. A rectangular grid quarters until one dimension reaches 1, then
 // halves until the regular 1x1 level. All tail mips share the next ID.
-int vtMipOffset(ivec2 extent, int target, int tailStart) {
-    ivec2 grid = max(ivec2(1), extent >> 7);
+int vtMipOffset(ivec2 extent, int target, int tailStart, int shift) {
+    ivec2 grid = max(ivec2(1), extent >> shift);
     int level = min(target, tailStart - 1);
     int n = min(level, findMSB(min(grid.x, grid.y)));
     int area = grid.x * grid.y;
@@ -100,16 +105,20 @@ int vtMipOffset(ivec2 extent, int target, int tailStart) {
     return square + strip + int(target >= tailStart);
 }
 
-vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
+vec4 vtLookupGrad(sampler2D atlas, vec2 uv, vec4 desc, vec2 du, vec2 dv) {
     int flags = int(desc.w);
     vec2 size = desc.xy;
-    vec2 dx = dFdx(uv * size);
-    vec2 dy = dFdy(uv * size);
-    float lod = 0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy))));
+    vec2 dx = du * size;
+    vec2 dy = dv * size;
+    float footprint = max(dot(dx, dx), dot(dy, dy));
+    float lod = max(0.0, 0.5 * log2(max(1e-12, footprint)) + uintBitsToFloat(vtPhase.y));
+    int shift = flags >> 14;
+    int pageSize = 1 << shift;
+    float stride = float(pageSize + 8);
     bool trilinear = (flags & 512) != 0;
     int target = int(floor(lod + (trilinear ? 0.0 : 0.5)));
-    int tailMips = flags >> 10;
-    int tailStart = max(1, findMSB(int(max(size.x, size.y))) - 6);
+    int tailMips = (flags >> 10) & 15;
+    int tailStart = max(1, findMSB(int(max(size.x, size.y))) + 1 - shift);
     int last = tailStart - 1 + tailMips;
     target = min(target, last);
     int authored = (flags >> 5) & 15;
@@ -126,7 +135,7 @@ vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
         return vtFilter(atlas, vtCoords[layer], vtCoarseCoords[layer], vtBlend);
     }
 #endif
-    int offset = int(desc.z) + vtMipOffset(ivec2(size), target, tailStart);
+    int offset = int(desc.z) + vtMipOffset(ivec2(size), target, tailStart, shift);
     size = vec2(max(ivec2(1), ivec2(size) >> target));
     vec2 fine = vec2(0.0);
     bool foundFine = false;
@@ -134,20 +143,21 @@ vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
         if (authored > 0 && level >= authored) {
             return vec4(-1.0);
         }
-        ivec2 grid = max(ivec2(1), ivec2(size) / 128);
+        ivec2 grid = max(ivec2(1), ivec2(size) >> shift);
         int count = grid.x * grid.y;
         vec2 pixel = size * vec2(vtWrap(uv.x, flags & 3, size.x),
                                  vtWrap(uv.y, (flags >> 2) & 3, size.y));
-        ivec2 tile = min(ivec2(pixel) / 128, grid - 1);
+        ivec2 tile = min(ivec2(pixel) >> shift, grid - 1);
         int id = offset + tile.y * grid.x + tile.x;
         vec2 origin = vec2(4.0);
         if (level >= tailStart) {
-            origin = vtTailOrigin[level - tailStart];
+            int i = level - tailStart;
+            origin = shift == 6 ? vtTail64[i] : shift == 8 ? vtTail256[i] : vtTailOrigin[i];
             // A 1- or 2-texel dimension ends inside the last BC block.
             // Do not filter across its unspecified encoder padding.
             pixel = mix(pixel, clamp(pixel, vec2(0.5), size - 0.5), lessThan(size, vec2(4.0)));
         }
-        vec2 inTile = origin + pixel - vec2(tile) * 128.0;
+        vec2 inTile = origin + pixel - vec2(tile) * float(pageSize);
         bool blendNext = trilinear && level == target && level < last && fract(lod) > 0.0;
         bool report = level == target || (trilinear && level == target + 1);
 #ifdef VT_STACK
@@ -163,9 +173,9 @@ vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
                 vtReport(int(m_VtStack.x) + local, complete);
             }
             if (complete && !foundFine) {
-                vtCoords[0] = a.xy * 136.0 + inTile;
-                vtCoords[1] = b.xy * 136.0 + inTile;
-                vtCoords[2] = c.xy * 136.0 + inTile;
+                vtCoords[0] = a.xy * stride + inTile;
+                vtCoords[1] = b.xy * stride + inTile;
+                vtCoords[2] = c.xy * stride + inTile;
             }
             if (complete && blendNext) {
                 foundFine = true;
@@ -173,9 +183,9 @@ vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
                 vtKey = key;
                 vtCached = true;
                 vtBlend = complete && foundFine ? fract(lod) : 0.0;
-                vtCoarseCoords[0] = a.xy * 136.0 + inTile;
-                vtCoarseCoords[1] = b.xy * 136.0 + inTile;
-                vtCoarseCoords[2] = c.xy * 136.0 + inTile;
+                vtCoarseCoords[0] = a.xy * stride + inTile;
+                vtCoarseCoords[1] = b.xy * stride + inTile;
+                vtCoarseCoords[2] = c.xy * stride + inTile;
                 return vtFilter(atlas, vtCoords[layer], vtCoarseCoords[layer], vtBlend);
             }
         } else
@@ -186,7 +196,7 @@ vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
             if (level < tailStart && (report || valid)) {
                 vtReport(id, valid);
             }
-            vec2 p = entry.xy * 136.0 + inTile;
+            vec2 p = entry.xy * stride + inTile;
             if (valid && blendNext) {
                 fine = p;
                 foundFine = true;
@@ -201,6 +211,10 @@ vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
         size = max(vec2(1.0), size * 0.5);
     }
     return vec4(0.0);
+}
+
+vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
+    return vtLookupGrad(atlas, uv, desc, dFdx(uv), dFdy(uv));
 }
 
 #ifdef VT_BaseColorMap

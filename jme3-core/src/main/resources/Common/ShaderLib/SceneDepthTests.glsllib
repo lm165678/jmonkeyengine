@@ -1,0 +1,17 @@
+// Import before declarations. Only a matching read-only depth draw may
+// request early tests on cutouts. Keep discard for equal-depth overlaps.
+// An opaque feedback writer can also opt in without a prepass.
+#if defined(SCENE_DEPTH_EQUAL) || defined(VT_EARLY_OPAQUE)
+    #if defined(GL_ES)
+        #if __VERSION__ >= 310
+            layout(early_fragment_tests) in;
+        #endif
+    #elif __VERSION__ >= 420
+        layout(early_fragment_tests) in;
+    #elif defined(GL_ARB_shader_image_load_store)
+        // Keep this directive inside the capability guard. GLSLLoader
+        // moves unspaced extension directives to the unconditional header.
+        # extension GL_ARB_shader_image_load_store : enable
+        layout(early_fragment_tests) in;
+    #endif
+#endif

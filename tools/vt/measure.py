@@ -104,6 +104,7 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
             vt.clearFinePages();
         }
         if ((n == 1 || warm) && vt == null && Boolean.getBoolean("enable")) {
+            long sessionBegin = System.nanoTime();
             vt = new com.jme3.vt.VirtualTextures(assetManager, Integer.getInteger("poolSide"),
                     Integer.getInteger("uploads"), Boolean.getBoolean("compute"));
             vt.useBindless(Boolean.getBoolean("vtBindless"));
@@ -111,6 +112,7 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
             if (warm) {
                 vt.warmFallback(Math.min(8, WARMUP));
             }
+            long discoveryBegin = System.nanoTime();
             try {
                 if (Boolean.getBoolean("runtime")) {
                     var source = new com.jme3.scene.Geometry("Live surface", new com.jme3.scene.shape.Quad(32, 32));
@@ -128,11 +130,21 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
                 } else {
                     vt.discover(modelRoot == null ? surface : modelRoot, catalog != null ? catalog
                             : new com.jme3.vt.TextureCatalog(Path.of(System.getProperty("assetRoot"))));
+                    if (Boolean.getBoolean("virtualWorld")) {
+                        var settings = com.jme3.vt.ProjectPagePacks.settings(Path.of(System.getProperty("assetRoot")));
+                        vt.setLodBias(com.jme3.vt.ProjectPagePacks.lodBias(settings));
+                        vt.configureTerrain(modelRoot, com.jme3.vt.ProjectPagePacks.pageSize(settings));
+                    }
                 }
             } catch (java.io.IOException e) {
                 throw new IllegalStateException(e);
             }
+            long attachBegin = System.nanoTime();
             vt.attach(viewPort);
+            long attached = System.nanoTime();
+            System.out.println("VT_SETUP_MS construct=" + (discoveryBegin - sessionBegin) / 1e6
+                    + " discover=" + (attachBegin - discoveryBegin) / 1e6
+                    + " attach=" + (attached - attachBegin) / 1e6);
         }
         if (pages != null && n == SAMPLES / 2) {
             vt.invalidate(pages, .4f, .4f, .55f, .55f);
@@ -231,6 +243,12 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
         if (Boolean.getBoolean("enable")) {
             try {
                 catalog = new com.jme3.vt.TextureCatalog(Path.of(System.getProperty("assetRoot")));
+                if (Boolean.getBoolean("prevalidate")) {
+                    long begin = System.nanoTime();
+                    int assets = catalog.collect(scene).size();
+                    System.out.println("VT_PREVALIDATE_MS " + (System.nanoTime() - begin) / 1e6
+                            + " assets=" + assets);
+                }
                 if (Boolean.getBoolean("preparePacks")) {
                     for (var file : catalog.collect(scene)) {
                         com.jme3.vt.PagePack.build(file);
@@ -248,7 +266,20 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
                 offset == 0 ? -7 : offset, 1.7f, .35f));
         float heading = offset > 0 ? com.jme3.math.FastMath.PI + angle : angle;
         cam.lookAtDirection(new com.jme3.math.Vector3f((float) Math.cos(heading), .08f,
-                (float) Math.sin(heading)), com.jme3.math.Vector3f.UNIT_Y);""" + job[end:]
+                (float) Math.sin(heading)), com.jme3.math.Vector3f.UNIT_Y);
+        if (Boolean.getBoolean("virtualWorld")) {
+            int sector = offset == 0 ? 0 : (n / 17) % 13 - 6;
+            float x = 256f * sector;
+            // Warm all seven material variants before the timed stream-only trial.
+            float yaw = angle * 3f;
+            if (n < -100 && Boolean.getBoolean("prewarmRoute")) {
+                x = Math.floorMod(n / 35, 7) * 42f;
+                yaw = (float) Math.sin(n * .27) * 3f;
+            }
+            cam.setLocation(new com.jme3.math.Vector3f(x, 35, x * .5f));
+            cam.lookAtDirection(new com.jme3.math.Vector3f((float) Math.sin(yaw), -.55f,
+                    -(float) Math.cos(yaw)), com.jme3.math.Vector3f.UNIT_Y);
+        }""" + job[end:]
     if depth_inputs:
         start = job.index('surface = jme3test.texture.TestVirtualTextures.fixture')
         end = job.index('if (Boolean.getBoolean("diagnosticDisableAlphaDiscard"))', start)
@@ -295,6 +326,14 @@ def main():
     parser.add_argument("backend", choices=["opengl", "vulkan"])
     parser.add_argument("dds", type=Path, help="DDS copy or a disposable Assets directory when using --scene")
     parser.add_argument("--scene", help="Model key for the Y-up atrium workload, e.g. Models/Sponza/Sponza.gltf")
+    parser.add_argument("--prewarm-route", action="store_true",
+                        help="Exercise terrain shader variants before timing the world route")
+    parser.add_argument("--prevalidate", action="store_true",
+                        help="Resolve DDS keys and validate manifest hashes before timing scene activation")
+    parser.add_argument("--direct-io", action="store_true",
+                        help="Use aligned, unbuffered reads of existing VT packs in the diagnostic JVM")
+    parser.add_argument("--world", action="store_true",
+                        help="Use TestVirtualWorld's 4 km camera route and saved RVT/AVT settings")
     parser.add_argument("--pool-side", type=int, default=16)
     parser.add_argument("--uploads", type=int, default=8)
     parser.add_argument("--prepare-packs", action="store_true", help="Build referenced packs during scene setup")
@@ -330,6 +369,12 @@ def main():
     parser.add_argument("--cp", type=Path, default=ROOT / "build/vt-benchmark/classpath.txt")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.world:
+        args.scene = "World.j3o"
+    if args.prevalidate and (not args.scene or args.mode == "off" or args.prepare_packs):
+        parser.error("--prevalidate needs a VT scene with existing page packs")
+    if args.direct_io and (args.mode == "off" or args.prepare_packs or args.runtime):
+        parser.error("--direct-io needs existing disk page packs and enabled VT")
     if args.depth_inputs and (args.scene or args.mode != "off" or args.hiz or args.lightmap or args.runtime
                               or args.alpha_bucket or args.coarse or args.stack or args.mask or args.cycle):
         parser.error("--depth-inputs needs --mode off without a scene, Hi-Z or quad-specific options")
@@ -355,8 +400,17 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     prepare(out, args.scene, args.prepass, args.hiz, args.depth_inputs)
     cp = str(out) + os.pathsep + args.cp.read_text(encoding="utf-8").strip()
+    sources = [out / "RgiSceneBenchmark.java", out / "VulkanSwapchain.java"]
+    if args.direct_io:
+        # Keep non-portable JDK file options out of the shipped runtime.
+        original = ROOT / "jme3-virtual-texturing/src/main/java/com/jme3/vt/PagePack.java"
+        pack = change(original.read_text(encoding="utf-8"), "FileChannel.open(path(source))",
+                      "DirectPageReads.open(path(source))")
+        (out / "PagePack.java").write_text(pack.replace("load(channel,", "DirectPageReads.load(channel,"),
+                                           encoding="utf-8")
+        sources.extend([out / "PagePack.java", ROOT / "tools/vt/DirectPageReads.java"])
     subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "-cp", cp, "-d", str(out),
-                    str(out / "RgiSceneBenchmark.java"), str(out / "VulkanSwapchain.java")], check=True, cwd=ROOT)
+                    *map(str, sources)], check=True, cwd=ROOT)
     options = dict(display=True, fullscreen=False, width=1600, height=900,
                    gpuSceneBindless=args.bindless or args.vt_bindless, vtBindless=args.vt_bindless,
                    sparseHits=args.sparse_hits, freezeReports=args.freeze_reports,
@@ -367,10 +421,13 @@ def main():
                    windowTiming=args.backend == "opengl", enable=args.mode != "off", compute=args.mode == "compute",
                    prewarm=not args.first_use, cycle=args.cycle, stack=args.stack,
                    runtime=args.runtime or args.coarse is not None, codec=args.codec)
+    if args.world:
+        options.update(virtualWorld=True, prewarmRoute=args.prewarm_route)
     if args.depth_inputs:
         options.update(gpuScene=False, fixedCamera=True)
     if args.scene:
-        options.update(assetRoot=args.dds.resolve(), modelKey=args.scene, preparePacks=args.prepare_packs)
+        options.update(assetRoot=args.dds.resolve(), modelKey=args.scene, preparePacks=args.prepare_packs,
+                       prevalidate=args.prevalidate)
     if args.coarse:
         options["coarse"] = args.coarse.resolve()
     if args.alpha_bucket:

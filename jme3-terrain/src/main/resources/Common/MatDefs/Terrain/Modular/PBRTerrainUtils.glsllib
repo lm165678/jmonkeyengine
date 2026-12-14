@@ -6,6 +6,7 @@
     // Terrain normal frames are deliberately isolated from shared PBR shaders.
     #import "Common/ShaderLib/TriPlanarUtils.glsllib"
     #import "Common/MatDefs/Terrain/Modular/TerrainNormal.glsllib"
+    #import "Common/MatDefs/Terrain/Modular/TerrainVirtualPbr.glsllib"
 
     #ifdef ENABLE_PBRTerrainUtils_readPBRTerrainLayers   
     

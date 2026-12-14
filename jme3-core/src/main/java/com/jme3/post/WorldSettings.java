@@ -39,6 +39,19 @@ import java.util.*;
  * }</pre>
  */
 public final class WorldSettings extends AbstractControl {
+    /**
+     * Serialized editor option for optional virtual texturing. 0 or absent
+     * inherits the project, 1 opts this scene in, 2 keeps ordinary textures.
+     * <pre>{@code
+     * // 第一步：保留原有编辑器设置，按场景开启 VT。
+     * Map<String, Double> values = new LinkedHashMap<>(world.getEditorOptions());
+     * values.put(WorldSettings.GAME_VIRTUAL_TEXTURES, 1d);
+     * // 第二步：用当前后处理链保存配置，将场景导出为 J3O。
+     * world.setPostProcessing(processor, values);
+     * }</pre>
+     */
+    public static final String GAME_VIRTUAL_TEXTURES = "GameVirtualTextures";
+
     /** Selects the standalone game window's display output while the scene is attached. */
     public enum DisplayOutput {
         Application,

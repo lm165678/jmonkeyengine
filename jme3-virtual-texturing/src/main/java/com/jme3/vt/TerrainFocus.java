@@ -61,9 +61,26 @@ final class TerrainFocus {
         return finest;
     }
 
+    // Select a subrange of the mip directory. Hysteresis prevents repeated
+    // material updates near a boundary. Coarser IDs never change owners.
+    int resolutionFor(Vector3f eye, int maximum) {
+        float dx = Math.max(0f, Math.abs(eye.x) - size * .5f);
+        float dz = Math.max(0f, Math.abs(eye.z) - size * .5f);
+        float distance = (float) Math.sqrt(dx * dx + dz * dz + eye.y * eye.y);
+        float desired = Math.min(maximum, 1024f * size / Math.max(distance, .001f));
+        int resolution = Math.min(layout.width >> finest, maximum);
+        while (resolution > layout.pageSize && resolution > 2.25f * desired) {
+            resolution >>= 1;
+        }
+        while (resolution < maximum && desired > 1.15f * resolution) {
+            resolution <<= 1;
+        }
+        return Math.max(layout.pageSize, resolution);
+    }
+
     void setResolution(int resolution) {
-        if (resolution < PageLayout.TILE || resolution > layout.width || Integer.bitCount(resolution) != 1) {
-            throw new IllegalArgumentException("Expected a terrain power of two between 128 and " + layout.width);
+        if (resolution < layout.pageSize || resolution > layout.width || Integer.bitCount(resolution) != 1) {
+            throw new IllegalArgumentException("Expected a terrain power of two between " + layout.pageSize + " and " + layout.width);
         }
         int next = Integer.numberOfTrailingZeros(layout.width / resolution);
         if (finest != next) {

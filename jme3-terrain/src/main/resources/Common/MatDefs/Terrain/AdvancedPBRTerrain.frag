@@ -1,4 +1,6 @@
+#import "Common/ShaderLib/SceneDepthTests.glsllib"
 #extension GL_EXT_texture_array : enable
+#import "Common/ShaderLib/VirtualTexture.glsllib"
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
@@ -77,48 +79,81 @@ void main(){
         #ifdef TERRAIN_SURFACE_FEATURES
             terrainReadSurface_$i(terrainTextureLayer_$i);
         #else
-        #ifdef USE_TEXTURE_ARRAYS
             #if defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
-              //triplanar for texture arrays:            
-                PBRTerrainUtils_readTriPlanarAlbedoTexArray(m_AlbedoMap_$i, m_AlbedoMap_$i_scale, m_AlbedoTextureArray, terrainTextureLayer_$i);        
-                #ifdef NORMALMAP_$i
+                #define LAYER_PLANAR true
+            #else
+                #define LAYER_PLANAR false
+            #endif
+            #if defined(VT_ENABLED) && defined(VT_AlbedoMap_$i)
+                #ifdef USE_TEXTURE_ARRAYS
+                    vec4 vtAlbedo_$i = terrainVirtualSample(m_VtAlbedoTextureArray, m_VtAlbedoMap_$i,
+                            m_AlbedoMap_$i_scale, LAYER_PLANAR, false);
+                #else
+                    vec4 vtAlbedo_$i = terrainVirtualSample(m_AlbedoMap_$i, m_VtAlbedoMap_$i,
+                            m_AlbedoMap_$i_scale, LAYER_PLANAR, false);
+                #endif
+                updateLayerFromPackedAlbedoMap(vtAlbedo_$i, terrainTextureLayer_$i);
+            #elif defined(USE_TEXTURE_ARRAYS)
+                #if defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
+                    PBRTerrainUtils_readTriPlanarAlbedoTexArray(m_AlbedoMap_$i, m_AlbedoMap_$i_scale, m_AlbedoTextureArray, terrainTextureLayer_$i);
+                #else
+                    PBRTerrainUtils_readAlbedoTexArray(m_AlbedoMap_$i, m_AlbedoMap_$i_scale, m_AlbedoTextureArray, terrainTextureLayer_$i);
+                #endif
+            #elif defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
+                PBRTerrainUtils_readTriPlanarAlbedoTexture(m_AlbedoMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
+            #else
+                PBRTerrainUtils_readAlbedoTexture(m_AlbedoMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
+            #endif
+            #ifdef NORMALMAP_$i
+            #if defined(VT_ENABLED) && defined(VT_NormalMap_$i)
+                #ifdef USE_TEXTURE_ARRAYS
+                    vec4 vtNormal_$i = terrainVirtualSample(m_VtNormalParallaxTextureArray, m_VtNormalMap_$i,
+                            m_AlbedoMap_$i_scale, LAYER_PLANAR, true);
+                #else
+                    vec4 vtNormal_$i = terrainVirtualSample(m_NormalMap_$i, m_VtNormalMap_$i,
+                            m_AlbedoMap_$i_scale, LAYER_PLANAR, true);
+                #endif
+                if (LAYER_PLANAR) {
+                    terrainTextureLayer_$i.normal = vtNormal_$i.xyz;
+                    terrainTextureLayer_$i.height = vtNormal_$i.a;
+                } else {
+                    updateLayerFromPackedNormalParallaxVec(vtNormal_$i, terrainTextureLayer_$i);
+                }
+            #elif defined(USE_TEXTURE_ARRAYS)
+                #if defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
                     PBRTerrainUtils_readTriPlanarNormalTexArray(m_NormalMap_$i, m_AlbedoMap_$i_scale, m_NormalParallaxTextureArray, terrainTextureLayer_$i);
-                #endif
-                #ifdef METALLICROUGHNESSMAP_$i
-                    PBRTerrainUtils_readTriPlanarMetallicRoughnessAoEiTexArray(m_MetallicRoughnessMap_$i, m_AlbedoMap_$i_scale, m_MetallicRoughnessAoEiTextureArray, terrainTextureLayer_$i);
-                #endif
-            #else 
-              //non tri-planar for texture arrays:
-                PBRTerrainUtils_readAlbedoTexArray(m_AlbedoMap_$i, m_AlbedoMap_$i_scale, m_AlbedoTextureArray, terrainTextureLayer_$i);        
-                #ifdef NORMALMAP_$i
+                #else
                     PBRTerrainUtils_readNormalTexArray(m_NormalMap_$i, m_AlbedoMap_$i_scale, m_NormalParallaxTextureArray, terrainTextureLayer_$i);
                 #endif
-                #ifdef METALLICROUGHNESSMAP_$i
+            #elif defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
+                PBRTerrainUtils_readTriPlanarNormalTexture(m_NormalMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
+            #else
+                PBRTerrainUtils_readNormalTexture(m_NormalMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
+            #endif
+            #endif
+            #ifdef METALLICROUGHNESSMAP_$i
+            #if defined(VT_ENABLED) && defined(VT_MetallicRoughnessMap_$i)
+                #ifdef USE_TEXTURE_ARRAYS
+                    vec4 vtMetallicRoughnessAoEi_$i = terrainVirtualSample(m_VtMetallicRoughnessAoEiTextureArray, m_VtMetallicRoughnessMap_$i,
+                            m_AlbedoMap_$i_scale, LAYER_PLANAR, false);
+                #else
+                    vec4 vtMetallicRoughnessAoEi_$i = terrainVirtualSample(m_MetallicRoughnessMap_$i, m_VtMetallicRoughnessMap_$i,
+                            m_AlbedoMap_$i_scale, LAYER_PLANAR, false);
+                #endif
+                updateLayerFromPackedMRAoEiVec(vtMetallicRoughnessAoEi_$i, terrainTextureLayer_$i);
+            #elif defined(USE_TEXTURE_ARRAYS)
+                #if defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
+                    PBRTerrainUtils_readTriPlanarMetallicRoughnessAoEiTexArray(m_MetallicRoughnessMap_$i, m_AlbedoMap_$i_scale, m_MetallicRoughnessAoEiTextureArray, terrainTextureLayer_$i);
+                #else
                     PBRTerrainUtils_readMetallicRoughnessAoEiTexArray(m_MetallicRoughnessMap_$i, m_AlbedoMap_$i_scale, m_MetallicRoughnessAoEiTextureArray, terrainTextureLayer_$i);
-                #endif       
-            #endif    
-        #else
-            #if defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
-              //triplanar texture reads:    
-                PBRTerrainUtils_readTriPlanarAlbedoTexture(m_AlbedoMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);        
-                #ifdef NORMALMAP_$i
-                    PBRTerrainUtils_readTriPlanarNormalTexture(m_NormalMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
                 #endif
-                #ifdef METALLICROUGHNESSMAP_$i
-                    PBRTerrainUtils_readTriPlanarMetallicRoughnessAoEiTexture(m_MetallicRoughnessMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
-                #endif
-            #else 
-              //non tri-planar texture reads:
-                PBRTerrainUtils_readAlbedoTexture(m_AlbedoMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);        
-                #ifdef NORMALMAP_$i
-                    PBRTerrainUtils_readNormalTexture(m_NormalMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
-                #endif
-                #ifdef METALLICROUGHNESSMAP_$i
-                    PBRTerrainUtils_readMetallicRoughnessAoEiTexture(m_MetallicRoughnessMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
-                #endif       
-            #endif            
-        #endif
-        
+            #elif defined(TRI_PLANAR_MAPPING) || defined(TRI_PLANAR_MAPPING_$i)
+                PBRTerrainUtils_readTriPlanarMetallicRoughnessAoEiTexture(m_MetallicRoughnessMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
+            #else
+                PBRTerrainUtils_readMetallicRoughnessAoEiTexture(m_MetallicRoughnessMap_$i, m_AlbedoMap_$i_scale, terrainTextureLayer_$i);
+            #endif
+            #endif
+            #undef LAYER_PLANAR
         #endif
 
         //CUSTOM LIB EXAMPLE: uses a custom alpha map to desaturate albedo color for a color-removal effect

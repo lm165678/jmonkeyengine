@@ -1,0 +1,64 @@
+// Only keyed slices with compatible pools receive descriptors. Coverage,
+// height and micro detail remain on the material's resident samplers.
+#ifdef VT_ENABLED
+    #define VT_CHANNEL(info, kind) , info, kind
+    #define VT_INPUTS , vec4 pageInfo, int channel
+    #define VT_FORWARD , pageInfo, channel
+    #ifdef VT_AlbedoTextureArray
+        uniform sampler2D m_VtAlbedoTextureArray;
+    #endif
+    #ifdef VT_NormalParallaxTextureArray
+        uniform sampler2D m_VtNormalParallaxTextureArray;
+    #endif
+    #ifdef VT_MetallicRoughnessAoEiTextureArray
+        uniform sampler2D m_VtMetallicRoughnessAoEiTextureArray;
+    #endif
+    #for i=0..12 (#ifdef ALBEDOMAP_$i $0 #endif)
+        #ifdef VT_AlbedoMap_$i
+            uniform vec4 m_VtAlbedoMap_$i;
+        #else
+            const vec4 m_VtAlbedoMap_$i = vec4(0.0);
+        #endif
+        #ifdef VT_NormalMap_$i
+            uniform vec4 m_VtNormalMap_$i;
+        #else
+            const vec4 m_VtNormalMap_$i = vec4(0.0);
+        #endif
+        #ifdef VT_MetallicRoughnessMap_$i
+            uniform vec4 m_VtMetallicRoughnessMap_$i;
+        #else
+            const vec4 m_VtMetallicRoughnessMap_$i = vec4(0.0);
+        #endif
+    #endfor
+
+    #ifdef VT_TerrainColorMap
+        uniform vec4 m_VtTerrainColorMap;
+    #endif
+    #ifdef VT_TerrainNormalMap
+        uniform vec4 m_VtTerrainNormalMap;
+    #endif
+
+    vec4 terrainVirtualSample(sampler2D atlas, vec4 info, float scale, bool planar, bool normalData) {
+        if (!planar) {
+            vec4 value = vtLookup(atlas, texCoord * scale, info);
+            if (normalData) {
+                value.xyz = terrainDecodeNormal(value.xyz);
+            }
+            return value;
+        }
+        vec3 signs = terrainProjectionSigns();
+        vec4 x = vtLookup(atlas, terrainProjectionX(wPosition, signs) * scale, info);
+        vec4 y = vtLookup(atlas, terrainProjectionY(wPosition, signs) * scale, info);
+        vec4 z = vtLookup(atlas, terrainProjectionZ(wPosition, signs) * scale, info);
+        vec4 value = x * triBlending.x + y * triBlending.y + z * triBlending.z;
+        if (normalData) {
+            value.xyz = terrainTriPlanarNormal(terrainDecodeNormal(x.xyz),
+                    terrainDecodeNormal(y.xyz), terrainDecodeNormal(z.xyz));
+        }
+        return value;
+    }
+#else
+    #define VT_CHANNEL(info, kind)
+    #define VT_INPUTS
+    #define VT_FORWARD
+#endif

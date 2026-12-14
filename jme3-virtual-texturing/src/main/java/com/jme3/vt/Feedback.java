@@ -37,10 +37,11 @@ final class Feedback {
     private long reuses;
     private final int words;
 
-    Feedback(Renderer renderer, AssetManager assets, int pages, boolean compute, FeedbackDecoder decoder) {
+    Feedback(Renderer renderer, AssetManager assets, int pages, boolean compute, FeedbackDecoder decoder, float lodBias) {
         this.renderer = renderer;
         words = (pages + 31) / 32;
         flags.initializeEmpty(HEADER_BYTES + words * 128);
+        flags.getData().putFloat(Float.BYTES, lodBias);
         renderer.updateShaderStorageBufferObjectData(flags);
         if (compute && renderer.getCaps().contains(Caps.ComputeShader)) {
             bits.initializeEmpty(words * 4);

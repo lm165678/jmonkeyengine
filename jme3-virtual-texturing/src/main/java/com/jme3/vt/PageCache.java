@@ -28,7 +28,6 @@ import java.util.logging.Logger;
 /** Render-thread ownership of all residency state. Workers own only their scratch page. */
 final class PageCache {
     private static final Logger LOG = Logger.getLogger(PageCache.class.getName());
-    private static final int EDGE = PageLayout.STRIDE;
 
     static final class Pool {
         private static final int PROTECTED_FRAMES = 8;
@@ -65,7 +64,7 @@ final class PageCache {
             for (int i = 0; i < side * side; i++) {
                 empty.addLast(new Slot(this, i));
             }
-            int size = side * EDGE;
+            int size = side * layout.stride;
             texture = new AtlasTexture(new Image(layout.format, size, size,
                     BufferUtils.createByteBuffer(Math.multiplyExact(layout.bytes, side * side)), space));
             texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
@@ -224,7 +223,7 @@ final class PageCache {
             throw new IllegalStateException("Cannot register a VT asset after creating stacks");
         }
         PageLayout layout = source.layout();
-        String key = layout.format + "/" + space;
+        String key = layout.format + "/" + space + "/" + layout.pageSize;
         long size = (long) layout.bytes * side * side;
         if (pages + layout.count > (1 << 24) || !pools.containsKey(key) && allocated + size > (256L << 20)) {
             throw new IllegalStateException("Exceeded VT page or memory budget");
@@ -570,9 +569,9 @@ final class PageCache {
                 int level = layout.level(local);
                 int w = Math.max(1, layout.width >> level);
                 int h = Math.max(1, layout.height >> level);
-                int x = layout.x(local) * PageLayout.TILE - PageLayout.BORDER;
-                int y = layout.y(local) * PageLayout.TILE - PageLayout.BORDER;
-                if (x < u1 * w && y < v1 * h && x + EDGE > u0 * w && y + EDGE > v0 * h) {
+                int x = layout.x(local) * layout.pageSize - PageLayout.BORDER;
+                int y = layout.y(local) * layout.pageSize - PageLayout.BORDER;
+                if (x < u1 * w && y < v1 * h && x + layout.stride > u0 * w && y + layout.stride > v0 * h) {
                     invalidate(asset, local);
                 }
             }
@@ -626,7 +625,7 @@ final class PageCache {
             }
             RuntimePages source = (RuntimePages) job.asset.source;
             job.transfer = source.render(manager, loader, job.id - job.asset.base, pool.texture,
-                    (slot.index % pool.side) * EDGE, (slot.index / pool.side) * EDGE);
+                    (slot.index % pool.side) * job.asset.layout.stride, (slot.index / pool.side) * job.asset.layout.stride);
             if (job.transfer == null) {
                 publish(job, slot);
                 pending.remove(job.id);
@@ -670,8 +669,9 @@ final class PageCache {
         }
         int x = slot.index % pool.side;
         int y = slot.index / pool.side;
-        Image tile = new Image(asset.layout.format, EDGE, EDGE, job.buffer, pool.space);
-        renderer.modifyTexture(pool.texture, tile, x * EDGE, y * EDGE, 0, 0, EDGE, EDGE);
+        int edge = asset.layout.stride;
+        Image tile = new Image(asset.layout.format, edge, edge, job.buffer, pool.space);
+        renderer.modifyTexture(pool.texture, tile, x * edge, y * edge, 0, 0, edge, edge);
         publish(job, slot);
     }
 

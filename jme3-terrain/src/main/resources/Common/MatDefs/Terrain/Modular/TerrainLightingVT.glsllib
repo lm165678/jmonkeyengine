@@ -1,0 +1,41 @@
+// The ordinary variant has no descriptor parameters or feedback writes.
+#ifdef VT_ENABLED
+    #define TERRAIN_PAGE_PARAM , vec4 pageInfo
+    #define TERRAIN_PAGE(info) , info
+    vec4 terrainLayer(sampler2D map, vec2 uv, vec4 info) {
+        if (info.x > 0.0) {
+            #if defined(VT_MASKED) && defined(VT_DiffuseMap)
+                // Only the base layer keeps its original alpha sampler.
+                if (info.z == m_VtDiffuseMap.z) {
+                    return vtColor(map, uv, info);
+                }
+            #endif
+            return vtLookup(map, uv, info);
+        }
+        return texture2D(map, uv);
+    }
+    #ifndef VT_DiffuseMap
+        const vec4 m_VtDiffuseMap = vec4(0.0);
+    #endif
+    #ifndef VT_NormalMap
+        const vec4 m_VtNormalMap = vec4(0.0);
+    #endif
+    #for i=1..12 ($0)
+        #ifdef VT_DiffuseMap_$i
+            uniform vec4 m_VtDiffuseMap_$i;
+        #else
+            const vec4 m_VtDiffuseMap_$i = vec4(0.0);
+        #endif
+    #endfor
+    #for i=1..12 ($0)
+        #ifdef VT_NormalMap_$i
+            uniform vec4 m_VtNormalMap_$i;
+        #else
+            const vec4 m_VtNormalMap_$i = vec4(0.0);
+        #endif
+    #endfor
+#else
+    #define TERRAIN_PAGE_PARAM
+    #define TERRAIN_PAGE(info)
+    #define terrainLayer(map, uv, info) texture2D(map, uv)
+#endif

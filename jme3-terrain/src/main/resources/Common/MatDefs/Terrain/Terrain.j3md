@@ -3,6 +3,7 @@ MaterialDef Terrain {
 
 
     MaterialParameters {
+        Boolean SceneDepthEqual
         Int BoundDrawBuffer
         Int DeferredShadingId
         // GBufferPass selects receivers per draw. Leave both unset in material instances.
@@ -84,6 +85,7 @@ MaterialDef Terrain {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
@@ -117,6 +119,7 @@ MaterialDef Terrain {
 		}
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap

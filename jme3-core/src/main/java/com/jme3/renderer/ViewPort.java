@@ -80,7 +80,13 @@ public class ViewPort {
      * world-position offset, skinning, time and discard rules match its
      * color technique. Shadow bias is not appropriate here. A material's
      * IsOpaqueMasked hint only selects a group. It cannot provide a missing
-     * shader. See the WindCutout material in TestDepthPrePass.
+     * shader. The prepass works independently of virtual texturing. In the
+     * color technique only, map the Boolean SceneDepthEqual parameter to
+     * SCENE_DEPTH_EQUAL and import Common/ShaderLib/SceneDepthTests.glsllib
+     * before declarations to request early tests where supported. Leave this
+     * parameter unset on the material. The renderer sets it only for draws
+     * using equal depth with writes disabled. Keep the same alpha test for
+     * coplanar surfaces. See the WindCutout material in TestDepthPrePass.
      * OccludersOnly requires GPU Scene. Its legacy occlusion switch is
      * independent when no viewport mode is specified.
      * <pre>{@code

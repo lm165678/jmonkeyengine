@@ -20,6 +20,7 @@ import com.jme3.shader.VarType;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
+import com.jme3.texture.TextureArray;
 import com.jme3.texture.image.ColorSpace;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -73,6 +74,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             "NormalMap", "MetallicRoughnessMap", "RoughnessMap", "MetallicMap", "LightMap",
             "GiStaticLightmap", "EmissiveMap", "Tex1", "Tex2", "Tex3", "Alpha");
     private final Map<String, String> descriptors = new java.util.LinkedHashMap<>();
+    private final Set<MaterialDef> indexedDefinitions = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<String, String> separateAtlases = new HashMap<>();
     private final AssetManager assets;
     private final PageCache cache;
@@ -91,7 +93,32 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     private int fallbackFrames;
     private boolean planned;
     private boolean bindless;
+    private final int poolSide;
+    private final Map<PageSource, Integer> adaptiveLimits = new IdentityHashMap<>();
     private boolean sparseHits;
+    private float lodBias;
+
+    /**
+     * Set before attachment. Positive values request coarser levels, negative
+     * values finer ones. Full-resolution derivatives need no compensation.
+     * <pre>{@code
+     * // 第一步：在挂接前设置偏移，默认 0。
+     * vt.setLodBias(-0.5f);
+     * // 第二步：完成绑定后挂接，采样和反馈共用同一偏移。
+     * vt.attach(viewPort);
+     * }</pre>
+     */
+    public void setLodBias(float bias) {
+        checkMutable();
+        lodBias = checkLodBias(bias);
+    }
+
+    static float checkLodBias(float bias) {
+        if (!Float.isFinite(bias) || Math.abs(bias) > 8f) {
+            throw new IllegalArgumentException("VT lodBias must be between -8 and 8");
+        }
+        return bias;
+    }
 
     /**
      * Before attaching, opt into one resident-page report per 32 pixel phases
@@ -138,6 +165,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
 
     public VirtualTextures(AssetManager assets, int poolSide, int uploadsPerFrame, boolean compute) {
         this.assets = assets;
+        this.poolSide = poolSide;
         this.cache = new PageCache(poolSide, uploadsPerFrame);
         this.compute = compute;
         for (String slot : SLOTS) {
@@ -238,6 +266,64 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         fallbackFrames = frames;
     }
 
+    // A material can opt in additional slots by declaring a matching Vector4.
+    private void indexSlots(MaterialDef definition) {
+        if (!indexedDefinitions.add(definition)) {
+            return;
+        }
+        for (MatParam param : definition.getMaterialParams()) {
+            if (param.getVarType() == VarType.Texture2D) {
+                String descriptor = "Vt" + param.getName();
+                if (declares(definition, descriptor, VarType.Vector4) && !VtParams.reserved(descriptor)
+                        && !descriptors.containsValue(descriptor)) {
+                    descriptors.putIfAbsent(param.getName(), descriptor);
+                }
+            }
+        }
+    }
+
+    private void discoverLayers(Geometry geometry, TextureCatalog catalog, MatParam param) {
+        TextureArray.Sources sources = (TextureArray.Sources) param.getValue();
+        String prefix = sources.layerPrefix(param.getName());
+        String atlas = "Vt" + param.getName();
+        Material original = geometry.getMaterial();
+        if (prefix == null || !declares(original.getMaterialDef(), atlas, VarType.Texture2D)) {
+            return;
+        }
+        Texture array = (Texture) param.getValue();
+        List<Texture> layers = sources.getLayers();
+        for (MatParam layer : original.getParams()) {
+            String name = layer.getName();
+            if (!name.startsWith(prefix) || !(layer.getValue() instanceof Integer)
+                    || !declares(original.getMaterialDef(), "Vt" + name, VarType.Vector4)) {
+                continue;
+            }
+            int index = (Integer) layer.getValue();
+            if (index < 0 || index >= layers.size() || !(layers.get(index).getKey() instanceof TextureKey)) {
+                continue;
+            }
+            TextureKey key = (TextureKey) layers.get(index).getKey();
+            Path path = catalog.resolve(key.getName(), true);
+            if (path == null) {
+                continue;
+            }
+            ColorSpace space = array.getImage().getColorSpace();
+            try {
+                PageCache.Asset asset = open(path, space, path + "/" + space);
+                Material variant = variants.computeIfAbsent(original, this::variant);
+                // One atlas per array. Incompatible or unpacked slices stay resident.
+                if (variant.getParam(atlas) != null && variant.getParamValue(atlas) != asset.pool.texture) {
+                    continue;
+                }
+                variant.setTexture(atlas, asset.pool.texture);
+                variant.setVector4("Vt" + name, descriptor(asset, array, key.isFlipY()));
+                originals.put(geometry, original);
+            } catch (IOException | IllegalStateException error) {
+                LOG.log(Level.WARNING, "Keeping ordinary array layer " + path, error);
+            }
+        }
+    }
+
     private boolean supports(Material material, String slot) {
         if (material == null || !descriptors.containsKey(slot)) {
             return false;
@@ -283,11 +369,17 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             if (original == null || original.getMaterialDef().getMaterialParam(VtParams.TABLE) == null) {
                 return;
             }
+            indexSlots(original.getMaterialDef());
             bindLightmap(geometry, catalog.lightmap(geometry));
             if (variants.containsKey(original)) {
                 preserveSharedAlpha(geometry, variants.get(original));
                 originals.put(geometry, original);
                 return;
+            }
+            for (MatParam param : original.getParams()) {
+                if (param.getValue() instanceof TextureArray.Sources) {
+                    discoverLayers(geometry, catalog, param);
+                }
             }
             for (String slot : descriptors.keySet()) {
                 if (slot.equals("NormalMap") && Boolean.TRUE.equals(original.getParamValue("PackedNormalParallax"))) {
@@ -319,17 +411,80 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         for (Map.Entry<Geometry, Material> entry : lightmaps.entrySet()) {
             Material common = variants.get(originals.get(entry.getKey()));
             if (common != null) {
-                for (String slot : descriptors.keySet()) {
-                    String descriptor = descriptors.get(slot);
-                    if (common.getParam(descriptor) != null && !slot.equals("GiStaticLightmap")) {
-                        String atlas = separateAtlases.getOrDefault(slot, slot);
-                        entry.getValue().setTexture(atlas, common.getTextureParam(atlas).getTextureValue());
-                        entry.getValue().setVector4(descriptor, common.getParamValue(descriptor));
+                copySurfaceBindings(common, entry.getValue());
+            }
+        }
+    }
+
+    // Include per-slice descriptors and separate array atlases, which do not
+    // have a one-to-one relationship with ordinary Texture2D parameters.
+    private void copySurfaceBindings(Material common, Material receiver) {
+        for (MatParam param : common.getParams()) {
+            String name = param.getName();
+            if (!name.equals(VtParams.INDIRECT_PAGES) && !name.equals(descriptors.get("GiStaticLightmap"))
+                    && !name.equals("GiStaticLightmap") && receiver.getParamValue(name) != param.getValue()) {
+                receiver.setParam(name, param.getVarType(), param.getValue());
+            }
+        }
+    }
+
+    /**
+     * Apply J3O terrain metadata after discovery, before attaching the session.
+     * Bad or missing sources keep their existing material bindings.
+     * <pre>{@code
+     * // 第一步：在渲染线程绑定场景的静态页和地形配置。
+     * vt.discover(root, catalog);
+     * vt.configureTerrain(root, 128);
+     * // 第二步：挂接视口，相机驱动自适应调度。
+     * vt.attach(viewPort);
+     * }</pre>
+     */
+    public void configureTerrain(Spatial root, int pageSize) {
+        checkMutable();
+        PageLayout.checkSize(pageSize);
+        root.depthFirstTraversal(terrain -> {
+            if (VirtualTerrain.slot(terrain) != null) {
+                try {
+                    VirtualTerrain.bind(this, root, terrain, pageSize, poolSide);
+                } catch (IllegalArgumentException | IllegalStateException failure) {
+                    LOG.log(Level.WARNING, "Cannot configure virtual terrain " + terrain.getName(), failure);
+                }
+            }
+        });
+    }
+
+    PageSource terrainSource(Spatial target, String slot) {
+        String descriptor = descriptors.get(slot);
+        if (descriptor != null) {
+            for (Map.Entry<Geometry, Material> entry : originals.entrySet()) {
+                Geometry geometry = entry.getKey();
+                if (geometry == target || target instanceof com.jme3.scene.Node
+                        && geometry.hasAncestor((com.jme3.scene.Node) target)) {
+                    Material variant = variants.get(entry.getValue());
+                    Vector4f info = variant == null ? null : variant.getParamValue(descriptor);
+                    if (info != null) {
+                        return cache.at((int) info.z).source;
                     }
                 }
-                if (common.getParam(VtParams.MASKED_PAGES) != null) {
-                    entry.getValue().setTexture(VtParams.MASKED_PAGES, common.getTextureParam(VtParams.MASKED_PAGES).getTextureValue());
-                }
+            }
+        }
+        throw new IllegalArgumentException("Expected a streamed terrain texture in " + slot);
+    }
+
+    void trackAdaptive(PageSource source, float extent, int priority, int maximum) {
+        if (!adaptiveLimits.containsKey(source)) {
+            trackTerrain(source, extent, priority);
+            adaptiveLimits.put(source, Math.min(source.layout().width, maximum));
+        }
+    }
+
+    private void updateAdaptive() {
+        for (Map.Entry<PageSource, Integer> entry : adaptiveLimits.entrySet()) {
+            PageSource source = entry.getKey();
+            TerrainFocus focus = cache.terrainAsset(source).terrain;
+            int resolution = focus.resolutionFor(owner.getCamera().getLocation(), entry.getValue());
+            if ((source.layout().width >> focus.finest()) != resolution) {
+                setTerrainResolution(source, resolution);
             }
         }
     }
@@ -362,7 +517,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             int levels = ((PagePack) asset.source).storedLevels;
             variant.setTexture(VtParams.INDIRECT_PAGES, asset.pool.texture);
             variant.setVector4("VtGiStaticLightmap", new Vector4f(asset.layout.width,
-                    asset.layout.height, asset.base, 5 | (levels << 5)));
+                    asset.layout.height, asset.base, 5 | (levels << 5) | (asset.layout.pageShift << 14)));
             lightmaps.put(geometry, variant);
             originals.put(geometry, original);
         } catch (IOException | IllegalStateException e) {
@@ -383,6 +538,9 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     public void bind(Geometry geometry, String slot, PageSource source, ColorSpace space) {
         checkMutable();
         Material original = geometry.getMaterial();
+        if (original != null) {
+            indexSlots(original.getMaterialDef());
+        }
         if (!supports(original, slot)) {
             throw new IllegalArgumentException("Unsupported VT material slot " + slot);
         }
@@ -413,6 +571,9 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             if (spatial instanceof Geometry) {
                 Geometry patch = (Geometry) spatial;
                 Material original = patch.getMaterial();
+                if (original != null) {
+                    indexSlots(original.getMaterialDef());
+                }
                 if (original != null && supports(original, slot)) {
                     patches.add(patch);
                 }
@@ -424,6 +585,10 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         PageCache.Asset asset = cache.register(source, space);
         for (Geometry patch : patches) {
             bind(patch, slot, asset, false);
+            Material receiver = lightmaps.get(patch);
+            if (receiver != null) {
+                copySurfaceBindings(variants.get(patch.getMaterial()), receiver);
+            }
         }
     }
 
@@ -520,21 +685,25 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     private void bind(Geometry geometry, String slot, PageCache.Asset asset, boolean flip) {
         Material original = geometry.getMaterial();
         Material variant = variants.computeIfAbsent(original, this::variant);
-        int flags = (flip ? 16 : 0) | (asset.layout.tailMips << 10);
         MatParam parameter = original.getParam(slot);
-        if (parameter != null) {
-            Texture texture = (Texture) parameter.getValue();
+        Texture texture = parameter == null ? null : (Texture) parameter.getValue();
+        boolean color = slot.equals("ColorMap") || slot.equals("BaseColorMap") || slot.equals("DiffuseMap");
+        boolean mask = color && parameter != null && (needsAlpha(geometry) || variant.getParam(VtParams.MASKED_PAGES) != null);
+        String target = mask ? VtParams.MASKED_PAGES : slot.equals("GiStaticLightmap") ? VtParams.INDIRECT_PAGES : slot;
+        variant.setTexture(separateAtlases.getOrDefault(slot, target), asset.pool.texture);
+        variant.setVector4(descriptors.get(slot), descriptor(asset, texture, flip));
+        originals.put(geometry, original);
+    }
+
+    private static Vector4f descriptor(PageCache.Asset asset, Texture texture, boolean flip) {
+        int flags = (flip ? 16 : 0) | (asset.layout.tailMips << 10) | (asset.layout.pageShift << 14);
+        if (texture != null) {
             flags |= wrap(texture.getWrap(Texture.WrapAxis.S)) | wrap(texture.getWrap(Texture.WrapAxis.T)) << 2;
             if (texture.getMinFilter() == Texture.MinFilter.Trilinear) {
                 flags |= 512;
             }
         }
-        boolean color = slot.equals("ColorMap") || slot.equals("BaseColorMap") || slot.equals("DiffuseMap");
-        boolean mask = color && parameter != null && (needsAlpha(geometry) || variant.getParam(VtParams.MASKED_PAGES) != null);
-        String target = mask ? VtParams.MASKED_PAGES : slot.equals("GiStaticLightmap") ? VtParams.INDIRECT_PAGES : slot;
-        variant.setTexture(separateAtlases.getOrDefault(slot, target), asset.pool.texture);
-        variant.setVector4(descriptors.get(slot), new Vector4f(asset.layout.width, asset.layout.height, asset.base, flags));
-        originals.put(geometry, original);
+        return new Vector4f(asset.layout.width, asset.layout.height, asset.base, flags);
     }
 
     private static int wrap(Texture.WrapMode mode) {
@@ -612,7 +781,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         if (bindless) {
             cache.makeResident(rm.getRenderer());
         }
-        feedback = new Feedback(rm.getRenderer(), assets, cache.pages, compute, cache.decoder());
+        feedback = new Feedback(rm.getRenderer(), assets, cache.pages, compute, cache.decoder(), lodBias);
         for (Material variant : materials()) {
             variant.setTexture(VtParams.TABLE, cache.table.texture);
             variant.setBoolean(VtParams.DIRECT, cache.table.direct);
@@ -683,6 +852,9 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         if (feedback == null || parked || capturing) {
             return;
         }
+        if (!adaptiveLimits.isEmpty()) {
+            updateAdaptive();
+        }
         cache.update(manager, assets, feedback, owner.getCamera().getLocation());
         if (fallbackFrames > 0) {
             fallbackFrames--;
@@ -713,6 +885,10 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
 
     // A masked or unsupported sampler keeps the ordinary texture in its
     // original slot. Such dependencies must be fully loaded before rendering.
+    boolean hasBindings() {
+        return !originals.isEmpty();
+    }
+
     boolean replaces(Geometry geometry, String slot) {
         Material material = replacement(geometry);
         return material != null && descriptors.containsKey(slot) && material.getParam(descriptors.get(slot)) != null
@@ -1092,7 +1268,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
      * deltas over equal camera paths, not as per-frame rates.
      */
     public String statistics() {
-        return "active=" + active + " materials=" + variants.size() + " lightmaps=" + lightmaps.size()
+        return "active=" + active + " adaptive=" + adaptiveLimits.size() + " materials=" + variants.size() + " lightmaps=" + lightmaps.size()
                 + " " + cache.stats() + (feedback == null ? "" : feedback.statistics());
     }
 
@@ -1142,7 +1318,9 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         variants.clear();
         lightmaps.clear();
         originals.clear();
+        indexedDefinitions.clear();
         packs.clear();
+        adaptiveLimits.clear();
         active = false;
         feedback = null;
         manager = null;

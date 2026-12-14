@@ -1,5 +1,6 @@
 MaterialDef CustomVirtualTexture {
     MaterialParameters {
+        Boolean SceneDepthEqual
         Texture2D SurfaceTex
         Vector4 PageInfo
         Texture2D VtTable -LINEAR
@@ -18,6 +19,7 @@ MaterialDef CustomVirtualTexture {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
             HAS_COLORMAP : SurfaceTex
             VT_ENABLED : VtTable
             VT_DIRECT : VtDirect

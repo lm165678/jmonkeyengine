@@ -2,6 +2,7 @@ MaterialDef Unshaded {
     ShadingId 3
 
     MaterialParameters {
+        Boolean SceneDepthEqual
         // Internal viewport shader variant.
         Int VolumetricFogBlend
         // Internal per-view motion inputs; populated by TemporalAAFilter.
@@ -129,6 +130,7 @@ MaterialDef Unshaded {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
             GI_PROBES : GiIrradiance
@@ -319,6 +321,7 @@ MaterialDef Unshaded {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
             GI_PROBES : GiIrradiance

@@ -43,6 +43,16 @@ public final class TestVirtualTerrain extends SimpleApplication {
     private RuntimePages pages;
     private Material patch;
 
+    @Override
+    public void handleError(String message, Throwable failure) {
+        if (Boolean.getBoolean("verify")) {
+            failure.printStackTrace();
+            stop();
+        } else {
+            super.handleError(message, failure);
+        }
+    }
+
     public static void main(String[] args) throws IOException {
         if (System.getProperty("coarse") != null) {
             PagePack.build(Paths.get(System.getProperty("coarse")));

@@ -32,7 +32,7 @@ public final class TextureCatalog {
     private final Path root;
     private final Map<String, String> outputs = new HashMap<>();
     private final Map<String, String> aliases = new HashMap<>();
-    private final Map<String, Boolean> validated = new HashMap<>();
+    private final Map<String, Boolean> validated = new java.util.concurrent.ConcurrentHashMap<>();
     private final Properties entries = new Properties();
 
     public TextureCatalog(Path root) throws IOException {
@@ -150,6 +150,17 @@ public final class TextureCatalog {
                 for (MatParam param : ((Geometry) spatial).getMaterial().getParams()) {
                     if (param.getValue() instanceof Texture) {
                         Texture texture = (Texture) param.getValue();
+                        if (texture instanceof com.jme3.texture.TextureArray.Sources) {
+                            var array = (com.jme3.texture.TextureArray.Sources) texture;
+                            if (array.layerPrefix(param.getName()) != null) {
+                                for (Texture layer : array.getLayers()) {
+                                    Path dds = layer.getKey() == null ? null : resolve(layer.getKey().getName());
+                                    if (dds != null) {
+                                        paths.add(dds);
+                                    }
+                                }
+                            }
+                        }
                         if (texture.getKey() != null) {
                             Path dds = resolve(texture.getKey().getName());
                             if (dds != null) {

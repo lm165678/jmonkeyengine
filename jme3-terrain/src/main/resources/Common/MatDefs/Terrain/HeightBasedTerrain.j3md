@@ -13,6 +13,22 @@ MaterialDef Terrain {
     // terrainSize: the total size of the terrain (used for scaling the texture)
 
     MaterialParameters {
+        Boolean SceneDepthEqual
+        // Bound by the VT session. Coverage and height inputs remain resident.
+        Texture2D VtTable -LINEAR
+        ShaderStorageBufferObject VtFeedback
+        Boolean VtDirect
+        Boolean VtSparseHits
+        Int VtFeedbackFrames
+        Vector4 VtStack
+        Texture2D VtIndirectPages -LINEAR
+        Vector4 VtGiStaticLightmap
+        Vector4 Vtregion1ColorMap
+        Vector4 Vtregion2ColorMap
+        Vector4 Vtregion3ColorMap
+        Vector4 Vtregion4ColorMap
+        Vector4 VtslopeColorMap
+
         Int BoundDrawBuffer
         Int DeferredShadingId
         // GBufferPass selects receivers per draw. Leave both unset in material instances.
@@ -79,6 +95,18 @@ MaterialDef Terrain {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_GiStaticLightmap : VtGiStaticLightmap
+            VT_region1ColorMap : Vtregion1ColorMap
+            VT_region2ColorMap : Vtregion2ColorMap
+            VT_region3ColorMap : Vtregion3ColorMap
+            VT_region4ColorMap : Vtregion4ColorMap
+            VT_slopeColorMap : VtslopeColorMap
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
@@ -100,6 +128,18 @@ MaterialDef Terrain {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_GiStaticLightmap : VtGiStaticLightmap
+            VT_region1ColorMap : Vtregion1ColorMap
+            VT_region2ColorMap : Vtregion2ColorMap
+            VT_region3ColorMap : Vtregion3ColorMap
+            VT_region4ColorMap : Vtregion4ColorMap
+            VT_slopeColorMap : VtslopeColorMap
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap

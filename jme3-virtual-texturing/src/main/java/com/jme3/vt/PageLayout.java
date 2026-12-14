@@ -13,6 +13,10 @@ public final class PageLayout {
     public static final int TILE = 128;
     public static final int BORDER = 4;
     public static final int STRIDE = TILE + 2 * BORDER;
+    /** Interior texels per tile. The physical stride includes two BC gutters. */
+    public final int pageSize;
+    public final int stride;
+    final int pageShift;
     public final int width;
     public final int height;
     public final Image.Format format;
@@ -29,6 +33,20 @@ public final class PageLayout {
     }
 
     PageLayout(int width, int height, Image.Format format, int tailMips) {
+        this(width, height, format, tailMips, TILE);
+    }
+
+    static int checkSize(int size) {
+        if (size != 64 && size != TILE && size != 256) {
+            throw new IllegalArgumentException("Expected a VT page size of 64, 128 or 256");
+        }
+        return size;
+    }
+
+    PageLayout(int width, int height, Image.Format format, int tailMips, int pageSize) {
+        this.pageSize = checkSize(pageSize);
+        stride = pageSize + 2 * BORDER;
+        pageShift = Integer.numberOfTrailingZeros(pageSize);
         if (width <= 0 || height <= 0 || Integer.bitCount(width) != 1
                 || Integer.bitCount(height) != 1 || Math.max(width, height) > 262144) {
             throw new IllegalArgumentException("VT requires power-of-two dimensions up to 262144");
@@ -42,13 +60,13 @@ public final class PageLayout {
         this.format = format;
         block = format.isCompressed() ? 4 : 1;
         unit = block * block * format.getBitsPerPixel() / 8;
-        bytes = STRIDE / block * (STRIDE / block) * unit;
+        bytes = stride / block * (stride / block) * unit;
         int lastMip = Integer.numberOfTrailingZeros(Math.max(width, height));
-        if (tailMips < 0 || tailMips > Math.min(7, lastMip) || tailMips > 0 && !format.isCompressed()) {
+        if (tailMips < 0 || tailMips > Math.min(pageShift, lastMip) || tailMips > 0 && !format.isCompressed()) {
             throw new IllegalArgumentException("Invalid BC tail length");
         }
         this.tailMips = tailMips;
-        levels = 1 + Math.max(0, lastMip - 7) + (tailMips > 0 ? 1 : 0);
+        levels = 1 + Math.max(0, lastMip - pageShift) + (tailMips > 0 ? 1 : 0);
         offsets = new int[levels];
         int pages = 0;
         for (int level = 0; level < levels; level++) {
@@ -86,11 +104,11 @@ public final class PageLayout {
     }
 
     public int columns(int level) {
-        return Math.max(1, (width >> level) / TILE);
+        return Math.max(1, (width >> level) / pageSize);
     }
 
     public int rows(int level) {
-        return Math.max(1, (height >> level) / TILE);
+        return Math.max(1, (height >> level) / pageSize);
     }
 
     public int index(int level, int x, int y) {

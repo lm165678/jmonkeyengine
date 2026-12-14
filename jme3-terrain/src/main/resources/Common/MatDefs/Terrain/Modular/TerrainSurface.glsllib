@@ -66,7 +66,30 @@ vec2 terrainSurfaceRotate(vec2 value, float quarter) {
     return vec2(value.y, -value.x);
 }
 
-vec4 terrainSurfaceRaw(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv, vec2 dx, vec2 dy) {
+vec4 terrainSurfaceRaw(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv, vec2 dx, vec2 dy VT_INPUTS) {
+    #ifdef VT_ENABLED
+        if (pageInfo.x > 0.0) {
+            #if !defined(USE_TEXTURE_ARRAYS)
+                return vtLookupGrad(map, uv, pageInfo, dx, dy);
+            #else
+                #ifdef VT_AlbedoTextureArray
+                    if (channel == 0) {
+                        return vtLookupGrad(m_VtAlbedoTextureArray, uv, pageInfo, dx, dy);
+                    }
+                #endif
+                #ifdef VT_NormalParallaxTextureArray
+                    if (channel == 1) {
+                        return vtLookupGrad(m_VtNormalParallaxTextureArray, uv, pageInfo, dx, dy);
+                    }
+                #endif
+                #ifdef VT_MetallicRoughnessAoEiTextureArray
+                    if (channel == 2) {
+                        return vtLookupGrad(m_VtMetallicRoughnessAoEiTextureArray, uv, pageInfo, dx, dy);
+                    }
+                #endif
+            #endif
+        }
+    #endif
     #ifdef USE_TEXTURE_ARRAYS
         return textureGrad(map, vec3(uv, float(index)), dx, dy);
     #elif __VERSION__ >= 130
@@ -77,13 +100,13 @@ vec4 terrainSurfaceRaw(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv, vec2 dx,
 }
 
 vec4 terrainSurfaceTile(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv,
-        vec2 dx, vec2 dy, vec2 vertex, bool normalData) {
+        vec2 dx, vec2 dy, vec2 vertex, bool normalData VT_INPUTS) {
     vec2 hash = terrainSurfaceHash(vertex);
     float quarter = floor(hash.x * 4.0);
     vec2 pivot = vec2(vertex.x + 0.5 * vertex.y, 0.8660254 * vertex.y);
     vec2 rotatedUv = terrainSurfaceRotate(uv - pivot, quarter) + pivot + hash * 5.0;
     vec4 value = terrainSurfaceRaw(map, index, rotatedUv,
-            terrainSurfaceRotate(dx, quarter), terrainSurfaceRotate(dy, quarter));
+            terrainSurfaceRotate(dx, quarter), terrainSurfaceRotate(dy, quarter) VT_FORWARD);
     if (normalData) {
         vec3 normal = terrainDecodeNormal(value.xyz);
         normal.xy = terrainSurfaceRotate(normal.xy, mod(4.0 - quarter, 4.0));
@@ -93,7 +116,7 @@ vec4 terrainSurfaceTile(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv,
 }
 
 vec4 terrainSurfaceRead(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv,
-        vec2 dx, vec2 dy, bool normalData, bool nearSample) {
+        vec2 dx, vec2 dy, bool normalData, bool nearSample VT_INPUTS) {
     #ifdef TERRAIN_DETILE
         float end = max(m_TerrainDetileDistance, 0.001);
         float fade = nearSample ? 1.0 - smoothstep(end * 0.5, end,
@@ -123,16 +146,16 @@ vec4 terrainSurfaceRead(TERRAIN_SURFACE_SAMPLER map, int index, vec2 uv,
                 weights *= weights;
                 weights /= max(dot(weights, vec3(1.0)), 1e-6);
             #endif
-            vec4 value = terrainSurfaceTile(map, index, uv, dx, dy, a, normalData) * weights.x
-                    + terrainSurfaceTile(map, index, uv, dx, dy, cell + vec2(1.0, 0.0), normalData) * weights.y
-                    + terrainSurfaceTile(map, index, uv, dx, dy, cell + vec2(0.0, 1.0), normalData) * weights.z;
+            vec4 value = terrainSurfaceTile(map, index, uv, dx, dy, a, normalData VT_FORWARD) * weights.x
+                    + terrainSurfaceTile(map, index, uv, dx, dy, cell + vec2(1.0, 0.0), normalData VT_FORWARD) * weights.y
+                    + terrainSurfaceTile(map, index, uv, dx, dy, cell + vec2(0.0, 1.0), normalData VT_FORWARD) * weights.z;
             if (fade < 0.999) {
-                value = mix(terrainSurfaceRaw(map, index, uv, dx, dy), value, fade);
+                value = mix(terrainSurfaceRaw(map, index, uv, dx, dy VT_FORWARD), value, fade);
             }
             return value;
         }
     #endif
-    return terrainSurfaceRaw(map, index, uv, dx, dy);
+    return terrainSurfaceRaw(map, index, uv, dx, dy VT_FORWARD);
 }
 
 float terrainSurfaceFarFactor() {
@@ -185,9 +208,9 @@ float terrainSurfaceFarFactor() {
             #endif
             #ifdef USE_TEXTURE_ARRAYS
                 float value = terrainSurfaceRead(m_HeightTextureArray, m_HeightMap_$i,
-                        uv, dx, dy, false, nearSample).r;
+                        uv, dx, dy, false, nearSample VT_CHANNEL(vec4(0.0), -1)).r;
             #else
-                float value = terrainSurfaceRead(m_HeightMap_$i, 0, uv, dx, dy, false, nearSample).r;
+                float value = terrainSurfaceRead(m_HeightMap_$i, 0, uv, dx, dy, false, nearSample VT_CHANNEL(vec4(0.0), -1)).r;
             #endif
             return clamp(value * m_HeightScale_$i + m_HeightBias_$i, 0.0, 1.0);
         #else
@@ -234,17 +257,17 @@ float terrainSurfaceFarFactor() {
         TerrainSurfaceSample surfaceValue;
         #ifdef USE_TEXTURE_ARRAYS
             surfaceValue.color = terrainSurfaceRead(m_AlbedoTextureArray, m_AlbedoMap_$i,
-                    uv, dx, dy, false, nearSample);
+                    uv, dx, dy, false, nearSample VT_CHANNEL(m_VtAlbedoMap_$i, 0));
         #else
-            surfaceValue.color = terrainSurfaceRead(m_AlbedoMap_$i, 0, uv, dx, dy, false, nearSample);
+            surfaceValue.color = terrainSurfaceRead(m_AlbedoMap_$i, 0, uv, dx, dy, false, nearSample VT_CHANNEL(m_VtAlbedoMap_$i, 0));
         #endif
         surfaceValue.normal = vec3(0.0, 0.0, 1.0);
         #ifdef NORMALMAP_$i
             #ifdef USE_TEXTURE_ARRAYS
                 vec4 encoded = terrainSurfaceRead(m_NormalParallaxTextureArray, m_NormalMap_$i,
-                        uv, dx, dy, true, nearSample);
+                        uv, dx, dy, true, nearSample VT_CHANNEL(m_VtNormalMap_$i, 1));
             #else
-                vec4 encoded = terrainSurfaceRead(m_NormalMap_$i, 0, uv, dx, dy, true, nearSample);
+                vec4 encoded = terrainSurfaceRead(m_NormalMap_$i, 0, uv, dx, dy, true, nearSample VT_CHANNEL(m_VtNormalMap_$i, 1));
             #endif
             surfaceValue.normal = terrainDecodeNormal(encoded.xyz);
             surfaceValue.normal.xy *= m_NormalStrength_$i;
@@ -253,10 +276,10 @@ float terrainSurfaceFarFactor() {
                     float detailScale = max(m_DetailNormalTiling_$i, 0.001);
                     #ifdef USE_TEXTURE_ARRAYS
                         vec4 detail = terrainSurfaceRead(m_NormalParallaxTextureArray, m_NormalMap_$i,
-                                uv * detailScale, dx * detailScale, dy * detailScale, true, true);
+                                uv * detailScale, dx * detailScale, dy * detailScale, true, true VT_CHANNEL(m_VtNormalMap_$i, 1));
                     #else
                         vec4 detail = terrainSurfaceRead(m_NormalMap_$i, 0,
-                                uv * detailScale, dx * detailScale, dy * detailScale, true, true);
+                                uv * detailScale, dx * detailScale, dy * detailScale, true, true VT_CHANNEL(m_VtNormalMap_$i, 1));
                     #endif
                     vec3 detailNormal = terrainDecodeNormal(detail.xyz);
                     #ifdef TERRAIN_DETAIL_PRESERVATION
@@ -279,10 +302,10 @@ float terrainSurfaceFarFactor() {
         #ifdef METALLICROUGHNESSMAP_$i
             #ifdef USE_TEXTURE_ARRAYS
                 surfaceValue.surfaceMap = terrainSurfaceRead(m_MetallicRoughnessAoEiTextureArray, m_MetallicRoughnessMap_$i,
-                        uv, dx, dy, false, nearSample);
+                        uv, dx, dy, false, nearSample VT_CHANNEL(m_VtMetallicRoughnessMap_$i, 2));
             #else
                 surfaceValue.surfaceMap = terrainSurfaceRead(m_MetallicRoughnessMap_$i, 0,
-                        uv, dx, dy, false, nearSample);
+                        uv, dx, dy, false, nearSample VT_CHANNEL(m_VtMetallicRoughnessMap_$i, 2));
             #endif
         #endif
         #if defined(TERRAIN_DETAIL_PRESERVATION) && defined(TERRAIN_DETAIL_MAP_$i)
@@ -294,10 +317,10 @@ float terrainSurfaceFarFactor() {
                 float detailScale = max(m_MicroDetailTiling_$i, 0.001);
                 #ifdef USE_TEXTURE_ARRAYS
                     vec4 detail = terrainSurfaceRead(m_DetailTextureArray, m_DetailMap_$i,
-                            uv * detailScale, dx * detailScale, dy * detailScale, true, true);
+                            uv * detailScale, dx * detailScale, dy * detailScale, true, true VT_CHANNEL(vec4(0.0), -1));
                 #else
                     vec4 detail = terrainSurfaceRead(m_DetailMap_$i, 0,
-                            uv * detailScale, dx * detailScale, dy * detailScale, true, true);
+                            uv * detailScale, dx * detailScale, dy * detailScale, true, true VT_CHANNEL(vec4(0.0), -1));
                 #endif
                 vec3 detailNormal = terrainDecodeNormal(detail.xyz);
                 detailNormal.xy *= m_MicroNormalStrength_$i * microFade;
@@ -418,11 +441,19 @@ float terrainMacroNoise(vec2 position) {
 
 void terrainApplyMacro(inout PBRSurface surface) {
     #ifdef TERRAIN_COLOR_MAP
-        vec3 tint = texture2D(m_TerrainColorMap, texCoord).rgb;
+        #if defined(VT_ENABLED) && defined(VT_TerrainColorMap)
+            vec3 tint = vtLookup(m_TerrainColorMap, texCoord, m_VtTerrainColorMap).rgb;
+        #else
+            vec3 tint = texture2D(m_TerrainColorMap, texCoord).rgb;
+        #endif
         surface.albedo *= mix(vec3(1.0), tint, clamp(m_TerrainColorMapStrength, 0.0, 1.0));
     #endif
     #ifdef TERRAIN_NORMAL_MAP
-        vec3 mapped = terrainDecodeNormal(texture2D(m_TerrainNormalMap, texCoord).rgb);
+        #if defined(VT_ENABLED) && defined(VT_TerrainNormalMap)
+            vec3 mapped = terrainDecodeNormal(vtLookup(m_TerrainNormalMap, texCoord, m_VtTerrainNormalMap).rgb);
+        #else
+            vec3 mapped = terrainDecodeNormal(texture2D(m_TerrainNormalMap, texCoord).rgb);
+        #endif
         mapped.xy *= max(m_TerrainNormalMapStrength, 0.0);
         mapped = terrainSafeNormal(mapped, vec3(0.0, 0.0, 1.0));
         vec3 macroNormal = terrainNormalFromUv(mapped, surface.geometryNormal);

@@ -1,4 +1,7 @@
+#import "Common/ShaderLib/SceneDepthTests.glsllib"
+#import "Common/ShaderLib/VirtualTexture.glsllib"
 #import "Common/ShaderLib/GLSLCompat.glsllib"
+#import "Common/MatDefs/Terrain/Modular/TerrainLightingVT.glsllib"
 #define TERRAIN_LIT
 #import "Common/MatDefs/Terrain/Modular/TerrainIndirect.frag.glsllib"
 #import "Common/ShaderLib/BlinnPhongLighting.glsllib"
@@ -166,28 +169,28 @@ varying vec2 texCoord;
       vec4 alphaBlend2   = texture2D( m_AlphaMap_2, texCoord.xy );
     #endif
     #ifdef DIFFUSEMAP
-        diffuseColor = texture2D(m_DiffuseMap, texCoord * m_DiffuseMap_0_scale);
+        diffuseColor = terrainLayer(m_DiffuseMap, texCoord * m_DiffuseMap_0_scale, m_VtDiffuseMap);
         #ifdef USE_ALPHA
           alphaBlend.r *= diffuseColor.a;
         #endif
         diffuseColor *= alphaBlend.r;
     #endif
     #ifdef DIFFUSEMAP_1
-        vec4 diffuseColor1 = texture2D(m_DiffuseMap_1, texCoord * m_DiffuseMap_1_scale);
+        vec4 diffuseColor1 = terrainLayer(m_DiffuseMap_1, texCoord * m_DiffuseMap_1_scale, m_VtDiffuseMap_1);
         #ifdef USE_ALPHA
           alphaBlend.g *= diffuseColor1.a;
         #endif
         diffuseColor = mix( diffuseColor, diffuseColor1, alphaBlend.g );
     #endif
     #ifdef DIFFUSEMAP_2
-        vec4 diffuseColor2 = texture2D(m_DiffuseMap_2, texCoord * m_DiffuseMap_2_scale);
+        vec4 diffuseColor2 = terrainLayer(m_DiffuseMap_2, texCoord * m_DiffuseMap_2_scale, m_VtDiffuseMap_2);
         #ifdef USE_ALPHA
           alphaBlend.b *= diffuseColor2.a;
         #endif
         diffuseColor = mix( diffuseColor, diffuseColor2, alphaBlend.b );
     #endif
     #ifdef DIFFUSEMAP_3
-        vec4 diffuseColor3 = texture2D(m_DiffuseMap_3, texCoord * m_DiffuseMap_3_scale);
+        vec4 diffuseColor3 = terrainLayer(m_DiffuseMap_3, texCoord * m_DiffuseMap_3_scale, m_VtDiffuseMap_3);
         #ifdef USE_ALPHA
           alphaBlend.a *= diffuseColor3.a;
         #endif
@@ -196,28 +199,28 @@ varying vec2 texCoord;
 
     #ifdef ALPHAMAP_1
         #ifdef DIFFUSEMAP_4
-            vec4 diffuseColor4 = texture2D(m_DiffuseMap_4, texCoord * m_DiffuseMap_4_scale);
+            vec4 diffuseColor4 = terrainLayer(m_DiffuseMap_4, texCoord * m_DiffuseMap_4_scale, m_VtDiffuseMap_4);
             #ifdef USE_ALPHA
               alphaBlend1.r *= diffuseColor4.a;
             #endif
             diffuseColor = mix( diffuseColor, diffuseColor4, alphaBlend1.r );
         #endif
         #ifdef DIFFUSEMAP_5
-            vec4 diffuseColor5 = texture2D(m_DiffuseMap_5, texCoord * m_DiffuseMap_5_scale);
+            vec4 diffuseColor5 = terrainLayer(m_DiffuseMap_5, texCoord * m_DiffuseMap_5_scale, m_VtDiffuseMap_5);
             #ifdef USE_ALPHA
               alphaBlend1.g *= diffuseColor5.a;
             #endif
             diffuseColor = mix( diffuseColor, diffuseColor5, alphaBlend1.g );
         #endif
         #ifdef DIFFUSEMAP_6
-            vec4 diffuseColor6 = texture2D(m_DiffuseMap_6, texCoord * m_DiffuseMap_6_scale);
+            vec4 diffuseColor6 = terrainLayer(m_DiffuseMap_6, texCoord * m_DiffuseMap_6_scale, m_VtDiffuseMap_6);
             #ifdef USE_ALPHA
               alphaBlend1.b *= diffuseColor6.a;
             #endif
             diffuseColor = mix( diffuseColor, diffuseColor6, alphaBlend1.b );
         #endif
         #ifdef DIFFUSEMAP_7
-            vec4 diffuseColor7 = texture2D(m_DiffuseMap_7, texCoord * m_DiffuseMap_7_scale);
+            vec4 diffuseColor7 = terrainLayer(m_DiffuseMap_7, texCoord * m_DiffuseMap_7_scale, m_VtDiffuseMap_7);
             #ifdef USE_ALPHA
               alphaBlend1.a *= diffuseColor7.a;
             #endif
@@ -227,28 +230,28 @@ varying vec2 texCoord;
 
     #ifdef ALPHAMAP_2
         #ifdef DIFFUSEMAP_8
-            vec4 diffuseColor8 = texture2D(m_DiffuseMap_8, texCoord * m_DiffuseMap_8_scale);
+            vec4 diffuseColor8 = terrainLayer(m_DiffuseMap_8, texCoord * m_DiffuseMap_8_scale, m_VtDiffuseMap_8);
             #ifdef USE_ALPHA
               alphaBlend2.r *= diffuseColor8.a;
             #endif
             diffuseColor = mix( diffuseColor, diffuseColor8, alphaBlend2.r );
         #endif
         #ifdef DIFFUSEMAP_9
-            vec4 diffuseColor9 = texture2D(m_DiffuseMap_9, texCoord * m_DiffuseMap_9_scale);
+            vec4 diffuseColor9 = terrainLayer(m_DiffuseMap_9, texCoord * m_DiffuseMap_9_scale, m_VtDiffuseMap_9);
             #ifdef USE_ALPHA
               alphaBlend2.g *= diffuseColor9.a;
             #endif
             diffuseColor = mix( diffuseColor, diffuseColor9, alphaBlend2.g );
         #endif
         #ifdef DIFFUSEMAP_10
-            vec4 diffuseColor10 = texture2D(m_DiffuseMap_10, texCoord * m_DiffuseMap_10_scale);
+            vec4 diffuseColor10 = terrainLayer(m_DiffuseMap_10, texCoord * m_DiffuseMap_10_scale, m_VtDiffuseMap_10);
             #ifdef USE_ALPHA
               alphaBlend2.b *= diffuseColor10.a;
             #endif
             diffuseColor = mix( diffuseColor, diffuseColor10, alphaBlend2.b );
         #endif
         #ifdef DIFFUSEMAP_11
-            vec4 diffuseColor11 = texture2D(m_DiffuseMap_11, texCoord * m_DiffuseMap_11_scale);
+            vec4 diffuseColor11 = terrainLayer(m_DiffuseMap_11, texCoord * m_DiffuseMap_11_scale, m_VtDiffuseMap_11);
             #ifdef USE_ALPHA
               alphaBlend2.a *= diffuseColor11.a;
             #endif
@@ -273,28 +276,28 @@ varying vec2 texCoord;
     #endif
 
     #ifdef NORMALMAP
-      n = texture2D(m_NormalMap, texCoord * m_DiffuseMap_0_scale).xyz;
+      n = terrainLayer(m_NormalMap, texCoord * m_DiffuseMap_0_scale, m_VtNormalMap).xyz;
       normal += n * alphaBlend.r;
     #else
       normal += vec3(0.5,0.5,1) * alphaBlend.r;
     #endif
 
     #ifdef NORMALMAP_1
-      n = texture2D(m_NormalMap_1, texCoord * m_DiffuseMap_1_scale).xyz;
+      n = terrainLayer(m_NormalMap_1, texCoord * m_DiffuseMap_1_scale, m_VtNormalMap_1).xyz;
       normal += n * alphaBlend.g;
     #else
       normal += vec3(0.5,0.5,1) * alphaBlend.g;
     #endif
 
     #ifdef NORMALMAP_2
-      n = texture2D(m_NormalMap_2, texCoord * m_DiffuseMap_2_scale).xyz;
+      n = terrainLayer(m_NormalMap_2, texCoord * m_DiffuseMap_2_scale, m_VtNormalMap_2).xyz;
       normal += n * alphaBlend.b;
     #else
       normal += vec3(0.5,0.5,1) * alphaBlend.b;
     #endif
 
     #ifdef NORMALMAP_3
-      n = texture2D(m_NormalMap_3, texCoord * m_DiffuseMap_3_scale).xyz;
+      n = terrainLayer(m_NormalMap_3, texCoord * m_DiffuseMap_3_scale, m_VtNormalMap_3).xyz;
       normal += n * alphaBlend.a;
     #else
       normal += vec3(0.5,0.5,1) * alphaBlend.a;
@@ -302,44 +305,44 @@ varying vec2 texCoord;
 
     #ifdef ALPHAMAP_1
         #ifdef NORMALMAP_4
-          n = texture2D(m_NormalMap_4, texCoord * m_DiffuseMap_4_scale).xyz;
+          n = terrainLayer(m_NormalMap_4, texCoord * m_DiffuseMap_4_scale, m_VtNormalMap_4).xyz;
           normal += n * alphaBlend1.r;
         #endif
 
         #ifdef NORMALMAP_5
-          n = texture2D(m_NormalMap_5, texCoord * m_DiffuseMap_5_scale).xyz;
+          n = terrainLayer(m_NormalMap_5, texCoord * m_DiffuseMap_5_scale, m_VtNormalMap_5).xyz;
           normal += n * alphaBlend1.g;
         #endif
 
         #ifdef NORMALMAP_6
-          n = texture2D(m_NormalMap_6, texCoord * m_DiffuseMap_6_scale).xyz;
+          n = terrainLayer(m_NormalMap_6, texCoord * m_DiffuseMap_6_scale, m_VtNormalMap_6).xyz;
           normal += n * alphaBlend1.b;
         #endif
 
         #ifdef NORMALMAP_7
-          n = texture2D(m_NormalMap_7, texCoord * m_DiffuseMap_7_scale).xyz;
+          n = terrainLayer(m_NormalMap_7, texCoord * m_DiffuseMap_7_scale, m_VtNormalMap_7).xyz;
           normal += n * alphaBlend1.a;
         #endif
     #endif
 
     #ifdef ALPHAMAP_2
         #ifdef NORMALMAP_8
-          n = texture2D(m_NormalMap_8, texCoord * m_DiffuseMap_8_scale).xyz;
+          n = terrainLayer(m_NormalMap_8, texCoord * m_DiffuseMap_8_scale, m_VtNormalMap_8).xyz;
           normal += n * alphaBlend2.r;
         #endif
 
         #ifdef NORMALMAP_9
-          n = texture2D(m_NormalMap_9, texCoord * m_DiffuseMap_9_scale);
+          n = terrainLayer(m_NormalMap_9, texCoord * m_DiffuseMap_9_scale, m_VtNormalMap_9);
           normal += n * alphaBlend2.g;
         #endif
 
         #ifdef NORMALMAP_10
-          n = texture2D(m_NormalMap_10, texCoord * m_DiffuseMap_10_scale);
+          n = terrainLayer(m_NormalMap_10, texCoord * m_DiffuseMap_10_scale, m_VtNormalMap_10);
           normal += n * alphaBlend2.b;
         #endif
 
         #ifdef NORMALMAP_11
-          n = texture2D(m_NormalMap_11, texCoord * m_DiffuseMap_11_scale);
+          n = terrainLayer(m_NormalMap_11, texCoord * m_DiffuseMap_11_scale, m_VtNormalMap_11);
           normal += n * alphaBlend2.a;
         #endif
     #endif
@@ -350,10 +353,10 @@ varying vec2 texCoord;
 
   #ifdef TRI_PLANAR_MAPPING
 
-    vec4 getTriPlanarBlend(in vec4 coords, in vec3 blending, in sampler2D map, in float scale) {
-      vec4 col1 = texture2D( map, coords.yz * scale);
-      vec4 col2 = texture2D( map, coords.xz * scale);
-      vec4 col3 = texture2D( map, coords.xy * scale);
+    vec4 getTriPlanarBlend(in vec4 coords, in vec3 blending, in sampler2D map, in float scale TERRAIN_PAGE_PARAM) {
+      vec4 col1 = terrainLayer(map, coords.yz * scale, pageInfo);
+      vec4 col2 = terrainLayer(map, coords.xz * scale, pageInfo);
+      vec4 col3 = terrainLayer(map, coords.xy * scale, pageInfo);
       // blend the results of the 3 planar projections.
       vec4 tex = col1 * blending.x + col2 * blending.y + col3 * blending.z;
       return tex;
@@ -371,51 +374,51 @@ varying vec2 texCoord;
         vec4 coords = wVert;
 
         // blend the results of the 3 planar projections.
-        vec4 tex0 = getTriPlanarBlend(coords, blending, m_DiffuseMap, m_DiffuseMap_0_scale);
+        vec4 tex0 = getTriPlanarBlend(coords, blending, m_DiffuseMap, m_DiffuseMap_0_scale TERRAIN_PAGE(m_VtDiffuseMap));
 
         #ifdef DIFFUSEMAP_1
           // blend the results of the 3 planar projections.
-          vec4 tex1 = getTriPlanarBlend(coords, blending, m_DiffuseMap_1, m_DiffuseMap_1_scale);
+          vec4 tex1 = getTriPlanarBlend(coords, blending, m_DiffuseMap_1, m_DiffuseMap_1_scale TERRAIN_PAGE(m_VtDiffuseMap_1));
         #endif
         #ifdef DIFFUSEMAP_2
           // blend the results of the 3 planar projections.
-          vec4 tex2 = getTriPlanarBlend(coords, blending, m_DiffuseMap_2, m_DiffuseMap_2_scale);
+          vec4 tex2 = getTriPlanarBlend(coords, blending, m_DiffuseMap_2, m_DiffuseMap_2_scale TERRAIN_PAGE(m_VtDiffuseMap_2));
         #endif
         #ifdef DIFFUSEMAP_3
           // blend the results of the 3 planar projections.
-          vec4 tex3 = getTriPlanarBlend(coords, blending, m_DiffuseMap_3, m_DiffuseMap_3_scale);
+          vec4 tex3 = getTriPlanarBlend(coords, blending, m_DiffuseMap_3, m_DiffuseMap_3_scale TERRAIN_PAGE(m_VtDiffuseMap_3));
         #endif
         #ifdef DIFFUSEMAP_4
           // blend the results of the 3 planar projections.
-          vec4 tex4 = getTriPlanarBlend(coords, blending, m_DiffuseMap_4, m_DiffuseMap_4_scale);
+          vec4 tex4 = getTriPlanarBlend(coords, blending, m_DiffuseMap_4, m_DiffuseMap_4_scale TERRAIN_PAGE(m_VtDiffuseMap_4));
         #endif
         #ifdef DIFFUSEMAP_5
           // blend the results of the 3 planar projections.
-          vec4 tex5 = getTriPlanarBlend(coords, blending, m_DiffuseMap_5, m_DiffuseMap_5_scale);
+          vec4 tex5 = getTriPlanarBlend(coords, blending, m_DiffuseMap_5, m_DiffuseMap_5_scale TERRAIN_PAGE(m_VtDiffuseMap_5));
         #endif
         #ifdef DIFFUSEMAP_6
           // blend the results of the 3 planar projections.
-          vec4 tex6 = getTriPlanarBlend(coords, blending, m_DiffuseMap_6, m_DiffuseMap_6_scale);
+          vec4 tex6 = getTriPlanarBlend(coords, blending, m_DiffuseMap_6, m_DiffuseMap_6_scale TERRAIN_PAGE(m_VtDiffuseMap_6));
         #endif
         #ifdef DIFFUSEMAP_7
           // blend the results of the 3 planar projections.
-          vec4 tex7 = getTriPlanarBlend(coords, blending, m_DiffuseMap_7, m_DiffuseMap_7_scale);
+          vec4 tex7 = getTriPlanarBlend(coords, blending, m_DiffuseMap_7, m_DiffuseMap_7_scale TERRAIN_PAGE(m_VtDiffuseMap_7));
         #endif
         #ifdef DIFFUSEMAP_8
           // blend the results of the 3 planar projections.
-          vec4 tex8 = getTriPlanarBlend(coords, blending, m_DiffuseMap_8, m_DiffuseMap_8_scale);
+          vec4 tex8 = getTriPlanarBlend(coords, blending, m_DiffuseMap_8, m_DiffuseMap_8_scale TERRAIN_PAGE(m_VtDiffuseMap_8));
         #endif
         #ifdef DIFFUSEMAP_9
           // blend the results of the 3 planar projections.
-          vec4 tex9 = getTriPlanarBlend(coords, blending, m_DiffuseMap_9, m_DiffuseMap_9_scale);
+          vec4 tex9 = getTriPlanarBlend(coords, blending, m_DiffuseMap_9, m_DiffuseMap_9_scale TERRAIN_PAGE(m_VtDiffuseMap_9));
         #endif
         #ifdef DIFFUSEMAP_10
           // blend the results of the 3 planar projections.
-          vec4 tex10 = getTriPlanarBlend(coords, blending, m_DiffuseMap_10, m_DiffuseMap_10_scale);
+          vec4 tex10 = getTriPlanarBlend(coords, blending, m_DiffuseMap_10, m_DiffuseMap_10_scale TERRAIN_PAGE(m_VtDiffuseMap_10));
         #endif
         #ifdef DIFFUSEMAP_11
           // blend the results of the 3 planar projections.
-          vec4 tex11 = getTriPlanarBlend(coords, blending, m_DiffuseMap_11, m_DiffuseMap_11_scale);
+          vec4 tex11 = getTriPlanarBlend(coords, blending, m_DiffuseMap_11, m_DiffuseMap_11_scale TERRAIN_PAGE(m_VtDiffuseMap_11));
         #endif
 
         vec4 alphaBlend   = texture2D( m_AlphaMap, texCoord.xy );
@@ -492,28 +495,28 @@ varying vec2 texCoord;
       vec3 n = vec3(0,0,0);
 
       #ifdef NORMALMAP
-          n = getTriPlanarBlend(coords, blending, m_NormalMap, m_DiffuseMap_0_scale).xyz;
+          n = getTriPlanarBlend(coords, blending, m_NormalMap, m_DiffuseMap_0_scale TERRAIN_PAGE(m_VtNormalMap)).xyz;
           normal += n * alphaBlend.r;
       #else
           normal += vec3(0.5,0.5,1) * alphaBlend.r;
       #endif
 
       #ifdef NORMALMAP_1
-          n = getTriPlanarBlend(coords, blending, m_NormalMap_1, m_DiffuseMap_1_scale).xyz;
+          n = getTriPlanarBlend(coords, blending, m_NormalMap_1, m_DiffuseMap_1_scale TERRAIN_PAGE(m_VtNormalMap_1)).xyz;
           normal += n * alphaBlend.g;
       #else
           normal += vec3(0.5,0.5,1) * alphaBlend.g;
       #endif
 
       #ifdef NORMALMAP_2
-          n = getTriPlanarBlend(coords, blending, m_NormalMap_2, m_DiffuseMap_2_scale).xyz;
+          n = getTriPlanarBlend(coords, blending, m_NormalMap_2, m_DiffuseMap_2_scale TERRAIN_PAGE(m_VtNormalMap_2)).xyz;
           normal += n * alphaBlend.b;
       #else
           normal += vec3(0.5,0.5,1) * alphaBlend.b;
       #endif
 
       #ifdef NORMALMAP_3
-          n = getTriPlanarBlend(coords, blending, m_NormalMap_3, m_DiffuseMap_3_scale).xyz;
+          n = getTriPlanarBlend(coords, blending, m_NormalMap_3, m_DiffuseMap_3_scale TERRAIN_PAGE(m_VtNormalMap_3)).xyz;
           normal += n * alphaBlend.a;
       #else
           normal += vec3(0.5,0.5,1) * alphaBlend.a;
@@ -521,28 +524,28 @@ varying vec2 texCoord;
 
       #ifdef ALPHAMAP_1
           #ifdef NORMALMAP_4
-              n = getTriPlanarBlend(coords, blending, m_NormalMap_4, m_DiffuseMap_4_scale).xyz;
+              n = getTriPlanarBlend(coords, blending, m_NormalMap_4, m_DiffuseMap_4_scale TERRAIN_PAGE(m_VtNormalMap_4)).xyz;
               normal += n * alphaBlend1.r;
           #else
               normal += vec3(0.5,0.5,1) * alphaBlend.r;
           #endif
 
           #ifdef NORMALMAP_5
-              n = getTriPlanarBlend(coords, blending, m_NormalMap_5, m_DiffuseMap_5_scale).xyz;
+              n = getTriPlanarBlend(coords, blending, m_NormalMap_5, m_DiffuseMap_5_scale TERRAIN_PAGE(m_VtNormalMap_5)).xyz;
               normal += n * alphaBlend1.g;
           #else
               normal += vec3(0.5,0.5,1) * alphaBlend.g;
           #endif
 
           #ifdef NORMALMAP_6
-              n = getTriPlanarBlend(coords, blending, m_NormalMap_6, m_DiffuseMap_6_scale).xyz;
+              n = getTriPlanarBlend(coords, blending, m_NormalMap_6, m_DiffuseMap_6_scale TERRAIN_PAGE(m_VtNormalMap_6)).xyz;
               normal += n * alphaBlend1.b;
           #else
               normal += vec3(0.5,0.5,1) * alphaBlend.b;
           #endif
 
           #ifdef NORMALMAP_7
-              n = getTriPlanarBlend(coords, blending, m_NormalMap_7, m_DiffuseMap_7_scale).xyz;
+              n = getTriPlanarBlend(coords, blending, m_NormalMap_7, m_DiffuseMap_7_scale TERRAIN_PAGE(m_VtNormalMap_7)).xyz;
               normal += n * alphaBlend1.a;
           #else
               normal += vec3(0.5,0.5,1) * alphaBlend.a;
@@ -551,28 +554,28 @@ varying vec2 texCoord;
 
       #ifdef ALPHAMAP_2
           #ifdef NORMALMAP_8
-              n = getTriPlanarBlend(coords, blending, m_NormalMap_8, m_DiffuseMap_8_scale).xyz;
+              n = getTriPlanarBlend(coords, blending, m_NormalMap_8, m_DiffuseMap_8_scale TERRAIN_PAGE(m_VtNormalMap_8)).xyz;
               normal += n * alphaBlend2.r;
           #else
               normal += vec3(0.5,0.5,1) * alphaBlend.r;
           #endif
 
           #ifdef NORMALMAP_9
-              n = getTriPlanarBlend(coords, blending, m_NormalMap_9, m_DiffuseMap_9_scale).xyz;
+              n = getTriPlanarBlend(coords, blending, m_NormalMap_9, m_DiffuseMap_9_scale TERRAIN_PAGE(m_VtNormalMap_9)).xyz;
               normal += n * alphaBlend2.g;
           #else
               normal += vec3(0.5,0.5,1) * alphaBlend.g;
           #endif
 
           #ifdef NORMALMAP_10
-              n = getTriPlanarBlend(coords, blending, m_NormalMap_10, m_DiffuseMap_10_scale).xyz;
+              n = getTriPlanarBlend(coords, blending, m_NormalMap_10, m_DiffuseMap_10_scale TERRAIN_PAGE(m_VtNormalMap_10)).xyz;
               normal += n * alphaBlend2.b;
           #else
               normal += vec3(0.5,0.5,1) * alphaBlend.b;
           #endif
 
           #ifdef NORMALMAP_11
-              n = getTriPlanarBlend(coords, blending, m_NormalMap_11, m_DiffuseMap_11_scale).xyz;
+              n = getTriPlanarBlend(coords, blending, m_NormalMap_11, m_DiffuseMap_11_scale TERRAIN_PAGE(m_VtNormalMap_11)).xyz;
               normal += n * alphaBlend2.a;
           #else
               normal += vec3(0.5,0.5,1) * alphaBlend.a;
@@ -599,7 +602,7 @@ void main(){
             vec4 diffuseColor = calculateDiffuseBlend(texCoord);
         #endif
       #else
-        vec4 diffuseColor = texture2D(m_DiffuseMap, texCoord);
+        vec4 diffuseColor = terrainLayer(m_DiffuseMap, texCoord, m_VtDiffuseMap);
       #endif
     #else
       vec4 diffuseColor = vec4(1.0);

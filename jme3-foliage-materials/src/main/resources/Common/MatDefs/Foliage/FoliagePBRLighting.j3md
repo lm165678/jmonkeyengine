@@ -2,6 +2,7 @@ MaterialDef Foliage PBR Lighting {
     DeferredLightingShader Common/MatDefs/Foliage/foliageDeferred.frag
 
     MaterialParameters {
+        Boolean SceneDepthEqual
         // Global Time/Tpf drive animation; manual clocks are for controlled captures.
         Float FoliageTime : 0.0
         Float FoliagePreviousTime : 0.0
@@ -280,6 +281,7 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -567,6 +569,7 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            SCENE_DEPTH_EQUAL : SceneDepthEqual
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
