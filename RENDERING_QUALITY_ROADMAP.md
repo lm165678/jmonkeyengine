@@ -615,13 +615,15 @@ GPU synthetic four-path switching/motion/disocclusion/alpha/GUI and static-edge 
 
 提醒约定：用户要求记得提醒优化。下次继续阴影、PointLight/SpotLight、多光源性能或阴影图集溢出问题时，主动提醒本节待办并先读取上述评估。此为接续工作时的提醒，不是定时通知；记录计划不授权自动开始实现。
 
-## 待办：虚拟纹理（VT）模块重构（2026-11-22）
+## 虚拟纹理（VT）模块重构（2026-11-22）
+
+2026-12-14 已落地独立模块和 SDK 入口。阶段状态、示例、Windows P0 数据及验收缺口见 [VT 开发与验收记录](docs/virtual-texturing/VT_IMPLEMENTATION.md)。尚需跟进高差异像素、切换长帧、实际磁盘冷启动、大世界烘焙预算和完整 SDK 交互。
 
 - 2026-11-25 完整讨论归档目录为 `docs/virtual-texturing/`，记录在 [VT 系统开发讨论完整记录](docs/virtual-texturing/VT_DISCUSSION_2026-11-25.md)。下次继续 VT、纹理流送或 Lightmap VT 时，先读取该记录并主动提醒用户这项开发待办。
-- 首版讨论范围包括普通绑定、普通 Bindless 和 VT 切换，四条渲染路径与 GPU Scene，保留原贴图 key 的 SDK 批量生成，以及烘焙后 Lightmap 的 VT 流送。烘焙默认使用普通纹理并按显存预算分区。单晚只讨论了原型时间盒。当前状态为待开发。
+- 首版讨论范围包括普通绑定、普通 Bindless 和 VT 切换，四条渲染路径与 GPU Scene，保留原贴图 key 的 SDK 批量生成，以及烘焙后 Lightmap 的 VT 流送。烘焙默认使用普通纹理并按显存预算分区。
 
-- [ ] 盘点此前 VT 实现，区分可复用代码、工程专用逻辑和需要补齐的能力。将通用部分整理成 jME3 引擎模块，明确资产格式、页表、反馈、驻留与淘汰、上传预算、调试统计和缺页回退。
-- [ ] 2026-12-13 补充：支持 `PNG/JPG → DDS → VT` 和 `DDS → VT` 两种引用方式。J3M/J3O 保留导入时的 `TextureKey`。在 SDK 右键 DDS 生成 VT 后，运行时按现有映射把原图 key 解析到对应的 DDS，直接引用 DDS 的材质跳过这一步。两种引用在采样用途相同时共用该 DDS 关联的 VT 页包。
+- [x] 盘点此前 VT 实现，区分可复用代码、工程专用逻辑和需要补齐的能力。将通用部分整理成 jME3 引擎模块，明确资产格式、页表、反馈、驻留与淘汰、上传预算、调试统计和缺页回退。
+- [x] 2026-12-13 补充：支持 `PNG/JPG → DDS → VT` 和 `DDS → VT` 两种引用方式。J3M/J3O 保留导入时的 `TextureKey`。在 SDK 右键 DDS 生成 VT 后，运行时按现有映射把原图 key 解析到对应的 DDS，直接引用 DDS 的材质跳过这一步。两种引用在采样用途相同时共用该 DDS 关联的 VT 页包。
   - 先查映射再加载。VT 模式下，设备和材质槽支持且页包有效时，直接加载 VT 描述和粗 mip，按需流送细页，避免先解码或上传整张原图或 DDS。
   - 关闭 VT、槽位不支持或页包缺失、过期时，沿用普通纹理解析规则。原图引用优先使用有效的关联 DDS，映射不可用时回到原图。DDS 内容变化后，旧页包需要重新生成。
   - 验收时用两个材质分别引用 `Textures/Wall/brick.png` 和已映射的 `Textures/Wall/dds/brick.png.dds`。只对 DDS 生成一次 VT，验证两者命中相同页包，关闭 VT 后都使用 DDS，全程无需重存材质。

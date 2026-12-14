@@ -675,13 +675,18 @@ public interface Renderer {
     public void modifyTexture(Texture tex, Image pixels, int x, int y);
 
     /**
-     * Upload a rectangular region of an uncompressed, non-mipmapped 2D image.
+     * Upload a rectangular region of a non-mipmapped 2D image.
      * Does not update the destination CPU image. Call on the render thread.
      * Implementations without region uploads may throw UnsupportedOperationException.
+     * Direct desktop OpenGL and Vulkan also accept a complete, tightly packed,
+     * single-level BC source matching the destination at 4x4 block boundaries.
+     * Supply precomputed borders for filtered tiles. No other mip is regenerated.
      * <pre>{@code
      * // 第一步：更新目标纹理的 CPU 像素，但不要标记整张 Image.setUpdateNeeded()。
      * // 第二步：在绘制之前，仅上传变化矩形；首次分配仍由 setTexture 完成。
      * renderer.modifyTexture(atlas, atlas.getImage(), x, y, x, y, width, height);
+     * // 压缩页使用独立的同格式 Image，宽高和目标偏移都按 4 像素对齐。
+     * renderer.modifyTexture(bcAtlas, tile, x, y, 0, 0, tile.getWidth(), tile.getHeight());
      * // 第三步：不支持此接口的后端可标记整图更新，并用 setTexture 走兼容路径。
      * }</pre>
      * @param dest destination texture

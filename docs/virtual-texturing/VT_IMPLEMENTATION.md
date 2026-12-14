@@ -1,0 +1,130 @@
+# VT 开发与验收记录
+
+更新于 2026-12-14。引擎基线 `eeb90a6b69b7`，SDK 基线 `0a2faed44991`。两边需要配套使用本次工作区改动。原计划见 [VT 讨论](VT_DISCUSSION_2026-11-25.md)。
+
+## 进度
+
+| 阶段 | 已实现和实测范围 | 边界 |
+| --- | --- | --- |
+| P0 | 冻结原版，检查旧工程并迁移 moss 的 64 像素 ABGR 页。OpenGL、Vulkan 支持同格式、整页、块对齐的 BC 局部上传。验证异步缓冲回读 | 使用现有 `Renderer.modifyTexture` 和 `requestBufferReadback`。VulkanDrv 只扩展局部上传并改注释，未改完整 Draw 记录复用、常规绘制、缓存和呈现 |
+| P1 | 新增可选模块 `jme3-virtual-texturing`。PageSource、页表、按格式与色彩空间共享的页池、驻留、锁页、LRU 和上传预算 | 每个会话服务一个视口和自己管理的场景。物理页池总预算上限 256 MiB，另有页表、反馈、暂存、原材质等开销 |
+| P2 | 固定偏移 `.dds.vt` 和 `.j3o.vt`，逐页 CRC，两个读盘线程，最多三批异步反馈。相同尺寸和采样规则的图层可共用反馈和 mip 回退。StreamedModel 支持先解析映射、按需加载 | 128×128 内区，每边 4 像素边界，BC 页保留压缩块。需 2 的幂次尺寸，可为矩形。只支持本地文件，不直接在压缩 JAR 内随机访问 |
+| P3 | CPU 按页处理请求，或通过 Compute 将 32 个标记压缩到 1 个字。轮换反馈位置减少原子冲突。两种路径都测过 | 缺页轮换 4 相，命中轮换 8 相，导数与着色始终按完整分辨率计算。极细物体可能隔几帧才发出请求 |
+| P4 | 独立生成 Unshaded、Lighting、PBRLighting、Terrain 变体。Forward、Deferred、TiledDeferredCPU、TiledDeferredGPU 及 GPU Scene 均有运行记录。支持普通绑定、普通 Bindless 和 VT 传统绑定切换。SDK 批量生成、独立预览、Lightmap 及捕获锁页 | 未修改原版 PBRLighting、Probe GI、Lightmap 着色代码。帧图的已有 PreFrame 阶段先上传再发布，后处理阶段增加 VT/Compact、VT/Readback。物理池和页表由会话跨帧持有，未给常规桶插入额外 VT 资源声明 |
+| P5 | RuntimePages 在 GPU 绘制页面，Compute 编码不透明 BC1，可按 UV 区域和边界失效 | 编码块经异步暂存读回再上传，未做 GPU 直接拷贝。默认地表绘制器适合独立不透明场景，其他输出可写 Painter |
+| P6 | 稀疏两级目录，按驻留区域分配和回收 256 项叶行。TerrainQuad 使用共享地表来源，支持 16K 示例和局部刷新 | 虚拟分辨率在注册时确定。`trackTerrain` 按相机位置细分和合并四叉树优先区域，使用固定虚拟地址。反馈容量仍随逻辑页数增长 |
+| P7 | 同一个 RuntimePages 在指定 mip 边界切换磁盘粗页和运行时细页。两后端都实测了混合模式和动态失效 | 需同布局、颜色编码及绘制内容匹配的 BC1 粗层。实时编辑只刷新动态层，离线粗层要另行重建 |
+
+## 使用
+
+默认不创建会话。已有应用不需要添加依赖或更改代码。按需加入 `org.jmonkeyengine:jme3-virtual-texturing`，版本与引擎一致。使用桌面 OpenGL 4.3 或 Vulkan、SSBO、异步缓冲传输以及对应纹理格式。RVT 需要 Compute 和 BC1。模块的 `vtShaders` 任务将变体放在 `VirtualTexture/` 命名空间。
+
+1. SDK 使用配套本地引擎。原始 PNG/JPG 先按现有流程生成带 mip 的 DDS。Asset Browser 单选或多选 DDS、已转码源图、J3O，右键 **Build virtual textures**。同一个 DDS 只需转换一次。旧包会验证后复用或原子替换。模型 Preview 的 **VT** 按钮控制私有预览，悬停查看统计。不会改写原图、J3M 或 J3O。
+2. 初次加载希望省去完整 DDS 解码时，使用 `StreamedModel.load`。它使用独立标准 DesktopAssetManager。映射校验会在加载期间读取源图和生成物的 SHA-256。已生成映射时这部分磁盘读取仍有成本。嵌入式纹理、裁剪遮罩、不支持的材质槽走普通加载。完整纹理首次恢复后会保留。
+3. 已加载模型、SDK 私有副本或自定义加载器可用 `VirtualTextures.discover`。该路径保留完整普通材质。粗页未齐时继续普通绘制。可在加载期间调用 `warmFallback(8)` 预热可见物体的普通管线。默认 0，不保证预热未出现的变体。
+4. 只在渲染线程的帧边界挂接、切换、关闭。在后台读取独立场景和生成页包。不要让不同视口同时修改同一几何体。保存或普通烘焙前先恢复普通材质。
+
+```java
+// 第一步：在加载阶段准备模型。设备能力从渲染线程复制。
+var caps = Set.copyOf(renderer.getCaps());
+var model = StreamedModel.load(assets, "Models/House.j3o", caps, 32, 16, true);
+// 第二步：回到渲染线程挂载。
+rootNode.attachChild(model.scene());
+model.attach(viewPort);
+// 第三步：待视口初始化后，请求切回普通模式，下一帧继续运行，不阻塞读盘。
+model.prepareOrdinary(ioExecutor).thenAccept(swap -> app.enqueue(() -> swap.run()));
+// 第四步：交换完成后才可保存、烘焙。后续帧可重新启用。
+model.resume();
+// 第五步：退出场景时直接释放，不要求先恢复整图。
+model.scene().removeFromParent();
+model.close();
+```
+
+```java
+// 第一步：对已加载的独立场景解析页包。
+var vt = new VirtualTextures(assetManager, 16, 8, true);
+vt.discover(scene, new TextureCatalog(assets));
+vt.warmFallback(8);
+vt.attach(viewPort);
+// 第二步：在后续帧切回原始材质。暂停保留页池，视口不再执行 VT 工作。
+vt.park();
+// 第三步：恢复与彻底关闭分别在需要时调用。
+vt.resume();
+vt.close();
+```
+
+多层材质按适用的主 UV 创建最多三层的 Stack。保留遮罩原纹理的 Alpha 供深度、运动矢量和阴影使用，跳过带打包视差的法线。Lightmap 沿用原 UV2、覆盖率和有效性门控，只向已有 mip 请求，缺失时可回退原图。当前仍保留普通 Lightmap，不能据此推算整座场景的显存节省。
+
+页包 v2 把 DDS 中最后一个常规页之后的 BC mip（最长边 64 到 1 像素）合并到一张常驻页，每级各自保留边界。原 v1 页包仍能读取，再次执行 **Build virtual textures** 会自动升级。地形四叉树从原来的常规粗页开始。旧引擎无法使用新页包，跨机器时请配套更新。VT 光照着色器在未启用裁剪和遮罩的变体上提前做深度测试，减少被遮挡像素的反馈。常驻尾页不写反馈。
+
+普通烘焙优先暂停 VT。大场景也可在初始化后用 `vt.prefetch(geometry, mip, u0, v0, u1, v1)` 获取区域。每帧检查 `region.isReady()`，准备好后在一次 `region.capture(...)` 内同步绘制六面，完成或取消都要 `region.close()`。超过页池容量会拒绝整次锁定。调用方负责分区和处理超时。多层纹理 v2 实测锁定 87 页并释放。`TestVirtualTextures` 打开 `verifyCapture` 后，单张 4K 贴图在锁定区域内连续烘焙两次 128×128 RGBA16F 六面贴图。两次逐面校验值相同，六面均非纯色，OpenGL 和 Vulkan 结果也一致。实际大世界分区烘焙和与表面卡片共用显存预算仍需场景级验证。
+
+## Windows P0 验收
+
+环境为 Windows、RTX 5080、驱动 621.01、JDK 25。下表均为 1600×900 窗口。CPU 提交、GPU 渲染与呈现可重叠，不能简单相加。OpenGL 呈现记录窗口 swap 调用，Vulkan 在测试目录内编译 VulkanSwapchain 的临时副本，记录 vkQueuePresentKHR 调用。耗时含 API 等待，不代表屏幕扫描输出时刻。出货代码没有这些计时代码。
+
+### 原版与 VT 关闭
+
+TestScene6，TiledDeferredGPU，GPU Scene，预热 1600 帧，每轮 2600 帧。第二轮先跑关闭版。两版各自按三轮吞吐量取中位。CPU、GPU、呈现列为各轮中位耗时再取中位，单位 ms。
+
+| 后端 | 模式 | 三轮 FPS | 中位 FPS | CPU | GPU | 呈现 |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| OpenGL | 原版 | 723.710 / 710.181 / 723.251 | 723.251 | 1.2860 | 1.3088 | 0.0321 |
+| OpenGL | 关闭 | 712.119 / 724.312 / 722.138 | 722.138 | 1.2873 | 1.3098 | 0.0320 |
+| Vulkan | 原版 | 725.299 / 697.357 / 696.995 | 697.357 | 1.2063 | 1.3620 | 0.0998 |
+| Vulkan | 关闭 | 698.830 / 696.594 / 730.690 | 698.830 | 1.2069 | 1.3613 | 0.0981 |
+
+- OpenGL 中位差 −1.113 FPS，六张原始 RGBA 完全相同。Vulkan 中位差 +1.473 FPS，第二轮完全相同，六张对照共同参考帧最大差 1/255。单轮存在超过 10 FPS 的偏差，OpenGL 两版本各有一次 60 ms 以上的长帧。这个结论只适用于多轮中位数。
+- Vulkan 另测 Forward，关闭 GPU Scene，启用 retainedGeometry、retainedMaterialDraws 与 preparedDrawDiagnostics。预热 2200 帧，采样 4000 帧，940.897 → 942.552 和 933.878 → 928.869 FPS。四次都是 sequenceHits 24928、sequenceCaptures 4、retainedHits 130868。第一组原始图最大差 3/255，一张原版与另一轮关闭版哈希相同。
+- TestScene6 引用模型已变化，原版和关闭版均有 103 条 Linked Lightmap skipped。不能用它验收真实 Lightmap。独立测试另用 TestGame 的 2048×4096 RGBA16F 副本、UV2 和静态接收物体，OpenGL TiledDeferredCPU 与 Vulkan Deferred 均命中 1 个接收者，读页错误为 0，对各自普通版最终图最大差 1/255。
+
+### 开启 VT
+
+Sponza.gltf 副本，69 张 DDS 生成 69 个页包，103 个网格，24 个 Stack，GPU Scene 25 批，TiledDeferredGPU。用原图键解析注册表。相机从大厅内出发，两盏固定方向光，不启用阴影。使用 32×32 页池、每帧最多上传 16 页、Compute 反馈和三线性过滤。两种色彩空间的物理池合计 37,879,808 字节。
+
+预热 600 帧，采样 2400 帧。清空细页后静止 800 帧，快速转向 800 帧，按 9 帧间隔瞬移 735 帧，末尾 65 帧回到固定位置。冷缓存只指 VT 细页，不清空操作系统文件缓存。以下 CPU、GPU、呈现为中位 ms，各动作列为整帧 P95 / P99 ms。最后一列为整个采样段的最长帧。
+
+| 后端 | 模式 | FPS | CPU | GPU | 呈现 | 冷页 | 转向 | 瞬移 | 最大 ms |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- | --- | ---: |
+| OpenGL | 普通 | 1888.54 | .448 | .443 | .029 | .812 / 1.115 | .727 / .915 | .770 / .978 | 1.49 |
+| OpenGL | VT | 1112.66 | .772 | .786 | .032 | 1.494 / 2.018 | 1.411 / 1.875 | 1.251 / 1.652 | 5.46 |
+| Vulkan | 普通 | 1664.01 | .354 | .449 | .090 | .934 / 1.197 | .797 / 1.033 | .861 / 1.090 | 4.78 |
+| Vulkan | VT | 1004.79 | .599 | .648 | .099 | 1.686 / 2.158 | 1.404 / 1.765 | 1.324 / 1.913 | 6.52 |
+
+- 开启后有明显成本。相对普通绑定，GPU 中位增加约 0.34 / 0.20 ms。最终画面 RGBA 各字节平均绝对误差为 0.146 / 0.095，最大差 254 / 114，差值大于 5 的通道占 0.256% / 0.042%。三线性过滤前均值为 0.762 / 0.728，启用三线性但未打包 mip 尾部时为 0.464 / 0.427。仍需排查局部高差异、各向异性和裁剪边界，不能承诺开启后逐像素一致。
+- v2 首轮 GPU 中位 1.378 / 1.109 ms。改成直接计算 mip 起点后为 1.343 / 1.094 ms。独立枚举验证 361 种 2 的幂次宽高组合与逐级累加的偏移一致。上表为继续优化深度测试和尾页反馈后的结果。
+- 32×32 测试累计上传 276,071,296 / 79,384,832 字节，含预热。请求计数中的未驻留比例 8.58% / 2.39%，包含等待中的重复请求。扩大页池会增加显存。没有跨项目的固定最优预算。
+- 以下是升级页包前的单项性能对照。单张 4K BC3、Forward、16×16 页池和每帧 8 页。普通版与 SVT 最终像素最大差 1/255。压缩反馈降低回读字节数，小场景的 CPU 反馈仍具竞争力。
+
+| 后端 | 方式 | CPU | GPU | 呈现 | 冷页 | 转向 | 瞬移 |
+| --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| OpenGL | SVT CPU | .202 | .120 | .129 | .622 / 1.020 | .673 / .877 | .504 / .602 |
+| OpenGL | SVT Compute | .232 | .111 | .123 | .830 / 1.168 | .649 / .821 | .470 / .622 |
+| Vulkan | SVT CPU | .351 | .091 | .091 | .998 / 1.469 | 1.071 / 1.375 | .732 / .970 |
+| Vulkan | SVT Compute | .357 | .097 | .093 | 1.008 / 1.509 | 1.020 / 1.308 | .768 / 1.007 |
+| OpenGL | RVT | .387 | .098 | .029 | .846 / 1.339 | .990 / 1.358 | .624 / .774 |
+| Vulkan | RVT | .380 | .104 | .092 | 1.210 / 1.754 | 1.626 / 2.052 | .969 / 1.271 |
+| OpenGL | 混合 | .362 | .095 | .029 | .759 / 1.051 | .845 / 1.212 | .677 / .877 |
+| Vulkan | 混合 | .385 | .102 | .094 | 1.251 / 2.031 | 1.572 / 1.902 | .924 / 1.339 |
+
+- 开启普通 Bindless 偏好后，切换三张 4K PBR 纹理。全局改变策略曾导致 Vulkan 超过 1 秒的管线重建，最终改成仅约束 VT 材质及其 GPU Scene 副本。v2 页包复测包含透明裁剪、锁页和释放。Vulkan 四次切换为 6.09 / 4.86 / 13.18 / 4.51 ms，最后彻底恢复为 6.99 ms。OpenGL 为 32.36 / 5.97 / 3.12 / 3.64 ms，最后彻底恢复为 27.40 ms。切换仍可能有长帧，应在加载阶段预热。早期首次未预热测试还出现过 64.56 / 667.79 ms，不计入移动数据。
+- `TestStreamedModel` 两后端都延迟了 66 个纹理实例，准备普通模式后归零，再次启用通过。真实地形示例中，相机近移、瞬移和区域刷新后，OpenGL 16K 实时地形写入 239 页，Vulkan 混合地形写入 210 页（v2），均无读页失败。Vulkan 退出时存在 ReflectionAllocator 的零容量直接缓冲释放警告，原版也会出现，尚未定位。
+
+## 复现步骤
+
+使用独立可写的资产副本，保留项目相对路径与 `.jme-textures.properties`。准备匹配引擎的本机 DLL 目录。运行以下命令前，设置 `$natives`、`$dds`、`$assetsCopy`。基准要求每次输出目录均不存在。脚本固定 1600×900 窗口，未开启独占全屏或离屏应用。
+
+```powershell
+.\gradlew.bat -I tools/vt/benchmark.gradle :jme3-virtual-texturing:test :jme3-examples:vtBenchmarkClasspath
+py -3 tools/vt/measure.py opengl $dds $natives --mode cpu --out build/check-gl-cpu
+py -3 tools/vt/measure.py vulkan $dds $natives --mode compute --out build/check-vk
+py -3 tools/vt/measure.py opengl $assetsCopy $natives --scene Models/Sponza/Sponza.gltf --prepare-packs --path TiledDeferredGPU --pool-side 32 --uploads 16 --out build/check-scene
+py -3 tools/vt/measure.py vulkan $assetsCopy $natives --scene Models/Sponza/Sponza.gltf --path TiledDeferredGPU --pool-side 32 --uploads 16 --out build/check-scene-vk
+```
+
+- `--mode off` 测普通纹理，`--first-use` 把首次启用计入采样。默认 Compute 路径在预热阶段已开启，测量开始时调用 `clearFinePages()`。
+- `--model PBRLighting --stack --mask --cycle --restore --bindless` 需要同目录的 `normal.dds` 与 `orm.dds`。会测试区域锁定、普通模式的 Bindless 偏好、帧边界切换和对象身份恢复。
+- `--model PBRLighting --lightmap <副本路径>` 要求 ProbeLightmapAsset 副本在 DDS 的父目录树内。`--runtime` 生成地表页，`--coarse <BC1文件>` 测试混合来源。
+- 可运行示例位于 `jme3test.texture` 包。TestVirtualTextures 的 V 暂停或恢复，B 在普通模式切换 GPU Scene 的 Bindless 偏好。TestVirtualTerrain 演示实时与混合页。TestStreamedModel 演示加载前解析与异步恢复。各入口的类注释给出了参数。
+- 本机临时证据保存在 `build/vtdiag/`。前缀 `scene`、`scene2`、`scene3` 为原版与关闭，`base-retained*`、`off-retained*` 为完整序列复用检查，`lit-off-*` 和 `early-*` 为多材质对照。`linear-*`、`tail-*`、`offset-*` 分别为三线性、加入 mip 尾部、直接计算偏移的中间版本。`final-*` 为旧包单项验收，`checked-*` 为新包切换和 Lightmap 复测。基准输出原始 CSV、RGBA、PNG 和日志。这些目录不随代码迁移。
+- 模块单测 12 项通过。含 J3O 原图键与 DDS 键双引用、延迟加载与恢复、矩形 mip、旧包与 CRC、尾部寻址和边界、共享预算与锁页、稀疏目录、四叉树瞬移等。SDK 仅做独立 javac 与 AssetVirtualTextureSmoke 的 OpenGL/AWT 图像测试，63,504 个非背景像素，平均通道差约 0.035。未构建或启动完整 SDK，尚需真实 IDE 菜单、多选、预览及切换项目的交互验收。

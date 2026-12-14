@@ -1,0 +1,25 @@
+layout(local_size_x = 64) in;
+layout(std430) buffer m_VtFeedback {
+    uvec4 phase;
+    uint requests[];
+};
+layout(std430) writeonly buffer m_VtBits {
+    uint bits[];
+};
+uniform int m_WordCount;
+
+void main() {
+    uint word = gl_GlobalInvocationID.x;
+    if (word >= uint(m_WordCount)) {
+        return;
+    }
+    if (word == 0u) {
+        phase.x = (phase.x + 1u) & 7u;
+    }
+    uint mask = 0u;
+    for (uint i = 0u; i < 32u; ++i) {
+        uint index = word * 32u + i;
+        mask |= atomicExchange(requests[index], 0u) << i;
+    }
+    bits[word] = mask;
+}

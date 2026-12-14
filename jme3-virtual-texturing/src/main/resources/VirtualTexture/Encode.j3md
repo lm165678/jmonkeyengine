@@ -1,0 +1,9 @@
+MaterialDef VT Block Encoder {
+    MaterialParameters {
+        Texture2D Page -LINEAR
+        ShaderStorageBufferObject Blocks
+    }
+    Technique {
+        ComputeShader GLSL430: VirtualTexture/Encode.comp
+    }
+}

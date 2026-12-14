@@ -1,0 +1,113 @@
+dependencies {
+    api project(':jme3-core')
+    testRuntimeOnly project(':jme3-desktop')
+}
+
+// Generate opt-in variants from the same material sources as this engine build.
+// Only redirect include chains containing the selected sampler calls.
+def common = project(':jme3-core').file('src/main/resources')
+def terrain = project(':jme3-terrain').file('src/main/resources')
+def generated = layout.buildDirectory.dir('generated/vt')
+tasks.register('vtShaders') {
+    inputs.dir(new File(common, 'Common'))
+    inputs.dir(new File(terrain, 'Common/MatDefs/Terrain'))
+    outputs.dir(generated)
+    doLast {
+        def root = generated.get().asFile
+        def slots = ['BaseColorMap', 'DiffuseMap', 'ColorMap', 'NormalMap', 'MetallicRoughnessMap',
+                     'RoughnessMap', 'MetallicMap', 'LightMap', 'GiStaticLightmap', 'EmissiveMap',
+                     'Tex1', 'Tex2', 'Tex3', 'Alpha']
+        def save = { name, source ->
+            def f = new File(root, 'VirtualTexture/' + name)
+            f.parentFile.mkdirs()
+            f.setText(source, 'UTF-8')
+        }
+        def done = [:]
+        def variant
+        variant = { String name ->
+            if (done.containsKey(name)) {
+                return done[name]
+            }
+            done[name] = name
+            def f = new File(name.startsWith('Common/MatDefs/Terrain/') ? terrain : common, name)
+            if (!f.isFile()) {
+                return name
+            }
+            def original = f.getText('UTF-8')
+            def text = original.replaceAll(/#import\s+"([^"]+)"/) { full, path ->
+                def child = variant(path)
+                return child == path ? full : '#import "' + child + '"'
+            }
+            slots.each { slot ->
+                text = text.replaceAll(/(?<!\w)texture(?:2D)?\s*\(\s*m_/ + slot + /\s*,/,
+                        'vt' + slot + '(m_' + slot + ',')
+            }
+            if (name.endsWith('.frag')) {
+                text = '#import "VirtualTexture/Sample.glsllib"\n' + text
+                if (name in ['Common/MatDefs/Light/PBRLighting.frag',
+                             'Common/MatDefs/Light/Lighting.frag', 'Common/MatDefs/Light/SPLighting.frag']) {
+                    text = '''// Avoid page requests from occluded fragments. Discard must still precede depth writes.
+#if !defined(DISCARD_ALPHA) && !defined(VT_MASKED)
+layout(early_fragment_tests) in;
+#endif
+''' + text
+                }
+            }
+            if (text != original) {
+                save(name, text)
+                done[name] = 'VirtualTexture/' + name
+            }
+            return done[name]
+        }
+        ['Light/PBRLighting','Light/Lighting','Misc/Unshaded','Terrain/Terrain'].each { path ->
+            def name = 'Common/MatDefs/' + path + '.j3md'
+            def defn = new File(path.startsWith('Terrain/') ? terrain : common, name).getText('UTF-8')
+            def params = 'MaterialParameters {\n        Texture2D VtTable -LINEAR\n        ShaderStorageBufferObject VtFeedback\n'
+            params += '        Texture2D VtIndirectPages -LINEAR\n'
+            params += '        Texture2D VtMaskedPages\n'
+            params += '        Vector4 VtStack\n'
+            slots.each { params += '        Vector4 Vt' + it + '\n' }
+            defn = defn.replaceFirst(/MaterialParameters\s*\{/, params)
+            defn = defn.replaceAll(/(VertexShader|FragmentShader)\s+(?:GLSL\d+\s*)+:\s*(\S+)/) { full, stage, file ->
+                return stage + ' GLSL430: ' + (stage == 'FragmentShader' ? variant(file) : file)
+            }
+            def defines = 'Defines {\n            VT_MASKED : VtMaskedPages\n'
+            defines += '            VT_STACK : VtStack\n'
+            slots.each { defines += '            VT_' + it + ' : Vt' + it + '\n' }
+            save(name, defn.replaceAll(/Defines\s*\{/, defines))
+        }
+        def wrappers = '''#ifdef VT_MASKED
+uniform sampler2D m_VtMaskedPages;
+#endif
+'''
+        slots.each {
+            wrappers += '#ifdef VT_' + it + '\nuniform vec4 m_Vt' + it + ';\n'
+            if (it == 'GiStaticLightmap') {
+                wrappers += '''uniform sampler2D m_VtIndirectPages;
+vec4 vtGiStaticLightmap(sampler2D resident, vec2 uv) {
+    vec2 dx = dFdx(uv);
+    vec2 dy = dFdy(uv);
+    vec4 page = vtLookup(m_VtIndirectPages, uv, m_VtGiStaticLightmap);
+    return page.a < 0.0 ? textureGrad(resident, uv, dx, dy) : page;
+}
+'''
+            } else if (it in ['ColorMap', 'BaseColorMap', 'DiffuseMap']) {
+                wrappers += """vec4 vt${it}(sampler2D imageMap, vec2 uv) {
+#ifdef VT_MASKED
+    // Depth, velocity and batched shadows may sample the ordinary mask.
+    vec3 rgb = vtLookup(m_VtMaskedPages, uv, m_Vt${it}).rgb;
+    return vec4(rgb, texture(imageMap, uv).a);
+#else
+    return vtLookup(imageMap, uv, m_Vt${it});
+#endif
+}
+"""
+            } else {
+                wrappers += 'vec4 vt'+it+'(sampler2D atlas, vec2 uv) {\n    return vtLookup(atlas, uv, m_Vt'+it+');\n}\n'
+            }
+            wrappers += '#else\n#define vt'+it+' texture\n#endif\n'
+        }
+        save('Slots.glsllib', wrappers)
+    }
+}
+sourceSets.main.resources.srcDir(tasks.named('vtShaders'))

@@ -1,0 +1,313 @@
+"""Run one 1600x900 window. Use a disposable DDS copy and an existing engine native directory."""
+import argparse
+import csv
+import hashlib
+import math
+import os
+from pathlib import Path
+import statistics
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def series(directory, name):
+    with (directory / ("render-" + name + ".csv")).open() as stream:
+        return [float(row[1]) for row in list(csv.reader(stream))[1:]]
+
+
+def summarize(directory, warmup):
+    frames = series(directory, "frame")
+    cpu = series(directory, "cpu-submit")
+    gpu = series(directory, "gpu-render")
+    if (directory / "render-present.csv").exists():
+        present = [v / 1e6 for v in series(directory, "present")[warmup:warmup + len(frames)]]
+    else:
+        present = series(directory, "window-swap")
+    if not all(len(data) == len(frames) for data in (cpu, gpu, present)):
+        raise ValueError("Incomplete timing samples")
+    print("Capture SHA256", hashlib.sha256((directory / "render.rgba").read_bytes()).hexdigest())
+    print("phase frames FPS CPU50 GPU50 present50 frame95 frame99 max_ms")
+    step = len(frames) // 3
+    for name, a, b in [("all", 0, len(frames)), ("cold", 0, step),
+                       ("turn", step, step * 2), ("teleport", step * 2, len(frames) - 65)]:
+        batch = sorted(frames[a:b])
+        p95 = batch[math.ceil(.95 * len(batch)) - 1]
+        p99 = batch[math.ceil(.99 * len(batch)) - 1]
+        times = [statistics.median(column[a:b]) for column in (cpu, gpu, present)]
+        print(name, len(batch), round(1000 / statistics.mean(batch), 2),
+              *(round(v, 4) for v in times + [p95, p99, max(batch)]))
+
+
+def change(text, before, after):
+    if text.count(before) != 1:
+        raise RuntimeError("Benchmark source changed at " + before)
+    return text.replace(before, after)
+
+
+def prepare(directory, scene):
+    # Compile an isolated copy. No hooks or timing branches in the shipped renderer.
+    job = (ROOT / "tools/rgi/RgiSceneBenchmark.java").read_text(encoding="utf-8")
+    job = change(job, "private int frame;", """private int frame;
+    private com.jme3.vt.VirtualTextures vt;
+    private com.jme3.vt.VirtualTextures.Region region;
+    private com.jme3.vt.RuntimePages pages;
+    private Spatial modelRoot;
+    private com.jme3.vt.TextureCatalog catalog;
+    private com.jme3.scene.Geometry surface;
+    private com.jme3.material.Material original;""")
+    job = change(job, 'Spatial scene = assetManager.loadModel(System.getProperty("scene", "Scenes/TestScene8.j3o"));',
+                 """surface = jme3test.texture.TestVirtualTextures.fixture(assetManager, Path.of(System.getProperty("dds")));
+        Spatial scene = surface;
+        original = surface.getMaterial();
+        String lightKey = System.getProperty("lightKey");
+        if (lightKey != null) {
+            try {
+                var path = Path.of(System.getProperty("assetRoot")).resolve(lightKey);
+                var asset = new com.jme3.export.binary.BinaryImporter().load(path.toFile());
+                var light = com.jme3.environment.gi.ProbeLightmapAsset.fromSaved(asset);
+                var mesh = surface.getMesh();
+                var uv = (java.nio.FloatBuffer) mesh.getBuffer(com.jme3.scene.VertexBuffer.Type.TexCoord).getData();
+                mesh.setBuffer(com.jme3.scene.VertexBuffer.Type.TexCoord2, 2, uv.duplicate());
+                surface.setMobility(com.jme3.scene.Mobility.Static);
+                surface.updateGeometricState();
+                surface.addControl(new com.jme3.environment.gi.ProbeLightmapControl(
+                        lightKey, surface.getWorldTransform(), 100f));
+                surface.setResidentProbeLightmap(light.getTexture(), light.hasSkyBand());
+            } catch (java.io.IOException error) {
+                throw new IllegalStateException(error);
+            }
+        }
+        if (Boolean.getBoolean("mask")) {
+            original.setFloat("AlphaDiscardThreshold", .25f);
+        }""")
+    start = "int motionFrame = wallWarmupDone ? frame : wallWarmupFrames;"
+    job = change(job, start, start + """
+        int n = frame - WARMUP;
+        boolean warm = Boolean.getBoolean("prewarm");
+        if (n == 1 && vt != null && warm) {
+            vt.clearFinePages();
+        }
+        if ((n == 1 || warm) && vt == null && Boolean.getBoolean("enable")) {
+            vt = new com.jme3.vt.VirtualTextures(assetManager, Integer.getInteger("poolSide"),
+                    Integer.getInteger("uploads"), Boolean.getBoolean("compute"));
+            if (warm) {
+                vt.warmFallback(Math.min(8, WARMUP));
+            }
+            try {
+                if (Boolean.getBoolean("runtime")) {
+                    var source = new com.jme3.scene.Geometry("Live surface", new com.jme3.scene.shape.Quad(32, 32));
+                    source.setLocalTranslation(-16, 0, 16);
+                    source.rotate(-com.jme3.math.FastMath.HALF_PI, 0, 0);
+                    source.setMaterial(original);
+                    source.updateGeometricState();
+                    String coarse = System.getProperty("coarse");
+                    pages = coarse == null ? com.jme3.vt.RuntimePages.terrain(4096, source, 32, 12)
+                            : new com.jme3.vt.RuntimePages(com.jme3.vt.PagePack.open(Path.of(coarse)), 2,
+                                    com.jme3.vt.RuntimePages.topDown(source, 32, 12));
+                    vt.bind(surface, "ColorMap", pages, com.jme3.texture.image.ColorSpace.Linear);
+                } else {
+                    vt.discover(modelRoot == null ? surface : modelRoot, catalog != null ? catalog
+                            : new com.jme3.vt.TextureCatalog(Path.of(System.getProperty("assetRoot"))));
+                }
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            vt.attach(viewPort);
+        }
+        if (pages != null && n == SAMPLES / 2) {
+            vt.invalidate(pages, .4f, .4f, .55f, .55f);
+        }
+        if (vt != null && Boolean.getBoolean("cycle")) {
+            if (n == 30) {
+                region = vt.prefetch(surface, 1, .4f, .4f, .6f, .6f);
+            }
+            if (n == 95) {
+                region.capture(() -> System.out.println("VT capture ready " + vt.statistics()));
+                region.close();
+            }
+            if (n == 100 || n == 160) {
+                vt.park();
+                if (renderManager.isGpuSceneBindlessEnabled() != Boolean.getBoolean("gpuSceneBindless")) {
+                    throw new AssertionError("Ordinary binding policy not restored");
+                }
+                if (surface.getMaterial() != original || viewPort.getProcessors().contains(vt)) {
+                    throw new AssertionError("Session still bound when parked");
+                }
+            }
+            if (n == 130 || n == 190) {
+                vt.resume();
+                if (surface.getMaterial() == original || surface.getMaterial().isBindlessTextures()
+                        || renderManager.isGpuSceneBindlessEnabled() != Boolean.getBoolean("gpuSceneBindless")) {
+                    throw new AssertionError("Failed to resume");
+                }
+            }
+        }
+        if (vt != null && (n == 50 || n == SAMPLES / 3 || n == SAMPLES * 2 / 3 || n == SAMPLES)) {
+            System.out.println("VT " + n + " " + vt.statistics());
+            if (n == SAMPLES && (!vt.isActive() || vt.uploadedPages() == 0)) {
+                throw new IllegalStateException("No active VT pages");
+            }
+            if (n == SAMPLES && (vt.failedPages() != 0
+                    || (System.getProperty("lightKey") != null && vt.streamedLightmaps() != 1))) {
+                throw new AssertionError(vt.statistics());
+            }
+            if (n == SAMPLES && Boolean.getBoolean("restore")) {
+                viewPort.removeProcessor(vt);
+                if (surface.getMaterial() != original
+                        || renderManager.isGpuSceneBindlessEnabled() != Boolean.getBoolean("gpuSceneBindless")) {
+                    throw new AssertionError("Original material lost");
+                }
+            }
+        }
+        float angle = n > SAMPLES / 3 && n <= SAMPLES * 2 / 3 ? (float) Math.sin(n * .27) * 1.03f : 0f;
+        float offset = n > SAMPLES * 2 / 3 && n < SAMPLES - 65 ? ((n / 9) % 4 - 1.5f) * 7f : 0f;
+        cam.setLocation(new com.jme3.math.Vector3f(offset, 0, 6));
+        cam.lookAtDirection(new com.jme3.math.Vector3f((float) Math.sin(angle), 0,
+                -(float) Math.cos(angle)), com.jme3.math.Vector3f.UNIT_Y);""")
+    job = change(job, "RgiSceneBenchmark app = new RgiSceneBenchmark();", """
+        if (Boolean.getBoolean("enable") && !Boolean.getBoolean("runtime") && System.getProperty("modelKey") == null) {
+            jme3test.texture.TestVirtualTextures.prepare(Path.of(System.getProperty("dds")));
+            if (System.getProperty("lightKey") != null) {
+                com.jme3.vt.PagePack.build(Path.of(System.getProperty("assetRoot")).resolve(System.getProperty("lightKey")));
+            }
+        }
+        if (System.getProperty("coarse") != null) {
+            com.jme3.vt.PagePack.build(Path.of(System.getProperty("coarse")));
+        }
+        RgiSceneBenchmark app = new RgiSceneBenchmark();""")
+    if scene:
+        start = job.index('surface = jme3test.texture.TestVirtualTextures.fixture')
+        end = job.index('if (Boolean.getBoolean("diagnosticDisableAlphaDiscard"))', start)
+        job = job[:start] + """Spatial scene = assetManager.loadModel(System.getProperty("modelKey"));
+        modelRoot = scene;
+        for (int sign : new int[]{-1, 1}) {
+            var direction = new com.jme3.math.Vector3f(1, -.65f, sign).normalizeLocal();
+            var fill = new com.jme3.light.DirectionalLight(direction);
+            fill.setColor(com.jme3.math.ColorRGBA.White.mult(4f));
+            scene.addLight(fill);
+        }
+        scene.addLight(new com.jme3.light.AmbientLight(com.jme3.math.ColorRGBA.White.mult(.35f)));
+        renderManager.getShadowManager(viewPort).setEnabled(false);
+        if (Boolean.getBoolean("enable")) {
+            try {
+                catalog = new com.jme3.vt.TextureCatalog(Path.of(System.getProperty("assetRoot")));
+                if (Boolean.getBoolean("preparePacks")) {
+                    for (var file : catalog.collect(scene)) {
+                        com.jme3.vt.PagePack.build(file);
+                    }
+                }
+            } catch (java.io.IOException error) {
+                throw new IllegalStateException(error);
+            }
+        }
+        """ + job[end:]
+        # A Y-up atrium, traversed along its long X axis.
+        start = job.index('cam.setLocation(new com.jme3.math.Vector3f(offset, 0, 6))')
+        end = job.index('com.jme3.math.Vector3f.UNIT_Y);', start) + len('com.jme3.math.Vector3f.UNIT_Y);')
+        job = job[:start] + """cam.setLocation(new com.jme3.math.Vector3f(
+                offset == 0 ? -7 : offset, 1.7f, .35f));
+        float heading = offset > 0 ? com.jme3.math.FastMath.PI + angle : angle;
+        cam.lookAtDirection(new com.jme3.math.Vector3f((float) Math.cos(heading), .08f,
+                (float) Math.sin(heading)), com.jme3.math.Vector3f.UNIT_Y);""" + job[end:]
+    (directory / "RgiSceneBenchmark.java").write_text(job, encoding="utf-8")
+    swap = (ROOT / "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanSwapchain.java").read_text(encoding="utf-8")
+    call = "int result = vkQueuePresentKHR(queue, present);"
+    swap = change(swap, call, "long startNanos = System.nanoTime();\n            " + call +
+                  "\n            VtPresentTime.record(System.nanoTime() - startNanos);")
+    swap += """
+final class VtPresentTime {
+    private static final long[] times = new long[Integer.getInteger("warmup") + Integer.getInteger("samples") + 64];
+    private static int n;
+    static {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try (java.io.PrintWriter out = new java.io.PrintWriter(System.getProperty("output") + "-present.csv")) {
+                out.println("index,ns");
+                for (int i = 0; i < n; i++) {
+                    out.println(i + "," + times[i]);
+                }
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }));
+    }
+
+    static void record(long elapsed) {
+        times[n++] = elapsed;
+    }
+}
+"""
+    (directory / "VulkanSwapchain.java").write_text(swap, encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("backend", choices=["opengl", "vulkan"])
+    parser.add_argument("dds", type=Path, help="DDS copy or a disposable Assets directory when using --scene")
+    parser.add_argument("--scene", help="Model key for the Y-up atrium workload, e.g. Models/Sponza/Sponza.gltf")
+    parser.add_argument("--pool-side", type=int, default=16)
+    parser.add_argument("--uploads", type=int, default=8)
+    parser.add_argument("--prepare-packs", action="store_true", help="Build referenced packs during scene setup")
+    parser.add_argument("natives", type=Path)
+    parser.add_argument("--mode", choices=["off", "cpu", "compute"], default="compute")
+    parser.add_argument("--model", default="Unshaded", choices=["Unshaded", "PBRLighting", "Lighting"])
+    parser.add_argument("--path", default="Forward")
+    parser.add_argument("--first-use", action="store_true")
+    parser.add_argument("--mask", action="store_true")
+    parser.add_argument("--restore", action="store_true")
+    parser.add_argument("--cycle", action="store_true")
+    parser.add_argument("--bindless", action="store_true", help="Request bindless on the ordinary path")
+    parser.add_argument("--stack", action="store_true")
+    parser.add_argument("--runtime", action="store_true")
+    parser.add_argument("--coarse", type=Path)
+    parser.add_argument("--lightmap", type=Path, help="Local ProbeLightmapAsset copy under the DDS directory")
+    parser.add_argument("--warmup", type=int, default=600)
+    parser.add_argument("--samples", type=int, default=2400)
+    parser.add_argument("--cp", type=Path, default=ROOT / "build/vt-benchmark/classpath.txt")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    if args.scene and (args.stack or args.runtime or args.coarse or args.lightmap or args.cycle
+                       or args.restore or args.mask or not args.dds.is_dir()):
+        parser.error("--scene requires an Assets directory and no quad-specific options")
+    if args.prepare_packs and not args.scene:
+        parser.error("--prepare-packs requires --scene")
+    if args.stack and args.model != "PBRLighting":
+        parser.error("--stack needs --model PBRLighting, normal.dds and orm.dds")
+    if (args.runtime or args.coarse) and args.model != "Unshaded":
+        parser.error("The runtime fixture uses Unshaded")
+    if args.lightmap and args.model != "PBRLighting":
+        parser.error("--lightmap needs --model PBRLighting")
+    if args.samples < 300 or args.warmup < 1:
+        parser.error("Use at least 300 samples and one warmup frame")
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    prepare(out, args.scene)
+    cp = str(out) + os.pathsep + args.cp.read_text(encoding="utf-8").strip()
+    subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "-cp", cp, "-d", str(out),
+                    str(out / "RgiSceneBenchmark.java"), str(out / "VulkanSwapchain.java")], check=True, cwd=ROOT)
+    options = dict(display=True, fullscreen=False, width=1600, height=900, gpuSceneBindless=args.bindless,
+                   backend=args.backend, nativeFolder=args.natives.resolve(), dds=args.dds.resolve(),
+                   assetRoot=args.dds.resolve().parent, output=out / "render", samples=args.samples,
+                   warmup=args.warmup, path=args.path, model=args.model, mask=args.mask, restore=args.restore,
+                   poolSide=args.pool_side, uploads=args.uploads,
+                   windowTiming=args.backend == "opengl", enable=args.mode != "off", compute=args.mode == "compute",
+                   prewarm=not args.first_use, cycle=args.cycle, stack=args.stack,
+                   runtime=args.runtime or args.coarse is not None)
+    if args.scene:
+        options.update(assetRoot=args.dds.resolve(), modelKey=args.scene, preparePacks=args.prepare_packs)
+    if args.coarse:
+        options["coarse"] = args.coarse.resolve()
+    if args.lightmap:
+        options["lightKey"] = args.lightmap.resolve().relative_to(args.dds.resolve().parent).as_posix()
+    flags = [f"-D{k}={str(v).lower() if isinstance(v, bool) else v}" for k, v in options.items()]
+    command = ["java", "--enable-native-access=ALL-UNNAMED", "-Xms1g", "-Xmx4g", *flags,
+               "-cp", cp, "jme3tools.rgi.RgiSceneBenchmark"]
+    with (out / "log.txt").open("w") as log:
+        result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise SystemExit(f"Renderer exited with {result.returncode}. See {out / 'log.txt'}")
+    summarize(out, args.warmup)
+
+
+if __name__ == "__main__":
+    main()

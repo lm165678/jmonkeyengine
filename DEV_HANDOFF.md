@@ -1,3 +1,30 @@
+## 2026-12-14 Optional virtual texturing
+
+Pair the engine changes based on `eeb90a6b69b7` with the SDK changes based on
+`0a2faed44991`. See [implementation, usage, measured results and remaining checks](docs/virtual-texturing/VT_IMPLEMENTATION.md).
+The module is opt-in. StreamedModel loads a file-backed model with deferred
+ordinary textures. VirtualTextures.discover keeps existing material objects
+for restoration. Use TestVirtualTextures, TestStreamedModel and
+TestVirtualTerrain in jme3test.texture. The only driver extensions are
+aligned BC region uploads. Vulkan draw recording and reuse are unchanged.
+
+Page format v2 packs authored BC mips below the last regular tile into one
+pinned page. A v1 file still opens and upgrades on the next explicit build.
+The VT lighting shaders use early depth tests outside the discard and
+masked variants. The ordinary shaders are unchanged.
+
+Windows RTX 5080, 1600×900 window. Twelve unit tests passed. TestScene6 median
+throughput changed by -1.11 FPS on GL and +1.47 on Vulkan with VT off.
+Individual runs varied more. The retained sequence test had identical hit
+and capture counts. Its linked Sponza lightmaps were stale, so a separate
+RGBA16F receiver fixture verified UV2 sampling. The Sponza glTF copy had
+69 DDS files and 103 geometries. Enabled streaming has measurable cost and
+remaining localized differences. Six-face repeatability, terrain edits,
+hybrid pages and restoration were checked on both APIs. Keep first-use
+stalls, GL switching spikes, Vulkan allocator warnings, disk-cold traces,
+large-world baking and the full SDK UI on the validation list.
+No SDK build, export or launch performed.
+
 ## 2026-12-14 Vulkan queue experiment proposed
 
 The [backlog](代办.md) records a possible overlap of shadow and GBuffer

@@ -1,0 +1,230 @@
+package jme3test.texture;
+
+import com.jme3.app.SimpleApplication;
+import com.jme3.asset.AssetManager;
+import com.jme3.asset.TextureKey;
+import com.jme3.asset.plugins.FileLocator;
+import com.jme3.environment.baker.IBLGLEnvBakerLight;
+import com.jme3.input.KeyInput;
+import com.jme3.input.controls.ActionListener;
+import com.jme3.input.controls.KeyTrigger;
+import com.jme3.light.DirectionalLight;
+import com.jme3.material.Material;
+import com.jme3.material.RenderState;
+import com.jme3.math.Vector3f;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.shape.Box;
+import com.jme3.scene.shape.Quad;
+import com.jme3.system.AppSettings;
+import com.jme3.texture.Texture;
+import com.jme3.texture.Image;
+import com.jme3.vt.PagePack;
+import com.jme3.vt.TextureCatalog;
+import com.jme3.vt.VirtualTextures;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+
+/**
+ * Desktop GL 4.3 or Vulkan with SSBOs, asynchronous buffer transfers and BC
+ * sampling. Use a power-of-two 2D DDS with supplied mips. V restores the
+ * ordinary material or resumes the warmed VT session. B toggles the GPU Scene
+ * bindless policy while parked. WASD and mouse navigate.
+ * Run from an examples runtime classpath:
+ * <pre>{@code
+ * java -Dverify=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
+ * }</pre>
+ * The verification run stops after 240 frames and prints residency statistics.
+ * Add -DverifyCapture=true with the default Unshaded fixture and a nonuniform
+ * 4K DDS to compare two six-face environment bakes using frozen residency.
+ * Set -Dcompute=false for CPU feedback, -Dmodel=PBRLighting for PBR.
+ * Add -Dstack=true to include normal.dds and orm.dds from the same directory.
+ * -Dvulkan=true selects the Vulkan desktop renderer.
+ */
+public final class TestVirtualTextures extends SimpleApplication {
+    private static final Path DDS = Paths.get(System.getProperty("dds", "road.dds")).toAbsolutePath();
+    private Geometry ground;
+    private VirtualTextures vt;
+    private boolean parked;
+    private VirtualTextures.Region capture;
+    private int frames;
+
+    public static void main(String[] args) throws IOException {
+        // 第一步：离线生成页包。重复执行时复用有效文件。
+        prepare(DDS);
+        TestVirtualTextures app = new TestVirtualTextures();
+        AppSettings settings = new AppSettings(true);
+        settings.setResolution(1600, 900);
+        settings.setWindowSize(1600, 900);
+        settings.setFullscreen(false);
+        settings.setGpuSceneEnabled(true);
+        settings.setAudioRenderer(null);
+        settings.setRenderer(Boolean.getBoolean("vulkan") ? "Vulkan-1.0" : AppSettings.LWJGL_OPENGL43);
+        app.setSettings(settings);
+        app.setShowSettings(false);
+        app.start();
+    }
+
+    /** Build the test material's input packs outside the timed interval. */
+    public static void prepare(Path file) throws IOException {
+        PagePack.build(file);
+        if (Boolean.getBoolean("stack")) {
+            PagePack.build(file.resolveSibling("normal.dds"));
+            PagePack.build(file.resolveSibling("orm.dds"));
+        }
+    }
+
+    /** Create a normal, restorable material, also used by the benchmark. */
+    public static Geometry fixture(AssetManager assets, Path file) {
+        assets.registerLocator(file.getParent().toString(), FileLocator.class);
+        String model = System.getProperty("model", "Unshaded");
+        String path = model.equals("Unshaded") ? "Misc/" : "Light/";
+        Material material = new Material(assets, "Common/MatDefs/" + path + model + ".j3md");
+        Texture texture = assets.loadTexture(new TextureKey(file.getFileName().toString(), false));
+        texture.setWrap(Texture.WrapMode.Repeat);
+        String slot = model.equals("Unshaded") ? "ColorMap" : model.equals("Lighting") ? "DiffuseMap" : "BaseColorMap";
+        material.setTexture(slot, texture);
+        Geometry quad = new Geometry("Streaming surface", new Quad(32, 32));
+        quad.setMaterial(material);
+        if (Boolean.getBoolean("stack")) {
+            Texture normal = assets.loadTexture(new TextureKey("normal.dds", false));
+            Texture packed = assets.loadTexture(new TextureKey("orm.dds", false));
+            normal.setWrap(Texture.WrapMode.Repeat);
+            packed.setWrap(Texture.WrapMode.Repeat);
+            material.setTexture("NormalMap", normal);
+            material.setTexture("MetallicRoughnessMap", packed);
+            com.jme3.util.mikktspace.MikktspaceTangentGenerator.generate(quad);
+        }
+        quad.setLocalTranslation(-16, -16, 0);
+        quad.addLight(new DirectionalLight(new Vector3f(0, 0, -1)));
+        return quad;
+    }
+
+    @Override
+    public void simpleInitApp() {
+        // 第二步：先创建普通材质。VT 只管理本视口的预览副本。
+        ground = fixture(assetManager, DDS);
+        rootNode.attachChild(ground);
+        cam.setLocation(new Vector3f(0, 0, 6));
+        cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
+        flyCam.setMoveSpeed(10);
+        toggle();
+        inputManager.addMapping("VT", new KeyTrigger(KeyInput.KEY_V));
+        inputManager.addMapping("OrdinaryBindings", new KeyTrigger(KeyInput.KEY_B));
+        inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
+            if (pressed && parked) {
+                renderManager.setGpuSceneBindlessEnabled(!renderManager.isGpuSceneBindlessEnabled());
+            }
+        }, "OrdinaryBindings");
+        inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
+            if (pressed && vt != null && vt.isInitialized()) {
+                toggle();
+            }
+        }, "VT");
+    }
+
+    private void toggle() {
+        if (vt == null) {
+            // 第三步：启用流送，给每帧设置上传上限。
+            vt = new VirtualTextures(assetManager, 16, 8, Boolean.parseBoolean(System.getProperty("compute", "true")));
+            try {
+                vt.discover(ground, new TextureCatalog(DDS.getParent()));
+            } catch (IOException e) {
+                vt.close();
+                throw new IllegalStateException(e);
+            }
+            // 第四步：先预热普通材质，减少首次切回时的管线编译。
+            vt.warmFallback(8);
+            vt.attach(viewPort);
+        } else if (parked) {
+            vt.resume();
+            parked = false;
+        } else {
+            // 第五步：在帧边界临时恢复原材质，保留已经上传的页。
+            vt.park();
+            parked = true;
+        }
+    }
+
+    @Override
+    public void simpleUpdate(float tpf) {
+        if (!Boolean.getBoolean("verify")) {
+            return;
+        }
+        frames++;
+        if (Boolean.getBoolean("verifyCapture")) {
+            if (frames == 60) {
+                // 预取六面共用的纹理范围。在后续帧检查驻留，不等待磁盘。
+                capture = vt.prefetch(ground, 3, 0, 0, 1, 1);
+            }
+            if (capture != null && capture.isReady()) {
+                try (VirtualTextures.Region lock = capture) {
+                    lock.capture(this::verifyBakes);
+                }
+                capture = null;
+            }
+        }
+        if (frames == 240) {
+            System.out.println(vt.statistics());
+            boolean valid = capture == null && vt.isActive() && vt.uploadedPages() > 0 && vt.failedPages() == 0;
+            vt.close();
+            stop();
+            if (!valid) {
+                throw new IllegalStateException("No VT pages loaded");
+            }
+        }
+    }
+
+    private void verifyBakes() {
+        // 两次实际捕获都使用同一份锁定页表。仅验收时读取六面像素。
+        var chamber = new Geometry("Capture chamber", new Box(2, 2, 2));
+        chamber.setMaterial(ground.getMaterial().clone());
+        chamber.getMaterial().getAdditionalRenderState().setFaceCullMode(RenderState.FaceCullMode.Off);
+        long uploads = vt.uploadedPages();
+        int[] first = bakeFaces(chamber);
+        int[] second = bakeFaces(chamber);
+        if (!Arrays.equals(first, second) || uploads != vt.uploadedPages()) {
+            throw new AssertionError("Residency or cube face data changed between bakes");
+        }
+        System.out.println("VT_CAPTURE_PASS " + Arrays.toString(first));
+    }
+
+    private int[] bakeFaces(Geometry chamber) {
+        var baker = new IBLGLEnvBakerLight(renderManager, assetManager,
+                Image.Format.RGBA16F, Image.Format.Depth, 128, 128);
+        baker.setTexturePulling(true);
+        try {
+            baker.bakeEnvironment(chamber, Vector3f.ZERO, .1f, 20f, null);
+            int[] checksums = new int[6];
+            for (int face = 0; face < checksums.length; face++) {
+                ByteBuffer data = baker.getEnvMap().getImage().getData(face).duplicate();
+                if (data.remaining() != 128 * 128 * 8) {
+                    throw new AssertionError("Incomplete face " + face);
+                }
+                int offset = 8;
+                while (offset < data.limit() && data.getLong(offset) == data.getLong(0)) {
+                    offset += 8;
+                }
+                if (offset >= data.limit()) {
+                    throw new AssertionError("Empty or uniform face " + face);
+                }
+                checksums[face] = data.hashCode();
+            }
+            return checksums;
+        } finally {
+            baker.clean();
+            baker.getEnvMap().getImage().dispose();
+        }
+    }
+
+    @Override
+    public void destroy() {
+        // 第六步：释放常驻资源，包括临时关闭期间保留的页池。
+        if (vt != null) {
+            vt.close();
+        }
+        super.destroy();
+    }
+}

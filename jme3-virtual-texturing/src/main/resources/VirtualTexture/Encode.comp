@@ -1,0 +1,46 @@
+// One invocation encodes a 4x4 opaque BC1 block, little-endian endpoints.
+layout(local_size_x = 8, local_size_y = 8) in;
+uniform sampler2D m_Page;
+layout(std430) writeonly buffer m_Blocks {
+    uvec2 blocks[];
+};
+
+uint vt565(vec3 rgb) {
+    uvec3 q = uvec3(round(clamp(rgb, 0.0, 1.0) * vec3(31, 63, 31)));
+    return (q.r << 11) | (q.g << 5) | q.b;
+}
+
+vec3 vtRGB(uint q) {
+    return vec3(q >> 11, (q >> 5) & 63u, q & 31u) / vec3(31, 63, 31);
+}
+
+void main() {
+    uvec2 p = gl_GlobalInvocationID.xy;
+    if (any(greaterThanEqual(p, uvec2(34)))) {
+        return;
+    }
+    vec3 colors[16];
+    vec3 lo = vec3(1);
+    vec3 hi = vec3(0);
+    for (int i = 0; i < 16; ++i) {
+        colors[i] = texelFetch(m_Page, ivec2(p) * 4 + ivec2(i % 4, i / 4), 0).rgb;
+        lo = min(lo, colors[i]);
+        hi = max(hi, colors[i]);
+    }
+    uint a = vt565(hi);
+    uint b = vt565(lo);
+    if (a == b) {
+        a = min(65535u, b + 1u);
+        b = a - 1u;
+    }
+    vec3 start = vtRGB(a);
+    vec3 axis = vtRGB(b) - start;
+    float inv = 3.0 / dot(axis, axis);
+    uint indices = 0u;
+    for (uint i = 0u; i < 16u; ++i) {
+        uint j = uint(round(clamp(dot(colors[i] - start, axis) * inv, 0.0, 3.0)));
+        uint code = j == 0u ? 0u : (j == 3u ? 1u : j + 1u);
+        indices |= code << (i * 2u);
+    }
+    blocks[p.y * 34u + p.x] = uvec2(a | (b << 16u), indices);
+}

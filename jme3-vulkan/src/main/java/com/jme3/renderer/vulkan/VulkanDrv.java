@@ -558,7 +558,8 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
      * Texture import supports 8-bit RGB/BGR and RGBA channel layouts for 2D,
      * cube and 2D-array textures, supplied mip chains and native mip generation.
      * BC1..7 storage requires the native BC feature and supplied compressed mips;
-     * compressed region updates and runtime BC mip encoding are not implemented.
+     * Region updates accept complete block-aligned BC tiles. Runtime BC mip
+     * encoding is not implemented.
      * Repeated CPU buffer uploads may be omitted when their bytes are unchanged.
      * A device-local CPU mirror is limited to 256 KiB per imported buffer and
      * 8 MiB total; other buffers use the ordinary upload path. Possible shader
@@ -3952,6 +3953,17 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
             int sourceX, int sourceY, int width, int height) {
         outsidePass();
         Sampled image = own(resource, Sampled.class);
+        if (source.texelBytes == 0) {
+            if (image.viewType != VK_IMAGE_VIEW_TYPE_2D || source.levels != 1
+                    || (source.nativeFormat(false) != image.format && source.nativeFormat(true) != image.format)
+                    || sourceX != 0 || sourceY != 0 || width != source.width || height != source.height
+                    || x < 0 || y < 0 || ((x | y | width | height) & 3) != 0
+                    || x > image.width - width || y > image.height - height) {
+                throw new IllegalArgumentException("Expected a complete, compatible, block-aligned 2D BC tile");
+            }
+            updateImageRegion(image, x, y, 0, width, height, 1, 0, source.bytes.duplicate());
+            return;
+        }
         if (image.viewType != VK_IMAGE_VIEW_TYPE_2D || source.volume || source.texelBytes == 0
                 || source.nativeFormat(image.format == VK_FORMAT_R8G8B8A8_SRGB) != image.format) {
             throw new UnsupportedOperationException("Region upload requires compatible 2D image storage");

@@ -1,0 +1,588 @@
+package com.jme3.vt;
+
+import com.jme3.asset.AssetManager;
+import com.jme3.renderer.BufferReadback;
+import com.jme3.renderer.Caps;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.Renderer;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
+import com.jme3.texture.Texture2D;
+import com.jme3.texture.image.ColorSpace;
+import com.jme3.util.BufferUtils;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/** Render-thread ownership of all residency state. Workers own only their scratch page. */
+final class PageCache {
+    private static final Logger LOG = Logger.getLogger(PageCache.class.getName());
+    private static final int EDGE = PageLayout.STRIDE;
+
+    static final class Pool {
+        final Texture2D texture;
+        final ColorSpace space;
+        private final ArrayDeque<Slot> empty = new ArrayDeque<>();
+        private Slot oldest;
+        private Slot newest;
+        final int side;
+        int roots;
+        int locked;
+
+        Pool(PageLayout layout, ColorSpace space, int side) {
+            this.side = side;
+            this.space = space;
+            for (int i = 0; i < side * side; i++) {
+                empty.addLast(new Slot(this, i));
+            }
+            int size = side * EDGE;
+            texture = new Texture2D(new Image(layout.format, size, size,
+                    BufferUtils.createByteBuffer(Math.multiplyExact(layout.bytes, side * side)), space));
+            texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
+            texture.setMagFilter(Texture.MagFilter.Bilinear);
+        }
+
+        // Only evictable pages are linked. A saturated pool must not scan
+        // every physical slot for every visible miss.
+        Slot victim(long frame, boolean priority) {
+            if (!empty.isEmpty()) {
+                return empty.peekFirst();
+            }
+            // Give thin geometry one full feedback cycle before eviction.
+            return oldest != null && (priority || oldest.used < frame - 8) ? oldest : null;
+        }
+
+        void unlink(Slot slot) {
+            if (slot.prev != null) {
+                slot.prev.next = slot.next;
+            } else if (oldest == slot) {
+                oldest = slot.next;
+            }
+            if (slot.next != null) {
+                slot.next.prev = slot.prev;
+            } else if (newest == slot) {
+                newest = slot.prev;
+            }
+            slot.prev = null;
+            slot.next = null;
+        }
+
+        void touch(Slot slot, long frame) {
+            slot.used = frame;
+            if (newest == slot) {
+                return;
+            }
+            unlink(slot);
+            slot.prev = newest;
+            if (newest == null) {
+                oldest = slot;
+            } else {
+                newest.next = slot;
+            }
+            newest = slot;
+        }
+    }
+
+    private static final class Slot {
+        final Pool pool;
+        final int index;
+        Slot prev;
+        Slot next;
+        int page = -1;
+        long used;
+        boolean pinned;
+
+        Slot(Pool pool, int index) {
+            this.pool = pool;
+            this.index = index;
+        }
+    }
+
+    static final class Asset {
+        final PageSource source;
+        final PageLayout layout;
+        final Pool pool;
+        final int base;
+        final int root;
+        TerrainFocus terrain;
+
+        Asset(PageSource source, Pool pool, int base) {
+            this.source = source;
+            this.layout = source.layout();
+            this.pool = pool;
+            this.base = base;
+            this.root = source instanceof PagePack && ((PagePack) source).storedLevels < layout.levels
+                    ? -1 : base + layout.count - 1;
+        }
+    }
+
+    private static final class Job {
+        final Asset asset;
+        final int id;
+        final ByteBuffer buffer;
+        Exception error;
+        boolean cancelled;
+        BufferReadback transfer;
+
+        Job(Asset asset, int id, ByteBuffer buffer) {
+            this.asset = asset;
+            this.id = id;
+            this.buffer = buffer;
+        }
+    }
+
+    private final int side;
+    private final int budget;
+    private final Map<String, Pool> pools = new HashMap<>();
+    private final TreeMap<Integer, Asset> assets = new TreeMap<>();
+    private final Map<List<Asset>, Integer> stackOffsets = new HashMap<>();
+    private final TreeMap<Integer, Asset[]> stacks = new TreeMap<>();
+    private int firstStack = Integer.MAX_VALUE;
+    private final Map<Integer, Slot> resident = new HashMap<>();
+    private final Map<Integer, Job> pending = new HashMap<>();
+    private final Map<Integer, Integer> locked = new HashMap<>();
+    private final Set<Integer> failed = new HashSet<>();
+    private final ArrayDeque<ByteBuffer> scratch = new ArrayDeque<>();
+    private final ConcurrentLinkedQueue<Job> ready = new ConcurrentLinkedQueue<>();
+    private final ExecutorService io = Executors.newFixedThreadPool(2, task -> {
+        Thread thread = new Thread(task, "VT page reader");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private int largest;
+    private long frame;
+    private int roots;
+    private final ArrayDeque<Job> draws = new ArrayDeque<>();
+    private final ArrayDeque<Job> encoding = new ArrayDeque<>();
+    int pages;
+    long uploaded;
+    long transferred;
+    long misses;
+    long requests;
+    long allocated;
+    PageTable table;
+
+    PageCache(int side, int budget) {
+        if (side < 2 || side > 64 || budget < 1 || budget > 128) {
+            throw new IllegalArgumentException("Invalid VT pool or upload budget");
+        }
+        this.side = side;
+        this.budget = budget;
+    }
+
+    Asset register(PageSource source, ColorSpace space) {
+        if (!stacks.isEmpty()) {
+            throw new IllegalStateException("Cannot register a VT asset after creating stacks");
+        }
+        PageLayout layout = source.layout();
+        String key = layout.format + "/" + space;
+        long size = (long) layout.bytes * side * side;
+        if (pages + layout.count > (1 << 24) || !pools.containsKey(key) && allocated + size > (256L << 20)) {
+            throw new IllegalStateException("Exceeded VT page or memory budget");
+        }
+        Pool pool = pools.computeIfAbsent(key, k -> {
+            allocated += size;
+            return new Pool(layout, space, side);
+        });
+        if (pool.roots >= side * side - 1) {
+            throw new IllegalStateException("VT pool too small for pinned pages");
+        }
+        Asset asset = new Asset(source, pool, pages);
+        if (asset.root < 0) {
+            roots++;
+        } else {
+            pool.roots++;
+        }
+        assets.put(pages, asset);
+        pages += layout.count;
+        largest = Math.max(layout.bytes, largest);
+        return asset;
+    }
+
+    // Reserve feedback addresses, not extra pool slots. Identical sets of
+    // layers reuse both page assets and feedback IDs across material instances.
+    int stack(List<Asset> layers) {
+        Integer existing = stackOffsets.get(layers);
+        if (existing != null) {
+            return existing;
+        }
+        int count = layers.get(0).layout.count;
+        if (pages + count > (1 << 24)) {
+            return -1;
+        }
+        int base = pages;
+        firstStack = Math.min(firstStack, base);
+        stackOffsets.put(List.copyOf(layers), base);
+        stacks.put(base, layers.toArray(new Asset[0]));
+        pages += count;
+        return base;
+    }
+
+    void start() {
+        table = new PageTable(pages, side * side * pools.size());
+        for (int i = 0; i < budget * 3; i++) {
+            scratch.add(BufferUtils.createByteBuffer(largest + 4));
+        }
+    }
+
+    boolean ready() {
+        return roots == assets.size();
+    }
+
+    Asset at(int base) {
+        return assets.get(base);
+    }
+
+    int capacity() {
+        return side * side * pools.size();
+    }
+
+    void pin(Set<Integer> pages) {
+        Map<Pool, Integer> required = new HashMap<>();
+        for (int id : pages) {
+            Asset asset = assets.floorEntry(id).getValue();
+            if (id != asset.root && !locked.containsKey(id)) {
+                int count = required.merge(asset.pool, 1, Integer::sum);
+                if (asset.pool.roots + asset.pool.locked + count > side * side) {
+                    throw new IllegalStateException("Pinned region exceeds VT pool. Reduce the region or request coarser mips.");
+                }
+            }
+        }
+        for (int id : pages) {
+            Asset asset = assets.floorEntry(id).getValue();
+            if (id != asset.root && locked.merge(id, 1, Integer::sum) == 1) {
+                asset.pool.locked++;
+                Slot slot = resident.get(id);
+                if (slot != null) {
+                    slot.pool.unlink(slot);
+                }
+            }
+        }
+    }
+
+    boolean loaded(Set<Integer> pages) {
+        for (int id : pages) {
+            if (failed.contains(id)) {
+                throw new IllegalStateException("Could not load pinned VT page " + id);
+            }
+            if (!resident.containsKey(id)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void unpin(Set<Integer> pages) {
+        for (int id : pages) {
+            Integer count = locked.get(id);
+            if (count == null) {
+                continue;
+            }
+            if (count > 1) {
+                locked.put(id, count - 1);
+            } else {
+                locked.remove(id);
+                assets.floorEntry(id).getValue().pool.locked--;
+                Slot slot = resident.get(id);
+                if (slot != null) {
+                    slot.pool.touch(slot, frame);
+                }
+            }
+        }
+    }
+
+    void request(int id) {
+        if (id < 0 || id >= pages) {
+            return;
+        }
+        if (id >= firstStack) {
+            Map.Entry<Integer, Asset[]> stack = stacks.floorEntry(id);
+            int local = id - stack.getKey();
+            for (Asset layer : stack.getValue()) {
+                requestPage(layer.base + local);
+            }
+        } else {
+            requestPage(id);
+        }
+    }
+
+    private void requestPage(int id) {
+        if (failed.contains(id)) {
+            return;
+        }
+        requests++;
+        Slot slot = resident.get(id);
+        if (slot != null) {
+            if (!slot.pinned && slot.used != frame && !locked.containsKey(id)) {
+                slot.pool.touch(slot, frame);
+            }
+            return;
+        }
+        misses++;
+        if (pending.containsKey(id) || scratch.isEmpty()) {
+            return;
+        }
+        Asset asset = assets.floorEntry(id).getValue();
+        if (asset.pool.victim(frame, id == asset.root || locked.containsKey(id)) == null) {
+            return;
+        }
+        ByteBuffer data = scratch.remove();
+        data.clear();
+        data.limit(asset.layout.bytes);
+        Job job = new Job(asset, id, data);
+        pending.put(id, job);
+        if (asset.source instanceof RuntimePages
+                && ((RuntimePages) asset.source).dynamic(id - asset.base)) {
+            draws.add(job);
+            return;
+        }
+        io.execute(() -> {
+            try {
+                if (asset.source instanceof PagePack) {
+                    data.limit(asset.layout.bytes + 4);
+                    ((PagePack) asset.source).read(id - asset.base, data, true);
+                    data.limit(asset.layout.bytes);
+                } else {
+                    asset.source.read(id - asset.base, data);
+                }
+                if (data.hasRemaining()) {
+                    throw new IOException("Incomplete VT tile");
+                }
+                data.flip();
+            } catch (IOException | RuntimeException e) {
+                job.error = e;
+            }
+            ready.add(job);
+        });
+    }
+
+    void invalidate(Asset asset, int local) {
+        asset.layout.level(local);
+        int page = asset.base + local;
+        failed.remove(page);
+        Job job = pending.get(page);
+        if (job != null) {
+            job.cancelled = true;
+        }
+        Slot slot = resident.remove(page);
+        if (slot != null) {
+            table.remove(page);
+            asset.pool.unlink(slot);
+            asset.pool.empty.addLast(slot);
+            slot.page = -1;
+            if (slot.pinned) {
+                roots--;
+            }
+        }
+    }
+
+    boolean needsCompute() {
+        return assets.values().stream().anyMatch(asset -> asset.source instanceof RuntimePages);
+    }
+
+    boolean supported(Set<Caps> caps) {
+        return assets.values().stream().allMatch(asset -> asset.layout.supported(caps));
+    }
+
+    void trackTerrain(PageSource source, float extent, int budget) {
+        for (Asset asset : assets.values()) {
+            if (asset.source == source) {
+                if (asset.root < 0 || budget > side * side / 2) {
+                    throw new IllegalArgumentException("Expected full mip coverage and at most half the physical pool");
+                }
+                asset.terrain = new TerrainFocus(asset.layout, extent, budget);
+                terrain.add(asset);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("Bind the terrain source before enabling adaptive residency");
+    }
+
+    private final Set<Asset> terrain = new HashSet<>();
+
+    void clearFinePages() {
+        Set<Integer> ids = new HashSet<>(resident.keySet());
+        ids.addAll(pending.keySet());
+        for (int id : ids) {
+            Asset asset = assets.floorEntry(id).getValue();
+            if (id != asset.root && !locked.containsKey(id)) {
+                invalidate(asset, id - asset.base);
+            }
+        }
+    }
+
+    void invalidate(RuntimePages source, float u0, float v0, float u1, float v1) {
+        for (Asset asset : assets.values()) {
+            if (asset.source != source) {
+                continue;
+            }
+            Set<Integer> ids = new HashSet<>(resident.keySet());
+            ids.addAll(pending.keySet());
+            ids.addAll(failed);
+            PageLayout layout = asset.layout;
+            for (int id : ids) {
+                int local = id - asset.base;
+                if (local < 0 || local >= layout.count || !source.dynamic(local)) {
+                    continue;
+                }
+                int level = layout.level(local);
+                int w = Math.max(1, layout.width >> level);
+                int h = Math.max(1, layout.height >> level);
+                int x = layout.x(local) * PageLayout.TILE - PageLayout.BORDER;
+                int y = layout.y(local) * PageLayout.TILE - PageLayout.BORDER;
+                if (x < u1 * w && y < v1 * h && x + EDGE > u0 * w && y + EDGE > v0 * h) {
+                    invalidate(asset, local);
+                }
+            }
+        }
+    }
+
+    void update(RenderManager manager, AssetManager loader, Feedback feedback, com.jme3.math.Vector3f eye) {
+        Renderer renderer = manager.getRenderer();
+        frame++;
+        if (!ready()) {
+            for (Asset asset : assets.values()) {
+                if (asset.root >= 0) {
+                    request(asset.root);
+                }
+            }
+        }
+        for (int id : locked.keySet()) {
+            if (!resident.containsKey(id)) {
+                request(id);
+            }
+        }
+        for (Asset asset : terrain) {
+            asset.terrain.select(eye);
+            asset.terrain.request(asset.base, this::request);
+        }
+        feedback.collect(this::request);
+        while (!encoding.isEmpty() && encoding.peek().transfer.isReady()) {
+            Job job = encoding.remove();
+            try (BufferReadback transfer = job.transfer) {
+                transfer.read(job.buffer);
+                job.buffer.position(0);
+                job.buffer.limit(job.asset.layout.bytes);
+                ready.add(job);
+            }
+        }
+        for (int i = 0; i < Math.min(2, budget) && !draws.isEmpty(); i++) {
+            Job job = draws.remove();
+            if (job.cancelled) {
+                ready.add(job);
+            } else {
+                RuntimePages source = (RuntimePages) job.asset.source;
+                job.transfer = source.render(manager, loader, job.id - job.asset.base);
+                encoding.add(job);
+            }
+        }
+        for (int i = 0; i < budget; i++) {
+            Job job = ready.poll();
+            if (job == null) {
+                break;
+            }
+            pending.remove(job.id);
+            if (!job.cancelled) {
+                if (job.error != null) {
+                    LOG.log(Level.WARNING, "Cannot read VT page " + job.id, job.error);
+                    failed.add(job.id);
+                } else {
+                    upload(renderer, job);
+                }
+            }
+            scratch.add(job.buffer);
+        }
+        table.publish(renderer);
+    }
+
+    private void upload(Renderer renderer, Job job) {
+        Asset asset = job.asset;
+        Pool pool = asset.pool;
+        boolean keep = locked.containsKey(job.id);
+        Slot slot = pool.victim(frame, job.id == asset.root || keep);
+        if (slot == null) {
+            return;
+        }
+        int x = slot.index % pool.side;
+        int y = slot.index / pool.side;
+        Image tile = new Image(asset.layout.format, EDGE, EDGE, job.buffer, pool.space);
+        renderer.modifyTexture(pool.texture, tile, x * EDGE, y * EDGE, 0, 0, EDGE, EDGE);
+        if (slot.page >= 0) {
+            pool.unlink(slot);
+            resident.remove(slot.page);
+            table.remove(slot.page);
+        } else {
+            pool.empty.removeFirst();
+        }
+        slot.page = job.id;
+        slot.used = frame;
+        slot.pinned = job.id == asset.root;
+        if (slot.pinned) {
+            roots++;
+        } else if (!keep) {
+            pool.touch(slot, frame);
+        }
+        resident.put(job.id, slot);
+        table.map(job.id, x, y);
+        uploaded++;
+        transferred += asset.layout.bytes;
+    }
+
+    int failedPages() {
+        return failed.size();
+    }
+
+    String stats() {
+        return "assets=" + assets.size() + " stacks=" + stacks.size() + " resident=" + resident.size()
+                + " pending=" + pending.size()
+                + " failed=" + failed.size()
+                + " locked=" + locked.size()
+                + " uploaded=" + uploaded + " bytes=" + transferred + " poolBytes=" + allocated
+                + " misses=" + misses + " requests=" + requests;
+    }
+
+    void close(Renderer renderer) {
+        io.shutdownNow();
+        for (Job job : encoding) {
+            job.transfer.close();
+        }
+        for (Asset asset : assets.values()) {
+            try {
+                asset.source.close();
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Cannot close VT source", e);
+            }
+        }
+        if (renderer != null && table != null) {
+            renderer.deleteImage(table.texture.getImage());
+            for (Pool pool : pools.values()) {
+                renderer.deleteImage(pool.texture.getImage());
+            }
+        }
+        pending.clear();
+        failed.clear();
+        locked.clear();
+        assets.clear();
+        terrain.clear();
+        stacks.clear();
+        stackOffsets.clear();
+        resident.clear();
+        scratch.clear();
+        encoding.clear();
+        draws.clear();
+        ready.clear();
+        pools.clear();
+        table = null;
+    }
+}

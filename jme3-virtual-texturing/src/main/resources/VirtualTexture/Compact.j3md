@@ -1,0 +1,10 @@
+MaterialDef Virtual Texture Feedback {
+    MaterialParameters {
+        ShaderStorageBufferObject VtFeedback
+        ShaderStorageBufferObject VtBits
+        Int WordCount
+    }
+    Technique {
+        ComputeShader GLSL430: VirtualTexture/Compact.comp
+    }
+}

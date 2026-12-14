@@ -1,0 +1,16 @@
+// Run with -I tools/vt/benchmark.gradle :jme3-examples:vtBenchmarkClasspath.
+gradle.projectsEvaluated {
+    def examples = gradle.rootProject.findProject(':jme3-examples')
+    if (examples == null) {
+        return
+    }
+    def cp = examples.sourceSets.main.runtimeClasspath + examples.configurations.rgiVulkanRuntime
+    examples.tasks.register('vtBenchmarkClasspath') {
+        dependsOn cp
+        doLast {
+            def output = gradle.rootProject.file('build/vt-benchmark/classpath.txt')
+            output.parentFile.mkdirs()
+            output.setText(cp.filter { !it.name.startsWith('jme3-saferallocator-') }.asPath, 'UTF-8')
+        }
+    }
+}

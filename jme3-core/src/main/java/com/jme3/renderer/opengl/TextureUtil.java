@@ -494,9 +494,7 @@ public final class TextureUtil {
 
         Image.Format jmeFormat = src.getFormat();
 
-        if (jmeFormat.isCompressed()) {
-            throw new UnsupportedOperationException("Updating compressed images is not supported");
-        } else if (jmeFormat.isDepthFormat()) {
+        if (jmeFormat.isDepthFormat()) {
             throw new UnsupportedOperationException("Updating depth images is not supported");
         }
 
@@ -512,6 +510,23 @@ public final class TextureUtil {
         }
 
         data = data.duplicate();
+        if (jmeFormat.isCompressed()) {
+            if (areaWidth <= 0 || areaHeight <= 0
+                    || areaX != 0 || areaY != 0 || areaWidth != src.getWidth() || areaHeight != src.getHeight()
+                    || targetX < 0 || targetY < 0 || ((targetX | targetY | areaWidth | areaHeight) & 3) != 0
+                    || !oglFormat.compressed || !data.isDirect()) {
+                throw new IllegalArgumentException("Expected a complete, block-aligned 2D BC tile");
+            }
+            int blocks = Math.multiplyExact(areaWidth / 4, areaHeight / 4);
+            int required = Math.multiplyExact(blocks, jmeFormat.getBitsPerPixel() * 2);
+            if (data.limit() < required) {
+                throw new IllegalArgumentException("Incomplete compressed tile data");
+            }
+            data.position(0).limit(required);
+            gl.glCompressedTexSubImage2D(target, 0, targetX, targetY, areaWidth, areaHeight,
+                    oglFormat.internalFormat, data);
+            return;
+        }
         int bytesPerPixel = src.getFormat().getBitsPerPixel() / 8;
         if (requiresPackedExpansion(jmeFormat, oglFormat)) {
             if (areaX < 0 || areaY < 0 || areaWidth < 0 || areaHeight < 0

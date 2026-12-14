@@ -1,0 +1,183 @@
+// The page directory occupies the first rows. A leaf row maps 256 logical
+// pages. Empty leaves and missing tiles walk up to the pinned coarse page.
+uniform sampler2D m_VtTable;
+layout(std430) buffer m_VtFeedback {
+    uvec4 vtPhase;
+    uint vtRequests[];
+};
+
+// Rotate a sparse screen pattern so subpixel silhouettes can still request
+// pages. Keep the derivatives and page lookup at full resolution. Missing
+// pages report twice as often as hits, which only refresh LRU timestamps.
+void vtReport(int id, bool resident) {
+    uvec2 pixel = uvec2(gl_FragCoord.xy);
+    uint mask = resident ? 7u : 3u;
+    if (((pixel.x + 3u * pixel.y + vtPhase.x) & mask) == 0u) {
+        atomicOr(vtRequests[id], 1u);
+    }
+}
+
+float vtWrap(float t, int mode, float size) {
+    if (mode == 0) {
+        return fract(t);
+    }
+    if (mode == 2) {
+        t = 1.0 - abs(fract(0.5 * t) * 2.0 - 1.0);
+    }
+    return clamp(t, 0.5 / size, 1.0 - 0.5 / size);
+}
+
+vec3 vtEntry(int id) {
+    vec2 dir = texelFetch(m_VtTable, ivec2((id >> 8) & 255, id >> 16), 0).rg;
+    ivec2 bytes = ivec2(dir * 255.0 + 0.5);
+    int row = bytes.x + 256 * bytes.y;
+    if (row == 0) {
+        return vec3(0.0);
+    }
+    vec4 entry = texelFetch(m_VtTable, ivec2(id & 255, row), 0);
+    return vec3(floor(entry.xy * 255.0 + 0.5), entry.a);
+}
+
+#ifdef VT_STACK
+uniform vec4 m_VtStack;
+// Per-fragment coordinates. Never share results across distinct UVs or LODs.
+bool vtCached = false;
+vec3 vtKey;
+vec2 vtCoords[3];
+vec2 vtCoarseCoords[3];
+float vtBlend;
+#endif
+
+vec4 vtFilter(sampler2D atlas, vec2 fine, vec2 coarse, float blend) {
+    vec2 scale = 1.0 / vec2(textureSize(atlas, 0));
+    vec4 value = textureLod(atlas, fine * scale, 0.0);
+    if (blend > 0.0) {
+        return mix(value, textureLod(atlas, coarse * scale, 0.0), blend);
+    }
+    return value;
+}
+
+// BC block-aligned origins of the authored small mips in a single pinned
+// tile. Match PagePack.writeTail. Each rectangle has its own wrap gutter.
+const vec2 vtTailOrigin[7] = vec2[7](
+    vec2(4, 4), vec2(76, 4), vec2(116, 4), vec2(4, 76),
+    vec2(20, 76), vec2(32, 76), vec2(44, 76));
+
+// Sum the page counts up to a requested level without traversing finer
+// mips. A rectangular grid quarters until one dimension reaches 1, then
+// halves until the regular 1x1 level. All tail mips share the next ID.
+int vtMipOffset(ivec2 extent, int target, int tailStart) {
+    ivec2 grid = max(ivec2(1), extent >> 7);
+    int level = min(target, tailStart - 1);
+    int n = min(level, findMSB(min(grid.x, grid.y)));
+    int area = grid.x * grid.y;
+    int edge = max(grid.x, grid.y);
+    int square = (4 * (area - (area >> (2 * n)))) / 3;
+    int strip = 2 * ((edge >> n) - (edge >> level));
+    return square + strip + int(target >= tailStart);
+}
+
+vec4 vtLookup(sampler2D atlas, vec2 uv, vec4 desc) {
+    int flags = int(desc.w);
+    vec2 size = desc.xy;
+    vec2 dx = dFdx(uv * size);
+    vec2 dy = dFdy(uv * size);
+    float lod = 0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy))));
+    bool trilinear = (flags & 512) != 0;
+    int target = int(floor(lod + (trilinear ? 0.0 : 0.5)));
+    int tailMips = flags >> 10;
+    int tailStart = max(1, findMSB(int(max(size.x, size.y))) - 6);
+    int last = tailStart - 1 + tailMips;
+    target = min(target, last);
+    int authored = (flags >> 5) & 15;
+    if (authored > 0) {
+        target = min(target, authored - 1);
+    }
+    if ((flags & 16) != 0) {
+        uv.y = 1.0 - uv.y;
+    }
+#ifdef VT_STACK
+    int layer = desc.z == m_VtStack.y ? 0 : desc.z == m_VtStack.z ? 1 : desc.z == m_VtStack.w ? 2 : -1;
+    vec3 key = vec3(uv, lod);
+    if (layer >= 0 && vtCached && all(equal(key, vtKey))) {
+        return vtFilter(atlas, vtCoords[layer], vtCoarseCoords[layer], vtBlend);
+    }
+#endif
+    int offset = int(desc.z) + vtMipOffset(ivec2(size), target, tailStart);
+    size = vec2(max(ivec2(1), ivec2(size) >> target));
+    vec2 fine = vec2(0.0);
+    bool foundFine = false;
+    for (int level = target; level <= last; ++level) {
+        if (authored > 0 && level >= authored) {
+            return vec4(-1.0);
+        }
+        ivec2 grid = max(ivec2(1), ivec2(size) / 128);
+        int count = grid.x * grid.y;
+        vec2 pixel = size * vec2(vtWrap(uv.x, flags & 3, size.x),
+                                 vtWrap(uv.y, (flags >> 2) & 3, size.y));
+        ivec2 tile = min(ivec2(pixel) / 128, grid - 1);
+        int id = offset + tile.y * grid.x + tile.x;
+        vec2 origin = vec2(4.0);
+        if (level >= tailStart) {
+            origin = vtTailOrigin[level - tailStart];
+            // A 1- or 2-texel dimension ends inside the last BC block.
+            // Do not filter across its unspecified encoder padding.
+            pixel = mix(pixel, clamp(pixel, vec2(0.5), size - 0.5), lessThan(size, vec2(4.0)));
+        }
+        vec2 inTile = origin + pixel - vec2(tile) * 128.0;
+        bool blendNext = trilinear && level == target && level < last && fract(lod) > 0.0;
+        bool report = level == target || (trilinear && level == target + 1);
+#ifdef VT_STACK
+        if (layer >= 0) {
+            int local = id - int(desc.z);
+            vec3 a = vtEntry(int(m_VtStack.y) + local);
+            vec3 b = vtEntry(int(m_VtStack.z) + local);
+            vec3 c = m_VtStack.w < 0.0 ? a : vtEntry(int(m_VtStack.w) + local);
+            bool complete = min(a.z, min(b.z, c.z)) > 0.5;
+            // The whole mip tail is pinned. Distant fragments would all
+            // contend on its single request word without refreshing any LRU.
+            if (level < tailStart && (report || complete)) {
+                vtReport(int(m_VtStack.x) + local, complete);
+            }
+            if (complete && !foundFine) {
+                vtCoords[0] = a.xy * 136.0 + inTile;
+                vtCoords[1] = b.xy * 136.0 + inTile;
+                vtCoords[2] = c.xy * 136.0 + inTile;
+            }
+            if (complete && blendNext) {
+                foundFine = true;
+            } else if (complete || foundFine) {
+                vtKey = key;
+                vtCached = true;
+                vtBlend = complete && foundFine ? fract(lod) : 0.0;
+                vtCoarseCoords[0] = a.xy * 136.0 + inTile;
+                vtCoarseCoords[1] = b.xy * 136.0 + inTile;
+                vtCoarseCoords[2] = c.xy * 136.0 + inTile;
+                return vtFilter(atlas, vtCoords[layer], vtCoarseCoords[layer], vtBlend);
+            }
+        } else
+#endif
+        {
+            vec3 entry = vtEntry(id);
+            bool valid = entry.z > 0.5;
+            if (level < tailStart && (report || valid)) {
+                vtReport(id, valid);
+            }
+            vec2 p = entry.xy * 136.0 + inTile;
+            if (valid && blendNext) {
+                fine = p;
+                foundFine = true;
+            } else if (valid || foundFine) {
+                // A missing second tap must not mix in a distant ancestor.
+                return vtFilter(atlas, foundFine ? fine : p, p, valid && foundFine ? fract(lod) : 0.0);
+            }
+        }
+        if (level < tailStart) {
+            offset += count;
+        }
+        size = max(vec2(1.0), size * 0.5);
+    }
+    return vec4(0.0);
+}
+
+#import "VirtualTexture/Slots.glsllib"

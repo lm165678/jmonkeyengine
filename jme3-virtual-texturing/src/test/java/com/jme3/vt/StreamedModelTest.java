@@ -1,0 +1,109 @@
+package com.jme3.vt;
+
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.asset.TextureKey;
+import com.jme3.export.binary.BinaryExporter;
+import com.jme3.material.Material;
+import com.jme3.renderer.Camera;
+import com.jme3.renderer.Caps;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Node;
+import com.jme3.scene.shape.Quad;
+import com.jme3.system.NullRenderer;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture2D;
+import com.jme3.texture.Texture;
+import com.jme3.texture.image.ColorSpace;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class StreamedModelTest {
+    @TempDir
+    Path root;
+
+    @Test
+    void logicalAndPhysicalKeysShareOnePackAndRestoreOrdinaryDds() throws Exception {
+        Path directory = Files.createDirectories(root.resolve("Textures/dds"));
+        Path dds = directory.resolve("brick.png.dds");
+        // 256x256 BC3 with two levels. The original source is deliberately
+        // unreadable as an image, so ordinary restoration must select the DDS.
+        ByteBuffer data = ByteBuffer.allocate(128 + 65536 + 16384).order(ByteOrder.LITTLE_ENDIAN);
+        data.putInt(0x20534444).putInt(124).putInt(0xa1007);
+        data.putInt(256).putInt(256).putInt(65536).putInt(0).putInt(2);
+        data.position(76);
+        data.putInt(32).putInt(4).putInt(0x35545844);
+        data.putInt(108, 0x401008);
+        Files.write(dds, data.array());
+        Path source = Files.createFile(root.resolve("Textures/brick.png"));
+        String logical = "Textures/brick.png";
+        String physical = "Textures/dds/brick.png.dds";
+        Files.writeString(root.resolve(".jme-textures.properties"), "version=1\ns.source=" + logical
+                + "\ns.key=" + logical + "\ns.output=" + physical
+                + "\ns.profile=jsquish:BC3:mips-full:cpu:v1\ns.sourceHash=" + hash(source)
+                + "\ns.outputHash=" + hash(dds) + "\n");
+        assertTrue(PagePack.build(dds));
+        var assets = new DesktopAssetManager(true);
+        var scene = new Node();
+        for (String key : new String[]{logical, physical}) {
+            var quad = new Geometry(key, new Quad(1, 1));
+            var material = new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md");
+            var texture = new Texture2D(1, 1, Image.Format.RGBA8);
+            texture.getImage().setColorSpace(ColorSpace.sRGB);
+            texture.setKey(new TextureKey(key, false));
+            texture.setMinFilter(Texture.MinFilter.Trilinear);
+            material.setTexture("ColorMap", texture);
+            quad.setMaterial(material);
+            scene.attachChild(quad);
+        }
+        BinaryExporter.getInstance().save(scene, root.resolve("model.j3o").toFile());
+        Set<Caps> caps = Set.of(Caps.ShaderStorageBufferObject, Caps.GLSL430, Caps.TextureCompressionS3TC);
+        try (StreamedModel model = StreamedModel.load(root, "model.j3o", caps, 4, 2, false)) {
+            assertEquals(2, model.deferredTextures());
+            assertTrue(model.statistics().contains("assets=1 "));
+            verify((Node) model.scene(), 128);
+            var view = new ViewPort("Lifecycle", new Camera(4, 4));
+            model.attach(view);
+            // Exercise the session lifecycle without issuing GPU commands.
+            view.getProcessors().get(0).initialize(new RenderManager(new NullRenderer()), view);
+            Runnable restore = model.prepareOrdinary(Runnable::run).join();
+            verify((Node) model.scene(), 128);
+            restore.run();
+            assertTrue(view.getProcessors().isEmpty());
+            assertEquals(0, model.deferredTextures());
+            verify((Node) model.scene(), 256);
+            model.resume();
+            restore.run();
+            assertEquals(1, view.getProcessors().size());
+        }
+    }
+
+    private static String hash(Path path) throws Exception {
+        StringBuilder text = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path))) {
+            text.append(String.format("%02x", b & 255));
+        }
+        return text.toString();
+    }
+
+    private static void verify(Node scene, int width) {
+        for (var child : scene.getChildren()) {
+            Texture texture = ((Geometry) child).getMaterial().getParamValue("ColorMap");
+            assertEquals(child.getName(), texture.getKey().getName());
+            assertEquals(width, texture.getImage().getWidth());
+            assertEquals(Image.Format.DXT5, texture.getImage().getFormat());
+            if (width == 256) {
+                assertEquals(Texture.MinFilter.Trilinear, texture.getMinFilter());
+            }
+        }
+    }
+}

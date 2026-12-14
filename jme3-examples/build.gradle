@@ -19,6 +19,7 @@ configurations {
 dependencies {
     rgiVulkanRuntime project(':jme3-vulkan')
     implementation project(':jme3-foliage-materials')
+    implementation project(':jme3-virtual-texturing')
 }
 tasks.register('rgiOpenGLResourceSmoke', JavaExec) {
     group = 'verification'
