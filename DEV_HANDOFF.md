@@ -1,6 +1,6 @@
 ## 2026-12-14 Vulkan SceneDepth submission reuse
 
-Pair this engine change with SDK implementation `cb1e44016de0`.
+Pair engine `1e594b88bfba` with SDK implementation `cb1e44016de0`.
 Baseline engine `2a77d5a21d24`. No SDK build or launch.
 See [VT and depth measurements](docs/virtual-texturing/VT_IMPLEMENTATION.md)
 for test parameters, image differences and outstanding work.
