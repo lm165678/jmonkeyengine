@@ -1,5 +1,7 @@
 ## 2026-12-14 Material-owned VT and shared terrain lighting
 
+Pair engine `f740689cf136` with SDK `72ab29045f7d`.
+
 Engine baseline `e01f34d24032`, SDK baseline `c56dedcc9513`. Use both changes
 together. The SDK's local-engine check now requires the common VT sampler in
 core and the streaming classes and compute resources in the VT module.
