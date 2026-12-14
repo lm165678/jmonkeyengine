@@ -1,5 +1,6 @@
 ## 2026-12-14 VT page pressure and opt-in deferred normals
 
+Pair engine `2a1494ca3cfb` with SDK implementation `72ab29045f7d` (unchanged).
 Compare against engine `93926a0b90cd`. The depth input and buffer fixes are
 in `f86355c123a8`. No SDK build, installation or launch. See
 [the VT validation log](docs/virtual-texturing/VT_IMPLEMENTATION.md) for
