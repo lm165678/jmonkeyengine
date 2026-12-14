@@ -1,3 +1,28 @@
+## 2026-12-15 Embedded character IK
+
+Pair engine `04c739b1ccbf` with SDK `32c3fd1fd756`. See SDK
+`docs/ANIMATION_RIG_IK.md` and the CharacterRig Javadoc.
+
+- AnimComposer reads the embedded CharacterRig and initializes an independent
+  solver per instance on the first logical update. A stored graph starts for
+  rigged actors unless the application already selected an action. No setup
+  calls are required for fixed targets or uniquely named descendant slots.
+  Bind unrelated external objects on the scene thread with bindRigTarget.
+- Two-bone, look-at and FABRIK constraints run in list order after layers
+  and root motion. Ground contacts use Y-up scene raycasts against a selected
+  subtree with optional lock and shared pelvis compensation. Check getRigIssue
+  for invalid skeletons, cyclic attachments or missing markers. AssetLinkNode
+  saves edited rig definitions and driving graphs per linked instance.
+- Offline `:jme3-core:test --tests 'com.jme3.anim.*' --tests 'com.jme3.scene.AssetLink*'`
+  passed 165 tests including 14 rig tests and three existing lightmap tests.
+  Covered separate scene links to one source, clearing, clone isolation,
+  parameter-driven Idle to Run beneath a masked layer, same-frame attachments,
+  pose restoration, limits, pole direction and foot contact.
+- The SDK standalone check loaded and round-tripped a real robot J3O copy.
+  No SDK export, build or launch. The next stage in the design covers Minie
+  physics ownership, blending and a programmable control graph. These are
+  pending. Keep a single writer per joint when using external physics.
+
 ## 2026-12-15 GPU batch lifetime during preview changes
 
 Pair engine `489db93ceece` with SDK `3b3aa0c372c4`.
