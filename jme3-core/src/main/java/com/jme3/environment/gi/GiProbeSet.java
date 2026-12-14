@@ -262,7 +262,7 @@ public final class GiProbeSet implements AutoCloseable {
 
     /** Restores parameters present before binding. Do not nest bindings on a material. */
     public final class Binding implements AutoCloseable {
-        private final String[] names = {"GiIrradiance", "GiMoments", "GiVolumeData", "GiVolumeCount",
+        private final String[] names = {"GiIrradiance", "GiMoments", MaterialParams.GI_VOLUME_DATA, MaterialParams.GI_VOLUME_COUNT,
             "GiTextureSize", "GiBias", "GiEnabled", "GiSkyVisibility", "GiVolumeDataHeight"};
         private final int parameterCount;
         private final MatParam[] previous;
@@ -283,8 +283,8 @@ public final class GiProbeSet implements AutoCloseable {
             material.setTexture("GiIrradiance", sh);
             material.setTexture("GiMoments", moments);
             material.setTexture("GiSkyVisibility", skyVisibility);
-            material.setTexture("GiVolumeData", !supportsBricks && legacyMetadata != null ? legacyMetadata : metadata);
-            material.setInt("GiVolumeCount", count);
+            material.setTexture(MaterialParams.GI_VOLUME_DATA, !supportsBricks && legacyMetadata != null ? legacyMetadata : metadata);
+            material.setInt(MaterialParams.GI_VOLUME_COUNT, count);
             if (supportsBricks) {
                 material.setInt("GiVolumeDataHeight", legacyMetadata == null ? 0 : metadata.getImage().getHeight());
             }

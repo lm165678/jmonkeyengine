@@ -43,6 +43,7 @@ import com.jme3.light.SpotLight;
 import com.jme3.material.Material;
 import com.jme3.material.MatParamOverride;
 import com.jme3.material.MaterialDef;
+import com.jme3.material.MaterialParams;
 import com.jme3.material.RenderState;
 import com.jme3.material.TechniqueDef;
 import com.jme3.renderer.Camera;
@@ -261,7 +262,7 @@ public final class DeferredPipeline implements OpaquePipeline {
         Material material = geometry.getMaterial();
         MaterialDef def = material.getMaterialDef();
         int id = models.resolve(def, assets);
-        if (id == 0 || !models.supports(id) || def.getTechniqueDefs("GBuffer") == null
+        if (id == 0 || !models.supports(id) || def.getTechniqueDefs(TechniqueDef.G_BUFFER) == null
             || material.isTransparent()) {
             return false;
         }
@@ -442,7 +443,7 @@ public final class DeferredPipeline implements OpaquePipeline {
         } else if (depthPass != null && batchCount > 1) {
             // Separate lighting scopes must agree on visibility. Keep the
             // prepass immutable while each batch writes its own attachments.
-            ResourceHandle<RenderTarget> sceneDepth = graph.createResource("SceneDepth",
+            ResourceHandle<RenderTarget> sceneDepth = graph.createResource(MaterialParams.SCENE_DEPTH,
                     new RenderTargetDefinition(1f, 1, Image.Format.Depth24));
             int count = batchCount;
             graph.addPass("DepthPrePass", context -> {
@@ -490,9 +491,9 @@ public final class DeferredPipeline implements OpaquePipeline {
             colors[6] = Image.Format.RGBA32F;
         }
         com.jme3.renderer.DepthPrePass depthPass = vp.getDepthPrePass();
-        ResourceHandle<RenderTarget> target = graph.createResource(name + (depthPass == null ? "GBuffer" : "SceneDepth"),
+        ResourceHandle<RenderTarget> target = graph.createResource(name + (depthPass == null ? TechniqueDef.G_BUFFER : MaterialParams.SCENE_DEPTH),
             new RenderTargetDefinition(1f, 1, Image.Format.Depth24, colors));
-        ResourceHandle<RenderTarget> surfaces = depthPass == null ? target : graph.nextVersion(name + "GBuffer", target);
+        ResourceHandle<RenderTarget> surfaces = depthPass == null ? target : graph.nextVersion(name + TechniqueDef.G_BUFFER, target);
         ResourceHandle<FrameBuffer> output = graph.importResource(name + "Output",
             FrameBuffer.class, () -> vp.getOutputFrameBuffer());
         graph.addPass(name + "LightCulling", context -> {
@@ -535,7 +536,7 @@ public final class DeferredPipeline implements OpaquePipeline {
         }
         // nextVersion orders attachment loads. A read here would instead mean sampling
         // a texture while rendering to it, which is invalid on both backends.
-        graph.addScenePass(name + "GBuffer", context -> {
+        graph.addScenePass(name + TechniqueDef.G_BUFFER, context -> {
             if (ready[0]) {
                 frame.resources.borrowTargets(context.get(surfaces), temporal);
                 surfacePass.execute(frame);

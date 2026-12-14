@@ -1,5 +1,6 @@
 package com.jme3.renderer.framegraph;
 
+import com.jme3.material.TechniqueDef;
 import com.jme3.renderer.*;
 import com.jme3.system.NullRenderer;
 import java.util.*;
@@ -14,7 +15,7 @@ public class FrameGraphTest {
             FrameGraph.PassBuilder upload = graph.addPass("Upload", context -> order.add("upload"));
             graph.sceneTexture(upload, "Pages", new com.jme3.texture.Texture2D());
             graph.sceneTexture(upload, "Table", new com.jme3.texture.Texture2D());
-            graph.addScenePass("GBuffer", context -> order.add("gbuffer")).sideEffect();
+            graph.addScenePass(TechniqueDef.G_BUFFER, context -> order.add("gbuffer")).sideEffect();
             graph.addScenePass("Forward", context -> order.add("forward")).sideEffect();
             assertTrue(graph.execute(manager, viewport));
             assertEquals(Arrays.asList("upload", "gbuffer", "forward"), order);

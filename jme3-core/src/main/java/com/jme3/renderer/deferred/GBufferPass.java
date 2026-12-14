@@ -33,6 +33,7 @@ package com.jme3.renderer.deferred;
 
 import com.jme3.material.MatParamOverride;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.material.TechniqueDef;
 import com.jme3.math.ColorRGBA;
 import com.jme3.renderer.Camera;
@@ -49,8 +50,8 @@ final class GBufferPass implements DeferredPass {
         new MatParamOverride(VarType.Int, "DeferredLightCount", 0);
     private final MatParamOverride shadingIdOverride =
         new MatParamOverride(VarType.Int, "DeferredShadingId", 0);
-    private final MatParamOverride giPayload = new MatParamOverride(VarType.Boolean, "DeferredGiPayload", true);
-    private final MatParamOverride giInLighting = new MatParamOverride(VarType.Boolean, "DeferredGiInLighting", true);
+    private final MatParamOverride giPayload = new MatParamOverride(VarType.Boolean, MaterialParams.DEFERRED_GI_PAYLOAD, true);
+    private final MatParamOverride giInLighting = new MatParamOverride(VarType.Boolean, MaterialParams.DEFERRED_GI_IN_LIGHTING, true);
 
     @Override
     public void reset() {
@@ -74,7 +75,7 @@ final class GBufferPass implements DeferredPass {
             com.jme3.renderer.DepthPrePass depthPass = frame.viewport.getDepthPrePass();
             renderer.clearBuffers(true, depthPass == null, true);
             rm.setCamera(camera, false);
-            rm.setForcedTechnique("GBuffer");
+            rm.setForcedTechnique(TechniqueDef.G_BUFFER);
             if (probeGi != null) {
                 rm.addForcedMatParam(giPayload);
                 rm.addForcedMatParam(giInLighting);
@@ -108,7 +109,7 @@ final class GBufferPass implements DeferredPass {
                         // Forced capture techniques suppress normal shadow and Lightmap bindings.
                         // This receiver needs both while writing its native PBR GBuffer surface.
                         rm.setForcedTechnique(null);
-                        material.selectTechnique("GBuffer", rm);
+                        material.selectTechnique(TechniqueDef.G_BUFFER, rm);
                     }
                     rm.renderGeometry(geometry);
                 } finally {
@@ -116,7 +117,7 @@ final class GBufferPass implements DeferredPass {
                         depthPass.endColor(rm, oldState, overridden);
                     }
                     if (direct) {
-                        rm.setForcedTechnique("GBuffer");
+                        rm.setForcedTechnique(TechniqueDef.G_BUFFER);
                     }
                     rm.removeForcedMatParam(shadingIdOverride);
                     if (needsLightData) {

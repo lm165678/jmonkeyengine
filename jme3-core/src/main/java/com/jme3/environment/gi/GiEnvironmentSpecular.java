@@ -1,6 +1,7 @@
 package com.jme3.environment.gi;
 
 import com.jme3.material.MatParamOverride;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector4f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.scene.Geometry;
@@ -105,7 +106,7 @@ public final class GiEnvironmentSpecular {
                 && !Boolean.TRUE.equals(parameter(geometry, manager, "GiBakeBounce"))
                 && (parameter(geometry, manager, "GiIrradiance") instanceof Texture
                     || parameter(geometry, manager, "GiStaticLightmap") instanceof Texture)
-                && enabled((Texture) parameter(geometry, manager, "GiVolumeData"));
+                && enabled((Texture) parameter(geometry, manager, MaterialParams.GI_VOLUME_DATA));
         if (eligible) {
             for (com.jme3.light.Light light : geometry.getWorldLightList()) {
                 if (light instanceof com.jme3.light.EnvironmentLight && light.isEnabled()
@@ -142,7 +143,7 @@ public final class GiEnvironmentSpecular {
 
     /** Internal draw hook. Vector equality avoids unchanged global uploads. */
     public static void bind(Shader shader, Geometry geometry, RenderManager manager) {
-        bind(shader, (Texture) parameter(geometry, manager, "GiVolumeData"));
+        bind(shader, (Texture) parameter(geometry, manager, MaterialParams.GI_VOLUME_DATA));
     }
 
     /** Internal deferred-batch hook, also used with half-resolution GI. */

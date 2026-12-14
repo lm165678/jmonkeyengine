@@ -7,6 +7,7 @@ import com.jme3.asset.ShaderNodeDefinitionKey;
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.export.binary.BinaryImporter;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector3f;
 import com.jme3.system.NanoTimer;
 import java.io.ByteArrayInputStream;
@@ -56,10 +57,10 @@ class FoliageMaterialsTest {
                 material.setTexture(parameter, assets.loadTexture("Textures/Foliage/White.png"));
             }
             material.setBoolean("GiEnabled", true);
-            assertNotNull(material.getMaterialDef().getMaterialParam("DeferredGiPayload"));
-            assertNotNull(material.getMaterialDef().getMaterialParam("DeferredGiInLighting"));
-            assertNull(material.getParam("DeferredGiPayload"));
-            assertNull(material.getParam("DeferredGiInLighting"));
+            assertNotNull(material.getMaterialDef().getMaterialParam(MaterialParams.DEFERRED_GI_PAYLOAD));
+            assertNotNull(material.getMaterialDef().getMaterialParam(MaterialParams.DEFERRED_GI_IN_LIGHTING));
+            assertNull(material.getParam(MaterialParams.DEFERRED_GI_PAYLOAD));
+            assertNull(material.getParam(MaterialParams.DEFERRED_GI_IN_LIGHTING));
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             BinaryExporter.getInstance().save(material, output);
             BinaryImporter importer = new BinaryImporter();

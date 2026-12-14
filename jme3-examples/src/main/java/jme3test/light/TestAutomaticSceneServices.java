@@ -3,6 +3,7 @@ package jme3test.light;
 import com.jme3.app.SimpleApplication;
 import com.jme3.environment.gi.*;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.*;
 import com.jme3.renderer.*;
 import com.jme3.scene.Geometry;
@@ -144,7 +145,7 @@ public final class TestAutomaticSceneServices extends SimpleApplication {
         }
         rootNode.depthFirstTraversal(spatial -> {
             if (spatial instanceof Geometry) {
-                var count = ((Geometry) spatial).getMaterial().getParam("GiVolumeCount");
+                var count = ((Geometry) spatial).getMaterial().getParam(MaterialParams.GI_VOLUME_COUNT);
                 if (count != null && ((Number) count.getValue()).intValue() > 0) {
                     throw new AssertionError("Transient GI binding escaped the render frame");
                 }

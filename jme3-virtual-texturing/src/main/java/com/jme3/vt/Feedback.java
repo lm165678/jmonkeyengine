@@ -47,7 +47,7 @@ final class Feedback {
             bits.initializeEmpty(words * 4);
             renderer.updateShaderStorageBufferObjectData(bits);
             compact = new Material(assets, "VirtualTexture/Compact.j3md");
-            compact.setShaderStorageBufferObject("VtFeedback", flags);
+            compact.setShaderStorageBufferObject(VtParams.FEEDBACK, flags);
             compact.setShaderStorageBufferObject("VtBits", bits);
             compact.setInt("WordCount", words);
         } else {

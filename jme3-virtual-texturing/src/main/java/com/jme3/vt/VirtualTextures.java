@@ -174,20 +174,20 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             return false;
         }
         MaterialDef definition = material.getMaterialDef();
-        if ("GiStaticLightmap".equals(slot) && !declares(definition, "VtIndirectPages", VarType.Texture2D)) {
+        if ("GiStaticLightmap".equals(slot) && !declares(definition, VtParams.INDIRECT_PAGES, VarType.Texture2D)) {
             return false;
         }
         if (("BaseColorMap".equals(slot) || "DiffuseMap".equals(slot) || "ColorMap".equals(slot))
-                && !declares(definition, "VtMaskedPages", VarType.Texture2D)) {
+                && !declares(definition, VtParams.MASKED_PAGES, VarType.Texture2D)) {
             return false;
         }
         return declares(definition, slot, VarType.Texture2D)
                 && declares(definition, "Vt" + slot, VarType.Vector4)
-                && declares(definition, "VtTable", VarType.Texture2D)
-                && declares(definition, "VtFeedback", VarType.ShaderStorageBufferObject)
-                && declares(definition, "VtStack", VarType.Vector4)
-                && declares(definition, "VtSparseHits", VarType.Boolean)
-                && declares(definition, "VtDirect", VarType.Boolean);
+                && declares(definition, VtParams.TABLE, VarType.Texture2D)
+                && declares(definition, VtParams.FEEDBACK, VarType.ShaderStorageBufferObject)
+                && declares(definition, VtParams.STACK, VarType.Vector4)
+                && declares(definition, VtParams.SPARSE_HITS, VarType.Boolean)
+                && declares(definition, VtParams.DIRECT, VarType.Boolean);
     }
 
     private static boolean declares(MaterialDef definition, String name, VarType type) {
@@ -210,7 +210,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             }
             Geometry geometry = (Geometry) spatial;
             Material original = geometry.getMaterial();
-            if (original == null || original.getMaterialDef().getMaterialParam("VtTable") == null) {
+            if (original == null || original.getMaterialDef().getMaterialParam(VtParams.TABLE) == null) {
                 return;
             }
             bindLightmap(geometry, catalog.lightmap(geometry));
@@ -255,8 +255,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
                         entry.getValue().setVector4("Vt" + slot, common.getParamValue("Vt" + slot));
                     }
                 }
-                if (common.getParam("VtMaskedPages") != null) {
-                    entry.getValue().setTexture("VtMaskedPages", common.getTextureParam("VtMaskedPages").getTextureValue());
+                if (common.getParam(VtParams.MASKED_PAGES) != null) {
+                    entry.getValue().setTexture(VtParams.MASKED_PAGES, common.getTextureParam(VtParams.MASKED_PAGES).getTextureValue());
                 }
             }
         }
@@ -288,7 +288,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             Material variant = variant(original);
             // Preserve the control's residency/mobility gate and original atlas inset.
             int levels = ((PagePack) asset.source).storedLevels;
-            variant.setTexture("VtIndirectPages", asset.pool.texture);
+            variant.setTexture(VtParams.INDIRECT_PAGES, asset.pool.texture);
             variant.setVector4("VtGiStaticLightmap", new Vector4f(asset.layout.width,
                     asset.layout.height, asset.base, 5 | (levels << 5)));
             lightmaps.put(geometry, variant);
@@ -433,12 +433,12 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
 
     // The same material can be discovered on an opaque geometry first.
     private static void preserveSharedAlpha(Geometry geometry, Material variant) {
-        if (variant.getParam("VtMaskedPages") != null || !needsAlpha(geometry)) {
+        if (variant.getParam(VtParams.MASKED_PAGES) != null || !needsAlpha(geometry)) {
             return;
         }
         for (String slot : List.of("ColorMap", "BaseColorMap", "DiffuseMap")) {
             if (variant.getParam("Vt" + slot) != null && geometry.getMaterial().getParam(slot) != null) {
-                variant.setTexture("VtMaskedPages", variant.getTextureParam(slot).getTextureValue());
+                variant.setTexture(VtParams.MASKED_PAGES, variant.getTextureParam(slot).getTextureValue());
                 variant.setTexture(slot, geometry.getMaterial().getTextureParam(slot).getTextureValue());
                 break;
             }
@@ -458,8 +458,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             }
         }
         boolean color = slot.equals("ColorMap") || slot.equals("BaseColorMap") || slot.equals("DiffuseMap");
-        boolean mask = color && parameter != null && (needsAlpha(geometry) || variant.getParam("VtMaskedPages") != null);
-        String target = mask ? "VtMaskedPages" : slot.equals("GiStaticLightmap") ? "VtIndirectPages" : slot;
+        boolean mask = color && parameter != null && (needsAlpha(geometry) || variant.getParam(VtParams.MASKED_PAGES) != null);
+        String target = mask ? VtParams.MASKED_PAGES : slot.equals("GiStaticLightmap") ? VtParams.INDIRECT_PAGES : slot;
         variant.setTexture(target, asset.pool.texture);
         variant.setVector4("Vt" + slot, new Vector4f(asset.layout.width, asset.layout.height, asset.base, flags));
         originals.put(geometry, original);
@@ -542,10 +542,10 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         }
         feedback = new Feedback(rm.getRenderer(), assets, cache.pages, compute, cache.decoder());
         for (Material variant : materials()) {
-            variant.setTexture("VtTable", cache.table.texture);
-            variant.setBoolean("VtDirect", cache.table.direct);
-            variant.setBoolean("VtSparseHits", sparseHits);
-            variant.setShaderStorageBufferObject("VtFeedback", feedback.flags);
+            variant.setTexture(VtParams.TABLE, cache.table.texture);
+            variant.setBoolean(VtParams.DIRECT, cache.table.direct);
+            variant.setBoolean(VtParams.SPARSE_HITS, sparseHits);
+            variant.setShaderStorageBufferObject(VtParams.FEEDBACK, feedback.flags);
         }
     }
 
@@ -600,7 +600,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         if (layers.size() >= 2) {
             int base = cache.stack(layers);
             if (base >= 0) {
-                variant.setVector4("VtStack", new Vector4f(base, layers.get(0).base,
+                variant.setVector4(VtParams.STACK, new Vector4f(base, layers.get(0).base,
                         layers.get(1).base, layers.size() == 3 ? layers.get(2).base : -1));
             }
         }

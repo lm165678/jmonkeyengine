@@ -45,7 +45,7 @@ def change(text, before, after):
     return text.replace(before, after)
 
 
-def prepare(directory, scene, prepass, hiz):
+def prepare(directory, scene, prepass, hiz, depth_inputs=False):
     # Compile an isolated copy. No hooks or timing branches in the shipped renderer.
     job = (ROOT / "tools/rgi/RgiSceneBenchmark.java").read_text(encoding="utf-8")
     job = change(job, "private int frame;", """private int frame;
@@ -249,6 +249,17 @@ def prepare(directory, scene, prepass, hiz):
         float heading = offset > 0 ? com.jme3.math.FastMath.PI + angle : angle;
         cam.lookAtDirection(new com.jme3.math.Vector3f((float) Math.cos(heading), .08f,
                 (float) Math.sin(heading)), com.jme3.math.Vector3f.UNIT_Y);""" + job[end:]
+    if depth_inputs:
+        start = job.index('surface = jme3test.texture.TestVirtualTextures.fixture')
+        end = job.index('if (Boolean.getBoolean("diagnosticDisableAlphaDiscard"))', start)
+        job = job[:start] + """Spatial scene = jme3test.texture.TestDepthMaterialInputs.createGrid(assetManager);
+        renderManager.setTimer(new com.jme3.system.NanoTimer() {
+            @Override
+            public float getTimeInSeconds() {
+                return frame / 60f;
+            }
+        });
+        """ + job[end:]
     (directory / "RgiSceneBenchmark.java").write_text(job, encoding="utf-8")
     swap = (ROOT / "jme3-vulkan/src/main/java/com/jme3/renderer/vulkan/VulkanSwapchain.java").read_text(encoding="utf-8")
     call = "int result = vkQueuePresentKHR(queue, present);"
@@ -300,6 +311,8 @@ def main():
     parser.add_argument("--hiz", action="store_true")
     parser.add_argument("--first-use", action="store_true")
     parser.add_argument("--mask", action="store_true")
+    parser.add_argument("--depth-inputs", action="store_true",
+                        help="Measure the sampled cutout and animated vertex grid in a 1600x900 window")
     parser.add_argument("--alpha-bucket", choices=["Transparent", "Translucent"],
                         help="Draw only a half-transparent PBR quad and verify fine-page feedback")
     parser.add_argument("--restore", action="store_true")
@@ -317,6 +330,9 @@ def main():
     parser.add_argument("--cp", type=Path, default=ROOT / "build/vt-benchmark/classpath.txt")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.depth_inputs and (args.scene or args.mode != "off" or args.hiz or args.lightmap or args.runtime
+                              or args.alpha_bucket or args.coarse or args.stack or args.mask or args.cycle):
+        parser.error("--depth-inputs needs --mode off without a scene, Hi-Z or quad-specific options")
     if args.scene and (args.stack or args.runtime or args.coarse or args.lightmap or args.cycle
                        or args.restore or args.mask or not args.dds.is_dir()):
         parser.error("--scene requires an Assets directory and no quad-specific options")
@@ -337,7 +353,7 @@ def main():
         parser.error("--freeze-reports needs --scene, --fixed, compute feedback and 300+ warmup frames")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    prepare(out, args.scene, args.prepass, args.hiz)
+    prepare(out, args.scene, args.prepass, args.hiz, args.depth_inputs)
     cp = str(out) + os.pathsep + args.cp.read_text(encoding="utf-8").strip()
     subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "-cp", cp, "-d", str(out),
                     str(out / "RgiSceneBenchmark.java"), str(out / "VulkanSwapchain.java")], check=True, cwd=ROOT)
@@ -351,6 +367,8 @@ def main():
                    windowTiming=args.backend == "opengl", enable=args.mode != "off", compute=args.mode == "compute",
                    prewarm=not args.first_use, cycle=args.cycle, stack=args.stack,
                    runtime=args.runtime or args.coarse is not None, codec=args.codec)
+    if args.depth_inputs:
+        options.update(gpuScene=False, fixedCamera=True)
     if args.scene:
         options.update(assetRoot=args.dds.resolve(), modelKey=args.scene, preparePacks=args.prepare_packs)
     if args.coarse:

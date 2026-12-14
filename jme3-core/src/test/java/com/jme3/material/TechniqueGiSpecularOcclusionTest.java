@@ -39,8 +39,8 @@ public class TechniqueGiSpecularOcclusionTest {
         Material currentMaterial = stock(false);
         tune(oldMaterial);
         tune(currentMaterial);
-        Technique oldTechnique = technique(oldMaterial, "GBuffer");
-        Technique currentTechnique = technique(currentMaterial, "GBuffer");
+        Technique oldTechnique = technique(oldMaterial, TechniqueDef.G_BUFFER);
+        Technique currentTechnique = technique(currentMaterial, TechniqueDef.G_BUFFER);
         for (MatParam param : oldMaterial.getMaterialDef().getMaterialParams()) {
             if (Arrays.asList(GI_PARAMS).contains(param.getName())) {
                 assertNull(oldTechnique.getDef().getShaderParamDefineId(param.getName()));
@@ -69,7 +69,7 @@ public class TechniqueGiSpecularOcclusionTest {
     public void enabledStockGBufferAppliesOwnerThenOverridesWithoutChangingSort() {
         Material material = stock(false);
         tune(material);
-        Technique technique = technique(material, "GBuffer");
+        Technique technique = technique(material, TechniqueDef.G_BUFFER);
         int sort = technique.getSortId();
         PolicyManager manager = new PolicyManager();
         manager.enabled = true;

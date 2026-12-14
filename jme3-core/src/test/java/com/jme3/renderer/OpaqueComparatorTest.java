@@ -167,7 +167,7 @@ public class OpaqueComparatorTest {
         lightingPreShadow.selectTechnique("PreShadow", renderManager);
         
         lightingMatPreNormalPass.setName("TechNorm");
-        lightingMatPreNormalPass.selectTechnique("PreNormalPass", renderManager);
+        lightingMatPreNormalPass.selectTechnique(TechniqueDef.PRE_NORMAL_PASS, renderManager);
         
         lightingMatGlow.setName("TechGlow");
         lightingMatGlow.selectTechnique("Glow", renderManager);

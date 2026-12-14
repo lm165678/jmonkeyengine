@@ -1,6 +1,7 @@
 package com.jme3.environment.gi;
 
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector3f;
 import com.jme3.asset.AssetInfo;
 import com.jme3.asset.AssetKey;
@@ -616,7 +617,7 @@ public final class GiProbeStreamer implements AutoCloseable {
 
     public void addMaterial(Material material) {
         requireOpen();
-        if (material.getMaterialDef().getMaterialParam("GiVolumeData") == null) {
+        if (material.getMaterialDef().getMaterialParam(MaterialParams.GI_VOLUME_DATA) == null) {
             throw new IllegalArgumentException("Material lacks the GI volume contract");
         }
         if (!materials.containsKey(material)) {

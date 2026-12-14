@@ -42,6 +42,7 @@ import com.jme3.export.JmeExporter;
 import com.jme3.export.JmeImporter;
 import com.jme3.export.OutputCapsule;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.*;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
@@ -962,10 +963,10 @@ public class TerrainPatch extends Geometry {
                 && current.getMaterialDef().getMaterialParam("EnvironmentLighting") != null) {
             current.setBoolean("EnvironmentLighting", true);
         }
-        var metadata = current.getMaterialDef().getMaterialParam("GiVolumeData");
-        if (advanced && current.getParam("GiVolumeData") == null
+        var metadata = current.getMaterialDef().getMaterialParam(MaterialParams.GI_VOLUME_DATA);
+        if (advanced && current.getParam(MaterialParams.GI_VOLUME_DATA) == null
                 && metadata != null && metadata.getValue() instanceof com.jme3.texture.Texture) {
-            current.setTexture("GiVolumeData", (com.jme3.texture.Texture) metadata.getValue());
+            current.setTexture(MaterialParams.GI_VOLUME_DATA, (com.jme3.texture.Texture) metadata.getValue());
         }
     }
 

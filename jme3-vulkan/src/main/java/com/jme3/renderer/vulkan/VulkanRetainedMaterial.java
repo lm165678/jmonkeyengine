@@ -62,6 +62,7 @@ final class VulkanRetainedMaterial implements AutoCloseable {
     private final RenderState additional;
     private final RenderState base;
     private final RenderState forced;
+    private final boolean trackForcedState;
     private boolean additionalDirty;
     private boolean additionalValid = true;
     private boolean fixedStatesValid = true;
@@ -200,6 +201,14 @@ final class VulkanRetainedMaterial implements AutoCloseable {
 
     VulkanRetainedMaterial(Geometry geometry, RenderManager manager, Shader shader, Set<String> usedParameters,
             VulkanMaterialInputs.Cache inputCache, VulkanUniformLayout.Cache layoutCache) {
+        this(geometry, manager, shader, usedParameters, inputCache, layoutCache, true);
+    }
+
+    // Input-only depth snapshots never replay fixed state. The live draw already
+    // applied it, and the shared scratch state is rewritten for every geometry.
+    VulkanRetainedMaterial(Geometry geometry, RenderManager manager, Shader shader, Set<String> usedParameters,
+            VulkanMaterialInputs.Cache inputCache, VulkanUniformLayout.Cache layoutCache, boolean trackForcedState) {
+        this.trackForcedState = trackForcedState;
         this.material = geometry.getMaterial();
         indexedRequested = material.isBindlessTextures();
         this.shader = shader;
@@ -238,7 +247,7 @@ final class VulkanRetainedMaterial implements AutoCloseable {
             if (base != null) {
                 base.getChangeTracker().addListener(fixedStateChanged);
             }
-            if (forced != null) {
+            if (trackForcedState && forced != null) {
                 forced.getChangeTracker().addListener(fixedStateChanged);
             }
             RenderState.DEFAULT.getChangeTracker().addListener(fixedStateChanged);
@@ -458,7 +467,7 @@ final class VulkanRetainedMaterial implements AutoCloseable {
         if (base != null) {
             base.getChangeTracker().removeListener(fixedStateChanged);
         }
-        if (forced != null) {
+        if (trackForcedState && forced != null) {
             forced.getChangeTracker().removeListener(fixedStateChanged);
         }
         RenderState.DEFAULT.getChangeTracker().removeListener(fixedStateChanged);

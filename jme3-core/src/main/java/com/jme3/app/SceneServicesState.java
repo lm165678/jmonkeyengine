@@ -4,6 +4,7 @@ import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.environment.gi.*;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector3f;
 import com.jme3.post.WorldSettings;
 import com.jme3.post.WorldSettings.DisplayOutput;
@@ -308,8 +309,8 @@ public final class SceneServicesState extends AbstractAppState {
     }
 
     private boolean supportsGi(Material material) {
-        for (String name : new String[]{"GiIrradiance", "GiMoments", "GiVolumeData",
-                "GiVolumeCount", "GiTextureSize", "GiBias", "GiEnabled", "GiSkyVisibility"}) {
+        for (String name : new String[]{"GiIrradiance", "GiMoments", MaterialParams.GI_VOLUME_DATA,
+                MaterialParams.GI_VOLUME_COUNT, "GiTextureSize", "GiBias", "GiEnabled", "GiSkyVisibility"}) {
             if (material.getMaterialDef().getMaterialParam(name) == null) {
                 return false;
             }

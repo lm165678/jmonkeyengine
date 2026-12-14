@@ -4,6 +4,7 @@ import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.TextureKey;
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.material.Material;
+import com.jme3.material.TechniqueDef;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
@@ -37,15 +38,15 @@ class StreamedModelTest {
         var assets = new DesktopAssetManager(true);
         for (String path : Set.of("Light/PBRLighting", "Light/Lighting", "Misc/Unshaded")) {
             var material = new Material(assets, "Common/MatDefs/" + path + ".j3md");
-            assertNull(material.getParam("VtTable"));
+            assertNull(material.getParam(VtParams.TABLE));
             var definition = material.getMaterialDef();
-            for (String pass : Set.of("Default", "GBuffer")) {
+            for (String pass : Set.of(TechniqueDef.DEFAULT_TECHNIQUE_NAME, TechniqueDef.G_BUFFER)) {
                 for (var technique : definition.getTechniqueDefs(pass)) {
-                    assertEquals("VT_ENABLED", technique.getShaderParamDefine("VtTable"));
+                    assertEquals("VT_ENABLED", technique.getShaderParamDefine(VtParams.TABLE));
                 }
             }
-            for (var technique : definition.getTechniqueDefs("SceneDepth")) {
-                assertNull(technique.getShaderParamDefine("VtTable"));
+            for (var technique : definition.getTechniqueDefs(TechniqueDef.SCENE_DEPTH)) {
+                assertNull(technique.getShaderParamDefine(VtParams.TABLE));
             }
         }
         // A project may place a compatible material at any asset key.
@@ -66,7 +67,7 @@ class StreamedModelTest {
             vt.discover(quad, new TextureCatalog(root));
             assertTrue(vt.statistics().contains("assets=1 "));
             assertSame(material, quad.getMaterial());
-            assertNull(material.getParam("VtTable"));
+            assertNull(material.getParam(VtParams.TABLE));
         }
     }
 

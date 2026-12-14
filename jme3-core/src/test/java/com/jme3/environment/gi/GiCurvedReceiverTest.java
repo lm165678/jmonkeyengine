@@ -2,6 +2,7 @@ package com.jme3.environment.gi;
 
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.export.binary.BinaryImporter;
+import com.jme3.material.MaterialParams;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import org.junit.Test;
@@ -23,7 +24,7 @@ public class GiCurvedReceiverTest {
             com.jme3.material.Material material = new com.jme3.material.Material(
                     new com.jme3.asset.DesktopAssetManager(true), "Common/MatDefs/Light/PBRLighting.j3md");
             try (GiProbeSet.Binding binding = pool.bindings().bind(material, 0)) {
-                java.nio.ByteBuffer metadata = material.getTextureParam("GiVolumeData")
+                java.nio.ByteBuffer metadata = material.getTextureParam(MaterialParams.GI_VOLUME_DATA)
                         .getTextureValue().getImage().getData(0);
                 float oldFlags = metadata.getFloat(60);
                 long oldUploads = pool.uploadedBytes();

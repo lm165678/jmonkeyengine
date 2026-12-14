@@ -89,6 +89,20 @@ public interface Renderer {
     }
 
     /**
+     * Supplies an optional technique hint for a forced draw. It allows backends
+     * to limit preparation to a single pass without enabling global tracking.
+     * The selected shader and live inputs must still be validated at draw time.
+     * The default uses the ordinary scope and its owner-thread lifetime.
+     * @param geometry current geometry
+     * @param technique forced technique name
+     * @return scope closed by RenderManager, or null
+     * @see #beginGeometrySource(com.jme3.scene.Geometry)
+     */
+    default GeometryScope beginGeometrySource(com.jme3.scene.Geometry geometry, String technique) {
+        return beginGeometrySource(geometry);
+    }
+
+    /**
      * Attempts an optional retained draw before material preparation. RenderManager
      * calls this inside the geometry scope after setting the world transform.
      * Return true only after executing the entire ordinary geometry draw, including

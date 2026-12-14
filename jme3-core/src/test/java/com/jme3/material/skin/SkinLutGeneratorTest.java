@@ -4,6 +4,7 @@ import com.jme3.asset.DesktopAssetManager;
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.export.binary.BinaryImporter;
 import com.jme3.material.Material;
+import com.jme3.material.TechniqueDef;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.image.ColorSpace;
@@ -79,7 +80,7 @@ class SkinLutGeneratorTest {
         assertEquals(texture.getImage(), loaded.getImage());
         assertEquals(ColorSpace.Linear, loaded.getImage().getColorSpace());
         assertEquals(Texture.MinFilter.BilinearNoMipMaps, loaded.getMinFilter());
-        assertNull(packaged.getMaterialDef().getTechniqueDefs("GBuffer"));
+        assertNull(packaged.getMaterialDef().getTechniqueDefs(TechniqueDef.G_BUFFER));
         assertNotNull(packaged.getMaterialDef().getTechniqueDefs("SurfaceCapture"));
         lut.applyTo(packaged);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

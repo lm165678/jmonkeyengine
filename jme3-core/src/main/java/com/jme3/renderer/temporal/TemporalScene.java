@@ -355,7 +355,7 @@ public final class TemporalScene implements AutoCloseable {
         if (pose == null || target == null || target.getSamples() != 1) {
             return null;
         }
-        boolean gbuffer = "GBuffer".equals(manager.getForcedTechnique());
+        boolean gbuffer = TechniqueDef.G_BUFFER.equals(manager.getForcedTechnique());
         if (gbuffer && !gbufferPass) {
             return null;
         }

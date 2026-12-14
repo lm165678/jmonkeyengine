@@ -5,6 +5,7 @@ import com.jme3.foliage.FoliageMaterials;
 import com.jme3.foliage.FoliageWindState;
 import com.jme3.light.DirectionalLight;
 import com.jme3.material.Material;
+import com.jme3.material.TechniqueDef;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderPath;
@@ -124,7 +125,7 @@ public final class TestFoliageMaterials extends SimpleApplication {
                 material.setInt("FilterMode", 1);
                 material.setFloat("ShadowMapSize", 512);
                 material.setFloat("PCFEdge", 1f);
-                for (String technique : new String[]{"PreShadow", "PostShadow", "PreNormalPass", "Glow", "SurfaceCapture", "DeformationVelocity"}) {
+                for (String technique : new String[]{"PreShadow", "PostShadow", TechniqueDef.PRE_NORMAL_PASS, "Glow", "SurfaceCapture", "DeformationVelocity"}) {
                     material.selectTechnique(technique, renderManager);
                     material.preload(renderManager, geometry);
                     System.out.println("FOLIAGE_TECHNIQUE_PASS " + kind + " " + technique);

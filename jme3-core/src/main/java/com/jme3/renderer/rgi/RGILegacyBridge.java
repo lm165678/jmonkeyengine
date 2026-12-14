@@ -79,6 +79,12 @@ public interface RGILegacyBridge {
         return null;
     }
 
+    /** Optional forced draw hint, with the same scope ownership as Renderer.beginGeometrySource. */
+    default com.jme3.renderer.Renderer.GeometryScope RGILegacyGeometrySource(com.jme3.scene.Geometry geometry,
+            String technique) {
+        return RGILegacyGeometrySource(geometry);
+    }
+
     /**
      * Optional complete direct-draw preparation/reuse. A true result means the
      * draw was executed; false requires the caller's ordinary path. Arguments

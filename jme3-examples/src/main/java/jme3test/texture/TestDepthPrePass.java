@@ -4,6 +4,7 @@ import com.jme3.app.SimpleApplication;
 import com.jme3.light.LightList;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
+import com.jme3.material.TechniqueDef;
 import com.jme3.math.ColorRGBA;
 import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.filters.CartoonEdgeFilter;
@@ -36,8 +37,9 @@ import java.nio.ByteBuffer;
  * java -Dverify=true -Dpost=true jme3test.texture.TestDepthPrePass
  * }</pre>
  * Vulkan reuses the prepared SceneDepth submission when reflection finds
- * only automatic inputs. Camera, time and indirect commands stay live.
- * Other variants keep their normal material preparation. This optimization
+ * only automatic inputs. It also tracks sampled material inputs for standard
+ * depth draws. Camera, time and indirect commands stay live. Unsupported
+ * inputs keep their normal material preparation. This optimization
  * requires no change to materials or to the global retained geometry option.
  * Choose the JVM options before startup. The example changes viewport modes
  * on the render thread. Omit the override on the next run to restore reuse.
@@ -131,7 +133,7 @@ public final class TestDepthPrePass extends SimpleApplication {
             @Override
             public void render(Geometry geometry, LightList lights, RenderManager rm) {
                 RenderState state = rm.getForcedRenderState();
-                if ("SceneDepth".equals(rm.getForcedTechnique())) {
+                if (TechniqueDef.SCENE_DEPTH.equals(rm.getForcedTechnique())) {
                     if (blended || state.isColorWrite() || !state.isDepthWrite()) {
                         throw new AssertionError("Invalid depth draw");
                     }

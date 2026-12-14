@@ -2,6 +2,7 @@ package com.jme3.terrain;
 
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.material.TechniqueDef;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -18,11 +19,11 @@ class TerrainMaterialTechniquesTest {
             var definition = material.getMaterialDef();
             assertTrue(Boolean.TRUE.equals(material.getParamValue("EnvironmentLighting")), name);
             assertFalse(Boolean.TRUE.equals(material.getParamValue("GiEnabled")), name);
-            assertNull(material.getParam("DeferredGiInLighting"), name);
+            assertNull(material.getParam(MaterialParams.DEFERRED_GI_IN_LIGHTING), name);
             assertNotNull(definition.getMaterialParam("GiSkyVisibility"), name);
-            assertNotNull(definition.getMaterialParam("GiVolumeData"), name);
-            assertNotNull(definition.getTechniqueDefs("SceneDepth"), name);
-            for (TechniqueDef technique : definition.getTechniqueDefs("SceneDepth")) {
+            assertNotNull(definition.getMaterialParam(MaterialParams.GI_VOLUME_DATA), name);
+            assertNotNull(definition.getTechniqueDefs(TechniqueDef.SCENE_DEPTH), name);
+            for (TechniqueDef technique : definition.getTechniqueDefs(TechniqueDef.SCENE_DEPTH)) {
                 assertNull(technique.getShaderParamDefine("GiIrradiance"), name);
                 assertNull(technique.getShaderParamDefine("VtTable"), name);
                 if (name.contains("PBR")) {
@@ -31,14 +32,14 @@ class TerrainMaterialTechniquesTest {
                     assertEquals("ALPHAMAP", technique.getShaderParamDefine("AlphaMap"), name);
                 }
             }
-            for (String pass : List.of(TechniqueDef.DEFAULT_TECHNIQUE_NAME, "GBuffer")) {
+            for (String pass : List.of(TechniqueDef.DEFAULT_TECHNIQUE_NAME, TechniqueDef.G_BUFFER)) {
                 assertNotNull(definition.getTechniqueDefs(pass), name);
                 for (TechniqueDef technique : definition.getTechniqueDefs(pass)) {
                     assertEquals("GI_PROBES", technique.getShaderParamDefine("GiIrradiance"), name);
                     assertEquals("ENVIRONMENT_LIGHTING", technique.getShaderParamDefine("EnvironmentLighting"), name);
-                    if (pass.equals("GBuffer")) {
-                        assertEquals("DEFERRED_GI_PAYLOAD", technique.getShaderParamDefine("DeferredGiPayload"), name);
-                        assertEquals("DEFERRED_GI_LIGHT", technique.getShaderParamDefine("DeferredGiInLighting"), name);
+                    if (pass.equals(TechniqueDef.G_BUFFER)) {
+                        assertEquals("DEFERRED_GI_PAYLOAD", technique.getShaderParamDefine(MaterialParams.DEFERRED_GI_PAYLOAD), name);
+                        assertEquals("DEFERRED_GI_LIGHT", technique.getShaderParamDefine(MaterialParams.DEFERRED_GI_IN_LIGHTING), name);
                     } else {
                         // GiSceneBaker uses a Forward viewport for directional sky capture.
                         assertEquals("GI_CAPTURE_SKY", technique.getShaderParamDefine("GiCaptureSkyDepth"), name);

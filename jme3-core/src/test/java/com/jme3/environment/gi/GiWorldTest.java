@@ -2,6 +2,7 @@ package com.jme3.environment.gi;
 
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.shape.Box;
@@ -81,7 +82,7 @@ public class GiWorldTest {
                 stream.update(Vector3f.ZERO, 1e12, 0, 0);
             }
             assertEquals(1, stream.getResidentCount());
-            assertEquals(1, material.getParam("GiVolumeCount").getValue());
+            assertEquals(1, material.getParam(MaterialParams.GI_VOLUME_COUNT).getValue());
             stream.update(new Vector3f(-0.25f, 0, 0), 1e12 + 0.25, 0, 0);
             assertEquals(1, stream.getResidentCount());
             stream.update(new Vector3f(1000, 0, 0), 1e12, 0, 0);
@@ -127,7 +128,7 @@ public class GiWorldTest {
                 Thread.sleep(5);
             }
             assertEquals(2, stream.getResidentCount());
-            assertEquals(1, material.getParam("GiVolumeCount").getValue());
+            assertEquals(1, material.getParam(MaterialParams.GI_VOLUME_COUNT).getValue());
             Object atlas = material.getParam("GiIrradiance").getValue();
             for (int frame = 0; frame < 20; frame++) {
                 stream.update(Vector3f.ZERO, 0, 0, 0);

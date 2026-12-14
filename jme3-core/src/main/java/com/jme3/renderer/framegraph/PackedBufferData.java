@@ -33,6 +33,10 @@ public final class PackedBufferData {
 
     private static ByteBuffer storage(BufferObject buffer, int count) {
         int bytes = Math.multiplyExact(count, 4);
+        // getData() would allocate a zero-byte buffer just to query its capacity.
+        if (bytes > 0 && buffer.getDataSize() == 0) {
+            buffer.initializeEmpty(bytes);
+        }
         ByteBuffer data = buffer.getData();
         if (data.capacity() != bytes) {
             buffer.initializeEmpty(bytes);

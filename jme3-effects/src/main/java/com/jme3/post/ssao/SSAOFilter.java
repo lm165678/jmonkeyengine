@@ -37,6 +37,7 @@ import com.jme3.export.JmeExporter;
 import com.jme3.export.JmeImporter;
 import com.jme3.export.OutputCapsule;
 import com.jme3.material.Material;
+import com.jme3.material.TechniqueDef;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.post.Filter;
@@ -121,7 +122,7 @@ public class SSAOFilter extends Filter {
             Renderer r = renderManager.getRenderer();
             r.setFrameBuffer(normalPass.getRenderFrameBuffer());
             renderManager.getRenderer().clearBuffers(true, true, true);
-            renderManager.setForcedTechnique("PreNormalPass");
+            renderManager.setForcedTechnique(TechniqueDef.PRE_NORMAL_PASS);
             renderManager.renderViewPortQueues(viewPort, false);
             renderManager.setForcedTechnique(null);
             renderManager.getRenderer().setFrameBuffer(viewPort.getOutputFrameBuffer());

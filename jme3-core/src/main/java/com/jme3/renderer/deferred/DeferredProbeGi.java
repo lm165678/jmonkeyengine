@@ -3,6 +3,7 @@ package com.jme3.renderer.deferred;
 import com.jme3.environment.EnvironmentLighting;
 import com.jme3.light.Light;
 import com.jme3.light.EnvironmentLight;
+import com.jme3.material.MaterialParams;
 import com.jme3.renderer.Renderer;
 import com.jme3.renderer.RendererException;
 import com.jme3.renderer.TextureUnitException;
@@ -19,9 +20,9 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
 
 /** Snapshot of one shared probe atlas and sky for compatible draws in a deferred batch. */
 final class DeferredProbeGi {
-    private static final String[] TEXTURES = {"GiIrradiance", "GiMoments", "GiSkyVisibility", "GiVolumeData"};
+    private static final String[] TEXTURES = {"GiIrradiance", "GiMoments", "GiSkyVisibility", MaterialParams.GI_VOLUME_DATA};
     private static final String[] VALUES = {"GiBias", "GiOrigin", "GiSpacing", "GiCounts", "GiAtlas",
-        "GiEncoding", "GiVolumeCount", "GiVolumeDataHeight", "GiTextureSize", "GiFadeDistance"};
+        "GiEncoding", MaterialParams.GI_VOLUME_COUNT, "GiVolumeDataHeight", "GiTextureSize", "GiFadeDistance"};
     private static final VarType[] TYPES = {VarType.Float, VarType.Vector3, VarType.Vector3, VarType.Vector3,
         VarType.Vector4, VarType.Vector2, VarType.Int, VarType.Int, VarType.Vector4, VarType.Float};
     private final Set<Geometry> eligible = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -33,7 +34,7 @@ final class DeferredProbeGi {
         DeferredProbeGi selected = new DeferredProbeGi();
         for (Geometry geometry : batch.geometries) {
             var definition = geometry.getMaterial().getMaterialDef();
-            if (definition.getMaterialParam("DeferredGiPayload") == null) {
+            if (definition.getMaterialParam(MaterialParams.DEFERRED_GI_PAYLOAD) == null) {
                 // Every draw must initialize the payload for the winning surface.
                 return null;
             }
@@ -65,8 +66,8 @@ final class DeferredProbeGi {
     private static Texture texture(Geometry geometry, String name) {
         // With a single legacy grid the shader never reads the metadata sampler.
         // Array materials may bind a dummy 2D texture to avoid aliasing unit 0.
-        if ("GiVolumeData".equals(name)
-                && Integer.valueOf(0).equals(GBufferPass.parameter(geometry, "GiVolumeCount"))) {
+        if (MaterialParams.GI_VOLUME_DATA.equals(name)
+                && Integer.valueOf(0).equals(GBufferPass.parameter(geometry, MaterialParams.GI_VOLUME_COUNT))) {
             return null;
         }
         return (Texture) GBufferPass.parameter(geometry, name);
@@ -128,7 +129,7 @@ final class DeferredProbeGi {
         if (environmentSpecular()) {
             com.jme3.environment.gi.GiEnvironmentSpecular.bind(shader, textures[3]);
             if (com.jme3.environment.gi.GiEnvironmentSpecular.hasMixedGains(textures[3])) {
-                DeferredProbeGiPass.texture(renderer, shader, "GiVolumeData", unit + 6, textures[3]);
+                DeferredProbeGiPass.texture(renderer, shader, MaterialParams.GI_VOLUME_DATA, unit + 6, textures[3]);
                 for (int index = 0; index < values.length; index++) {
                     if (values[index] != null) {
                         uniform(shader, VALUES[index], TYPES[index], values[index]);

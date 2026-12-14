@@ -78,10 +78,10 @@ public class GiEnvironmentSpecularTechniqueTest {
 
     private MaterialDef definition(boolean feature) {
         MaterialDef definition = new MaterialDef(new DesktopAssetManager(false), "GlobalSpecular");
-        for (String name : new String[]{"GiIrradiance", "GiMoments", "GiSkyVisibility", "GiVolumeData"}) {
+        for (String name : new String[]{"GiIrradiance", "GiMoments", "GiSkyVisibility", MaterialParams.GI_VOLUME_DATA}) {
             definition.addMaterialParamTexture(VarType.Texture2D, name, ColorSpace.Linear, null);
         }
-        definition.addMaterialParam(VarType.Int, "GiVolumeCount", 0);
+        definition.addMaterialParam(VarType.Int, MaterialParams.GI_VOLUME_COUNT, 0);
         definition.addMaterialParam(VarType.Int, "GiVolumeDataHeight", 0);
         definition.addMaterialParam(VarType.Vector4, "GiTextureSize", null);
         definition.addMaterialParam(VarType.Float, "GiBias", 0.05f);

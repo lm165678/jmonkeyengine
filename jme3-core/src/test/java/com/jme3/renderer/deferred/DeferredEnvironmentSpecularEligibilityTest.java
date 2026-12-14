@@ -5,6 +5,7 @@ import com.jme3.light.EnvironmentLight;
 import com.jme3.light.LightProbe;
 import com.jme3.material.Material;
 import com.jme3.material.MaterialDef;
+import com.jme3.material.MaterialParams;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mobility;
 import com.jme3.scene.shape.Box;
@@ -74,12 +75,12 @@ public class DeferredEnvironmentSpecularEligibilityTest {
     @Test
     public void singleGridIgnoresUnusedArraySamplerButMultiVolumeRequiresSharedMetadata() {
         Material plain = material();
-        plain.getMaterialDef().addMaterialParam(VarType.Int, "GiVolumeCount", 0);
-        plain.getMaterialDef().addMaterialParamTexture(VarType.Texture2D, "GiVolumeData",
+        plain.getMaterialDef().addMaterialParam(VarType.Int, MaterialParams.GI_VOLUME_COUNT, 0);
+        plain.getMaterialDef().addMaterialParamTexture(VarType.Texture2D, MaterialParams.GI_VOLUME_DATA,
                 com.jme3.texture.image.ColorSpace.Linear, null);
-        plain.setInt("GiVolumeCount", 0);
+        plain.setInt(MaterialParams.GI_VOLUME_COUNT, 0);
         Material array = plain.clone();
-        array.setTexture("GiVolumeData", new Texture2D(1, 1, com.jme3.texture.Image.Format.RGBA32F));
+        array.setTexture(MaterialParams.GI_VOLUME_DATA, new Texture2D(1, 1, com.jme3.texture.Image.Format.RGBA32F));
         Geometry first = receiver(plain);
         Geometry second = receiver(array);
         DeferredBatch batch = new DeferredBatch();
@@ -90,15 +91,15 @@ public class DeferredEnvironmentSpecularEligibilityTest {
         batch.geometries.add(second);
         batch.geometries.add(first);
         assertTrue(DeferredProbeGi.select(batch).includes(first));
-        plain.setInt("GiVolumeCount", 1);
-        array.setInt("GiVolumeCount", 1);
-        plain.setTexture("GiVolumeData", new Texture2D(1, 1, com.jme3.texture.Image.Format.RGBA32F));
+        plain.setInt(MaterialParams.GI_VOLUME_COUNT, 1);
+        array.setInt(MaterialParams.GI_VOLUME_COUNT, 1);
+        plain.setTexture(MaterialParams.GI_VOLUME_DATA, new Texture2D(1, 1, com.jme3.texture.Image.Format.RGBA32F));
         assertFalse(DeferredProbeGi.select(batch).includes(first));
     }
 
     private Material material() {
         MaterialDef definition = new MaterialDef(new DesktopAssetManager(false), "Eligibility");
-        definition.addMaterialParam(VarType.Boolean, "DeferredGiPayload", null);
+        definition.addMaterialParam(VarType.Boolean, MaterialParams.DEFERRED_GI_PAYLOAD, null);
         definition.addMaterialParam(VarType.Boolean, "GiEnabled", true);
         definition.addMaterialParam(VarType.Boolean, "GiBakeBounce", false);
         definition.addMaterialParamTexture(VarType.Texture2D, "GiIrradiance", com.jme3.texture.image.ColorSpace.Linear, null);

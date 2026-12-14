@@ -5,6 +5,7 @@ import com.jme3.foliage.FoliageMaterials;
 import com.jme3.light.DirectionalLight;
 import com.jme3.light.EnvironmentLight;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
@@ -152,10 +153,10 @@ public final class FoliageDeferredGiAcceptance extends SimpleApplication {
         // capability declaration reproduces the pre-fix material GI path,
         // without changing receiver mobility, lighting or baked data.
         material.getMaterialDef().getMaterialParams().removeIf(
-                parameter -> parameter.getName().equals("DeferredGiPayload"));
+                parameter -> parameter.getName().equals(MaterialParams.DEFERRED_GI_PAYLOAD));
         if (optimized) {
             material.getMaterialDef().addMaterialParam(com.jme3.shader.VarType.Boolean,
-                    "DeferredGiPayload", null);
+                    MaterialParams.DEFERRED_GI_PAYLOAD, null);
         }
         if (binding != null) {
             binding.close();

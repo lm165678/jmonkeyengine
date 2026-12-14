@@ -114,7 +114,7 @@ public class RenderManager {
     /** Internal terrain variant policy; captures keep their material settings. */
     public Boolean getTerrainDetailOverride() {
         return currentViewPort == null || currentViewPort.isEnvironmentCapture()
-                || (forcedTechnique != null && !"GBuffer".equals(forcedTechnique)) || forcedMaterial != null
+                || (forcedTechnique != null && !TechniqueDef.G_BUFFER.equals(forcedTechnique)) || forcedMaterial != null
                 ? null : currentViewPort.getTerrainDetailOverride();
     }
 
@@ -140,14 +140,14 @@ public class RenderManager {
      */
     public boolean isGiSpecularOcclusionEnabled() {
         return currentViewPort != null && currentViewPort.isGiSpecularOcclusionEnabled()
-                && (forcedTechnique == null || "GBuffer".equals(forcedTechnique))
+                && (forcedTechnique == null || TechniqueDef.G_BUFFER.equals(forcedTechnique))
                 && forcedMaterial == null;
     }
 
     /** Internal environment-specular policy; private bake captures retain their original transport. */
     public boolean allowsGiEnvironmentSpecular() {
         return currentViewPort != null && !currentViewPort.isEnvironmentCapture()
-                && (forcedTechnique == null || "GBuffer".equals(forcedTechnique))
+                && (forcedTechnique == null || TechniqueDef.G_BUFFER.equals(forcedTechnique))
                 && forcedMaterial == null;
     }
 
@@ -1477,7 +1477,8 @@ public class RenderManager {
         }
 
         this.renderer.pushDebugGroup(geom.getName());
-        try (Renderer.GeometryScope sourceScope = renderer.beginGeometrySource(geom);
+        try (Renderer.GeometryScope sourceScope = forcedTechnique == null
+                ? renderer.beginGeometrySource(geom) : renderer.beginGeometrySource(geom, forcedTechnique);
                 com.jme3.renderer.temporal.TemporalScene.Draw temporalDraw = currentTemporal == null ? null : currentTemporal.beginGeometry(geom)) {
             if (geom.isIgnoreTransform()) {
                 setWorldMatrix(Matrix4f.IDENTITY);

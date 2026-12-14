@@ -118,6 +118,13 @@ public class TechniqueDef implements Savable, Cloneable {
      */
     public static final String DEFAULT_TECHNIQUE_NAME = "Default";
 
+    /** Material-owned depth technique. Its default name matches the scene depth resource. */
+    public static final String SCENE_DEPTH = MaterialParams.SCENE_DEPTH;
+    /** Material-owned deferred surface writer. */
+    public static final String G_BUFFER = "GBuffer";
+    /** Optional geometry pass for view-space normals. */
+    public static final String PRE_NORMAL_PASS = "PreNormalPass";
+
     /**
      * Describes light rendering mode.
      */

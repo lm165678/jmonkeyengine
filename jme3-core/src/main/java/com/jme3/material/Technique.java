@@ -96,7 +96,7 @@ public final class Technique {
         this.giSpecularOcclusionStrengthDefineId = def.getShaderParamDefineId("GiSpecularOcclusionStrength");
         this.giSpecularOcclusionLuminanceDefineId = def.getShaderParamDefineId("GiSpecularOcclusionLuminance");
         this.giSpecularOcclusionRoughnessDefineId = def.getShaderParamDefineId("GiSpecularOcclusionRoughness");
-        this.giSpecularGBuffer = "GBuffer".equals(def.getName()) && giSpecularOcclusionDefineId != null;
+        this.giSpecularGBuffer = TechniqueDef.G_BUFFER.equals(def.getName()) && giSpecularOcclusionDefineId != null;
         MatParam bounce = owner.getMaterialDef().getMaterialParam("GiBakeBounce");
         MatParam enabled = owner.getMaterialDef().getMaterialParam("GiEnabled");
         this.staticProbeGi = "GI_PROBES".equals(def.getShaderParamDefine("GiIrradiance"))

@@ -38,6 +38,7 @@ import com.jme3.export.JmeImporter;
 import com.jme3.export.OutputCapsule;
 import com.jme3.export.Savable;
 import com.jme3.material.Material;
+import com.jme3.material.TechniqueDef;
 import com.jme3.profile.AppProfiler;
 import com.jme3.profile.SpStep;
 import com.jme3.renderer.Camera;
@@ -489,7 +490,7 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
             graph.addPass("PreNormalPass/Prepare", context -> {
                 renderer.setFrameBuffer(buffer);
                 renderer.clearBuffers(true, true, true);
-                renderManager.setForcedTechnique("PreNormalPass");
+                renderManager.setForcedTechnique(TechniqueDef.PRE_NORMAL_PASS);
             }).sideEffect();
             renderManager.appendQueuePasses(graph, viewPort, false);
             graph.addPass("PreNormalPass/Restore", context -> {

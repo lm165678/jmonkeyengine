@@ -5,6 +5,7 @@ import com.jme3.asset.AssetManager;
 import com.jme3.asset.AssetKey;
 import com.jme3.light.LightList;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.material.RenderState;
 import com.jme3.math.*;
 import com.jme3.renderer.*;
@@ -383,7 +384,7 @@ public final class SkyRenderer implements AutoCloseable {
                 new RenderTargetDefinition(1f, 1, null, Image.Format.RGBA16F));
         graph.addPass("Sky.ApplyAerialPerspective", context -> {
             state.composite.setTexture("SceneColor", context.get(hdr).getColorTexture(0));
-            state.composite.setTexture("SceneDepth", context.get(depth));
+            state.composite.setTexture(MaterialParams.SCENE_DEPTH, context.get(depth));
             draw(context.getRenderManager(), viewport, state.composite, context.get(result).getFrameBuffer());
         }).read(hdr).read(depth).read(radiance).read(attenuation).write(result);
         return result;
@@ -454,7 +455,7 @@ public final class SkyRenderer implements AutoCloseable {
         return graph.addPass("Sky.ApplyAerialPerspective", context -> {
             RenderTarget source = context.get(copy);
             state.composite.setTexture("SceneColor", source.getColorTexture(0));
-            state.composite.setTexture("SceneDepth", source.getDepthTexture());
+            state.composite.setTexture(MaterialParams.SCENE_DEPTH, source.getDepthTexture());
             draw(context.getRenderManager(), viewport, state.composite, context.get(composed), true);
         }).read(copy).read(radiance).read(attenuation).write(composed).after(resolve);
     }

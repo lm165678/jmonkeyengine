@@ -110,6 +110,12 @@ public class RGIRenderer implements Renderer {
     }
 
     @Override
+    public GeometryScope beginGeometrySource(com.jme3.scene.Geometry geometry, String technique) {
+        return rgi instanceof RGILegacyBridge
+                ? ((RGILegacyBridge) rgi).RGILegacyGeometrySource(geometry, technique) : null;
+    }
+
+    @Override
     public java.util.List<com.jme3.shader.Uniform> getShaderUniformBindings(Shader shader) {
         return rgi instanceof RGILegacyBridge
                 ? ((RGILegacyBridge) rgi).RGILegacyUniformBindings(shader) : shader.getBoundUniformsView();

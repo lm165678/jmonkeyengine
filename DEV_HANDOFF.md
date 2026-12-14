@@ -1,3 +1,31 @@
+## 2026-12-14 Vulkan depth inputs and direct buffers
+
+Engine baseline `93926a0b90cd`, SDK implementation `72ab29045f7d` unchanged.
+Use TechniqueDef for technique names, MaterialParams for shared bindings
+and VtParams for session parameters. The Java depth technique name may
+be changed independently of the depth texture binding. Keep material
+declarations and sampling branches explicit in the checked-in J3MD/GLSL.
+
+Tracked standard depth material inputs are reusable by default. Launch with
+`-Djme.vulkan.reuseDepthInputs=false` to isolate the older automatic-only
+optimization. Use `-Djme.vulkan.reuseDepth=false` to disable both. The
+adapter uses the existing bounded draw cache and tracked dependencies.
+Unsupported inputs still draw normally. No change to VulkanDrv replay.
+
+TestDepthMaterialInputs passed Forward and TiledDeferredGPU on OpenGL and
+Vulkan in visible 1600x900 windows with `-Dverify=true`. Four 3000-frame
+Vulkan Forward runs (old/new/new/old, 576 draws, --depth-inputs, VT off)
+matched capture hashes. Separate profiled depth CPU/GPU averages in ms
+were 0.7541/0.03969 before and 0.6927/0.03972 after. Whole-frame submission
+medians were 1.4765/1.4059/1.3192/1.4787 ms, GPU medians 0.0468 ms and
+presentation medians 0.1090 to 0.1097 ms. Synthetic workload only.
+
+A separate Sponza trace found first-use zero-byte packed buffer allocations
+and the Vulkan 4-byte unbound sampler fallback. Avoid the empty allocation
+and scope the fallback to the upload. A 600-frame rerun had zero buffer
+destruction errors. The global direct buffer allocator is unchanged.
+319 selected engine tests passed. No SDK build or launch.
+
 ## 2026-12-14 Material-owned VT and shared terrain lighting
 
 Pair engine `f740689cf136` with SDK `72ab29045f7d`.

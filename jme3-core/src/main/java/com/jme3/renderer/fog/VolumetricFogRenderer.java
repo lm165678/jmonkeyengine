@@ -1,5 +1,6 @@
 package com.jme3.renderer.fog;
 
+import com.jme3.material.MaterialParams;
 import com.jme3.renderer.rgi.RGIBarrier;
 
 import com.jme3.asset.AssetManager;
@@ -540,7 +541,7 @@ public final class VolumetricFogRenderer implements AutoCloseable {
             renderer.setClipRect(x, y, w, h);
             manager.setForcedRenderState(null);
             composite.setTexture("IntegratedVolume", integrated);
-            composite.setTexture("SceneDepth", viewport.getVolumetricFogSceneDepth());
+            composite.setTexture(MaterialParams.SCENE_DEPTH, viewport.getVolumetricFogSceneDepth());
             composite.render(quad, noLights, manager);
         } finally {
             manager.setForcedRenderState(previousState);

@@ -3,6 +3,7 @@ package com.jme3.renderer;
 import com.jme3.material.MatParamOverride;
 import com.jme3.material.Material;
 import com.jme3.material.MaterialDef;
+import com.jme3.material.MaterialParams;
 import com.jme3.material.RenderState;
 import com.jme3.material.TechniqueDef;
 import com.jme3.renderer.queue.GeometryList;
@@ -38,12 +39,11 @@ import java.util.List;
  * }</pre>
  */
 public final class DepthPrePass {
-    private static final String TECHNIQUE = "SceneDepth";
     private final IdentityHashMap<Geometry, RenderState> covered = new IdentityHashMap<>();
     private final IdentityHashMap<Material, RenderState> states = new IdentityHashMap<>();
     private final RenderState depth = new RenderState();
     private final RenderState equal = new RenderState();
-    private final MatParamOverride depthEqual = new MatParamOverride(VarType.Boolean, "SceneDepthEqual", true);
+    private final MatParamOverride depthEqual = new MatParamOverride(VarType.Boolean, MaterialParams.SCENE_DEPTH_EQUAL, true);
     private FrameBuffer pyramid;
     private boolean deferredOutput;
     DepthPrePassMode mode;
@@ -166,7 +166,7 @@ public final class DepthPrePass {
             depth.setColorWrite(false);
             manager.setForcedRenderState(depth);
             manager.setForcedRenderStateOverridesTechnique(true);
-            manager.setForcedTechnique(TECHNIQUE);
+            manager.setForcedTechnique(TechniqueDef.SCENE_DEPTH);
             // Depth has no light contribution. Honor the queue's geometry filter
             // without repeating the color pass's per-object light filtering.
             if (manager.getRenderFilter() != null && !manager.getRenderFilter().test(geometry)) {
@@ -212,7 +212,7 @@ public final class DepthPrePass {
     }
 
     private static boolean supportsDepth(MaterialDef definition, Renderer renderer) {
-        List<TechniqueDef> variants = definition.getTechniqueDefs(TECHNIQUE);
+        List<TechniqueDef> variants = definition.getTechniqueDefs(TechniqueDef.SCENE_DEPTH);
         if (variants != null) {
             for (int i = 0; i < variants.size(); i++) {
                 TechniqueDef variant = variants.get(i);

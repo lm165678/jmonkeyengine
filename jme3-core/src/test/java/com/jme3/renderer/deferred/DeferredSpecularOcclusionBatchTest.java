@@ -118,7 +118,7 @@ public class DeferredSpecularOcclusionBatchTest {
             pipeline.initialize(manager, viewport);
             definition = new MaterialDef(assets, "BatchPolicyPbr");
             definition.setShadingId(2);
-            definition.addTechniqueDef(new TechniqueDef("GBuffer", 0));
+            definition.addTechniqueDef(new TechniqueDef(TechniqueDef.G_BUFFER, 0));
             definition.addMaterialParam(VarType.Float, "GiSpecularOcclusionStrength", null);
             definition.addMaterialParam(VarType.Float, "GiSpecularOcclusionLuminance", null);
         }

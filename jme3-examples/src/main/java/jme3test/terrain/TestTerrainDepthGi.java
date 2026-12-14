@@ -10,6 +10,7 @@ import com.jme3.light.EnvironmentLight;
 import com.jme3.light.LightList;
 import com.jme3.light.LightProbe;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.material.RenderState;
 import com.jme3.material.TechniqueDef;
 import com.jme3.math.ColorRGBA;
@@ -182,15 +183,15 @@ public final class TestTerrainDepthGi extends SimpleApplication {
                 super.render(geometry, lights, manager);
                 int bit = 1 << index;
                 RenderState state = manager.getForcedRenderState();
-                if ("SceneDepth".equals(manager.getForcedTechnique())) {
+                if (TechniqueDef.SCENE_DEPTH.equals(manager.getForcedTechnique())) {
                     depth |= bit;
                 } else if (state != null && !state.isDepthWrite()
                         && state.getDepthFunc() == RenderState.TestFunction.Equal) {
                     equal |= bit;
                 }
-                if ("GBuffer".equals(getActiveTechnique().getDef().getName())) {
+                if (TechniqueDef.G_BUFFER.equals(getActiveTechnique().getDef().getName())) {
                     gbuffer |= bit;
-                    int id = getActiveTechnique().getDef().getShaderParamDefineId("DeferredGiInLighting");
+                    int id = getActiveTechnique().getDef().getShaderParamDefineId(MaterialParams.DEFERRED_GI_IN_LIGHTING);
                     if (getActiveTechnique().getDynamicDefines().isSet(id)) {
                         receivers |= bit;
                     }

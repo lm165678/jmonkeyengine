@@ -3,6 +3,7 @@ package com.jme3.environment.gi;
 import com.jme3.export.*;
 import com.jme3.material.Material;
 import com.jme3.material.MatParam;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
 import com.jme3.texture.*;
@@ -584,7 +585,7 @@ public final class GiProbeData implements Savable {
     /** Render-thread restoration handle. Closing twice is harmless. */
     public final class Binding implements AutoCloseable {
         private final String[] names = {"GiIrradiance", "GiMoments", "GiOrigin", "GiSpacing",
-            "GiCounts", "GiAtlas", "GiBias", "GiEnabled", "GiEncoding", "GiVolumeCount", "GiSkyVisibility"};
+            "GiCounts", "GiAtlas", "GiBias", "GiEnabled", "GiEncoding", MaterialParams.GI_VOLUME_COUNT, "GiSkyVisibility"};
         private final MatParam[] previous = new MatParam[names.length];
         private Material material;
 
@@ -607,7 +608,7 @@ public final class GiProbeData implements Savable {
             material.setVector3("GiCounts", counts.clone());
             material.setVector4("GiAtlas", new Vector4f(columns, irradiance.getImage().getHeight(), resolution + (hasSeparatedSky() ? 0.5f : 0f) + (surfaceLayout ? 0.0625f : 0f), 1));
             material.setVector2("GiEncoding", new com.jme3.math.Vector2f(distanceScale, irradianceScale));
-            material.setInt("GiVolumeCount", 0);
+            material.setInt(MaterialParams.GI_VOLUME_COUNT, 0);
             material.setFloat("GiBias", bias);
             material.setBoolean("GiEnabled", true);
         }

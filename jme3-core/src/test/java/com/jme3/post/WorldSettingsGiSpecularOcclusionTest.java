@@ -7,6 +7,7 @@ import com.jme3.export.binary.BinaryImporter;
 import com.jme3.material.MatParam;
 import com.jme3.material.Material;
 import com.jme3.material.MaterialDef;
+import com.jme3.material.TechniqueDef;
 import com.jme3.math.Vector2f;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.Renderer;
@@ -271,21 +272,21 @@ public class WorldSettingsGiSpecularOcclusionTest {
         Material forced = new Material(new MaterialDef(null, "capture"));
         view.setPipeline(pipeline(current -> {
             try {
-                current.setForcedTechnique("GBuffer");
+                current.setForcedTechnique(TechniqueDef.G_BUFFER);
                 assertTrue(current.isGiSpecularOcclusionEnabled());
                 Shader shader = new Shader();
                 current.bindGiSpecularOcclusion(shader);
                 assertEquals(new Vector2f(0.4f, 0.8f),
                         shader.getUniform("g_GiSpecularOcclusionRoughness").getValue());
                 for (String technique : new String[]{"PreShadow", "SurfaceCapture",
-                        "PreNormalPass", "PostShadow", "Glow"}) {
+                        TechniqueDef.PRE_NORMAL_PASS, "PostShadow", "Glow"}) {
                     current.setForcedTechnique(technique);
                     assertFalse(technique, current.isGiSpecularOcclusionEnabled());
                     Shader capture = new Shader();
                     current.bindGiSpecularOcclusion(capture);
                     assertTrue(capture.getUniformMap().isEmpty());
                 }
-                current.setForcedTechnique("GBuffer");
+                current.setForcedTechnique(TechniqueDef.G_BUFFER);
                 current.setForcedMaterial(forced);
                 assertFalse(current.isGiSpecularOcclusionEnabled());
                 current.setForcedTechnique(null);
