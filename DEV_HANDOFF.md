@@ -2,6 +2,25 @@
 
 Pair engine `87afb0d19901` with SDK `cb1e44016de0`.
 
+Fixed-camera follow-up on that pair, Windows RTX 5080, 1600×900 Sponza,
+TiledDeferredGPU, VT on, default hit cadence. Ran tools/vt/measure.py with
+--fixed --pool-side 32 --uploads 16 --warmup 600 --samples 2400, first
+Disabled then OpaqueAndMasked, then reversed. Separate whole-frame GPU
+queries with no per-pass profiler. Pooled 4800 frames per configuration.
+All times below in ms, CPU callback / GPU render / present medians.
+
+| API | Prepass | CPU | GPU | Present | Mean frame | Frame P99 | FPS |
+|---|---|---:|---:|---:|---:|---:|---:|
+| GL | Disabled | 0.908 | 0.912 | 0.030 | 0.984 | 1.814 | 1016 |
+| GL | OpaqueAndMasked | 0.657 | 0.520 | 0.029 | 0.774 | 1.517 | 1293 |
+| Vulkan | Disabled | 0.458 | 0.580 | 0.094 | 0.715 | 1.354 | 1398 |
+| Vulkan | OpaqueAndMasked | 0.529 | 0.440 | 0.092 | 0.783 | 1.487 | 1277 |
+
+Both APIs saved GPU work. Vulkan throughput dropped despite this saving.
+CPU callback time includes possible waits. Do not add these overlapping
+times. No fragment-invocation, cache or DRAM counters were collected.
+Check those and CPU draw preparation before assigning the gain to bandwidth.
+
 Use the matching SDK IsOpaqueMasked editor. See
 [depth policy, measurements and remaining issues](docs/virtual-texturing/VT_IMPLEMENTATION.md).
 SceneDepth lives in each participating J3MD, including FoliagePBRLighting.
