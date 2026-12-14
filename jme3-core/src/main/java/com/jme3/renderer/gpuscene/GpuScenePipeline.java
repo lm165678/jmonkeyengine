@@ -1328,6 +1328,96 @@ public final class GpuScenePipeline implements OpaquePipeline {
         return false;
     }
 
+    /**
+     * Swap a set of materials on the render thread before queue preparation.
+     * Complete registered batches with unchanged layout and culling policies
+     * can retain packed meshes and buffers. All changes notify scene listeners.
+     * Partial batches, pending edits and incompatible inputs follow normal
+     * registration. Ordinary setters remain unchanged.
+     * <pre>{@code
+     * // 第一步：在帧间保存原始材质。
+     * var original = Map.of(first, first.getMaterial(), second, second.getMaterial());
+     * // 第二步：一次替换整批材质，网格和实例数据不变时可复用。
+     * pipeline.replaceMaterials(Map.of(first, surface, second, surface));
+     * // 第三步：在后续帧开始前换回原材质。
+     * pipeline.replaceMaterials(original);
+     * }</pre>
+     *
+     * @param replacements source geometries and their new materials
+     */
+    public void replaceMaterials(Map<Geometry, Material> replacements) {
+        boolean clean = !rebuild && structuralChanges.isEmpty();
+        replacements.forEach(Geometry::setMaterial);
+        if (!clean || structuralChanges.isEmpty()) {
+            return;
+        }
+        // Consume only events raised by these setters. Never absorb an
+        // earlier mesh, attachment or policy edit.
+        Set<Batch> touched = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Spatial spatial : structuralChanges) {
+            if (spatial.getClass() != Geometry.class || !replacements.containsKey(spatial)) {
+                return;
+            }
+            Batch batch = owners.get(spatial);
+            if (batch != null) {
+                touched.add(batch);
+            }
+        }
+        for (Batch batch : touched) {
+            if (!canRetainBatch(batch)) {
+                continue;
+            }
+            for (int draw = 0; draw < batch.proxies.size(); draw++) {
+                GpuSceneGeometry proxy = batch.proxies.get(draw);
+                proxy.refreshMaterial(batch.plan.sources.get(draw));
+                proxy.getMaterial().setBindlessTextures(bindlessTextures);
+            }
+            for (Geometry geometry : batch.instances) {
+                unwatch(geometry);
+                watch(geometry);
+                structuralChanges.remove(geometry);
+            }
+            historyValid = false;
+            frozenSnapshot = false;
+        }
+        if (structuralChanges.isEmpty()) {
+            refreshOwnership();
+        }
+    }
+
+    private boolean canRetainBatch(Batch batch) {
+        if (batch.plan == null) {
+            return false;
+        }
+        Material first = batch.instances.get(0).getMaterial();
+        for (Geometry geometry : batch.instances) {
+            Material next = geometry.getMaterial();
+            Material previous = watchedGeometries.get(geometry);
+            if (!structuralChanges.contains(geometry) || previous == null || !supportsGeometry(geometry)
+                    || next.getMaterialDef() != previous.getMaterialDef()
+                    || occluderFilter.test(geometry) != batch.occluder
+                    || occlusionQueryFilter.test(geometry) != batch.queryOcclusion) {
+                return false;
+            }
+            if (next != first && (!materialMerging || next.isReceivesShadows() != first.isReceivesShadows()
+                    || !first.contentEquals(next))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void unwatch(Geometry geometry) {
+        Material oldMaterial = watchedGeometries.remove(geometry);
+        if (oldMaterial != null) {
+            MaterialWatch watch = materialWatches.get(oldMaterial);
+            watch.users.remove(geometry);
+            if (watch.users.isEmpty()) {
+                materialWatches.remove(oldMaterial);
+            }
+        }
+    }
+
     private void unregister(Spatial spatial) {
         ownedSubtrees.remove(spatial);
         if (spatial instanceof InstancedGeometry) {
@@ -1347,14 +1437,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
         if (spatial instanceof Geometry) {
             Geometry geometry = (Geometry) spatial;
-            Material oldMaterial = watchedGeometries.remove(geometry);
-            if (oldMaterial != null) {
-                MaterialWatch watch = materialWatches.get(oldMaterial);
-                watch.users.remove(geometry);
-                if (watch.users.isEmpty()) {
-                    materialWatches.remove(oldMaterial);
-                }
-            }
+            unwatch(geometry);
             Batch batch = owners.remove(geometry);
             handled.remove(geometry);
             if (batch != null) {
@@ -1409,6 +1492,15 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
             batches.set(position, replacement);
         }
+        refreshOwnership();
+        structuralChanges.clear();
+        changedBatches.clear();
+        // Drop cached references to unloaded materials without walking the live scene.
+        canonicalMaterials.clear();
+        materialRepresentatives.clear();
+    }
+
+    private void refreshOwnership() {
         // Walk the ancestor paths that changed and leave cached ownership
         // in unchanged descendant subtrees.
         List<Spatial> ancestors = new ArrayList<>(ownershipChanges);
@@ -1433,11 +1525,6 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
         }
         ownershipChanges.clear();
-        structuralChanges.clear();
-        changedBatches.clear();
-        // Drop cached references to unloaded materials without walking the live scene.
-        canonicalMaterials.clear();
-        materialRepresentatives.clear();
     }
 
     private void submitQueue(RenderQueue queue) {

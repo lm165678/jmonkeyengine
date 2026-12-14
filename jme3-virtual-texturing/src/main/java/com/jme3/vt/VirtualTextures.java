@@ -13,6 +13,7 @@ import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.DepthPrePassMode;
 import com.jme3.renderer.framegraph.FrameGraph;
+import com.jme3.renderer.gpuscene.GpuScenePipeline;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
@@ -22,9 +23,6 @@ import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.TextureArray;
 import com.jme3.texture.image.ColorSpace;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -97,6 +95,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     private final Map<PageSource, Integer> adaptiveLimits = new IdentityHashMap<>();
     private boolean sparseHits;
     private float lodBias;
+    private PageDiscovery discovery;
+    private List<Spatial> discoveryRoots;
 
     /**
      * Set before attachment. Positive values request coarser levels, negative
@@ -282,7 +282,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         }
     }
 
-    private void discoverLayers(Geometry geometry, TextureCatalog catalog, MatParam param) {
+    private void discoverLayers(Geometry geometry, PageDiscovery batch, MatParam param) {
         TextureArray.Sources sources = (TextureArray.Sources) param.getValue();
         String prefix = sources.layerPrefix(param.getName());
         String atlas = "Vt" + param.getName();
@@ -303,13 +303,13 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
                 continue;
             }
             TextureKey key = (TextureKey) layers.get(index).getKey();
-            Path path = catalog.resolve(key.getName(), true);
-            if (path == null) {
+            ColorSpace space = array.getImage().getColorSpace();
+            PageDiscovery.Entry entry = batch.lookup(key.getName(), space, false);
+            if (entry == null) {
                 continue;
             }
-            ColorSpace space = array.getImage().getColorSpace();
             try {
-                PageCache.Asset asset = open(path, space, path + "/" + space);
+                PageCache.Asset asset = open(entry);
                 Material variant = variants.computeIfAbsent(original, this::variant);
                 // One atlas per array. Incompatible or unpacked slices stay resident.
                 if (variant.getParam(atlas) != null && variant.getParamValue(atlas) != asset.pool.texture) {
@@ -318,8 +318,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
                 variant.setTexture(atlas, asset.pool.texture);
                 variant.setVector4("Vt" + name, descriptor(asset, array, key.isFlipY()));
                 originals.put(geometry, original);
-            } catch (IOException | IllegalStateException error) {
-                LOG.log(Level.WARNING, "Keeping ordinary array layer " + path, error);
+            } catch (IllegalStateException error) {
+                LOG.log(Level.WARNING, "Keeping ordinary array layer " + entry.path, error);
             }
         }
     }
@@ -352,14 +352,96 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     }
 
     /**
-     * Resolve enabled DDS packs once, sharing physical allocations across materials.
+     * Resolve enabled DDS packs in parallel and wait for the results, sharing
+     * physical allocations across materials. Use {@link #beginDiscovery}
+     * to avoid blocking a live viewport while reading files.
      * Each supported slot declares a matching Vt descriptor in the original J3MD.
      * Its fragment shader selects virtual sampling only while the session is active.
      * See Common/MatDefs/Light/PBRLighting.j3md and Common/ShaderLib/VirtualTexture.glsllib.
      * The original material is restored by park or close on the render thread.
      */
     public void discover(Spatial scene, TextureCatalog catalog) {
+        startDiscovery(List.of(scene), catalog, false);
+        finishDiscovery(true);
+    }
+
+    /**
+     * Snapshot keys between frames and open verified packs in the background.
+     * Keep drawing the ordinary scene until {@link #finishDiscovery()} succeeds.
+     * Use a new session, keep the same asset root and scene until completion,
+     * and close the session to abandon pending work. Missing or newly added
+     * inputs stay ordinary. Use synchronous discover for an offline loader.
+     * <pre>{@code
+     * // 第一步：在渲染线程发起准备，保留普通材质继续绘制。
+     * boolean pending = true;
+     * vt.beginDiscovery(scene, catalog);
+     * // 第二步：在后续 simpleUpdate 中轮询，完成后只挂载一次。
+     * if (pending && vt.finishDiscovery()) {
+     *     pending = false;
+     *     vt.attach(viewPort);
+     * }
+     * // 第三步：切换场景或取消时，在帧间释放会话。
+     * vt.close();
+     * }</pre>
+     */
+    public void beginDiscovery(Spatial scene, TextureCatalog catalog) {
+        startDiscovery(List.of(scene), catalog, true);
+    }
+
+    void startDiscovery(List<Spatial> scenes, TextureCatalog catalog, boolean background) {
         checkMutable();
+        PageDiscovery batch = new PageDiscovery(catalog);
+        try {
+            discoveryRoots = List.copyOf(scenes);
+            for (Spatial scene : discoveryRoots) {
+                scan(scene, batch);
+            }
+            batch.start(background);
+            discovery = batch;
+        } catch (RuntimeException | Error failure) {
+            batch.close();
+            discoveryRoots = null;
+            throw failure;
+        }
+    }
+
+    /**
+     * Poll on the owning thread before attachment. Returns false without
+     * waiting while pack IO is outstanding. See {@link #beginDiscovery}.
+     */
+    public boolean finishDiscovery() {
+        return finishDiscovery(false);
+    }
+
+    boolean finishDiscovery(boolean wait) {
+        PageDiscovery batch = discovery;
+        if (batch == null) {
+            throw new IllegalStateException("Start discovery before polling");
+        }
+        if (!wait && !batch.isDone()) {
+            return false;
+        }
+        try (batch) {
+            batch.await();
+            for (Spatial scene : discoveryRoots) {
+                scan(scene, batch);
+            }
+            for (Map.Entry<Geometry, Material> entry : lightmaps.entrySet()) {
+                Material common = variants.get(originals.get(entry.getKey()));
+                if (common != null) {
+                    copySurfaceBindings(common, entry.getValue());
+                }
+            }
+            return true;
+        } finally {
+            discovery = null;
+            discoveryRoots = null;
+        }
+    }
+
+    private void scan(Spatial scene, PageDiscovery batch) {
+        Set<Material> visited = batch.collecting()
+                ? java.util.Collections.newSetFromMap(new IdentityHashMap<>()) : null;
         scene.depthFirstTraversal(spatial -> {
             if (!(spatial instanceof Geometry)) {
                 return;
@@ -370,15 +452,20 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
                 return;
             }
             indexSlots(original.getMaterialDef());
-            bindLightmap(geometry, catalog.lightmap(geometry));
+            bindLightmap(geometry, batch);
+            if (visited != null && !visited.add(original)) {
+                return;
+            }
             if (variants.containsKey(original)) {
-                preserveSharedAlpha(geometry, variants.get(original));
-                originals.put(geometry, original);
+                if (!batch.collecting()) {
+                    preserveSharedAlpha(geometry, variants.get(original));
+                    originals.put(geometry, original);
+                }
                 return;
             }
             for (MatParam param : original.getParams()) {
                 if (param.getValue() instanceof TextureArray.Sources) {
-                    discoverLayers(geometry, catalog, param);
+                    discoverLayers(geometry, batch, param);
                 }
             }
             for (String slot : descriptors.keySet()) {
@@ -390,30 +477,22 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
                     continue;
                 }
                 Texture texture = (Texture) parameter.getValue();
-                if (!(texture.getKey() instanceof TextureKey)) {
+                if (!(texture.getKey() instanceof TextureKey) || texture.getImage() == null) {
                     continue;
                 }
                 TextureKey key = (TextureKey) texture.getKey();
-                Path path = catalog.resolve(key.getName(), true);
-                if (path == null) {
+                PageDiscovery.Entry entry = batch.lookup(key.getName(), texture.getImage().getColorSpace(), false);
+                if (entry == null) {
                     continue;
                 }
-                ColorSpace space = texture.getImage().getColorSpace();
-                String id = path + "/" + space;
                 try {
-                    PageCache.Asset asset = open(path, space, id);
+                    PageCache.Asset asset = open(entry);
                     bind(geometry, slot, asset, key.isFlipY());
-                } catch (IOException | IllegalStateException e) {
-                    LOG.log(Level.WARNING, "Keeping ordinary texture " + path, e);
+                } catch (IllegalStateException e) {
+                    LOG.log(Level.WARNING, "Keeping ordinary texture " + entry.path, e);
                 }
             }
         });
-        for (Map.Entry<Geometry, Material> entry : lightmaps.entrySet()) {
-            Material common = variants.get(originals.get(entry.getKey()));
-            if (common != null) {
-                copySurfaceBindings(common, entry.getValue());
-            }
-        }
     }
 
     // Include per-slice descriptors and separate array atlases, which do not
@@ -489,29 +568,29 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         }
     }
 
-    private PageCache.Asset open(Path path, ColorSpace space, String id) throws IOException {
+    private PageCache.Asset open(PageDiscovery.Entry entry) {
+        String id = entry.path + "/" + entry.space;
         PageCache.Asset asset = packs.get(id);
         if (asset == null) {
-            PagePack pack = PagePack.open(path);
-            try {
-                asset = cache.register(pack, space);
-                packs.put(id, asset);
-            } catch (RuntimeException e) {
-                pack.close();
-                throw e;
-            }
+            asset = cache.register(entry.pack, entry.space);
+            entry.pack = null;
+            packs.put(id, asset);
         }
         return asset;
     }
 
-    private void bindLightmap(Geometry geometry, Path path) {
+    private void bindLightmap(Geometry geometry, PageDiscovery batch) {
         Material original = geometry.getMaterial();
-        if (path == null || !Files.isRegularFile(PagePack.path(path))
-                || !supports(original, "GiStaticLightmap")) {
+        String key = TextureCatalog.lightmapKey(geometry);
+        if (key == null || !supports(original, "GiStaticLightmap")) {
+            return;
+        }
+        PageDiscovery.Entry entry = batch.lookup(key, ColorSpace.Linear, true);
+        if (entry == null) {
             return;
         }
         try {
-            PageCache.Asset asset = open(path, ColorSpace.Linear, path + "/Linear");
+            PageCache.Asset asset = open(entry);
             Material variant = variant(original);
             // Preserve the control's residency/mobility gate and original atlas inset.
             int levels = ((PagePack) asset.source).storedLevels;
@@ -520,8 +599,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
                     asset.layout.height, asset.base, 5 | (levels << 5) | (asset.layout.pageShift << 14)));
             lightmaps.put(geometry, variant);
             originals.put(geometry, original);
-        } catch (IOException | IllegalStateException e) {
-            LOG.log(Level.WARNING, "Keeping ordinary probe lightmap " + path, e);
+        } catch (IllegalStateException e) {
+            LOG.log(Level.WARNING, "Keeping ordinary probe lightmap " + entry.path, e);
         }
     }
 
@@ -548,6 +627,9 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     }
 
     private void checkMutable() {
+        if (discovery != null) {
+            throw new IllegalStateException("Finish VT discovery before changing or attaching the session");
+        }
         if (manager != null || owner != null || closed) {
             throw new IllegalStateException("Configure a new VT session before attaching it");
         }
@@ -899,17 +981,28 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         if (active == enabled) {
             return;
         }
-        applyMaterials(enabled);
+        var pipeline = manager == null ? null : manager.getPipeline(owner);
+        if (pipeline instanceof GpuScenePipeline) {
+            Map<Geometry, Material> changes = new IdentityHashMap<>();
+            collectChanges(enabled, changes::put);
+            ((GpuScenePipeline) pipeline).replaceMaterials(changes);
+        } else {
+            applyMaterials(enabled);
+        }
         active = enabled;
     }
 
     private void applyMaterials(boolean enabled) {
+        collectChanges(enabled, Geometry::setMaterial);
+    }
+
+    private void collectChanges(boolean enabled, java.util.function.BiConsumer<Geometry, Material> change) {
         for (Map.Entry<Geometry, Material> entry : originals.entrySet()) {
             Geometry geometry = entry.getKey();
             Material original = entry.getValue();
             Material variant = replacement(geometry);
             if (geometry.getMaterial() == (enabled ? original : variant)) {
-                geometry.setMaterial(enabled ? variant : original);
+                change.accept(geometry, enabled ? variant : original);
             }
         }
     }
@@ -1310,6 +1403,11 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             return;
         }
         closed = true;
+        if (discovery != null) {
+            discovery.close();
+            discovery = null;
+            discoveryRoots = null;
+        }
         switchMaterials(false);
         if (feedback != null) {
             feedback.close();

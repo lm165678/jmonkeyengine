@@ -43,7 +43,11 @@ import java.util.logging.Logger;
  * render thread between frames, after finishing any background model loads.
  * Disabling restores full images synchronously and releases the sessions.
  * It can perform IO, so disable during loading or before saving a scene.
- * Re-enable to discover attached models again.
+ * Re-enable to discover attached models again. Fully loaded scenes keep
+ * drawing their ordinary materials during background pack discovery.
+ * Coarse J3O placeholders need a binding check before their first draw,
+ * so those scenes finish discovery during loading. To avoid a full
+ * restore on a short pause, see VirtualTextures.park and resume.
  * <pre>{@code
  * // 第一步：在项目资源目录的 VT/project.properties 写入 enabled=true。
  * // 也可以省略配置，在 simpleInitApp 中加载模型前显式创建。
@@ -120,7 +124,7 @@ public final class VirtualTextureAppState extends AbstractAppState {
 
     private void checkConfiguration() {
         for (View view : views.values()) {
-            if (view.session != null) {
+            if (view.session != null || view.preparing != null) {
                 throw new IllegalStateException("Disable virtual textures before reconfiguration");
             }
         }
@@ -241,7 +245,7 @@ public final class VirtualTextureAppState extends AbstractAppState {
         }
     }
 
-    /** Get the live session for statistics and prefetching, or null before discovery. */
+    /** Get the live session or null while preparing or if there are no eligible inputs. */
     public VirtualTextures getSession(ViewPort view) {
         View entry = views.get(view);
         return entry == null ? null : entry.session;
@@ -302,6 +306,7 @@ public final class VirtualTextureAppState extends AbstractAppState {
         private final List<Spatial> roots = new ArrayList<>();
         private Set<Spatial> models = Collections.emptySet();
         private VirtualTextures session;
+        private VirtualTextures preparing;
         private boolean dirty = true;
         private final SceneChangeListener listener = (spatial, change) -> {
             if (change == SceneChangeListener.Change.ATTACHED || change == SceneChangeListener.Change.DETACHING) {
@@ -325,9 +330,15 @@ public final class VirtualTextureAppState extends AbstractAppState {
                 }
                 dirty = true;
             }
-            if (!dirty) {
-                return;
+            if (dirty) {
+                updateModels();
             }
+            if (preparing != null) {
+                finishPreparation(false);
+            }
+        }
+
+        private void updateModels() {
             dirty = false;
             Set<Spatial> next = Collections.newSetFromMap(new IdentityHashMap<>());
             for (Spatial root : roots) {
@@ -348,21 +359,34 @@ public final class VirtualTextureAppState extends AbstractAppState {
             if (models.equals(next)) {
                 return;
             }
-            if (session != null) {
-                session.close();
-                session = null;
-            }
+            releaseSessions();
             models = next;
             if (models.isEmpty()) {
                 return;
             }
-            VirtualTextures candidate = new VirtualTextures(application.getAssetManager(), side, uploads, compute);
+            boolean immediate = policy != null && models.stream().anyMatch(policy::hasPreview);
+            preparing = new VirtualTextures(application.getAssetManager(), side, uploads, compute);
             try {
-                candidate.shareBudget(memory);
-                candidate.useSparseHits(sparseHits);
-                candidate.setLodBias(getLodBias());
+                preparing.shareBudget(memory);
+                preparing.useSparseHits(sparseHits);
+                preparing.setLodBias(getLodBias());
+                preparing.startDiscovery(List.copyOf(models), catalog, !immediate);
+            } catch (RuntimeException | Error failure) {
+                releaseSessions();
+                throw failure;
+            }
+            if (immediate) {
+                finishPreparation(true);
+            }
+        }
+
+        private void finishPreparation(boolean wait) {
+            VirtualTextures candidate = preparing;
+            try {
+                if (!candidate.finishDiscovery(wait)) {
+                    return;
+                }
                 for (Spatial model : models) {
-                    candidate.discover(model, catalog);
                     candidate.configureTerrain(model, pageSize);
                 }
                 if (policy != null) {
@@ -373,19 +397,29 @@ public final class VirtualTextureAppState extends AbstractAppState {
                 if (candidate.hasBindings()) {
                     candidate.attach(view);
                     session = candidate;
-                }
-            } finally {
-                if (session == null) {
+                } else {
                     candidate.close();
                 }
+                preparing = null;
+            } catch (RuntimeException | Error failure) {
+                releaseSessions();
+                throw failure;
             }
         }
 
-        void close() {
+        private void releaseSessions() {
+            if (preparing != null) {
+                preparing.close();
+                preparing = null;
+            }
             if (session != null) {
                 session.close();
                 session = null;
             }
+        }
+
+        void close() {
+            releaseSessions();
             for (Spatial root : roots) {
                 root.removeSceneChangeListener(listener);
             }

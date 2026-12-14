@@ -87,6 +87,63 @@ class VirtualTextureAppStateTest {
         return texture.getImage().getWidth();
     }
 
+    private void awaitSession(VirtualTextureAppState state) throws InterruptedException {
+        long start = System.nanoTime();
+        while (state.getSession(app.getViewPort()) == null) {
+            assertTrue(System.nanoTime() - start < 5_000_000_000L, "VT discovery timed out");
+            Thread.sleep(1);
+            app.frame();
+        }
+    }
+
+    @Test
+    void hotEnableKeepsOrdinaryMaterialsAndAbandonsOldModels() throws Exception {
+        Geometry first = load();
+        Material original = first.getMaterial();
+        world.attachChild(first);
+        var state = new VirtualTextureAppState(root);
+        app.getStateManager().attach(state);
+        app.frame();
+        assertSame(original, first.getMaterial());
+        assertEquals(256, width(first));
+        first.removeFromParent();
+        app.frame();
+        assertNull(state.getSession(app.getViewPort()));
+        assertTrue(app.getViewPort().getProcessors().isEmpty());
+        world.attachChild(first);
+        app.frame();
+        state.setEnabled(false);
+        assertTrue(app.getViewPort().getProcessors().isEmpty());
+        state.setEnabled(true);
+        app.frame();
+        awaitSession(state);
+        assertTrue(state.getSession(app.getViewPort()).statistics().contains("assets=1 "));
+        state.setEnabled(false);
+        assertSame(original, first.getMaterial());
+        app.getStateManager().cleanup();
+    }
+
+    @Test
+    void asynchronousDiscoveryUsesLatestBindingsAndCanBeCancelled() throws Exception {
+        var catalog = new TextureCatalog(root);
+        Geometry wall = load();
+        try (var vt = new VirtualTextures(app.getAssetManager(), 4, 2, false)) {
+            vt.beginDiscovery(wall, catalog);
+            assertThrows(IllegalStateException.class, () -> vt.attach(app.getViewPort()));
+            assertThrows(IllegalStateException.class, () -> vt.beginDiscovery(wall, catalog));
+            wall.getMaterial().clearParam("ColorMap");
+            long start = System.nanoTime();
+            while (!vt.finishDiscovery()) {
+                assertTrue(System.nanoTime() - start < 5_000_000_000L, "VT discovery timed out");
+                Thread.sleep(1);
+            }
+            assertFalse(vt.hasBindings());
+            assertThrows(IllegalStateException.class, vt::finishDiscovery);
+            vt.beginDiscovery(load(), catalog);
+        }
+        assertTrue(app.getViewPort().getProcessors().isEmpty());
+    }
+
     @Test
     void projectEnabledBeforeFirstUpdateAndDisabledByDefault() throws Exception {
         Thread thread = Thread.currentThread();
@@ -119,6 +176,7 @@ class VirtualTextureAppStateTest {
             assertTrue(app.getViewPort().getProcessors().isEmpty());
             state.setEnabled(true);
             app.frame();
+            awaitSession(state);
             assertEquals(1, app.getViewPort().getProcessors().size());
             world.detachAllChildren();
             app.frame();

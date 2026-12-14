@@ -81,6 +81,11 @@ final class ProjectModelPolicy implements ModelLoadPolicy {
         };
     }
 
+    synchronized boolean hasPreview(Spatial model) {
+        Map<Texture, Deferred> textures = pending.get(model);
+        return textures != null && !textures.isEmpty();
+    }
+
     // Only the render thread mutates a completed model. A shared texture stays
     // full-size if any sampler needs it for coverage, displacement or fallback.
     void checkBindings(Spatial model, VirtualTextures vt) {

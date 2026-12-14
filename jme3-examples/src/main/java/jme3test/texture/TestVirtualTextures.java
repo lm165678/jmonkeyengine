@@ -38,6 +38,7 @@ import java.util.Arrays;
  * <pre>{@code
  * java -Dverify=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
  * java -Dverify=true -Ddds=road.dds -Dmodel=Custom jme3test.texture.TestVirtualTextures
+ * java -Dverify=true -Ddds=road.dds -DasyncDiscovery=true jme3test.texture.TestVirtualTextures
  * }</pre>
  * The verification run stops after 240 frames and prints residency statistics.
  * Add -DverifyCapture=true with the default Unshaded fixture and a nonuniform
@@ -49,11 +50,16 @@ import java.util.Arrays;
  * Use -DvtBindless=true to request resident samplers where supported.
  * Add -Dstack=true to include normal.dds and orm.dds from the same directory.
  * -Dvulkan=true selects the Vulkan desktop renderer.
+ * With -DasyncDiscovery=true, beginDiscovery collects keys during startup
+ * and finishDiscovery polls in simpleUpdate while ordinary materials draw.
+ * The default uses synchronous discovery. Both paths release pending work
+ * on shutdown and use the same park/resume controls after initialization.
  */
 public final class TestVirtualTextures extends SimpleApplication {
     private static final Path DDS = Paths.get(System.getProperty("dds", "road.dds")).toAbsolutePath();
     private Geometry ground;
     private VirtualTextures vt;
+    private boolean discovering;
     private boolean parked;
     private VirtualTextures.Region capture;
     private final AtlasBudget memory = new AtlasBudget(64L << 20);
@@ -148,14 +154,20 @@ public final class TestVirtualTextures extends SimpleApplication {
                 // 自定义纹理槽使用自己的 Vector4 名称，着色器显式选择采样路径。
                 vt.registerSlot("SurfaceTex", "PageInfo");
             }
+            vt.warmFallback(8);
             try {
-                vt.discover(ground, new TextureCatalog(DDS.getParent()));
+                TextureCatalog catalog = new TextureCatalog(DDS.getParent());
+                if (Boolean.getBoolean("asyncDiscovery")) {
+                    // 第四步：后台校验页包，准备期间继续绘制普通材质。
+                    vt.beginDiscovery(ground, catalog);
+                    discovering = true;
+                    return;
+                }
+                vt.discover(ground, catalog);
             } catch (IOException e) {
                 vt.close();
                 throw new IllegalStateException(e);
             }
-            // 第四步：先预热普通材质，减少首次切回时的管线编译。
-            vt.warmFallback(8);
             vt.attach(viewPort);
         } else if (parked) {
             vt.resume();
@@ -169,6 +181,14 @@ public final class TestVirtualTextures extends SimpleApplication {
 
     @Override
     public void simpleUpdate(float tpf) {
+        if (discovering) {
+            // 第五步：每帧只轮询一次，在渲染线程完成绑定。
+            if (!vt.finishDiscovery()) {
+                return;
+            }
+            discovering = false;
+            vt.attach(viewPort);
+        }
         if (!Boolean.getBoolean("verify")) {
             return;
         }

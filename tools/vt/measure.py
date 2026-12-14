@@ -54,6 +54,9 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
     private com.jme3.vt.RuntimePages pages;
     private Spatial modelRoot;
     private com.jme3.vt.TextureCatalog catalog;
+    private boolean discovering;
+    private long requestedAt;
+    private boolean activationReported;
     private com.jme3.scene.Geometry surface;
     private com.jme3.material.Material original;""")
     job = change(job, 'Spatial scene = assetManager.loadModel(System.getProperty("scene", "Scenes/TestScene8.j3o"));',
@@ -105,6 +108,7 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
         }
         if ((n == 1 || warm) && vt == null && Boolean.getBoolean("enable")) {
             long sessionBegin = System.nanoTime();
+            requestedAt = sessionBegin;
             vt = new com.jme3.vt.VirtualTextures(assetManager, Integer.getInteger("poolSide"),
                     Integer.getInteger("uploads"), Boolean.getBoolean("compute"));
             vt.useBindless(Boolean.getBoolean("vtBindless"));
@@ -128,9 +132,14 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
                                     com.jme3.vt.RuntimePages.topDown(source, 32, 12));
                     vt.bind(surface, "ColorMap", pages, com.jme3.texture.image.ColorSpace.Linear);
                 } else {
-                    vt.discover(modelRoot == null ? surface : modelRoot, catalog != null ? catalog
-                            : new com.jme3.vt.TextureCatalog(Path.of(System.getProperty("assetRoot"))));
-                    if (Boolean.getBoolean("virtualWorld")) {
+                    if (Boolean.getBoolean("asyncDiscovery")) {
+                        vt.beginDiscovery(modelRoot, catalog);
+                        discovering = true;
+                    } else {
+                        vt.discover(modelRoot == null ? surface : modelRoot, catalog != null ? catalog
+                                : new com.jme3.vt.TextureCatalog(Path.of(System.getProperty("assetRoot"))));
+                    }
+                    if (!discovering && Boolean.getBoolean("virtualWorld")) {
                         var settings = com.jme3.vt.ProjectPagePacks.settings(Path.of(System.getProperty("assetRoot")));
                         vt.setLodBias(com.jme3.vt.ProjectPagePacks.lodBias(settings));
                         vt.configureTerrain(modelRoot, com.jme3.vt.ProjectPagePacks.pageSize(settings));
@@ -140,11 +149,36 @@ def prepare(directory, scene, prepass, hiz, depth_inputs=False):
                 throw new IllegalStateException(e);
             }
             long attachBegin = System.nanoTime();
-            vt.attach(viewPort);
+            if (!discovering) {
+                vt.attach(viewPort);
+            }
             long attached = System.nanoTime();
             System.out.println("VT_SETUP_MS construct=" + (discoveryBegin - sessionBegin) / 1e6
                     + " discover=" + (attachBegin - discoveryBegin) / 1e6
                     + " attach=" + (attached - attachBegin) / 1e6);
+        }
+        if (discovering) {
+            long poll = System.nanoTime();
+            if (vt.finishDiscovery()) {
+                discovering = false;
+                if (Boolean.getBoolean("virtualWorld")) {
+                    try {
+                        var settings = com.jme3.vt.ProjectPagePacks.settings(Path.of(System.getProperty("assetRoot")));
+                        vt.setLodBias(com.jme3.vt.ProjectPagePacks.lodBias(settings));
+                        vt.configureTerrain(modelRoot, com.jme3.vt.ProjectPagePacks.pageSize(settings));
+                    } catch (java.io.IOException failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }
+                vt.attach(viewPort);
+                System.out.println("VT_PREPARED_MS finish=" + (System.nanoTime() - poll) / 1e6
+                        + " elapsed=" + (System.nanoTime() - requestedAt) / 1e6 + " attachedFrame=" + n);
+            }
+        }
+        if (!activationReported && vt != null && vt.isActive()) {
+            activationReported = true;
+            System.out.println("VT_READY_MS elapsed=" + (System.nanoTime() - requestedAt) / 1e6
+                    + " activeFrame=" + (n - 1));
         }
         if (pages != null && n == SAMPLES / 2) {
             vt.invalidate(pages, .4f, .4f, .55f, .55f);
@@ -349,6 +383,8 @@ def main():
     parser.add_argument("--prepass", choices=["Disabled", "OccludersOnly", "OpaqueOnly", "MaskedOnly", "OpaqueAndMasked"])
     parser.add_argument("--hiz", action="store_true")
     parser.add_argument("--first-use", action="store_true")
+    parser.add_argument("--async-discovery", action="store_true",
+                        help="Measure file preparation while the ordinary scene keeps drawing")
     parser.add_argument("--mask", action="store_true")
     parser.add_argument("--depth-inputs", action="store_true",
                         help="Measure the sampled cutout and animated vertex grid in a 1600x900 window")
@@ -371,6 +407,8 @@ def main():
     args = parser.parse_args()
     if args.world:
         args.scene = "World.j3o"
+    if args.async_discovery and (not args.scene or args.mode == "off" or not args.first_use):
+        parser.error("--async-discovery needs --first-use, --scene or --world and enabled VT")
     if args.prevalidate and (not args.scene or args.mode == "off" or args.prepare_packs):
         parser.error("--prevalidate needs a VT scene with existing page packs")
     if args.direct_io and (args.mode == "off" or args.prepare_packs or args.runtime):
@@ -427,7 +465,7 @@ def main():
         options.update(gpuScene=False, fixedCamera=True)
     if args.scene:
         options.update(assetRoot=args.dds.resolve(), modelKey=args.scene, preparePacks=args.prepare_packs,
-                       prevalidate=args.prevalidate)
+                       prevalidate=args.prevalidate, asyncDiscovery=args.async_discovery)
     if args.coarse:
         options["coarse"] = args.coarse.resolve()
     if args.alpha_bucket:
@@ -437,8 +475,10 @@ def main():
     flags = [f"-D{k}={str(v).lower() if isinstance(v, bool) else v}" for k, v in options.items()]
     command = ["java", "--enable-native-access=ALL-UNNAMED", "-Xms1g", "-Xmx4g", *flags,
                "-cp", cp, "jme3tools.rgi.RgiSceneBenchmark"]
-    with (out / "log.txt").open("w") as log:
-        result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+    # Keep console diagnostics out of synchronous writes to the benchmark
+    # directory on the render thread, particularly on the statistics frames.
+    result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    (out / "log.txt").write_bytes(result.stdout)
     if result.returncode:
         raise SystemExit(f"Renderer exited with {result.returncode}. See {out / 'log.txt'}")
     if args.freeze_reports:

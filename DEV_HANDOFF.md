@@ -1,3 +1,16 @@
+## 2026-12-14 VT activation on an ordinary loaded scene
+
+- VirtualTextureAppState keeps full textures visible during pack discovery.
+  Up to four workers verify deduplicated packs. The render thread publishes
+  them in scene order. Coarse J3O placeholders still require immediate setup.
+  Compatible whole GPU Scene batches retain their packed meshes. Partial
+  replacements and incompatible changes use the existing rebuild path.
+- 90 selected tests passed. Both visible 1600x900 backends passed VT and
+  64-texel TestVirtualWorld switching checks. See
+  [measurements](docs/virtual-texturing/VT_IMPLEMENTATION.md) for timings.
+  Activation still costs about 50 ms with matching Vulkan PSOs. Profile
+  remaining first draws and cold loads separately. SDK unchanged.
+
 ## 2026-12-14 Project VT, terrain streaming and independent depth tests
 
 Pair engine `1abc6184726f` with SDK `674b76b7b24d`.

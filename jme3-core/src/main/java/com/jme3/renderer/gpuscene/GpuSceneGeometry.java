@@ -48,12 +48,16 @@ public final class GpuSceneGeometry extends Geometry {
         setIgnoreTransform(true);
         setShadowMode(source.getShadowMode());
         setMobility(source.getMobility());
-        setMaterial(source.getMaterial().clone());
-        getMaterial().setBoolean("UseInstancing", true);
+        refreshMaterial(source);
         attribute.setupData(VertexBuffer.Usage.Stream, 16, VertexBuffer.Format.Float, BufferUtils.createFloatBuffer(16));
         attribute.setInstanced(true);
         previousAttribute.setupData(VertexBuffer.Usage.Stream, 16, VertexBuffer.Format.Float, BufferUtils.createFloatBuffer(16));
         previousAttribute.setInstanced(true);
+    }
+
+    void refreshMaterial(Geometry source) {
+        setMaterial(source.getMaterial().clone());
+        getMaterial().setBoolean("UseInstancing", true);
     }
 
     void enableMultiDraw(com.jme3.scene.Mesh packedMesh, int count, int[] vertexCounts) {

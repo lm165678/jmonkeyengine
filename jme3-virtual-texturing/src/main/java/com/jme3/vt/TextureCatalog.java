@@ -82,20 +82,20 @@ public final class TextureCatalog {
         if (file == null || requirePack && !Files.isRegularFile(PagePack.path(file))) {
             return null;
         }
-        return prefix == null || validated.computeIfAbsent(prefix, this::valid) ? file : null;
+        return prefix == null || validated.computeIfAbsent(prefix, p -> valid(p, file)) ? file : null;
     }
 
-    private boolean valid(String prefix) {
+    private boolean valid(String prefix, Path output) {
         String profile = entries.getProperty(prefix + "profile");
         if (!"compressonator-4.6.0:BC3:mips-full:cpu:v1".equals(profile)
                 && !"jsquish:BC3:mips-full:cpu:v1".equals(profile)) {
             return false;
         }
-        return matches(prefix + "source") && matches(prefix + "output");
+        String source = prefix + "source";
+        return matches(source, local(entries.getProperty(source, ""))) && matches(prefix + "output", output);
     }
 
-    private boolean matches(String key) {
-        Path file = local(entries.getProperty(key, ""));
+    private boolean matches(String key, Path file) {
         String expected = entries.getProperty(key + "Hash", "");
         if (file == null || expected.length() != 64) {
             return false;
@@ -121,9 +121,13 @@ public final class TextureCatalog {
         }
     }
 
-    Path lightmap(Geometry geometry) {
+    static String lightmapKey(Geometry geometry) {
         ProbeLightmapControl control = geometry.getControl(ProbeLightmapControl.class);
-        return control == null || control.getAssetPath() == null ? null : local(control.getAssetPath());
+        return control == null ? null : control.getAssetPath();
+    }
+
+    Path lightmap(String key) {
+        return key == null ? null : local(key);
     }
 
     private Path local(String name) {
@@ -143,7 +147,7 @@ public final class TextureCatalog {
         Set<Path> paths = new LinkedHashSet<>();
         scene.depthFirstTraversal(spatial -> {
             if (spatial instanceof Geometry && ((Geometry) spatial).getMaterial() != null) {
-                Path lightmap = lightmap((Geometry) spatial);
+                Path lightmap = lightmap(lightmapKey((Geometry) spatial));
                 if (lightmap != null) {
                     paths.add(lightmap);
                 }
