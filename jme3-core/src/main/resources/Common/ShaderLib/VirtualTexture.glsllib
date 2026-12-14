@@ -15,6 +15,10 @@ layout(std430) buffer m_VtFeedback {
     uint vtRequests[];
 };
 
+#ifdef VT_PAGE_DEBUG
+    #import "Common/ShaderLib/VirtualTexturePageDebug.glsllib"
+#endif
+
 // Rotate a sparse screen pattern so subpixel silhouettes can still request
 // pages. Keep the derivatives and page lookup at full resolution. Missing
 // pages always report every fourth phase. Hits only refresh LRU timestamps.
@@ -173,6 +177,9 @@ vec4 vtLookupGrad(sampler2D atlas, vec2 uv, vec4 desc, vec2 du, vec2 dv) {
                 vtReport(int(m_VtStack.x) + local, complete);
             }
             if (complete && !foundFine) {
+#ifdef VT_PAGE_DEBUG
+                vtMarkPage(tile, inTile - origin, size, pageSize, du, dv, level, target);
+#endif
                 vtCoords[0] = a.xy * stride + inTile;
                 vtCoords[1] = b.xy * stride + inTile;
                 vtCoords[2] = c.xy * stride + inTile;
@@ -197,6 +204,11 @@ vec4 vtLookupGrad(sampler2D atlas, vec2 uv, vec4 desc, vec2 du, vec2 dv) {
                 vtReport(id, valid);
             }
             vec2 p = entry.xy * stride + inTile;
+#ifdef VT_PAGE_DEBUG
+            if (valid && !foundFine) {
+                vtMarkPage(tile, inTile - origin, size, pageSize, du, dv, level, target);
+            }
+#endif
             if (valid && blendNext) {
                 fine = p;
                 foundFine = true;

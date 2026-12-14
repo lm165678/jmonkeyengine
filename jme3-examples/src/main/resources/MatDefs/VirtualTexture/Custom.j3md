@@ -5,6 +5,7 @@ MaterialDef CustomVirtualTexture {
         Vector4 PageInfo
         Texture2D VtTable -LINEAR
         ShaderStorageBufferObject VtFeedback
+        ShaderStorageBufferObject VtPageDebug
         Boolean VtDirect
         Boolean VtSparseHits
         Vector4 VtStack
@@ -22,6 +23,7 @@ MaterialDef CustomVirtualTexture {
             SCENE_DEPTH_EQUAL : SceneDepthEqual
             HAS_COLORMAP : SurfaceTex
             VT_ENABLED : VtTable
+            VT_PAGE_DEBUG : VtPageDebug
             VT_DIRECT : VtDirect
             VT_SPARSE_HITS : VtSparseHits
             USE_SURFACE_PAGES : PageInfo

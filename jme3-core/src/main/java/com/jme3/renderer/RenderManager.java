@@ -2468,6 +2468,7 @@ public class RenderManager {
     }
 
     private void appendViewPortPostProcessing(FrameGraph graph, ViewPort vp, SafeArrayList<SceneProcessor> processors) {
+        graph.planSceneOverlays();
         if (processors == null) {
             return;
         }

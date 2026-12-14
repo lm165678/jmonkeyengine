@@ -69,12 +69,13 @@ import com.jme3.util.SafeArrayList;
  */
 public class ViewPort {
     private DepthPrePassMode depthMode;
+    private DepthPrePassMode projectDepthMode;
     private DepthPrePass depthPass;
 
     /**
      * Selects the opaque depth policy on the render thread between frames.
-     * Null restores automatic selection. An active virtual texture session
-     * recommends OpaqueAndMasked, otherwise the default is Disabled.
+     * Null restores the project setting. With Auto, an active virtual texture
+     * session recommends OpaqueAndMasked, otherwise the default is Disabled.
      * Unsupported shaders and nonstandard depth states retain normal writes.
      * Each participating .j3md must declare a SceneDepth technique whose
      * world-position offset, skinning, time and discard rules match its
@@ -95,7 +96,7 @@ public class ViewPort {
      * viewPort.setDepthPrePassMode(DepthPrePassMode.OpaqueAndMasked);
      * // 第三步：即使启用 VT，也可以显式关闭。
      * viewPort.setDepthPrePassMode(DepthPrePassMode.Disabled);
-     * // 第四步：恢复自动选择，关闭 VT 后自动回到普通模式。
+     * // 第四步：恢复项目配置，项目为 Auto 时再由活动处理器决定。
      * viewPort.setDepthPrePassMode(null);
      * }</pre>
      * @param mode explicit policy or null
@@ -104,10 +105,22 @@ public class ViewPort {
         depthMode = mode;
     }
 
-    /** @return the effective depth mode, including active processor defaults */
+    /**
+     * Sets the project default on the render thread, leaving any application
+     * override intact. See {@link ProjectRenderSettings} for startup and usage.
+     * @param mode project default, null to consult active processors
+     */
+    public void setProjectDepthPrePassMode(DepthPrePassMode mode) {
+        projectDepthMode = mode;
+    }
+
+    /** @return the effective depth mode, including project and processor defaults */
     public DepthPrePassMode getDepthPrePassMode() {
         if (depthMode != null) {
             return depthMode;
+        }
+        if (projectDepthMode != null) {
+            return projectDepthMode;
         }
         for (SceneProcessor processor : processors.getArray()) {
             if (processor instanceof DepthPrePassMode.Provider) {
@@ -122,7 +135,7 @@ public class ViewPort {
 
     /** @return whether the application explicitly suppressed even the GPU Scene prepass */
     public boolean isDepthPrePassDisabled() {
-        return depthMode == DepthPrePassMode.Disabled;
+        return (depthMode != null ? depthMode : projectDepthMode) == DepthPrePassMode.Disabled;
     }
 
     void beginDepthPrePass(RenderManager manager) {

@@ -259,6 +259,8 @@ class VirtualTextureAppStateTest {
     @Test
     void independentViewsAndAlphaFallback() {
         var state = new VirtualTextureAppState(root);
+        assertFalse(state.isPageOverlayEnabled());
+        state.setPageOverlayEnabled(true);
         app.getStateManager().attach(state);
         var other = new ViewPort("Other", new Camera(4, 4));
         state.addViewPort(other);
@@ -269,11 +271,43 @@ class VirtualTextureAppStateTest {
         assertEquals(256, width(mask));
         assertNotNull(state.getSession(app.getViewPort()));
         assertNotNull(state.getSession(other));
+        assertTrue(state.getSession(app.getViewPort()).isPageOverlayEnabled());
+        assertTrue(state.getSession(other).isPageOverlayEnabled());
+        state.setPageOverlayEnabled(false);
+        assertFalse(state.getSession(app.getViewPort()).isPageOverlayEnabled());
+        assertFalse(state.getSession(other).isPageOverlayEnabled());
         state.removeViewPort(other);
         assertTrue(other.getProcessors().isEmpty());
         assertEquals(1, app.getViewPort().getProcessors().size());
         app.getStateManager().detach(state);
         assertTrue(app.getViewPort().getProcessors().isEmpty());
+    }
+
+    @Test
+    void rebakedLightmapOnlyInvalidatesItsOwnPack() throws Exception {
+        Path dds = root.resolve("wall.dds");
+        Path baked = root.resolve("light.j3o");
+        Image image = new Image(Image.Format.RGBA16F, 128, 256,
+                java.nio.ByteBuffer.allocateDirect(128 * 256 * 8), ColorSpace.Linear);
+        var lightmap = new com.jme3.environment.gi.ProbeLightmapAsset(new Texture2D(image), true);
+        BinaryExporter.getInstance().save(lightmap, baked.toFile());
+        Geometry wall = load();
+        wall.addControl(new com.jme3.environment.gi.ProbeLightmapControl(
+                "light.j3o", new com.jme3.math.Transform(), 25f));
+        TextureCatalog catalog = new TextureCatalog(root);
+        assertEquals(java.util.Set.of(baked.toRealPath(), dds.toRealPath()), catalog.collect(wall));
+        assertTrue(ProjectPagePacks.build(root, baked));
+        assertFalse(ProjectPagePacks.build(root, baked));
+        long length = Files.size(baked);
+        long stamp = Files.getLastModifiedTime(baked).toMillis();
+        image.getData(0).putShort(0, (short) 0x3c00);
+        BinaryExporter.getInstance().save(lightmap, baked.toFile());
+        Files.setLastModifiedTime(baked, java.nio.file.attribute.FileTime.fromMillis(stamp + 2000L));
+        assertEquals(length, Files.size(baked));
+        assertThrows(java.io.IOException.class, () -> PagePack.open(baked));
+        assertTrue(ProjectPagePacks.build(root, baked));
+        assertFalse(ProjectPagePacks.build(root, baked));
+        assertFalse(ProjectPagePacks.build(root, dds));
     }
 
     @Test

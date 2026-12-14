@@ -7,6 +7,7 @@ import com.jme3.material.MaterialParams;
 final class VtParams {
     static final String TABLE = MaterialParams.VT_TABLE;
     static final String FEEDBACK = MaterialParams.VT_FEEDBACK;
+    static final String PAGE_DEBUG = "VtPageDebug";
     static final String STACK = "VtStack";
     static final String SPARSE_HITS = "VtSparseHits";
     static final String DIRECT = "VtDirect";
@@ -18,7 +19,7 @@ final class VtParams {
     static final String WORD_COUNT = "WordCount";
 
     static boolean reserved(String name) {
-        return TABLE.equals(name) || FEEDBACK.equals(name) || STACK.equals(name)
+        return TABLE.equals(name) || FEEDBACK.equals(name) || PAGE_DEBUG.equals(name) || STACK.equals(name)
                 || SPARSE_HITS.equals(name) || DIRECT.equals(name) || MASKED_PAGES.equals(name)
                 || INDIRECT_PAGES.equals(name) || FEEDBACK_FRAMES.equals(name);
     }

@@ -107,6 +107,7 @@ MaterialDef Unshaded {
         // SceneDepth and the shadow techniques keep the resident cutout mask.
         Texture2D VtTable -LINEAR
         ShaderStorageBufferObject VtFeedback
+        ShaderStorageBufferObject VtPageDebug
         Boolean VtDirect
         Boolean VtSparseHits
         // Fixed-camera diagnostics only. Unset keeps reporting throughout the session.
@@ -151,6 +152,7 @@ MaterialDef Unshaded {
             VOLUMETRIC_FOG_BLEND : VolumetricFogBlend
 
             VT_ENABLED : VtTable
+            VT_PAGE_DEBUG : VtPageDebug
             VT_DIRECT : VtDirect
             VT_SPARSE_HITS : VtSparseHits
             VT_FEEDBACK_FRAMES : VtFeedbackFrames
@@ -341,6 +343,7 @@ MaterialDef Unshaded {
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
 
             VT_ENABLED : VtTable
+            VT_PAGE_DEBUG : VtPageDebug
             VT_DIRECT : VtDirect
             VT_SPARSE_HITS : VtSparseHits
             VT_FEEDBACK_FRAMES : VtFeedbackFrames

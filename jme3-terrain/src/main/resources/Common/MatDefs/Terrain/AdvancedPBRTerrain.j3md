@@ -7,6 +7,7 @@ MaterialDef AdvancedPBRTerrain {
         // Bound by the VT session. Coverage and height inputs remain resident.
         Texture2D VtTable -LINEAR
         ShaderStorageBufferObject VtFeedback
+        ShaderStorageBufferObject VtPageDebug
         Boolean VtDirect
         Boolean VtSparseHits
         Int VtFeedbackFrames
@@ -620,6 +621,7 @@ MaterialDef AdvancedPBRTerrain {
         Defines {
             SCENE_DEPTH_EQUAL : SceneDepthEqual
             VT_ENABLED : VtTable
+            VT_PAGE_DEBUG : VtPageDebug
             VT_DIRECT : VtDirect
             VT_SPARSE_HITS : VtSparseHits
             VT_FEEDBACK_FRAMES : VtFeedbackFrames
@@ -907,6 +909,7 @@ MaterialDef AdvancedPBRTerrain {
         Defines {
             SCENE_DEPTH_EQUAL : SceneDepthEqual
             VT_ENABLED : VtTable
+            VT_PAGE_DEBUG : VtPageDebug
             VT_DIRECT : VtDirect
             VT_SPARSE_HITS : VtSparseHits
             VT_FEEDBACK_FRAMES : VtFeedbackFrames

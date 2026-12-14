@@ -379,6 +379,34 @@ public final class FrameGraph implements AutoCloseable {
     }
 
     private BiConsumer<ResourceHandle<RenderTarget>, BooleanSupplier> normalPlanner;
+    private Consumer<FrameGraph> sceneOverlays;
+
+    /**
+     * Schedule a scene color overlay after opaque and transparent rendering,
+     * before the first post filter regardless of processor attachment order.
+     * Register from declareSceneInputs on the render thread, once per frame.
+     * <pre>{@code
+     * // 第一步：仅在调试开启时注册，下一帧不注册即恢复普通绘制。
+     * graph.deferSceneOverlay(g -> {
+     *     // 第二步：此时场景颜色和深度已经就绪，在当前视口目标上混合。
+     *     g.addPass("Debug/Overlay", ctx -> manager.renderGeometry(quad)).sideEffect();
+     * });
+     * }</pre>
+     * @param planner pass builder for the current viewport
+     */
+    public void deferSceneOverlay(Consumer<FrameGraph> planner) {
+        Objects.requireNonNull(planner);
+        sceneOverlays = sceneOverlays == null ? planner : sceneOverlays.andThen(planner);
+    }
+
+    /** Called once by RenderManager at the scene/post boundary. */
+    public void planSceneOverlays() {
+        if (sceneOverlays != null) {
+            Consumer<FrameGraph> pending = sceneOverlays;
+            sceneOverlays = null;
+            pending.accept(this);
+        }
+    }
 
     /**
      * Registers one optional scene-normal consumer during post-queue planning.
@@ -498,6 +526,7 @@ public final class FrameGraph implements AutoCloseable {
         importedIdentities.clear();
         importedNames.clear();
         sceneSamplers = null;
+        sceneOverlays = null;
         normalPlanner = null;
         passes.clear();
         executedPasses.clear();
@@ -1809,6 +1838,7 @@ public final class FrameGraph implements AutoCloseable {
             clearResources();
         } finally {
             compiledTopologies.clear();
+            sceneOverlays = null;
             normalPlanner = null;
             closed = true;
             ownerManager = null;

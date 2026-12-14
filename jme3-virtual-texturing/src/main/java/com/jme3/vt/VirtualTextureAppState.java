@@ -82,9 +82,42 @@ public final class VirtualTextureAppState extends AbstractAppState {
     private AtlasBudget memory;
     private final VirtualTextureProject project = new VirtualTextureProject();
     private final Map<ViewPort, View> views = new LinkedHashMap<>();
+    private boolean pageOverlayEnabled;
     private Application application;
     private TextureCatalog catalog;
     private ProjectModelPolicy policy;
+
+    /**
+     * Toggle the page grid for existing and future managed views. Off by default.
+     * Call between frames on the application thread. Does not enable streaming
+     * or generate missing pages. The setting is local to this state.
+     * <pre>{@code
+     * // 第一步：取得项目自动创建的状态，或显式挂载。
+     * VirtualTextureAppState vt = stateManager.getState(VirtualTextureAppState.class);
+     * if (vt == null) {
+     *     vt = new VirtualTextureAppState();
+     *     stateManager.attach(vt);
+     * }
+     * // 第二步：显示已驻留虚拟页的 X,Y 坐标。
+     * vt.setPageOverlayEnabled(true);
+     * // 第三步：调试结束后关闭，流送保持原样。
+     * vt.setPageOverlayEnabled(false);
+     * }</pre>
+     * @param enabled whether to blend the grid over scene color
+     */
+    public void setPageOverlayEnabled(boolean enabled) {
+        pageOverlayEnabled = enabled;
+        for (View view : views.values()) {
+            if (view.session != null) {
+                view.session.setPageOverlayEnabled(enabled);
+            }
+        }
+    }
+
+    /** @return the requested overlay state, including while loading */
+    public boolean isPageOverlayEnabled() {
+        return pageOverlayEnabled;
+    }
 
     static VirtualTextureAppState forScene() {
         VirtualTextureAppState state = new VirtualTextureAppState();
@@ -395,6 +428,7 @@ public final class VirtualTextureAppState extends AbstractAppState {
                     }
                 }
                 if (candidate.hasBindings()) {
+                    candidate.setPageOverlayEnabled(pageOverlayEnabled);
                     candidate.attach(view);
                     session = candidate;
                 } else {

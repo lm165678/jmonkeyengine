@@ -272,6 +272,20 @@ public class DesktopAssetManager implements AssetManager {
         }
     }
 
+    /**
+     * Locate an optional resource without warning on an expected miss.
+     * <pre>{@code
+     * // 第一步：在项目资源路径注册完毕后查询可选配置。
+     * AssetInfo info = assets.locateOptionalAsset(new AssetKey<>("Render/project.properties"));
+     * // 第二步：返回 null 时使用项目默认值，存在时由调用方关闭输入流。
+     * }</pre>
+     * @param key asset to look up
+     * @return the located asset or null
+     */
+    public AssetInfo locateOptionalAsset(AssetKey<?> key) {
+        return handler.tryLocate(key);
+    }
+
     @Override
     public AssetInfo locateAsset(AssetKey<?> key) {
         AssetInfo info = handler.tryLocate(key);

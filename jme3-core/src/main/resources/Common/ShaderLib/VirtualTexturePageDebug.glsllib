@@ -1,0 +1,71 @@
+// Only Forward and GBuffer techniques opt in. Keep sparse feedback, shadows
+// and captures independent of this diagnostic buffer.
+layout(std430) buffer m_VtPageDebug {
+    uvec4 vtDebugSize;
+    uint vtDebugPixels[];
+};
+bool vtMarked = false;
+
+// 3x5 glyphs, top left in bit 14. The last glyph is the comma in X,Y.
+const uint vtGlyphs[11] = uint[11](0x7b6fu, 0x2c97u, 0x73e7u, 0x73cfu, 0x5bc9u, 0x79cfu, 0x79efu, 0x7249u, 0x7befu, 0x7bcfu, 0x16u);
+
+int vtDigits(int n) {
+    return n >= 10000 ? 5 : n >= 1000 ? 4 : n >= 100 ? 3 : n >= 10 ? 2 : 1;
+}
+
+int vtDigit(int n, int place) {
+    int scale = place == 0 ? 1 : place == 1 ? 10 : place == 2 ? 100 : place == 3 ? 1000 : 10000;
+    return (n / scale) % 10;
+}
+
+uint vtLabel(ivec2 tile, vec2 local, vec2 extent, vec2 texels, int level, int target) {
+    int nx = vtDigits(tile.x);
+    int ny = vtDigits(tile.y);
+    int count = nx + 1 + ny;
+    vec2 span = vec2(float(count * 4 - 1), 5.0);
+    // Keep digits legible on receding surfaces. Hide text before labels overlap.
+    vec2 unit = max(extent * 0.02, 1.5 * texels);
+    if (any(greaterThan((span + 3.0) * unit, extent))) {
+        return 0u;
+    }
+    ivec2 cell = ivec2(floor(local / unit + span * 0.5));
+    if (any(lessThan(cell, ivec2(-1))) || any(greaterThan(cell, ivec2(span)))) {
+        return 0u;
+    }
+    if (cell.x < 0 || cell.x % 4 == 3 || cell.y < 0 || cell.y >= 5) {
+        return 2u;
+    }
+    int pos = cell.x / 4;
+    int digit = pos == nx ? 10 : pos < nx ? vtDigit(tile.x, nx - 1 - pos)
+                                          : vtDigit(tile.y, count - 1 - pos);
+    uint bit = 14u - uint(cell.y * 3 + cell.x % 4);
+    if (((vtGlyphs[digit] >> bit) & 1u) == 0u) {
+        return 2u;
+    }
+    return level == target ? 3u + uint(level % 3) : 6u;
+}
+
+void vtMarkPage(ivec2 tile, vec2 local, vec2 size, int pageSize, vec2 du, vec2 dv,
+                int level, int target) {
+    uvec2 pixel = uvec2(gl_FragCoord.xy);
+    if (vtMarked || any(greaterThanEqual(pixel, vtDebugSize.xy))) {
+        return;
+    }
+    // Use the first resident layer only, never the second trilinear tap.
+    vtMarked = true;
+    vec2 extent = min(size, vec2(float(pageSize)));
+    vec2 texels = (abs(du) + abs(dv)) * size;
+    uint code = 1u;
+    if (all(greaterThan(min(local, extent - local), 0.75 * texels))) {
+        vec2 center = local - extent * 0.5;
+        center.x *= du.x < 0.0 ? -1.0 : 1.0;
+        center.y *= dv.y < 0.0 ? 1.0 : -1.0;
+        code = vtLabel(tile, center, extent, texels, level, target);
+    }
+    if (code != 0u) {
+        // Nearest mark wins regardless of draw order. The composite tests
+        // against the final scene depth, including non-VT occluders.
+        uint depth = uint(round(clamp(gl_FragCoord.z, 0.0, 1.0) * 16777215.0));
+        atomicMax(vtDebugPixels[pixel.y * vtDebugSize.x + pixel.x], ((0xffffffu - depth) << 8u) | code);
+    }
+}

@@ -54,7 +54,11 @@ public final class PagePack implements PageSource {
         return source.resolveSibling(source.getFileName() + ".vt");
     }
 
-    /** Reject stale, truncated and incompatible packs before registering a material. */
+    /**
+     * Reject stale, truncated and incompatible packs before registering a material.
+     * The sibling path locates the pack. Freshness uses source size and modification
+     * time, not a content hash. Bakers replacing a file must update its timestamp.
+     */
     public static PagePack open(Path source) throws IOException {
         FileChannel channel = FileChannel.open(path(source));
         try {

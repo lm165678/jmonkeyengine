@@ -1,0 +1,16 @@
+MaterialDef VirtualTexturePageOverlay {
+    MaterialParameters {
+        ShaderStorageBufferObject VtPageDebug
+    }
+    Technique {
+        VertexShader GLSL430: Common/MatDefs/Post/FrameGraphFullscreen.vert
+        FragmentShader GLSL430: VirtualTexture/PageOverlay.frag
+        RenderState {
+            FaceCull Off
+            DepthWrite Off
+            DepthTest On
+            DepthFunc LessOrEqual
+            Blend Alpha
+        }
+    }
+}

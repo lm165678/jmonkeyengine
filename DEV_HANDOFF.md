@@ -1,3 +1,30 @@
+## 2026-12-15 VT page overlay and project depth policy
+
+- On the application thread call `VirtualTextureAppState.setPageOverlayEnabled(true)`
+  or use the same API on an attached `VirtualTextures` session. Set false
+  to restore normal rendering without flushing pages. Default off. The new
+  checked-in `VT_PAGE_DEBUG` defines are limited to Forward/GBuffer techniques.
+  Custom VT materials can follow `MatDefs/VirtualTexture/Custom.j3md`. The
+  shared lookup records the first resident virtual X,Y per fragment, with
+  colors by mip, orange for parent fallback and yellow-green borders. Tiny
+  labels are suppressed. A per-view SSBO uses 16 + 4 * width * height bytes.
+  `VT/PageOverlay` consumes marks before the first post filter without CPU
+  readback or a second scene draw. No driver changes. Late alpha discards
+  can leave marks and blended layers are not isolated.
+- Main viewport reads `Render/project.properties` at startup. Priority is
+  explicit `setDepthPrePassMode`, project `depthPrePass`, then Auto (active VT
+  recommends OpaqueAndMasked). Null clears the explicit override. Disabled
+  suppresses the depth prepass even with VT. OccludersOnly needs GPU Scene.
+- Verified 30 core tests (FrameGraph and settings), 32 VT tests, examples
+  compilation. A same-name, same-length rebake with a new modification time
+  invalidated only the lightmap pack. Source size/time are not a content hash.
+- `TestVirtualTextures` with `-Dverify=true -DpageOverlay=true -Ddds=stone.dds`
+  on Windows RTX 5080, visible 1600x900 GL and Vulkan. Forward Unshaded
+  and `-Dpath=TiledDeferredGPU -Dmodel=PBRLighting -Dfxaa=true` all showed
+  lines and digits. Center RGB region had zero changed pixels after disabling.
+  These are correctness checks, not P0 performance results. No MSAA or
+  alpha coverage acceptance. See SDK handoff for isolated preview checks.
+
 ## 2026-12-15 Custom GBuffer world normals
 
 Pair engine `67a05d97b116` with SDK `770a20903aa2`.

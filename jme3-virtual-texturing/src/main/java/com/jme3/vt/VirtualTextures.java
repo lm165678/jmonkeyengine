@@ -88,6 +88,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     private ViewPort owner;
     private boolean parked;
     private boolean capturing;
+    private boolean pageOverlayEnabled;
+    private PageOverlay overlay;
     private int fallbackFrames;
     private boolean planned;
     private boolean bindless;
@@ -893,6 +895,62 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         if (!closed && !parked) {
             plan();
             cache.declare(graph, preFrame);
+            if (pageOverlayEnabled && !capturing) {
+                graph.deferSceneOverlay(this::appendOverlay);
+            }
+        }
+    }
+
+    /**
+     * Request the debug overlay for the next frame. The first resident VT
+     * lookup per fragment supplies virtual X,Y at its resolved mip. Materials
+     * without the debug binding and ordinary textures keep their normal shading.
+     * Off by default. Change it on the render thread between frames. This
+     * visualizes texture lookups, including lookups before a late alpha discard.
+     * Transparent layers are not individually selectable.
+     * <pre>{@code
+     * // 第一步：给已挂载的 VT 会话开启页网格。
+     * vt.setPageOverlayEnabled(true);
+     * // 第二步：检查坐标后关闭，下帧释放调试缓冲，不清空物理页池。
+     * vt.setPageOverlayEnabled(false);
+     * }</pre>
+     * @param enabled whether to draw the page grid
+     */
+    public void setPageOverlayEnabled(boolean enabled) {
+        pageOverlayEnabled = enabled;
+    }
+
+    /** @return whether the overlay was requested, even while pages are loading */
+    public boolean isPageOverlayEnabled() {
+        return pageOverlayEnabled;
+    }
+
+    private void appendOverlay(FrameGraph graph) {
+        if (active && !capturing && overlay != null) {
+            overlay.append(graph, manager, owner);
+        }
+    }
+
+    private void updateOverlay(boolean enabled) {
+        int width = owner.getRenderTargetWidth();
+        int height = owner.getRenderTargetHeight();
+        enabled &= width > 0 && height > 0;
+        if (overlay != null && (!enabled || !overlay.matches(width, height))) {
+            for (Material variant : materials()) {
+                if (variant.getParam(VtParams.PAGE_DEBUG) != null) {
+                    variant.clearParam(VtParams.PAGE_DEBUG);
+                }
+            }
+            overlay.close();
+            overlay = null;
+        }
+        if (enabled && overlay == null) {
+            overlay = new PageOverlay(assets, manager.getRenderer(), width, height);
+            for (Material variant : materials()) {
+                if (declares(variant.getMaterialDef(), VtParams.PAGE_DEBUG, VarType.ShaderStorageBufferObject)) {
+                    variant.setShaderStorageBufferObject(VtParams.PAGE_DEBUG, overlay.pixels);
+                }
+            }
         }
     }
 
@@ -965,12 +1023,26 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         return lightmaps.getOrDefault(geometry, variants.get(originals.get(geometry)));
     }
 
-    // A masked or unsupported sampler keeps the ordinary texture in its
-    // original slot. Such dependencies must be fully loaded before rendering.
-    boolean hasBindings() {
+    /**
+     * Checks for usable bindings after discovery and terrain configuration.
+     * Does not load pages or consult the GPU. Use on the session owner thread.
+     * <pre>{@code
+     * // 第一步：在挂载前发现页包，并按需配置运行时地形。
+     * vt.discover(scene, catalog);
+     * // 第二步：没有可用页时保留普通材质，不添加处理器。
+     * if (vt.hasBindings()) {
+     *     vt.attach(viewPort);
+     * } else {
+     *     vt.close();
+     * }
+     * }</pre>
+     * @return true if any geometry has at least one virtual texture
+     */
+    public boolean hasBindings() {
         return !originals.isEmpty();
     }
 
+    // Masked or unsupported inputs still require the complete resident image.
     boolean replaces(Geometry geometry, String slot) {
         Material material = replacement(geometry);
         return material != null && descriptors.containsKey(slot) && material.getParam(descriptors.get(slot)) != null
@@ -1086,6 +1158,9 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         }
         switchMaterials(false);
         parked = true;
+        if (overlay != null) {
+            updateOverlay(false);
+        }
         owner.removeProcessor(this);
     }
 
@@ -1376,6 +1451,10 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
 
     @Override
     public void postQueue(RenderQueue queue) {
+        // All preFrame callbacks have finished, including the FPP target resize.
+        if (overlay != null || pageOverlayEnabled) {
+            updateOverlay(active && pageOverlayEnabled && !capturing && !parked);
+        }
     }
 
     @Override
@@ -1409,6 +1488,9 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             discoveryRoots = null;
         }
         switchMaterials(false);
+        if (overlay != null) {
+            updateOverlay(false);
+        }
         if (feedback != null) {
             feedback.close();
         }

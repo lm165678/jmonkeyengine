@@ -12,7 +12,10 @@ import com.jme3.light.DirectionalLight;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.math.Vector3f;
+import com.jme3.post.FilterPostProcessor;
+import com.jme3.post.filters.FXAAFilter;
 import com.jme3.renderer.DepthPrePassMode;
+import com.jme3.renderer.RenderPath;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.shape.Box;
 import com.jme3.scene.shape.Quad;
@@ -33,14 +36,19 @@ import java.util.Arrays;
  * Desktop GL 4.3 or Vulkan with SSBOs, asynchronous buffer transfers and BC
  * sampling. Use a power-of-two 2D DDS with supplied mips. V restores the
  * ordinary material or resumes the warmed VT session. B toggles the GPU Scene
- * bindless policy while parked. WASD and mouse navigate.
+ * bindless policy while parked. P toggles the page grid on live VT samples.
+ * WASD and mouse navigate. The overlay labels resolved virtual X,Y at the
+ * first resident mip. Orange denotes a fallback to a coarser page.
  * Run from an examples runtime classpath:
  * <pre>{@code
  * java -Dverify=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
+ * java -Dverify=true -DpageOverlay=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
+ * java -Dverify=true -DpageOverlay=true -Dpath=TiledDeferredGPU -Dmodel=PBRLighting -Dfxaa=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
  * java -Dverify=true -Ddds=road.dds -Dmodel=Custom jme3test.texture.TestVirtualTextures
  * java -Dverify=true -Ddds=road.dds -DasyncDiscovery=true jme3test.texture.TestVirtualTextures
  * }</pre>
  * The verification run stops after 240 frames and prints residency statistics.
+ * Use a 1024x1024 or larger DDS for the fixed-camera overlay pixel check.
  * Add -DverifyCapture=true with the default Unshaded fixture and a nonuniform
  * 4K DDS to compare two six-face environment bakes using frozen residency.
  * Add -DverifyBatches=true with a 4K DDS to partition the finest level
@@ -61,6 +69,8 @@ public final class TestVirtualTextures extends SimpleApplication {
     private VirtualTextures vt;
     private boolean discovering;
     private boolean parked;
+    private boolean showPages = Boolean.getBoolean("pageOverlay");
+    private byte[] originalFrame;
     private VirtualTextures.Region capture;
     private final AtlasBudget memory = new AtlasBudget(64L << 20);
     private VirtualTextures.BakeBatch batch;
@@ -72,6 +82,10 @@ public final class TestVirtualTextures extends SimpleApplication {
         // 第一步：离线生成页包。重复执行时复用有效文件。
         prepare(DDS);
         TestVirtualTextures app = new TestVirtualTextures();
+        if (Boolean.getBoolean("verify")) {
+            com.jme3.system.JmeSystem.setErrorMessageHandler(System.err::println);
+            app.setPauseOnLostFocus(false);
+        }
         AppSettings settings = new AppSettings(true);
         settings.setResolution(1600, 900);
         settings.setWindowSize(1600, 900);
@@ -122,13 +136,42 @@ public final class TestVirtualTextures extends SimpleApplication {
 
     @Override
     public void simpleInitApp() {
+        if (Boolean.getBoolean("verify")) {
+            System.out.println("VT_WINDOW " + getContext().getClass().getSimpleName()
+                    + " " + getContext().getType() + " " + cam.getWidth() + "x" + cam.getHeight());
+        }
         // 第二步：先创建普通材质。VT 只管理本视口的预览副本。
         ground = fixture(assetManager, DDS);
+        if (showPages) {
+            // 斜视纹理，确认网格随表面透视变化，远处仍可回退到粗页。
+            ground.rotate(-0.75f, 0, 0);
+            ground.setLocalTranslation(ground.getLocalRotation().mult(new Vector3f(-16, -16, 0)));
+        }
+        if (System.getProperty("path") != null) {
+            viewPort.setRenderPath(RenderPath.valueOf(System.getProperty("path")));
+        }
+        if (Boolean.getBoolean("fxaa")) {
+            // 先挂载滤镜，确认 VT 网格仍在后处理之前合成。
+            FilterPostProcessor filters = new FilterPostProcessor(assetManager);
+            filters.addFilter(new FXAAFilter());
+            viewPort.addProcessor(filters);
+        }
         rootNode.attachChild(ground);
-        cam.setLocation(new Vector3f(0, 0, 6));
+        cam.setLocation(new Vector3f(0, 0, showPages ? 18 : 6));
         cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
         flyCam.setMoveSpeed(10);
+        if (Boolean.getBoolean("verify")) {
+            flyCam.setEnabled(false);
+        }
         toggle();
+        inputManager.addMapping("VT pages", new KeyTrigger(KeyInput.KEY_P));
+        inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
+            if (pressed) {
+                // 第一步：按 P 查看场景颜色上的虚拟页坐标，再按一次关闭。
+                showPages = !showPages;
+                vt.setPageOverlayEnabled(showPages);
+            }
+        }, "VT pages");
         inputManager.addMapping("VT", new KeyTrigger(KeyInput.KEY_V));
         inputManager.addMapping("OrdinaryBindings", new KeyTrigger(KeyInput.KEY_B));
         inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
@@ -148,6 +191,7 @@ public final class TestVirtualTextures extends SimpleApplication {
             // 第三步：启用流送，给每帧设置上传上限。
             vt = new VirtualTextures(assetManager, 16, 8, Boolean.parseBoolean(System.getProperty("compute", "true")));
             vt.shareBudget(memory);
+            vt.setPageOverlayEnabled(showPages);
             vt.useSparseHits(Boolean.getBoolean("sparseHits"));
             vt.useBindless(Boolean.getBoolean("vtBindless"));
             if ("Custom".equals(System.getProperty("model"))) {
@@ -193,6 +237,14 @@ public final class TestVirtualTextures extends SimpleApplication {
             return;
         }
         frames++;
+        if (Boolean.getBoolean("pageOverlay")) {
+            // 第二步：固定机位先取普通帧，再验证显示和恢复，读回仅用于验收。
+            if (frames == 90 || frames == 180) {
+                vt.setPageOverlayEnabled(false);
+            } else if (frames == 130) {
+                vt.setPageOverlayEnabled(true);
+            }
+        }
         if (Boolean.getBoolean("verifyCapture")) {
             if (frames == 60) {
                 // 预取六面共用的纹理范围。在后续帧检查驻留，不等待磁盘。
@@ -242,6 +294,50 @@ public final class TestVirtualTextures extends SimpleApplication {
             if (!valid) {
                 throw new IllegalStateException("No VT pages loaded");
             }
+        }
+    }
+
+    @Override
+    public void simpleRender(com.jme3.renderer.RenderManager manager) {
+        if (!Boolean.getBoolean("pageOverlay") || !Boolean.getBoolean("verify")
+                || frames != 120 && frames != 160 && frames != 220) {
+            return;
+        }
+        int width = cam.getWidth();
+        int height = cam.getHeight();
+        ByteBuffer pixels = com.jme3.util.BufferUtils.createByteBuffer(width * height * 4);
+        manager.getRenderer().readFrameBufferWithFormat(null, pixels, Image.Format.RGBA8);
+        int changed = 0;
+        int grid = 0;
+        int labels = 0;
+        if (frames == 120) {
+            originalFrame = new byte[pixels.capacity()];
+            pixels.clear();
+            pixels.get(originalFrame);
+            return;
+        }
+        // Exclude the FPS and statistics widgets along the edges of the window.
+        for (int y = height / 5; y < 4 * height / 5; y++) {
+            for (int x = width / 4; x < 3 * width / 4; x++) {
+                int i = 4 * (y * width + x);
+                if (pixels.get(i) == originalFrame[i] && pixels.get(i + 1) == originalFrame[i + 1]
+                        && pixels.get(i + 2) == originalFrame[i + 2]) {
+                    continue;
+                }
+                changed++;
+                int red = pixels.get(i) & 255;
+                int green = pixels.get(i + 1) & 255;
+                int blue = pixels.get(i + 2) & 255;
+                if (red > 170 && green > 200 && blue < 115) {
+                    grid++;
+                } else if (red > 200 && green < 130 || green > 170 && red < 130) {
+                    labels++;
+                }
+            }
+        }
+        System.out.println("VT_OVERLAY frame=" + frames + " changed=" + changed + " grid=" + grid + " labels=" + labels);
+        if (frames == 160 && (grid < 100 || labels < 16) || frames == 220 && changed != 0) {
+            throw new AssertionError("Page grid, labels or restoration failed");
         }
     }
 
