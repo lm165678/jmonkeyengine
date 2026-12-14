@@ -428,6 +428,22 @@ public interface Renderer {
     }
 
     /**
+     * Optional owner-managed resident sampler for mutable atlases. Only on
+     * OpenGL with BindlessTextures. Zero uses the ordinary binding policy.
+     * See {@link #getTextureHandle} for creation and thread ownership.
+     * <pre>{@code
+     * // 第一步：固定纹理存储及采样状态，先将句柄设为驻留，再由实现返回句柄。
+     * renderer.setTextureHandleResident(handle, true);
+     * // 第二步：只允许子区域上传，不重新分配。停止采样后先撤销驻留。
+     * renderer.setTextureHandleResident(handle, false);
+     * renderer.deleteImage(atlas.getImage());
+     * }</pre>
+     */
+    interface ResidentSampler {
+        long residentTextureHandle();
+    }
+
+    /**
      * Returns an OpenGL handle for an uploaded texture. Requires BindlessTextures
      * without BindlessTextureIndices. Use Material.setBindlessTextures for portable sampling.
      * Handle extraction freezes texture/sampler parameters on OpenGL: do not change
@@ -982,6 +998,28 @@ public interface Renderer {
      */
     default BufferReadback requestBufferReadback(com.jme3.shader.bufferobject.BufferObject source, long offset, int size) {
         throw new UnsupportedOperationException("Asynchronous buffer readback unavailable");
+    }
+
+    /**
+     * Copy tightly packed BC1, BC3 or BC5 blocks at byte zero of a GPU storage
+     * buffer into mip zero of an aligned 2D atlas on the render thread.
+     * Returns false without modifying the atlas on unsupported backends.
+     * No CPU mirror of the atlas is maintained. Use a single-mip texture.
+     * <pre>{@code
+     * // 第一步：绑定目标格式对应的编码器和 SSBO，生成 34×34 个压缩块。
+     * encoder.setShaderStorageBufferObject("Blocks", blocks);
+     * encoder.dispatchCompute(manager, 5, 5, 1);
+     * // 第二步：直接写物理页。旧后端可在快照就绪后执行普通局部上传。
+     * if (renderer.copyCompressedBlocks(blocks, atlas, x, y, 136, 136)) {
+     *     publishPage(x, y);
+     * } else {
+     *     queueSnapshot(renderer.requestBufferReadback(blocks, 0, blocks.getDataSize()));
+     * }
+     * }</pre>
+     */
+    default boolean copyCompressedBlocks(com.jme3.shader.bufferobject.BufferObject source,
+            com.jme3.texture.Texture2D atlas, int x, int y, int width, int height) {
+        return false;
     }
 
     /**

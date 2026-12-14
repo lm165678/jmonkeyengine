@@ -4019,6 +4019,33 @@ public final class OpenGLDrv implements RGILegacyBackend, RGILegacyBridge, RGICo
     }
 
     @Override
+    public boolean RGICopyCompressedBlocks(BufferObject source, Texture2D atlas,
+            int x, int y, int width, int height, int bytes) {
+        if (source.getId() <= 0 || gl4 == null) {
+            return false;
+        }
+        Image image = atlas.getImage();
+        bindlessCache.renderTarget(image);
+        try {
+            RGISetTexture(0, atlas);
+        } catch (TextureUnitException failure) {
+            throw new IllegalStateException(failure);
+        }
+        bindTextureAndUnit(GL.GL_TEXTURE_2D, image, 0);
+        boolean srgb = image.getColorSpace() == com.jme3.texture.image.ColorSpace.sRGB && linearizeSrgbImages;
+        int format = texUtil.getImageFormatWithError(image.getFormat(), srgb).internalFormat;
+        int previous = getInteger(0x88EF); // GL_PIXEL_UNPACK_BUFFER_BINDING
+        RGIMemoryBarrier(0x80); // GL_PIXEL_BUFFER_BARRIER_BIT
+        gl.glBindBuffer(GLExt.GL_PIXEL_UNPACK_BUFFER_ARB, source.getId());
+        try {
+            return gl.glCompressedTexSubImage2DFromBuffer(GL.GL_TEXTURE_2D, x, y, width, height, format, bytes);
+        } finally {
+            gl.glBindBuffer(GLExt.GL_PIXEL_UNPACK_BUFFER_ARB, previous);
+            RGIMemoryBarrier(0x2000); // Allow the next dispatch to reuse the buffer.
+        }
+    }
+
+    @Override
     public void RGIUpdateTexture3DRegion(com.jme3.texture.Texture3D texture,
             int x, int y, int z, int width, int height, int depth, ByteBuffer pixels) {
         if (gl2 == null) {

@@ -112,7 +112,7 @@ final class Feedback {
         if (compact == null) {
             // Only the phase changes in the zeroed CPU mirror. Advance it after
             // recording a snapshot, never when the readback queue is full.
-            phase = (phase + 1) & 7;
+            phase = (phase + 1) & 31;
             flags.getData().putInt(0, phase);
             flags.setUpdateNeeded();
             renderer.updateShaderStorageBufferObjectData(flags);

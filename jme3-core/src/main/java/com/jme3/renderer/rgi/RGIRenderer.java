@@ -751,6 +751,31 @@ public class RGIRenderer implements Renderer {
     }
 
     @Override
+    public boolean copyCompressedBlocks(com.jme3.shader.bufferobject.BufferObject source,
+            com.jme3.texture.Texture2D atlas, int x, int y, int width, int height) {
+        com.jme3.texture.Image image = atlas.getImage();
+        if (image.hasMipmaps() || atlas.getMinFilter().usesMipMapLevels() || image.getMultiSamples() > 1
+                || width <= 0 || height <= 0 || x < 0 || y < 0 || ((x | y | width | height) & 3) != 0
+                || x > image.getWidth() - width || y > image.getHeight() - height) {
+            throw new IllegalArgumentException("Expected an aligned block region in a single-level atlas");
+        }
+        switch (image.getFormat()) {
+            case DXT1:
+            case DXT5:
+            case RGTC2:
+                break;
+            default:
+                throw new IllegalArgumentException("Expected BC1, BC3 or unsigned BC5");
+        }
+        int bytes = Math.multiplyExact(Math.multiplyExact(width / 4, height / 4),
+                2 * image.getFormat().getBitsPerPixel());
+        if (bytes > source.getDataSize()) {
+            throw new IllegalArgumentException("Truncated GPU block buffer");
+        }
+        return rgi.RGICopyCompressedBlocks(source, atlas, x, y, width, height, bytes);
+    }
+
+    @Override
     public void startProfiling(int taskId) {
         rgi.RGIStartProfiling(taskId);
     }

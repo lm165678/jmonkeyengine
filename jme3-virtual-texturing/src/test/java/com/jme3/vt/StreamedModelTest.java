@@ -8,6 +8,7 @@ import com.jme3.renderer.Camera;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.shape.Quad;
@@ -32,11 +33,39 @@ class StreamedModelTest {
     Path root;
 
     @Test
-    void logicalAndPhysicalKeysShareOnePackAndRestoreOrdinaryDds() throws Exception {
-        Path directory = Files.createDirectories(root.resolve("Textures/dds"));
-        Path dds = directory.resolve("brick.png.dds");
-        // 256x256 BC3 with two levels. The original source is deliberately
-        // unreadable as an image, so ordinary restoration must select the DDS.
+    void sharedMaterialKeepsOriginalAlphaInEitherOrder() throws Exception {
+        Path dds = root.resolve("glass.dds");
+        writeDds(dds);
+        assertTrue(PagePack.build(dds));
+        var assets = new DesktopAssetManager(true);
+        var material = new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md");
+        var texture = new Texture2D(1, 1, Image.Format.RGBA8);
+        texture.getImage().setColorSpace(ColorSpace.sRGB);
+        texture.setKey(new TextureKey("glass.dds", false));
+        material.setTexture("ColorMap", texture);
+        for (var bucket : new RenderQueue.Bucket[]{RenderQueue.Bucket.Transparent, RenderQueue.Bucket.Translucent}) {
+            for (boolean alphaFirst : new boolean[]{true, false}) {
+                var scene = new Node();
+                var glass = new Geometry("Glass", new Quad(1, 1));
+                var wall = new Geometry("Wall", new Quad(1, 1));
+                glass.setQueueBucket(bucket);
+                glass.setMaterial(material);
+                wall.setMaterial(material);
+                scene.attachChild(alphaFirst ? glass : wall);
+                scene.attachChild(alphaFirst ? wall : glass);
+                try (var vt = new VirtualTextures(assets, 4, 2, true)) {
+                    vt.discover(scene, new TextureCatalog(root));
+                    assertTrue(vt.statistics().contains("assets=1 "));
+                    assertFalse(vt.replaces(glass, "ColorMap"));
+                    assertFalse(vt.replaces(wall, "ColorMap"));
+                    assertSame(texture, material.getParamValue("ColorMap"));
+                }
+            }
+        }
+    }
+
+    private static void writeDds(Path dds) throws Exception {
+        // 256x256 BC3 with two levels.
         ByteBuffer data = ByteBuffer.allocate(128 + 65536 + 16384).order(ByteOrder.LITTLE_ENDIAN);
         data.putInt(0x20534444).putInt(124).putInt(0xa1007);
         data.putInt(256).putInt(256).putInt(65536).putInt(0).putInt(2);
@@ -44,6 +73,14 @@ class StreamedModelTest {
         data.putInt(32).putInt(4).putInt(0x35545844);
         data.putInt(108, 0x401008);
         Files.write(dds, data.array());
+    }
+
+    @Test
+    void logicalAndPhysicalKeysShareOnePackAndRestoreOrdinaryDds() throws Exception {
+        Path directory = Files.createDirectories(root.resolve("Textures/dds"));
+        Path dds = directory.resolve("brick.png.dds");
+        writeDds(dds);
+        // The source is unreadable, so ordinary restoration must select the DDS.
         Path source = Files.createFile(root.resolve("Textures/brick.png"));
         String logical = "Textures/brick.png";
         String physical = "Textures/dds/brick.png.dds";

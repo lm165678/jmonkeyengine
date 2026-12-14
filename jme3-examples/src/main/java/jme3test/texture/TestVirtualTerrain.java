@@ -28,9 +28,13 @@ import java.nio.file.Paths;
  * <pre>{@code
  * java -Dverify=true jme3test.texture.TestVirtualTerrain
  * java -Dverify=true -Dvulkan=true -Dcoarse=terrain.dds jme3test.texture.TestVirtualTerrain
+ * java -Dverify=true -Dresize=true jme3test.texture.TestVirtualTerrain
+ * java -Dverify=true -Dcoarse=terrain.dds -Deditable=true jme3test.texture.TestVirtualTerrain
  * }</pre>
  * The optional matching linear BC1 DDS supplies mip 2 and coarser. Only
- * the finer levels react to edits. No DDS selects entirely runtime pages.
+ * the finer levels react to edits by default. Editable mode also redraws
+ * overlapping coarse regions for this session. No DDS selects live pages.
+ * Resize mode needs a live source and cycles through 16K, 32K and 64K.
  * The adaptive quadtree follows the camera within a 61-page priority budget.
  */
 public final class TestVirtualTerrain extends SimpleApplication {
@@ -96,20 +100,35 @@ public final class TestVirtualTerrain extends SimpleApplication {
         // 第三步：可选磁盘粗页与实时细页共用一张自适应页表。
         String coarse = System.getProperty("coarse");
         try {
-            pages = coarse == null ? RuntimePages.terrain(16384, source, 128, 32)
-                    : new RuntimePages(PagePack.open(Paths.get(coarse)), 2, RuntimePages.topDown(source, 128, 32));
+            if (coarse == null) {
+                pages = RuntimePages.terrain(Boolean.getBoolean("resize") ? 65536 : 16384, source, 128, 32);
+            } else {
+                var pack = PagePack.open(Paths.get(coarse));
+                var painter = RuntimePages.topDown(source, 128, 32);
+                pages = Boolean.getBoolean("editable") ? RuntimePages.editable(pack, 2, painter)
+                        : new RuntimePages(pack, 2, painter);
+            }
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
         vt = new VirtualTextures(assetManager, 16, 8, true);
         vt.bindTerrain(terrain, "Tex1", pages, ColorSpace.Linear);
         vt.trackTerrain(pages, 128f, 61);
+        if (Boolean.getBoolean("resize")) {
+            vt.setTerrainResolution(pages, 16384);
+        }
         vt.attach(viewPort);
     }
 
     @Override
     public void simpleUpdate(float tpf) {
         frame++;
+        if (Boolean.getBoolean("resize") && (frame == 40 || frame == 80 || frame == 200)) {
+            // 远景压低有效分辨率，近景复用相同的稀疏目录并开放更细的层级。
+            int size = frame == 40 ? 32768 : frame == 80 ? 65536 : 16384;
+            vt.setTerrainResolution(pages, size);
+            System.out.println("Terrain resolution " + size + " " + vt.statistics());
+        }
         if (Boolean.getBoolean("verify") && (frame == 80 || frame == 200)) {
             cam.setLocation(frame == 80 ? new Vector3f(-24, 4, 12) : new Vector3f(24, 45, -50));
             cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
@@ -121,7 +140,7 @@ public final class TestVirtualTerrain extends SimpleApplication {
         }
         if (frame == 360 && Boolean.getBoolean("verify")) {
             System.out.println(vt.statistics());
-            boolean valid = vt.isActive() && vt.uploadedPages() > 1;
+            boolean valid = vt.isActive() && vt.uploadedPages() > 1 && vt.failedPages() == 0;
             viewPort.removeProcessor(vt);
             stop();
             if (!valid) {

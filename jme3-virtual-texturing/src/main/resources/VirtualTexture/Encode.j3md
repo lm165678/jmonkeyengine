@@ -1,6 +1,7 @@
 MaterialDef VT Block Encoder {
     MaterialParameters {
         Texture2D Page -LINEAR
+        Int Codec
         ShaderStorageBufferObject Blocks
     }
     Technique {

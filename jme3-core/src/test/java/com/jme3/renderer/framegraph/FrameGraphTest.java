@@ -8,6 +8,26 @@ import static org.junit.Assert.*;
 
 public class FrameGraphTest {
     @Test
+    public void sceneSamplersAreLocalToTheirDeclaredFrame() {
+        List<String> order = new ArrayList<>();
+        try (FrameGraph graph = new FrameGraph()) {
+            FrameGraph.PassBuilder upload = graph.addPass("Upload", context -> order.add("upload"));
+            graph.sceneTexture(upload, "Pages", new com.jme3.texture.Texture2D());
+            graph.sceneTexture(upload, "Table", new com.jme3.texture.Texture2D());
+            graph.addScenePass("GBuffer", context -> order.add("gbuffer")).sideEffect();
+            graph.addScenePass("Forward", context -> order.add("forward")).sideEffect();
+            assertTrue(graph.execute(manager, viewport));
+            assertEquals(Arrays.asList("upload", "gbuffer", "forward"), order);
+
+            order.clear();
+            graph.beginFrame();
+            graph.addScenePass("Ordinary", context -> order.add("ordinary")).sideEffect();
+            assertTrue(graph.execute(manager, viewport));
+            assertEquals(Collections.singletonList("ordinary"), order);
+        }
+    }
+
+    @Test
     public void profilerScopesBalanceOnAbortAndFailureAndSkipCulledPasses() {
         List<String> events = new ArrayList<>();
         com.jme3.app.DetailedProfiler profiler = new com.jme3.app.DetailedProfiler() {

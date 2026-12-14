@@ -864,6 +864,12 @@ public interface RGILegacyBackend extends RGIInterface {
         throw new UnsupportedOperationException("Asynchronous buffer readback unavailable");
     }
 
+    /** Optional render-thread transfer. See {@link com.jme3.renderer.Renderer#copyCompressedBlocks}. */
+    default boolean RGICopyCompressedBlocks(com.jme3.shader.bufferobject.BufferObject source,
+            com.jme3.texture.Texture2D atlas, int x, int y, int width, int height, int bytes) {
+        return false;
+    }
+
     /**
      * Starts a time profiling task on the GPU.
      * This will profile all operations called between startProfiling and stopProfiling

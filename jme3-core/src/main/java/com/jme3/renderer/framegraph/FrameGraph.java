@@ -359,6 +359,44 @@ public final class FrameGraph implements AutoCloseable {
 
     private final List<Resource> resources = new ArrayList<>();
     private final List<PassBuilder> passes = new ArrayList<>();
+    private List<ResourceHandle<?>> sceneSamplers;
+
+    /**
+     * Optional processor contract for texture pools updated during preFrame.
+     * Declare storage once per frame, before expanding any draw passes.
+     * <pre>{@code
+     * // 第一步：在处理器 declareSceneInputs 中注册当帧要更新的外部纹理。
+     * graph.sceneTexture(preFrame, "Terrain/Pages", atlas);
+     * // 第二步：自定义管线用 addScenePass 声明需要采样场景材质的绘制。
+     * graph.addScenePass("Draw", ctx -> drawVisible()).sideEffect();
+     * // 第三步：下一帧 beginFrame 自动清空这些依赖，不转移纹理所有权。
+     * }</pre>
+     */
+    public interface SceneInputs {
+        void declareSceneInputs(FrameGraph graph, PassBuilder preFrame);
+    }
+
+    /** Register a transfer destination for all later scene draws. See {@link SceneInputs}. */
+    public void sceneTexture(PassBuilder producer, String name, com.jme3.texture.Texture2D texture) {
+        Objects.requireNonNull(texture);
+        ResourceHandle<?> handle = importResource(name, com.jme3.texture.Texture2D.class, texture, () -> texture);
+        producer.write(handle, ResourceAccess.TEXTURE_TRANSFER);
+        if (sceneSamplers == null) {
+            sceneSamplers = new ArrayList<>();
+        }
+        sceneSamplers.add(handle);
+    }
+
+    /** Draw using the optional {@link SceneInputs} samplers. Other passes use addPass as usual. */
+    public PassBuilder addScenePass(String name, FrameGraphPass callback) {
+        PassBuilder pass = addPass(name, callback);
+        if (sceneSamplers != null) {
+            for (ResourceHandle<?> handle : sceneSamplers) {
+                pass.read(handle, ResourceAccess.SAMPLED_TEXTURE);
+            }
+        }
+        return pass;
+    }
     private final List<Slot> pool = new ArrayList<>();
     private final IdentityHashMap<Object, ResourceHandle<?>> importedIdentities = new IdentityHashMap<>();
     private final Map<String, ResourceHandle<?>> importedNames = new LinkedHashMap<>();
@@ -413,6 +451,7 @@ public final class FrameGraph implements AutoCloseable {
         resources.clear();
         importedIdentities.clear();
         importedNames.clear();
+        sceneSamplers = null;
         passes.clear();
         executedPasses.clear();
         schedule = null;

@@ -8,10 +8,14 @@ layout(std430) buffer m_VtFeedback {
 
 // Rotate a sparse screen pattern so subpixel silhouettes can still request
 // pages. Keep the derivatives and page lookup at full resolution. Missing
-// pages report twice as often as hits, which only refresh LRU timestamps.
+// pages always report every fourth phase. Hits only refresh LRU timestamps.
 void vtReport(int id, bool resident) {
     uvec2 pixel = uvec2(gl_FragCoord.xy);
+#ifdef VT_SPARSE_HITS
+    uint mask = resident ? 31u : 3u;
+#else
     uint mask = resident ? 7u : 3u;
+#endif
     if (((pixel.x + 3u * pixel.y + vtPhase.x) & mask) == 0u) {
         atomicOr(vtRequests[id], 1u);
     }
@@ -28,12 +32,16 @@ float vtWrap(float t, int mode, float size) {
 }
 
 vec3 vtEntry(int id) {
+#ifdef VT_DIRECT
+    int row = id >> 8;
+#else
     vec2 dir = texelFetch(m_VtTable, ivec2((id >> 8) & 255, id >> 16), 0).rg;
     ivec2 bytes = ivec2(dir * 255.0 + 0.5);
     int row = bytes.x + 256 * bytes.y;
     if (row == 0) {
         return vec3(0.0);
     }
+#endif
     vec4 entry = texelFetch(m_VtTable, ivec2(id & 255, row), 0);
     return vec3(floor(entry.xy * 255.0 + 0.5), entry.a);
 }

@@ -559,6 +559,12 @@ public interface GL {
     public void glCompressedTexSubImage2D(int target, int level, int xoffset, int yoffset, int width, int height, int format,
                                    ByteBuffer data);
 
+    /** Optional offset-zero unpack buffer path for Renderer.copyCompressedBlocks. */
+    default boolean glCompressedTexSubImage2DFromBuffer(int target, int x, int y,
+            int width, int height, int format, int bytes) {
+        return false;
+    }
+
     /**
      * <p><a target="_blank" href="http://docs.gl/gl4/glCreateProgram">Reference Page</a></p>
      *

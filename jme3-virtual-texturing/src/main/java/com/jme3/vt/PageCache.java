@@ -31,7 +31,7 @@ final class PageCache {
     private static final int EDGE = PageLayout.STRIDE;
 
     static final class Pool {
-        final Texture2D texture;
+        final AtlasTexture texture;
         final ColorSpace space;
         private final ArrayDeque<Slot> empty = new ArrayDeque<>();
         private Slot oldest;
@@ -47,7 +47,7 @@ final class PageCache {
                 empty.addLast(new Slot(this, i));
             }
             int size = side * EDGE;
-            texture = new Texture2D(new Image(layout.format, size, size,
+            texture = new AtlasTexture(new Image(layout.format, size, size,
                     BufferUtils.createByteBuffer(Math.multiplyExact(layout.bytes, side * side)), space));
             texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
             texture.setMagFilter(Texture.MagFilter.Bilinear);
@@ -59,7 +59,8 @@ final class PageCache {
             if (!empty.isEmpty()) {
                 return empty.peekFirst();
             }
-            // Give thin geometry one full feedback cycle before eviction.
+            // Protect two miss cycles. Longer retention can starve newly visible
+            // regions during a rapid turn, even with sparse hit reporting.
             return oldest != null && (priority || oldest.used < frame - 8) ? oldest : null;
         }
 
@@ -145,6 +146,8 @@ final class PageCache {
     private final int side;
     private final int budget;
     private final Map<String, Pool> pools = new HashMap<>();
+    private final List<AtlasBudget.Reservation> reservations = new java.util.ArrayList<>();
+    AtlasBudget sharedBudget;
     private final TreeMap<Integer, Asset> assets = new TreeMap<>();
     private final Map<List<Asset>, Integer> stackOffsets = new HashMap<>();
     private final TreeMap<Integer, Asset[]> stacks = new TreeMap<>();
@@ -168,6 +171,8 @@ final class PageCache {
     int pages;
     long uploaded;
     long transferred;
+    long gpuCopies;
+    long snapshots;
     long misses;
     long requests;
     long allocated;
@@ -192,8 +197,21 @@ final class PageCache {
             throw new IllegalStateException("Exceeded VT page or memory budget");
         }
         Pool pool = pools.computeIfAbsent(key, k -> {
+            AtlasBudget.Reservation reservation = sharedBudget == null ? null : sharedBudget.reserve(size);
+            Pool result;
+            try {
+                result = new Pool(layout, space, side);
+            } catch (RuntimeException | Error failure) {
+                if (reservation != null) {
+                    reservation.close();
+                }
+                throw failure;
+            }
+            if (reservation != null) {
+                reservations.add(reservation);
+            }
             allocated += size;
-            return new Pool(layout, space, side);
+            return result;
         });
         if (pool.roots >= side * side - 1) {
             throw new IllegalStateException("VT pool too small for pinned pages");
@@ -229,10 +247,37 @@ final class PageCache {
         return base;
     }
 
+    void declare(com.jme3.renderer.framegraph.FrameGraph graph,
+            com.jme3.renderer.framegraph.FrameGraph.PassBuilder preFrame) {
+        if (pages == 0) {
+            return;
+        }
+        int index = 0;
+        for (Pool pool : pools.values()) {
+            graph.sceneTexture(preFrame, "VT/Pool" + index++, pool.texture);
+        }
+        graph.sceneTexture(preFrame, "VT/Table", table.texture);
+    }
+
     void start() {
-        table = new PageTable(pages, side * side * pools.size());
         for (int i = 0; i < budget * 3; i++) {
             scratch.add(BufferUtils.createByteBuffer(largest + 4));
+        }
+    }
+
+    void prepareTable() {
+        if (pages > 0) {
+            table = new PageTable(pages, side * side * pools.size());
+        }
+    }
+
+    void makeResident(Renderer renderer) {
+        if (renderer.getCaps().contains(Caps.BindlessTextures)
+                && !renderer.getCaps().contains(Caps.BindlessTextureIndices)) {
+            table.texture.makeResident(renderer);
+            for (Pool pool : pools.values()) {
+                pool.texture.makeResident(renderer);
+            }
         }
     }
 
@@ -241,7 +286,8 @@ final class PageCache {
     }
 
     Asset at(int base) {
-        return assets.get(base);
+        // A terrain descriptor may start at the first page of a coarser mip.
+        return assets.floorEntry(base).getValue();
     }
 
     int capacity() {
@@ -255,7 +301,7 @@ final class PageCache {
             if (id != asset.root && !locked.containsKey(id)) {
                 int count = required.merge(asset.pool, 1, Integer::sum);
                 if (asset.pool.roots + asset.pool.locked + count > side * side) {
-                    throw new IllegalStateException("Pinned region exceeds VT pool. Reduce the region or request coarser mips.");
+                    throw new VirtualTextures.CapacityExceeded();
                 }
             }
         }
@@ -411,6 +457,15 @@ final class PageCache {
 
     private final Set<Asset> terrain = new HashSet<>();
 
+    Asset terrainAsset(PageSource source) {
+        for (Asset asset : terrain) {
+            if (asset.source == source) {
+                return asset;
+            }
+        }
+        throw new IllegalArgumentException("Track this terrain before changing its resolution");
+    }
+
     void clearFinePages() {
         Set<Integer> ids = new HashSet<>(resident.keySet());
         ids.addAll(pending.keySet());
@@ -427,6 +482,7 @@ final class PageCache {
             if (asset.source != source) {
                 continue;
             }
+            source.markEdits(u0, v0, u1, v1);
             Set<Integer> ids = new HashSet<>(resident.keySet());
             ids.addAll(pending.keySet());
             ids.addAll(failed);
@@ -477,17 +533,31 @@ final class PageCache {
                 ready.add(job);
             }
         }
+        int remaining = budget;
         for (int i = 0; i < Math.min(2, budget) && !draws.isEmpty(); i++) {
             Job job = draws.remove();
-            if (job.cancelled) {
-                ready.add(job);
+            Pool pool = job.asset.pool;
+            Slot slot = pool.victim(frame, job.id == job.asset.root || locked.containsKey(job.id));
+            if (job.cancelled || slot == null) {
+                pending.remove(job.id);
+                scratch.add(job.buffer);
+                continue;
+            }
+            RuntimePages source = (RuntimePages) job.asset.source;
+            job.transfer = source.render(manager, loader, job.id - job.asset.base, pool.texture,
+                    (slot.index % pool.side) * EDGE, (slot.index / pool.side) * EDGE);
+            if (job.transfer == null) {
+                publish(job, slot);
+                pending.remove(job.id);
+                scratch.add(job.buffer);
+                gpuCopies++;
+                remaining--;
             } else {
-                RuntimePages source = (RuntimePages) job.asset.source;
-                job.transfer = source.render(manager, loader, job.id - job.asset.base);
                 encoding.add(job);
+                snapshots++;
             }
         }
-        for (int i = 0; i < budget; i++) {
+        for (int i = 0; i < remaining; i++) {
             Job job = ready.poll();
             if (job == null) {
                 break;
@@ -518,6 +588,15 @@ final class PageCache {
         int y = slot.index / pool.side;
         Image tile = new Image(asset.layout.format, EDGE, EDGE, job.buffer, pool.space);
         renderer.modifyTexture(pool.texture, tile, x * EDGE, y * EDGE, 0, 0, EDGE, EDGE);
+        publish(job, slot);
+    }
+
+    private void publish(Job job, Slot slot) {
+        Asset asset = job.asset;
+        Pool pool = asset.pool;
+        boolean keep = locked.containsKey(job.id);
+        int x = slot.index % pool.side;
+        int y = slot.index / pool.side;
         if (slot.page >= 0) {
             pool.unlink(slot);
             resident.remove(slot.page);
@@ -549,6 +628,7 @@ final class PageCache {
                 + " failed=" + failed.size()
                 + " locked=" + locked.size()
                 + " uploaded=" + uploaded + " bytes=" + transferred + " poolBytes=" + allocated
+                + " gpuCopies=" + gpuCopies + " pageReadbacks=" + snapshots
                 + " misses=" + misses + " requests=" + requests;
     }
 
@@ -565,9 +645,9 @@ final class PageCache {
             }
         }
         if (renderer != null && table != null) {
-            renderer.deleteImage(table.texture.getImage());
+            table.texture.release(renderer);
             for (Pool pool : pools.values()) {
-                renderer.deleteImage(pool.texture.getImage());
+                pool.texture.release(renderer);
             }
         }
         pending.clear();
@@ -583,6 +663,8 @@ final class PageCache {
         draws.clear();
         ready.clear();
         pools.clear();
+        reservations.forEach(AtlasBudget.Reservation::close);
+        reservations.clear();
         table = null;
     }
 }

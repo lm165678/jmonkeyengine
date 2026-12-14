@@ -66,6 +66,8 @@ layout(early_fragment_tests) in;
             params += '        Texture2D VtIndirectPages -LINEAR\n'
             params += '        Texture2D VtMaskedPages\n'
             params += '        Vector4 VtStack\n'
+            params += '        Boolean VtDirect\n'
+            params += '        Boolean VtSparseHits\n'
             slots.each { params += '        Vector4 Vt' + it + '\n' }
             defn = defn.replaceFirst(/MaterialParameters\s*\{/, params)
             defn = defn.replaceAll(/(VertexShader|FragmentShader)\s+(?:GLSL\d+\s*)+:\s*(\S+)/) { full, stage, file ->
@@ -73,6 +75,8 @@ layout(early_fragment_tests) in;
             }
             def defines = 'Defines {\n            VT_MASKED : VtMaskedPages\n'
             defines += '            VT_STACK : VtStack\n'
+            defines += '            VT_DIRECT : VtDirect\n'
+            defines += '            VT_SPARSE_HITS : VtSparseHits\n'
             slots.each { defines += '            VT_' + it + ' : Vt' + it + '\n' }
             save(name, defn.replaceAll(/Defines\s*\{/, defines))
         }

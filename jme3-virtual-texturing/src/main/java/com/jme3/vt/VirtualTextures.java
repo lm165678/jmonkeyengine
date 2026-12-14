@@ -41,6 +41,9 @@ import java.util.logging.Logger;
  * Feedback rotates over screen pixels (four phases on misses, eight on
  * hits). Filtering is full resolution. Prefetch before bounded captures
  * where small features must be available on the first frame.
+ * Transparent and Translucent buckets use forward feedback. For supported
+ * color maps, alpha remains tied to the ordinary texture. Translucent draws
+ * after the feedback snapshot can report on the next capture.
  * <pre>{@code
  * // 第一步：加载场景，按材质中原来的资源键查找 DDS 页包。
  * VirtualTextures vt = new VirtualTextures(assetManager, 16, 8, true);
@@ -51,7 +54,7 @@ import java.util.logging.Logger;
  * viewPort.removeProcessor(vt);
  * }</pre>
  */
-public final class VirtualTextures implements SceneProcessor, AutoCloseable {
+public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneInputs, AutoCloseable {
     private static final Logger LOG = Logger.getLogger(VirtualTextures.class.getName());
     private static final List<String> DEFINITIONS = Arrays.asList("Common/MatDefs/Light/PBRLighting.j3md",
             "Common/MatDefs/Light/Lighting.j3md", "Common/MatDefs/Misc/Unshaded.j3md",
@@ -74,11 +77,66 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
     private boolean parked;
     private boolean capturing;
     private int fallbackFrames;
+    private boolean planned;
+    private boolean bindless;
+    private boolean sparseHits;
+
+    /**
+     * Before attaching, opt into one resident-page report per 32 pixel phases
+     * instead of eight. Misses still report every four phases and shading stays
+     * full resolution. Thin silhouettes may be evicted sooner under pressure.
+     * Recreate the session with the default false to restore denser reporting.
+     * <pre>{@code
+     * // 第一步：加载时选择稀疏命中反馈，适用于反馈写入较贵的场景。
+     * var vt = new VirtualTextures(assetManager, 32, 16, true);
+     * vt.useSparseHits(true);
+     * vt.discover(scene, catalog);
+     * // 第二步：渲染线程挂接，观察转向时的缺页次数和帧时间。
+     * vt.attach(viewPort);
+     * // 第三步：退出时关闭，恢复普通材质。
+     * vt.close();
+     * }</pre>
+     */
+    public void useSparseHits(boolean enabled) {
+        checkMutable();
+        sparseHits = enabled;
+    }
+
+    /**
+     * Opt into resident samplers or Vulkan descriptor indexing before discovery.
+     * The default is conventional binding. Unsupported devices retain texture
+     * units. GPU Scene must also request bindless on its own proxies.
+     * <pre>{@code
+     * // 第一步：在发现纹理前设置当前会话的绑定策略。
+     * vt.useBindless(true);
+     * vt.discover(root, catalog);
+     * // 第二步：在渲染线程挂接并使用，不改变其他视口的偏好。
+     * vt.attach(viewPort);
+     * // 第三步：退出后会撤销驻留并释放物理页池。
+     * vt.close();
+     * }</pre>
+     */
+    public void useBindless(boolean enabled) {
+        checkMutable();
+        if (!originals.isEmpty()) {
+            throw new IllegalStateException("Select VT binding before discovery");
+        }
+        bindless = enabled;
+    }
 
     public VirtualTextures(AssetManager assets, int poolSide, int uploadsPerFrame, boolean compute) {
         this.assets = assets;
         this.cache = new PageCache(poolSide, uploadsPerFrame);
         this.compute = compute;
+    }
+
+    /** Share an optional physical pool limit before discovery. See {@link AtlasBudget}. */
+    public void shareBudget(AtlasBudget memory) {
+        checkMutable();
+        if (cache.pages != 0) {
+            throw new IllegalStateException("Set budget before binding pages");
+        }
+        cache.sharedBudget = java.util.Objects.requireNonNull(memory);
     }
 
     /**
@@ -115,6 +173,7 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
             }
             bindLightmap(geometry, catalog.lightmap(geometry));
             if (variants.containsKey(original)) {
+                preserveSharedAlpha(geometry, variants.get(original));
                 originals.put(geometry, original);
                 return;
             }
@@ -277,6 +336,70 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
         cache.trackTerrain(source, extent, pageBudget);
     }
 
+    /**
+     * Limit the effective resolution of tracked Terrain.j3md layers without
+     * reallocating the table or invalidating resident ancestors. The original
+     * layout sets the maximum and is the default. Older feedback IDs stay valid.
+     * Change at a render-thread frame boundary, outside any capture batch.
+     * <pre>{@code
+     * // 第一步：按最高精度注册地址，物理池大小独立设置。
+     * vt.bindTerrain(terrain, "Tex1", pages, ColorSpace.Linear);
+     * vt.trackTerrain(pages, 128f, 61);
+     * // 第二步：远景限制到 16K，在靠近时恢复最高分辨率。
+     * vt.setTerrainResolution(pages, 16384);
+     * vt.attach(viewPort);
+     * // 第三步：在后续帧的 simpleUpdate 中按需恢复。
+     * vt.setTerrainResolution(pages, pages.layout().width);
+     * }</pre>
+     */
+    public void setTerrainResolution(PageSource source, int resolution) {
+        if (closed || capturing) {
+            throw new IllegalStateException("Cannot resize closed or capturing terrain");
+        }
+        PageCache.Asset asset = cache.terrainAsset(source);
+        int previous = asset.terrain.finest();
+        if ((asset.layout.width >> previous) == resolution) {
+            return;
+        }
+        asset.terrain.setResolution(resolution);
+        int base = asset.base + asset.layout.index(asset.terrain.finest(), 0, 0);
+        boolean found = false;
+        for (Material variant : materials()) {
+            for (String name : List.of("VtAlpha", "VtTex1", "VtTex2", "VtTex3")) {
+                Vector4f desc = variant.getParamValue(name);
+                if (desc != null && cache.at((int) desc.z) == asset) {
+                    variant.setVector4(name, new Vector4f(resolution, resolution, base, desc.w));
+                    found = true;
+                }
+            }
+        }
+        if (!found) {
+            asset.terrain.setResolution(asset.layout.width >> previous);
+            throw new IllegalArgumentException("Expected a tracked Terrain.j3md layer");
+        }
+    }
+
+    private static boolean needsAlpha(Geometry geometry) {
+        Material original = geometry.getMaterial();
+        return original.getParam("AlphaDiscardThreshold") != null || original.isTransparent()
+                || geometry.getQueueBucket() == RenderQueue.Bucket.Transparent
+                || geometry.getQueueBucket() == RenderQueue.Bucket.Translucent;
+    }
+
+    // The same material can be discovered on an opaque geometry first.
+    private static void preserveSharedAlpha(Geometry geometry, Material variant) {
+        if (variant.getParam("VtMaskedPages") != null || !needsAlpha(geometry)) {
+            return;
+        }
+        for (String slot : List.of("ColorMap", "BaseColorMap", "DiffuseMap")) {
+            if (variant.getParam("Vt" + slot) != null && geometry.getMaterial().getParam(slot) != null) {
+                variant.setTexture("VtMaskedPages", variant.getTextureParam(slot).getTextureValue());
+                variant.setTexture(slot, geometry.getMaterial().getTextureParam(slot).getTextureValue());
+                break;
+            }
+        }
+    }
+
     private void bind(Geometry geometry, String slot, PageCache.Asset asset, boolean flip) {
         Material original = geometry.getMaterial();
         Material variant = variants.computeIfAbsent(original, this::variant);
@@ -290,8 +413,7 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
             }
         }
         boolean color = slot.equals("ColorMap") || slot.equals("BaseColorMap") || slot.equals("DiffuseMap");
-        boolean mask = color && parameter != null && (original.getParam("AlphaDiscardThreshold") != null
-                || original.isTransparent() || geometry.getQueueBucket() == RenderQueue.Bucket.Transparent);
+        boolean mask = color && parameter != null && (needsAlpha(geometry) || variant.getParam("VtMaskedPages") != null);
         String target = mask ? "VtMaskedPages" : slot.equals("GiStaticLightmap") ? "VtIndirectPages" : slot;
         variant.setTexture(target, asset.pool.texture);
         variant.setVector4("Vt" + slot, new Vector4f(asset.layout.width, asset.layout.height, asset.base, flags));
@@ -306,7 +428,9 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
     }
 
     private Material variant(Material original) {
-        Material result = new BoundMaterial(assets, "VirtualTexture/" + original.getMaterialDef().getAssetName());
+        String path = "VirtualTexture/" + original.getMaterialDef().getAssetName();
+        Material result = bindless ? new Material(assets, path) : new BoundMaterial(assets, path);
+        result.setBindlessTextures(bindless);
         for (MatParam p : original.getParams()) {
             result.setParam(p.getName(), p.getVarType(), p.getValue());
         }
@@ -365,16 +489,41 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
                 || cache.needsCompute() && !rm.getRenderer().getCaps().contains(Caps.ComputeShader)) {
             return;
         }
+        plan();
+        cache.start();
+        if (bindless) {
+            cache.makeResident(rm.getRenderer());
+        }
+        feedback = new Feedback(rm.getRenderer(), assets, cache.pages, compute);
+        for (Material variant : materials()) {
+            variant.setTexture("VtTable", cache.table.texture);
+            variant.setBoolean("VtDirect", cache.table.direct);
+            variant.setBoolean("VtSparseHits", sparseHits);
+            variant.setShaderStorageBufferObject("VtFeedback", feedback.flags);
+        }
+    }
+
+    private List<Material> materials() {
         List<Material> materials = new ArrayList<>(variants.values());
         materials.addAll(lightmaps.values());
-        for (Material variant : materials) {
-            groupLayers(variant);
+        return materials;
+    }
+
+    private void plan() {
+        if (!planned) {
+            for (Material variant : materials()) {
+                groupLayers(variant);
+            }
+            cache.prepareTable();
+            planned = true;
         }
-        cache.start();
-        feedback = new Feedback(rm.getRenderer(), assets, cache.pages, compute);
-        for (Material variant : materials) {
-            variant.setTexture("VtTable", cache.table.texture);
-            variant.setShaderStorageBufferObject("VtFeedback", feedback.flags);
+    }
+
+    @Override
+    public void declareSceneInputs(FrameGraph graph, FrameGraph.PassBuilder preFrame) {
+        if (!closed && !parked) {
+            plan();
+            cache.declare(graph, preFrame);
         }
     }
 
@@ -456,6 +605,11 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
         if (active == enabled) {
             return;
         }
+        applyMaterials(enabled);
+        active = enabled;
+    }
+
+    private void applyMaterials(boolean enabled) {
         for (Map.Entry<Geometry, Material> entry : originals.entrySet()) {
             Geometry geometry = entry.getKey();
             Material original = entry.getValue();
@@ -464,7 +618,61 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
                 geometry.setMaterial(enabled ? variant : original);
             }
         }
-        active = enabled;
+    }
+
+    /**
+     * Retarget a detached discovery snapshot to its live owners before attachment.
+     * The caller must validate identity and parameter revisions on the render thread.
+     * Use only with {@link #renderPreview} for ephemeral editor previews.
+     * <pre>{@code
+     * // 第一步：在渲染线程建立轻量副本，记录副本到原物体的映射。
+     * Geometry proxy = new Geometry();
+     * proxy.setMaterial(geometry.getMaterial().clone());
+     * // 第二步：后台只访问副本和页包，完成后在渲染线程核对材质版本。
+     * vt.discover(proxy, catalog);
+     * vt.adoptPreview(Map.of(proxy, geometry));
+     * vt.attach(viewPort);
+     * // 第三步：逐帧临时应用，预览结束时释放。
+     * vt.renderPreview(() -> renderManager.render(tpf, true));
+     * vt.close();
+     * }</pre>
+     */
+    public void adoptPreview(Map<Geometry, Geometry> owners) {
+        checkMutable();
+        Map<Material, Material> live = new IdentityHashMap<>();
+        Map<Geometry, Material> indirect = new IdentityHashMap<>();
+        Map<Geometry, Material> bindings = new IdentityHashMap<>();
+        for (Map.Entry<Geometry, Material> entry : originals.entrySet()) {
+            Geometry proxy = entry.getKey();
+            Geometry owner = java.util.Objects.requireNonNull(owners.get(proxy));
+            Material original = java.util.Objects.requireNonNull(owner.getMaterial());
+            bindings.put(owner, original);
+            Material variant = variants.get(entry.getValue());
+            if (variant != null) {
+                live.put(original, variant);
+            }
+            if (lightmaps.containsKey(proxy)) {
+                indirect.put(owner, lightmaps.get(proxy));
+            }
+        }
+        originals.clear();
+        originals.putAll(bindings);
+        variants.clear();
+        variants.putAll(live);
+        lightmaps.clear();
+        lightmaps.putAll(indirect);
+    }
+
+    /** Scope bindings to one render call, including failure paths. See {@link #adoptPreview}. */
+    public void renderPreview(Runnable draw) {
+        try {
+            if (active) {
+                applyMaterials(true);
+            }
+            draw.run();
+        } finally {
+            applyMaterials(false);
+        }
     }
 
     /**
@@ -543,7 +751,8 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
             PageLayout layout = asset.layout;
             int levels = asset.source instanceof PagePack ? ((PagePack) asset.source).storedLevels : layout.levels;
             boolean flip = ((int) desc.w & 16) != 0;
-            for (int level = levels - 1; level >= Math.min(mip, levels - 1); level--) {
+            int first = layout.level((int) desc.z - asset.base);
+            for (int level = levels - 1; level >= first + Math.min(mip, levels - 1 - first); level--) {
                 int nx = layout.columns(level);
                 int ny = layout.rows(level);
                 int x1 = (int) Math.ceil(u1 * nx);
@@ -552,7 +761,7 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
                     for (int x = (int) (u0 * nx); x < x1; x++) {
                         pages.add(asset.base + layout.index(level, x, y));
                         if (pages.size() > cache.capacity()) {
-                            throw new IllegalStateException("VT region exceeds physical capacity");
+                            throw new CapacityExceeded();
                         }
                     }
                 }
@@ -560,6 +769,108 @@ public final class VirtualTextures implements SceneProcessor, AutoCloseable {
         }
         cache.pin(pages);
         return new Region(pages);
+    }
+
+    static final class CapacityExceeded extends IllegalStateException {
+        CapacityExceeded() {
+            super("Pinned region exceeds physical capacity. Reduce coverage or request coarser mips.");
+        }
+    }
+
+    /** A capture job for one normalized subregion, including all its synchronous faces. */
+    @FunctionalInterface
+    public interface RegionCapture {
+        void capture(float u0, float v0, float u1, float v1);
+    }
+
+    /**
+     * Partition a material's UV domain along the longest side until each region
+     * fits all its pools. Advance once per render frame, outside drawing.
+     * A single tick captures at most one region. Close to cancel. A region
+     * that cannot fit even at the smallest tile scale fails explicitly.
+     * <pre>{@code
+     * // 第一步：在激活后创建批次，回调按区域选择烘焙点并完成每个点的全部六面。
+     * var batch = vt.bakeRegions(terrain, 0, (u0,v0,u1,v1) -> bakeSector(u0,v0,u1,v1));
+     * // 第二步：每帧只推进一次，等待时继续渲染，禁止阻塞轮询。
+     * if (batch.advance()) {
+     *     batch.close();
+     * }
+     * // 第三步：中途取消也要调用 batch.close()，随后才可关闭会话。
+     * }</pre>
+     */
+    public BakeBatch bakeRegions(Geometry geometry, int mip, RegionCapture capture) {
+        if (!isActive() || replacement(geometry) == null || mip < 0) {
+            throw new IllegalArgumentException("Expected an active material and nonnegative mip");
+        }
+        return new BakeBatch(geometry, mip, java.util.Objects.requireNonNull(capture));
+    }
+
+    /** Render-thread job. See {@link #bakeRegions}. */
+    public final class BakeBatch implements AutoCloseable {
+        private final Geometry geometry;
+        private final int mip;
+        private final RegionCapture capture;
+        private final java.util.ArrayDeque<Vector4f> todo = new java.util.ArrayDeque<>();
+        private Region region;
+
+        private BakeBatch(Geometry geometry, int mip, RegionCapture capture) {
+            this.geometry = geometry;
+            this.mip = mip;
+            this.capture = capture;
+            todo.push(new Vector4f(0, 0, 1, 1));
+        }
+
+        public boolean advance() {
+            if (todo.isEmpty()) {
+                return true;
+            }
+            if (closed || parked || capturing) {
+                throw new IllegalStateException("Inactive VT capture batch");
+            }
+            Vector4f area = todo.peek();
+            try {
+                if (region == null) {
+                    try {
+                        region = prefetch(geometry, mip, area.x, area.y, area.z, area.w);
+                    } catch (CapacityExceeded failure) {
+                        float w = area.z - area.x;
+                        float h = area.w - area.y;
+                        if (Math.max(w, h) <= 1f / 2048) {
+                            throw failure;
+                        }
+                        Vector4f second = area.clone();
+                        if (w >= h) {
+                            area.z = area.x + w * .5f;
+                            second.x = area.z;
+                        } else {
+                            area.w = area.y + h * .5f;
+                            second.y = area.w;
+                        }
+                        todo.push(second);
+                        return false;
+                    }
+                }
+                if (region.isReady()) {
+                    region.capture(() -> capture.capture(area.x, area.y, area.z, area.w));
+                    region.close();
+                    region = null;
+                    todo.pop();
+                }
+                return todo.isEmpty();
+            } catch (RuntimeException | Error error) {
+                close();
+                throw error;
+            }
+        }
+
+        @Override
+        public void close() {
+            if (region != null) {
+                region.close();
+                region = null;
+            }
+            todo.clear();
+        }
     }
 
     /** Render-thread handle for an asynchronous prefetch. Always close or cancel. */

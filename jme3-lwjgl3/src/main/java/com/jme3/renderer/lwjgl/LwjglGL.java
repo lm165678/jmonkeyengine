@@ -249,6 +249,13 @@ public class LwjglGL extends LwjglRender implements GL, GL2, GL3, GL4 {
     }
 
     @Override
+    public boolean glCompressedTexSubImage2DFromBuffer(int target, int x, int y,
+            int width, int height, int format, int bytes) {
+        GL13.glCompressedTexSubImage2D(target, 0, x, y, width, height, format, bytes, 0L);
+        return true;
+    }
+
+    @Override
     public void glCompressedTexSubImage3D(final int target, final int level, final int xoffset, final int yoffset,
                                           final int zoffset, final int width, final int height, final int depth,
                                           final int format, final ByteBuffer data) {

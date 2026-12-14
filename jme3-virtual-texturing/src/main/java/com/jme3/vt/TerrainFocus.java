@@ -15,6 +15,7 @@ final class TerrainFocus {
     private final float size;
     private final int[] pages;
     private int count;
+    private int finest;
     private final Vector3f last = new Vector3f(Float.NaN, 0, 0);
     private final PriorityQueue<Cell> candidates = new PriorityQueue<>(
             Comparator.comparingDouble((Cell cell) -> -cell.error).thenComparingInt(cell -> cell.page));
@@ -41,7 +42,7 @@ final class TerrainFocus {
     private void consider(int page) {
         int level = layout.level(page);
         pages[count++] = page;
-        if (level == 0) {
+        if (level == finest) {
             return;
         }
         float edge = size / layout.columns(level);
@@ -56,8 +57,23 @@ final class TerrainFocus {
         }
     }
 
+    int finest() {
+        return finest;
+    }
+
+    void setResolution(int resolution) {
+        if (resolution < PageLayout.TILE || resolution > layout.width || Integer.bitCount(resolution) != 1) {
+            throw new IllegalArgumentException("Expected a terrain power of two between 128 and " + layout.width);
+        }
+        int next = Integer.numberOfTrailingZeros(layout.width / resolution);
+        if (finest != next) {
+            finest = next;
+            last.x = Float.NaN;
+        }
+    }
+
     void select(Vector3f eye) {
-        float step = Math.max(size / layout.columns(0), Math.abs(eye.y)) * .125f;
+        float step = Math.max(size / layout.columns(finest), Math.abs(eye.y)) * .125f;
         if (last.distanceSquared(eye) <= step * step) {
             return;
         }

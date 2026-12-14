@@ -1,3 +1,18 @@
+## 2026-12-14 VT feedback and atlas follow-up
+
+See [VT measurements](docs/virtual-texturing/VT_IMPLEMENTATION.md) for the
+fixed-camera isolation and motion results. Keep the default eight-phase hit
+pattern unless measurements favor useSparseHits(true). Vulkan still records
+compute and graphics on one queue. The new block transfer is opt-in. The
+prepared draw replay path, original material shaders, GI and lightmap code
+were left intact. The SDK now has an optional, scoped 3DViewer preview.
+
+17 VT and 44 FrameGraph tests passed. Windows 1600×900 checks on both APIs
+covered transparent queues, 4K capture partitions, 16K–64K terrain, runtime
+BC1/3/5 copies and hybrid session edits. Check full IDE use, other GPUs,
+large production scenes, tail latency, local filtering differences and OS
+cold disk behavior separately. No independent compute queue was implemented.
+
 ## 2026-12-14 Optional virtual texturing
 
 Pair engine `e756264ba8e2` with SDK `d223e146042f`.

@@ -19,25 +19,32 @@ final class PageTable {
     private final BitSet dirty = new BitSet();
     private final int[] refs;
     private final ByteBuffer pixels;
-    final Texture2D texture;
+    final AtlasTexture texture;
+    final boolean direct;
 
     PageTable(int pages, int slots) {
-        int directory = (pages + 65535) >> 16;
-        int rows = directory + Math.min(slots, (pages + 255) >> 8);
+        // Up to 1 MiB, use one fetch instead of two dependent texture reads.
+        direct = pages <= 262144;
+        int directory = direct ? 0 : (pages + 65535) >> 16;
+        int rows = direct ? (pages + 255) >> 8 : directory + Math.min(slots, (pages + 255) >> 8);
         if (pages <= 0 || pages > (1 << 24) || rows > 16384) {
             throw new IllegalArgumentException("VT table exceeds capacity");
         }
         refs = new int[rows];
-        for (int i = directory; i < rows; i++) {
+        for (int i = directory; !direct && i < rows; i++) {
             free.add(i);
         }
         pixels = BufferUtils.createByteBuffer(rows * 1024);
-        texture = new Texture2D(new Image(Image.Format.RGBA8, 256, rows, pixels, ColorSpace.Linear));
+        texture = new AtlasTexture(new Image(Image.Format.RGBA8, 256, rows, pixels, ColorSpace.Linear));
         texture.setMinFilter(Texture.MinFilter.NearestNoMipMaps);
         texture.setMagFilter(Texture.MagFilter.Nearest);
     }
 
     void map(int page, int x, int y) {
+        if (direct) {
+            put(page, x, y, 255);
+            return;
+        }
         int region = page >> 8;
         Integer row = leaves.get(region);
         if (row == null) {
@@ -50,6 +57,10 @@ final class PageTable {
     }
 
     void remove(int page) {
+        if (direct) {
+            put(page, 0, 0, 0);
+            return;
+        }
         int region = page >> 8;
         int row = leaves.get(region);
         put(row * 256 + (page & 255), 0, 0, 0);

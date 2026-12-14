@@ -21,6 +21,97 @@ class VirtualTextureTest {
     Path root;
 
     @Test
+    void atlasReservationsIncludeOnlyDistinctPoolsAndReleaseOnce() {
+        PageCache cache = new PageCache(4, 2);
+        RuntimePages source = new RuntimePages(1024, 1024, (manager, u, v, w, h) -> {});
+        int bytes = 16 * source.layout().bytes;
+        AtlasBudget shared = new AtlasBudget(bytes * 2);
+        cache.sharedBudget = shared;
+        AtlasBudget.Reservation cards = shared.reserve(bytes);
+        try {
+            cache.register(source, ColorSpace.Linear);
+            cache.register(source, ColorSpace.Linear);
+            assertEquals(0, shared.remaining());
+            assertThrows(IllegalStateException.class, () -> cache.register(source, ColorSpace.sRGB));
+            cards.close();
+            cards.close();
+            assertEquals(bytes, shared.remaining());
+            cache.register(source, ColorSpace.sRGB);
+            assertEquals(0, shared.remaining());
+        } finally {
+            cards.close();
+            cache.close(null);
+        }
+        assertEquals(2 * bytes, shared.remaining());
+    }
+
+    @Test
+    void directTableRetainsLastEntryAcrossRowRecycling() {
+        PageTable table = new PageTable(262144, 16);
+        assertTrue(table.direct);
+        assertFalse(new PageTable(262145, 16).direct);
+        table.map(262143, 4, 7);
+        table.map(255, 7, 4);
+        table.remove(255);
+        ByteBuffer data = table.texture.getImage().getData(0);
+        assertEquals(0, data.get(1023));
+        assertEquals(4, data.get(262143 * 4));
+        assertEquals(7, data.get(262143 * 4 + 1));
+        assertEquals(255, data.get(262143 * 4 + 3) & 255);
+    }
+
+    @Test
+    void terrainResolutionChangesAtRestWithoutRenumberingParents() {
+        PageLayout layout = new PageLayout(65536, 65536, Image.Format.DXT1);
+        TerrainFocus terrain = new TerrainFocus(layout, 128f, 125);
+        var eye = new com.jme3.math.Vector3f(-20, .001f, 42);
+        var pages = new java.util.HashSet<Integer>();
+        terrain.setResolution(1024);
+        terrain.select(eye);
+        terrain.request(0, pages::add);
+        assertEquals(6, pages.stream().mapToInt(layout::level).min().orElseThrow());
+        terrain.setResolution(65536);
+        terrain.select(eye);
+        var detail = new java.util.HashSet<Integer>();
+        terrain.request(0, detail::add);
+        assertTrue(detail.contains(layout.count - 1));
+        assertEquals(0, detail.stream().mapToInt(layout::level).min().orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> terrain.setResolution(700));
+        assertThrows(IllegalArgumentException.class, () -> terrain.setResolution(131072));
+    }
+
+    @Test
+    void editableHybridKeepsEditedCoarsePagesAndGuttersLive() {
+        PageSource disk = new PageSource() {
+            private final PageLayout layout = new PageLayout(4096, 4096, Image.Format.DXT1, 7);
+
+            @Override
+            public PageLayout layout() {
+                return layout;
+            }
+
+            @Override
+            public void read(int index, ByteBuffer dst) {
+                fail("No disk reads during invalidation");
+            }
+        };
+        RuntimePages.Painter painter = (manager, u, v, w, h) -> {};
+        RuntimePages fixed = new RuntimePages(disk, 2, painter);
+        RuntimePages edited = RuntimePages.editable(disk, 2, painter);
+        PageLayout layout = edited.layout();
+        assertEquals(0, layout.tailMips);
+        assertFalse(edited.dynamic(layout.count - 1));
+        edited.markEdits(.5f, .5f, .51f, .51f);
+        fixed.markEdits(.5f, .5f, .51f, .51f);
+        assertTrue(edited.dynamic(layout.index(2, 3, 3)));
+        assertTrue(edited.dynamic(layout.index(2, 4, 4)));
+        assertFalse(edited.dynamic(layout.index(2, 0, 0)));
+        assertTrue(edited.dynamic(layout.count - 1));
+        assertFalse(fixed.dynamic(layout.count - 1));
+        assertTrue(edited.dynamic(layout.index(1, 0, 0)));
+    }
+
+    @Test
     void rectangularLevelsReachOneParent() {
         PageLayout layout = new PageLayout(1024, 256, Image.Format.DXT5);
         assertEquals(23, layout.count);

@@ -19,6 +19,7 @@ import com.jme3.system.AppSettings;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Image;
 import com.jme3.vt.PagePack;
+import com.jme3.vt.AtlasBudget;
 import com.jme3.vt.TextureCatalog;
 import com.jme3.vt.VirtualTextures;
 import java.io.IOException;
@@ -39,7 +40,11 @@ import java.util.Arrays;
  * The verification run stops after 240 frames and prints residency statistics.
  * Add -DverifyCapture=true with the default Unshaded fixture and a nonuniform
  * 4K DDS to compare two six-face environment bakes using frozen residency.
+ * Add -DverifyBatches=true with a 4K DDS to partition the finest level
+ * across a 16x16 pool, verify coverage and check budget release in 1200 frames.
  * Set -Dcompute=false for CPU feedback, -Dmodel=PBRLighting for PBR.
+ * Set -DsparseHits=true to reduce resident-page feedback from 1/8 to 1/32.
+ * Use -DvtBindless=true to request resident samplers where supported.
  * Add -Dstack=true to include normal.dds and orm.dds from the same directory.
  * -Dvulkan=true selects the Vulkan desktop renderer.
  */
@@ -49,6 +54,10 @@ public final class TestVirtualTextures extends SimpleApplication {
     private VirtualTextures vt;
     private boolean parked;
     private VirtualTextures.Region capture;
+    private final AtlasBudget memory = new AtlasBudget(64L << 20);
+    private VirtualTextures.BakeBatch batch;
+    private float coverage;
+    private int sectors;
     private int frames;
 
     public static void main(String[] args) throws IOException {
@@ -129,6 +138,9 @@ public final class TestVirtualTextures extends SimpleApplication {
         if (vt == null) {
             // 第三步：启用流送，给每帧设置上传上限。
             vt = new VirtualTextures(assetManager, 16, 8, Boolean.parseBoolean(System.getProperty("compute", "true")));
+            vt.shareBudget(memory);
+            vt.useSparseHits(Boolean.getBoolean("sparseHits"));
+            vt.useBindless(Boolean.getBoolean("vtBindless"));
             try {
                 vt.discover(ground, new TextureCatalog(DDS.getParent()));
             } catch (IOException e) {
@@ -166,11 +178,28 @@ public final class TestVirtualTextures extends SimpleApplication {
                 capture = null;
             }
         }
-        if (frames == 240) {
+        boolean batches = Boolean.getBoolean("verifyBatches");
+        if (batches && frames == 100) {
+            // 第一步：整张 4K 纹理无法同时锁定，按物理页池余量自动划分。
+            batch = vt.bakeRegions(ground, 0, (u0, v0, u1, v1) -> {
+                coverage += (u1 - u0) * (v1 - v0);
+                sectors++;
+            });
+        }
+        // 第二步：每帧只推进一个区域，等待期间继续正常绘制。
+        if (batch != null && batch.advance()) {
+            batch.close();
+            batch = null;
+            System.out.println("VT_BATCHES sectors=" + sectors + " coverage=" + coverage);
+        }
+        if (frames == (batches ? 1200 : 240)) {
             System.out.println(vt.statistics());
             boolean valid = capture == null && vt.isActive() && vt.uploadedPages() > 0 && vt.failedPages() == 0;
             vt.close();
             stop();
+            if (memory.remaining() != (64L << 20) || batches && (batch != null || sectors < 2 || coverage != 1f)) {
+                throw new AssertionError("Incomplete partitioned capture or leaked atlas reservation");
+            }
             if (!valid) {
                 throw new IllegalStateException("No VT pages loaded");
             }
@@ -222,6 +251,9 @@ public final class TestVirtualTextures extends SimpleApplication {
     @Override
     public void destroy() {
         // 第六步：释放常驻资源，包括临时关闭期间保留的页池。
+        if (batch != null) {
+            batch.close();
+        }
         if (vt != null) {
             vt.close();
         }

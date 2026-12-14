@@ -3367,6 +3367,15 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
     }
 
     @Override
+    public boolean RGICopyCompressedBlocks(BufferObject source, Texture2D atlas,
+            int x, int y, int width, int height, int bytes) {
+        check();
+        suspend();
+        device.copyCompressedBlocks(RGILegacyBuffer(source), texture(atlas), x, y, width, height, bytes);
+        return true;
+    }
+
+    @Override
     public void RGIDeleteBuffer(BufferObject source) {
         suspend();
         ImportedBuffer buffer = shaderBuffers.remove(source);

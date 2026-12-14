@@ -1911,7 +1911,7 @@ public class RenderManager {
      */
     public void appendQueuePasses(FrameGraph graph, ViewPort viewport, boolean flush) {
         for (Bucket bucket : new Bucket[] {Bucket.Opaque, Bucket.Sky, Bucket.Transparent, Bucket.Gui}) {
-            graph.addPass(bucket.name(), context -> renderGraphBucket(viewport, bucket, flush)).sideEffect();
+            graph.addScenePass(bucket.name(), context -> renderGraphBucket(viewport, bucket, flush)).sideEffect();
         }
     }
 
@@ -2202,6 +2202,13 @@ public class RenderManager {
                 }
             }
         }).sideEffect();
+        if (processors != null) {
+            for (SceneProcessor processor : processors.getArray()) {
+                if (processor instanceof FrameGraph.SceneInputs) {
+                    ((FrameGraph.SceneInputs) processor).declareSceneInputs(graph, preFrame);
+                }
+            }
+        }
         FrameGraph.PassBuilder prepareOutput = graph.addPass("PrepareOutput", context -> {
             renderer.setFrameBuffer(vp.getOutputFrameBuffer());
             setCamera(vp.getCamera(), false, vp.getRenderTargetWidth(), vp.getRenderTargetHeight());
@@ -2314,9 +2321,9 @@ public class RenderManager {
             }
             if (getClass() != RenderManager.class) {
                 // Preserve legacy RenderManager subclasses overriding flushQueue.
-                current.addPass("CompatibilityFlush", context -> flushQueue(vp)).sideEffect();
+                current.addScenePass("CompatibilityFlush", context -> flushQueue(vp)).sideEffect();
             } else if (fog != null && fog.isReady()) {
-                current.addPass("Opaque", context -> renderGraphBucket(vp, Bucket.Opaque, true)).sideEffect();
+                current.addScenePass("Opaque", context -> renderGraphBucket(vp, Bucket.Opaque, true)).sideEffect();
                 current.addPass("Sky", context -> renderGraphBucket(vp, Bucket.Sky, true)).sideEffect();
                 SkyRenderer sky = viewportSkies.get(vp);
                 if (sky != null && sky.isPhysical(vp)) {
@@ -2329,7 +2336,7 @@ public class RenderManager {
                 current.addPass("Fog.ScatterAndIntegrate", context ->
                         fog.renderer().prepare(this, vp, fogSettings, currentShadows)).sideEffect();
                 current.addPass("Fog.Composite", context -> fog.renderer().composite(this, vp)).sideEffect();
-                current.addPass("Transparent", context -> {
+                current.addScenePass("Transparent", context -> {
                     com.jme3.renderer.fog.VolumetricFogRenderer previousFog = transparentFog;
                     transparentFog = fog.renderer().isPrepared() ? fog.renderer() : null;
                     try {
@@ -2343,7 +2350,7 @@ public class RenderManager {
                 SkyRenderer sky = viewportSkies.get(vp);
                 if (sky != null && sky.isPhysical(vp) && !vp.isEnvironmentCapture()) {
                     for (Bucket bucket : new Bucket[] {Bucket.Opaque, Bucket.Sky, Bucket.Transparent}) {
-                        current.addPass(bucket.name(), context -> renderGraphBucket(vp, bucket, true)).sideEffect();
+                        current.addScenePass(bucket.name(), context -> renderGraphBucket(vp, bucket, true)).sideEffect();
                     }
                 } else {
                     appendQueuePasses(current, vp, true);
@@ -2361,13 +2368,13 @@ public class RenderManager {
             // Active processors install temporal inputs during PreFrame. With
             // no consumer, leave the motion passes out of the viewport graph.
             if (vp.getTemporalScene() != null) {
-                current.addPass("OpaqueVelocityPass", context -> {
+                current.addScenePass("OpaqueVelocityPass", context -> {
                     currentTemporal = null;
                     if (vp.getTemporalScene() != null) {
                         vp.getTemporalScene().renderSupplement(false);
                     }
                 }).sideEffect();
-                current.addPass("TranslucentVelocityPass", context -> {
+                current.addScenePass("TranslucentVelocityPass", context -> {
                     if (vp.getTemporalScene() != null) {
                         vp.getTemporalScene().renderSupplement(true);
                     }
@@ -2382,7 +2389,7 @@ public class RenderManager {
             }
             appendViewPortPostProcessing(current, vp, processors);
         }).sideEffect().after(forwardAndBuckets);
-        FrameGraph.PassBuilder translucent = graph.addPass("Translucent", context -> {
+        FrameGraph.PassBuilder translucent = graph.addScenePass("Translucent", context -> {
             renderTranslucentQueue(vp);
             if (fog != null) {
                 fog.finish(vp, renderer, true);

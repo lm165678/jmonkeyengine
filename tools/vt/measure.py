@@ -60,6 +60,14 @@ def prepare(directory, scene):
                  """surface = jme3test.texture.TestVirtualTextures.fixture(assetManager, Path.of(System.getProperty("dds")));
         Spatial scene = surface;
         original = surface.getMaterial();
+        String bucket = System.getProperty("alphaBucket");
+        if (bucket != null) {
+            surface.setQueueBucket(com.jme3.renderer.queue.RenderQueue.Bucket.valueOf(bucket));
+            original.setTransparent(true);
+            original.getAdditionalRenderState().setBlendMode(com.jme3.material.RenderState.BlendMode.Alpha);
+            original.getAdditionalRenderState().setDepthWrite(false);
+            original.setColor("BaseColor", new com.jme3.math.ColorRGBA(1f, 1f, 1f, .5f));
+        }
         String lightKey = System.getProperty("lightKey");
         if (lightKey != null) {
             try {
@@ -85,12 +93,14 @@ def prepare(directory, scene):
     job = change(job, start, start + """
         int n = frame - WARMUP;
         boolean warm = Boolean.getBoolean("prewarm");
-        if (n == 1 && vt != null && warm) {
+        if (n == 1 && vt != null && warm && !Boolean.getBoolean("fixedCamera")) {
             vt.clearFinePages();
         }
         if ((n == 1 || warm) && vt == null && Boolean.getBoolean("enable")) {
             vt = new com.jme3.vt.VirtualTextures(assetManager, Integer.getInteger("poolSide"),
                     Integer.getInteger("uploads"), Boolean.getBoolean("compute"));
+            vt.useBindless(Boolean.getBoolean("vtBindless"));
+            vt.useSparseHits(Boolean.getBoolean("sparseHits"));
             if (warm) {
                 vt.warmFallback(Math.min(8, WARMUP));
             }
@@ -102,7 +112,9 @@ def prepare(directory, scene):
                     source.setMaterial(original);
                     source.updateGeometricState();
                     String coarse = System.getProperty("coarse");
-                    pages = coarse == null ? com.jme3.vt.RuntimePages.terrain(4096, source, 32, 12)
+                    pages = coarse == null ? new com.jme3.vt.RuntimePages(4096, 4096,
+                            com.jme3.texture.Image.Format.valueOf(System.getProperty("codec")),
+                            com.jme3.vt.RuntimePages.topDown(source, 32, 12))
                             : new com.jme3.vt.RuntimePages(com.jme3.vt.PagePack.open(Path.of(coarse)), 2,
                                     com.jme3.vt.RuntimePages.topDown(source, 32, 12));
                     vt.bind(surface, "ColorMap", pages, com.jme3.texture.image.ColorSpace.Linear);
@@ -137,7 +149,8 @@ def prepare(directory, scene):
             }
             if (n == 130 || n == 190) {
                 vt.resume();
-                if (surface.getMaterial() == original || surface.getMaterial().isBindlessTextures()
+                if (surface.getMaterial() == original
+                        || surface.getMaterial().isBindlessTextures() != Boolean.getBoolean("vtBindless")
                         || renderManager.isGpuSceneBindlessEnabled() != Boolean.getBoolean("gpuSceneBindless")) {
                     throw new AssertionError("Failed to resume");
                 }
@@ -145,6 +158,11 @@ def prepare(directory, scene):
         }
         if (vt != null && (n == 50 || n == SAMPLES / 3 || n == SAMPLES * 2 / 3 || n == SAMPLES)) {
             System.out.println("VT " + n + " " + vt.statistics());
+            if (n == SAMPLES && System.getProperty("alphaBucket") != null
+                    && (vt.uploadedPages() <= 1 || surface.getMaterial().getParam("VtMaskedPages") == null
+                    || surface.getMaterial().getParamValue("BaseColorMap") != original.getParamValue("BaseColorMap"))) {
+                throw new AssertionError("Expected streamed color with original alpha");
+            }
             if (n == SAMPLES && (!vt.isActive() || vt.uploadedPages() == 0)) {
                 throw new IllegalStateException("No active VT pages");
             }
@@ -162,6 +180,10 @@ def prepare(directory, scene):
         }
         float angle = n > SAMPLES / 3 && n <= SAMPLES * 2 / 3 ? (float) Math.sin(n * .27) * 1.03f : 0f;
         float offset = n > SAMPLES * 2 / 3 && n < SAMPLES - 65 ? ((n / 9) % 4 - 1.5f) * 7f : 0f;
+        if (Boolean.getBoolean("fixedCamera")) {
+            angle = 0f;
+            offset = 0f;
+        }
         cam.setLocation(new com.jme3.math.Vector3f(offset, 0, 6));
         cam.lookAtDirection(new com.jme3.math.Vector3f((float) Math.sin(angle), 0,
                 -(float) Math.cos(angle)), com.jme3.math.Vector3f.UNIT_Y);""")
@@ -248,17 +270,27 @@ def main():
     parser.add_argument("--pool-side", type=int, default=16)
     parser.add_argument("--uploads", type=int, default=8)
     parser.add_argument("--prepare-packs", action="store_true", help="Build referenced packs during scene setup")
+    parser.add_argument("--fixed", action="store_true", help="Hold the camera still and keep warmed pages")
+    parser.add_argument("--freeze-reports", action="store_true",
+                        help="After warmup, suppress fragment feedback on a fixed, resident scene for profiling")
+    parser.add_argument("--passes", action="store_true",
+                        help="Measure exclusive profiler segments separately from ordinary frame timings")
     parser.add_argument("natives", type=Path)
     parser.add_argument("--mode", choices=["off", "cpu", "compute"], default="compute")
     parser.add_argument("--model", default="Unshaded", choices=["Unshaded", "PBRLighting", "Lighting"])
     parser.add_argument("--path", default="Forward")
     parser.add_argument("--first-use", action="store_true")
     parser.add_argument("--mask", action="store_true")
+    parser.add_argument("--alpha-bucket", choices=["Transparent", "Translucent"],
+                        help="Draw only a half-transparent PBR quad and verify fine-page feedback")
     parser.add_argument("--restore", action="store_true")
     parser.add_argument("--cycle", action="store_true")
     parser.add_argument("--bindless", action="store_true", help="Request bindless on the ordinary path")
+    parser.add_argument("--vt-bindless", action="store_true", help="Request bindless for VT and GPU Scene")
+    parser.add_argument("--sparse-hits", action="store_true", help="Refresh LRU at 1/32 instead of 1/8")
     parser.add_argument("--stack", action="store_true")
     parser.add_argument("--runtime", action="store_true")
+    parser.add_argument("--codec", choices=["DXT1", "DXT5", "RGTC2"], default="DXT1")
     parser.add_argument("--coarse", type=Path)
     parser.add_argument("--lightmap", type=Path, help="Local ProbeLightmapAsset copy under the DDS directory")
     parser.add_argument("--warmup", type=int, default=600)
@@ -273,30 +305,50 @@ def main():
         parser.error("--prepare-packs requires --scene")
     if args.stack and args.model != "PBRLighting":
         parser.error("--stack needs --model PBRLighting, normal.dds and orm.dds")
+    if args.alpha_bucket and (args.scene or args.model != "PBRLighting" or args.lightmap or args.stack or args.mask):
+        parser.error("--alpha-bucket needs a single --model PBRLighting quad")
     if (args.runtime or args.coarse) and args.model != "Unshaded":
         parser.error("The runtime fixture uses Unshaded")
     if args.lightmap and args.model != "PBRLighting":
         parser.error("--lightmap needs --model PBRLighting")
     if args.samples < 300 or args.warmup < 1:
         parser.error("Use at least 300 samples and one warmup frame")
+    if args.freeze_reports and (not args.fixed or not args.scene or args.mode != "compute"
+                                or args.first_use or args.warmup < 300):
+        parser.error("--freeze-reports needs --scene, --fixed, compute feedback and 300+ warmup frames")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     prepare(out, args.scene)
+    if args.freeze_reports:
+        # Override just the diagnostic classpath. The low bits still rotate
+        # through all sample positions. Keep lookup, shading and dispatch active.
+        source = ROOT / "jme3-virtual-texturing/src/main/resources/VirtualTexture"
+        overlay = out / "VirtualTexture"
+        overlay.mkdir()
+        compact = change((source / "Compact.comp").read_text(), "(phase.x + 1u) & 31u", "phase.x + 1u")
+        sample = change((source / "Sample.glsllib").read_text(), "atomicOr(vtRequests[id], 1u);",
+                        f"if (vtPhase.x < {args.warmup}u) {{\n            atomicOr(vtRequests[id], 1u);\n        }}")
+        (overlay / "Compact.comp").write_text(compact, encoding="ascii")
+        (overlay / "Sample.glsllib").write_text(sample, encoding="ascii")
     cp = str(out) + os.pathsep + args.cp.read_text(encoding="utf-8").strip()
     subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "-cp", cp, "-d", str(out),
                     str(out / "RgiSceneBenchmark.java"), str(out / "VulkanSwapchain.java")], check=True, cwd=ROOT)
-    options = dict(display=True, fullscreen=False, width=1600, height=900, gpuSceneBindless=args.bindless,
+    options = dict(display=True, fullscreen=False, width=1600, height=900,
+                   gpuSceneBindless=args.bindless or args.vt_bindless, vtBindless=args.vt_bindless,
+                   sparseHits=args.sparse_hits,
                    backend=args.backend, nativeFolder=args.natives.resolve(), dds=args.dds.resolve(),
                    assetRoot=args.dds.resolve().parent, output=out / "render", samples=args.samples,
                    warmup=args.warmup, path=args.path, model=args.model, mask=args.mask, restore=args.restore,
-                   poolSide=args.pool_side, uploads=args.uploads,
+                   poolSide=args.pool_side, uploads=args.uploads, diagnosticPassTiming=args.passes, fixedCamera=args.fixed,
                    windowTiming=args.backend == "opengl", enable=args.mode != "off", compute=args.mode == "compute",
                    prewarm=not args.first_use, cycle=args.cycle, stack=args.stack,
-                   runtime=args.runtime or args.coarse is not None)
+                   runtime=args.runtime or args.coarse is not None, codec=args.codec)
     if args.scene:
         options.update(assetRoot=args.dds.resolve(), modelKey=args.scene, preparePacks=args.prepare_packs)
     if args.coarse:
         options["coarse"] = args.coarse.resolve()
+    if args.alpha_bucket:
+        options["alphaBucket"] = args.alpha_bucket
     if args.lightmap:
         options["lightKey"] = args.lightmap.resolve().relative_to(args.dds.resolve().parent).as_posix()
     flags = [f"-D{k}={str(v).lower() if isinstance(v, bool) else v}" for k, v in options.items()]
@@ -306,7 +358,21 @@ def main():
         result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
         raise SystemExit(f"Renderer exited with {result.returncode}. See {out / 'log.txt'}")
-    summarize(out, args.warmup)
+    if args.freeze_reports:
+        stats = [line.split("requests=")[-1] for line in (out / "log.txt").read_text(errors="replace").splitlines()
+                 if line.startswith("VT ") and "requests=" in line]
+        if len(stats) < 2 or stats[-2] != stats[-1]:
+            raise SystemExit("Feedback still changing. Check shader overlay and warmup.")
+    if args.passes:
+        with (out / "render-passes.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        if not any(float(r["gpu_average_ms"]) > 0 for r in rows):
+            raise SystemExit("No nonzero GPU times. Check timer query support")
+        for r in sorted(rows, key=lambda row: -float(row["gpu_average_ms"])):
+            if "/VT/" in r["path"] or float(r["gpu_average_ms"]) >= .01:
+                print(r["path"], r["cpu_average_ms"], r["gpu_average_ms"])
+    else:
+        summarize(out, args.warmup)
 
 
 if __name__ == "__main__":

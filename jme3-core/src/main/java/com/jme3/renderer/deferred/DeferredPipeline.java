@@ -434,7 +434,7 @@ public final class DeferredPipeline implements OpaquePipeline {
         for (int i = 0; i < batchCount; i++) {
             appendBatch(batches.get(i), i);
         }
-        graph.addPass("ForwardFallbackQueue", context -> {
+        graph.addScenePass("ForwardFallbackQueue", context -> {
             opaque.clear();
             for (Geometry geometry : forward) {
                 opaque.add(geometry);
@@ -478,7 +478,7 @@ public final class DeferredPipeline implements OpaquePipeline {
                 forward.addAll(batch.geometries);
             }
         }).sideEffect();
-        graph.addPass(name + "GBuffer", context -> {
+        graph.addScenePass(name + "GBuffer", context -> {
             if (ready[0]) {
                 frame.resources.borrowTargets(context.get(surfaces), temporal);
                 surfacePass.execute(frame);

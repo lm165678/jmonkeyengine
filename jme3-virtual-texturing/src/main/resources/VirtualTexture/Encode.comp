@@ -1,6 +1,7 @@
-// One invocation encodes a 4x4 opaque BC1 block, little-endian endpoints.
+// One invocation per BC block. BC3 starts with alpha. BC5 stores R then G.
 layout(local_size_x = 8, local_size_y = 8) in;
 uniform sampler2D m_Page;
+uniform int m_Codec;
 layout(std430) writeonly buffer m_Blocks {
     uvec2 blocks[];
 };
@@ -14,21 +15,55 @@ vec3 vtRGB(uint q) {
     return vec3(q >> 11, (q >> 5) & 63u, q & 31u) / vec3(31, 63, 31);
 }
 
+uvec2 vtChannel(vec4 values[16], int channel, float low, float high) {
+    uint a = uint(round(high * 255.0));
+    uint b = uint(round(low * 255.0));
+    uvec2 result = uvec2(a | (b << 8), 0u);
+    if (a == b) {
+        return result;
+    }
+    for (uint i = 0u; i < 16u; ++i) {
+        float distance = (float(a) - values[i][channel] * 255.0) / float(a - b);
+        uint stepIndex = uint(round(clamp(distance, 0.0, 1.0) * 7.0));
+        uint bits = stepIndex == 0u ? 0u : (stepIndex == 7u ? 1u : stepIndex + 1u);
+        uint shift = 16u + i * 3u;
+        if (shift < 32u) {
+            result.x |= bits << shift;
+            if (shift > 29u) {
+                result.y |= bits >> (32u - shift);
+            }
+        } else {
+            result.y |= bits << (shift - 32u);
+        }
+    }
+    return result;
+}
+
 void main() {
     uvec2 p = gl_GlobalInvocationID.xy;
     if (any(greaterThanEqual(p, uvec2(34)))) {
         return;
     }
-    vec3 colors[16];
-    vec3 lo = vec3(1);
-    vec3 hi = vec3(0);
+    uint index = p.y * 34u + p.x;
+    vec4 colors[16];
+    vec4 lo = vec4(1);
+    vec4 hi = vec4(0);
     for (int i = 0; i < 16; ++i) {
-        colors[i] = texelFetch(m_Page, ivec2(p) * 4 + ivec2(i % 4, i / 4), 0).rgb;
+        colors[i] = texelFetch(m_Page, ivec2(p) * 4 + ivec2(i % 4, i / 4), 0);
         lo = min(lo, colors[i]);
         hi = max(hi, colors[i]);
     }
-    uint a = vt565(hi);
-    uint b = vt565(lo);
+    if (m_Codec == 5) {
+        blocks[2u * index] = vtChannel(colors, 0, lo.r, hi.r);
+        blocks[2u * index + 1u] = vtChannel(colors, 1, lo.g, hi.g);
+        return;
+    }
+    if (m_Codec == 3) {
+        blocks[2u * index] = vtChannel(colors, 3, lo.a, hi.a);
+        index = 2u * index + 1u;
+    }
+    uint a = vt565(hi.rgb);
+    uint b = vt565(lo.rgb);
     if (a == b) {
         a = min(65535u, b + 1u);
         b = a - 1u;
@@ -38,9 +73,9 @@ void main() {
     float inv = 3.0 / dot(axis, axis);
     uint indices = 0u;
     for (uint i = 0u; i < 16u; ++i) {
-        uint j = uint(round(clamp(dot(colors[i] - start, axis) * inv, 0.0, 3.0)));
+        uint j = uint(round(clamp(dot(colors[i].rgb - start, axis) * inv, 0.0, 3.0)));
         uint code = j == 0u ? 0u : (j == 3u ? 1u : j + 1u);
         indices |= code << (i * 2u);
     }
-    blocks[p.y * 34u + p.x] = uvec2(a | (b << 16u), indices);
+    blocks[index] = uvec2(a | (b << 16u), indices);
 }

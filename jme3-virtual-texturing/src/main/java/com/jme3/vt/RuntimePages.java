@@ -16,12 +16,13 @@ import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.BitSet;
 
 /**
  * Render bordered pages of an independent surface scene into a linear color
- * target and encode opaque BC1 blocks on the GPU. Requires compute and BC1.
- * Compressed blocks travel through asynchronous staging before atlas upload.
- * Optionally use matching precomputed BC1 mip levels from a worker source.
+ * target and encode BC1, BC3 or unsigned BC5 blocks on the GPU. Desktop
+ * backends can transfer encoded blocks directly into a physical atlas.
+ * Other backends use an asynchronous snapshot. Disk pages must match the format.
  * <pre>{@code
  * // 第一步：创建独立的地表写入场景，禁止采样正在生成的页池。
  * RuntimePages pages = RuntimePages.terrain(8192, surfaceRoot, 1024, 500);
@@ -46,6 +47,7 @@ public final class RuntimePages implements PageSource {
     private final Painter painter;
     private final PageSource coarse;
     private final int split;
+    private BitSet edited;
     private FrameBuffer target;
     private Texture2D color;
     private BufferObject blocks;
@@ -53,7 +55,23 @@ public final class RuntimePages implements PageSource {
     private Renderer renderer;
 
     public RuntimePages(int width, int height, Painter painter) {
-        this(new PageLayout(width, height, Image.Format.DXT1), painter, null, Integer.MAX_VALUE);
+        this(width, height, Image.Format.DXT1, painter);
+    }
+
+    /**
+     * Choose DXT1 for opaque color, DXT5 for RGBA, or RGTC2 for two linear channels.
+     * <pre>{@code
+     * // 第一步：在加载时指定需要的通道，默认构造器使用 BC1。
+     * RuntimePages rg = new RuntimePages(4096, 4096, Image.Format.RGTC2, painter);
+     * // 第二步：用线性数据槽绑定，在渲染线程的帧边界挂接。
+     * vt.bind(surface, "NormalMap", rg, ColorSpace.Linear);
+     * vt.attach(viewPort);
+     * // 第三步：退出时关闭会话，回收页面和临时目标。
+     * vt.close();
+     * }</pre>
+     */
+    public RuntimePages(int width, int height, Image.Format format, Painter painter) {
+        this(new PageLayout(width, height, format), painter, null, Integer.MAX_VALUE);
     }
 
     /** Use immutable disk pages from firstDiskMip through the coarsest level. */
@@ -61,10 +79,38 @@ public final class RuntimePages implements PageSource {
         this(disk.layout(), painter, disk, firstDiskMip);
     }
 
+    /**
+     * Let edits override disk tiles including their coarse ancestors for the
+     * current session. Clean regions still stream from disk. The 128-pixel
+     * root replaces the optional packed sub-tile tail so the same painter can
+     * refresh all levels without synchronous readback or modifying the asset.
+     * The ordinary disk constructor keeps its original immutable coarse mips.
+     * <pre>{@code
+     * // 第一步：在加载时绑定离线页包和同一地表的绘制器。
+     * var pages = RuntimePages.editable(PagePack.open(dds), 2,
+     *         RuntimePages.topDown(source, 128, 32));
+     * vt.bindTerrain(terrain, "Tex1", pages, ColorSpace.Linear);
+     * vt.attach(viewPort);
+     * // 第二步：修改地表后在渲染线程通知一次，粗细层按需重新绘制。
+     * vt.invalidate(pages, .1f, .1f, .2f, .2f);
+     * // 第三步：退出会话时释放覆盖记录，原始磁盘包仍可复用。
+     * vt.close();
+     * }</pre>
+     */
+    public static RuntimePages editable(PageSource disk, int firstDiskMip, Painter painter) {
+        PageLayout stored = disk.layout();
+        PageLayout tiles = new PageLayout(stored.width, stored.height, stored.format);
+        RuntimePages pages = new RuntimePages(tiles, painter, disk, firstDiskMip);
+        pages.edited = new BitSet(tiles.count - tiles.index(firstDiskMip, 0, 0));
+        return pages;
+    }
+
     private RuntimePages(PageLayout layout, Painter painter, PageSource disk, int firstDiskMip) {
-        if (layout.format != Image.Format.DXT1 || firstDiskMip < 1
-                || disk != null && firstDiskMip >= layout.levels) {
-            throw new IllegalArgumentException("Expected opaque BC1 and a valid coarse mip boundary");
+        if ((layout.format != Image.Format.DXT1 && layout.format != Image.Format.DXT5
+                && layout.format != Image.Format.RGTC2) || firstDiskMip < 1
+                || disk != null && firstDiskMip >= layout.levels
+                || disk instanceof PagePack && ((PagePack) disk).storedLevels < layout.levels) {
+            throw new IllegalArgumentException("Expected BC1, BC3 or BC5 and a valid coarse mip boundary");
         }
         this.layout = layout;
         this.painter = java.util.Objects.requireNonNull(painter);
@@ -109,18 +155,41 @@ public final class RuntimePages implements PageSource {
     }
 
     boolean dynamic(int index) {
-        return layout.level(index) < split;
+        return layout.level(index) < split || edited != null && edited.get(index - layout.index(split, 0, 0));
+    }
+
+    // Keep edits across eviction, including pages that have never been requested.
+    // Only the render thread consults this mask. In-flight disk jobs are cancelled
+    // by PageCache and can safely finish reading their original immutable source.
+    void markEdits(float u0, float v0, float u1, float v1) {
+        if (edited == null) {
+            return;
+        }
+        int base = layout.index(split, 0, 0);
+        for (int level = split; level < layout.levels; level++) {
+            int width = Math.max(1, layout.width >> level);
+            int height = Math.max(1, layout.height >> level);
+            int x0 = Math.max(0, (int) (u0 * width - PageLayout.BORDER) / PageLayout.TILE);
+            int y0 = Math.max(0, (int) (v0 * height - PageLayout.BORDER) / PageLayout.TILE);
+            int x1 = Math.min(layout.columns(level), (int) Math.ceil((u1 * width + PageLayout.BORDER) / PageLayout.TILE));
+            int y1 = Math.min(layout.rows(level), (int) Math.ceil((v1 * height + PageLayout.BORDER) / PageLayout.TILE));
+            for (int row = y0; row < y1; row++) {
+                int first = layout.index(level, x0, row) - base;
+                edited.set(first, first + x1 - x0);
+            }
+        }
     }
 
     @Override
     public void read(int index, ByteBuffer destination) throws IOException {
-        if (dynamic(index)) {
+        if (layout.level(index) < split) {
             throw new IOException("Dynamic pages require a render context");
         }
         coarse.read(index, destination);
     }
 
-    BufferReadback render(RenderManager manager, AssetManager assets, int index) {
+    BufferReadback render(RenderManager manager, AssetManager assets, int index,
+            Texture2D destination, int x, int y) {
         if (target == null) {
             renderer = manager.getRenderer();
             target = new FrameBuffer(SIZE, SIZE, 1);
@@ -133,6 +202,7 @@ public final class RuntimePages implements PageSource {
             renderer.updateShaderStorageBufferObjectData(blocks);
             encode = new Material(assets, "VirtualTexture/Encode.j3md");
             encode.setTexture("Page", color);
+            encode.setInt("Codec", layout.format == Image.Format.DXT1 ? 1 : layout.format == Image.Format.DXT5 ? 3 : 5);
             encode.setShaderStorageBufferObject("Blocks", blocks);
         }
         FrameBuffer old = renderer.getCurrentFrameBuffer();
@@ -156,6 +226,9 @@ public final class RuntimePages implements PageSource {
         }
         renderer.memoryBarrier(0x0408);
         encode.dispatchCompute(manager, 5, 5, 1);
+        if (destination != null && renderer.copyCompressedBlocks(blocks, destination, x, y, SIZE, SIZE)) {
+            return null;
+        }
         renderer.memoryBarrier(0x2200);
         return renderer.requestBufferReadback(blocks, 0, layout.bytes);
     }

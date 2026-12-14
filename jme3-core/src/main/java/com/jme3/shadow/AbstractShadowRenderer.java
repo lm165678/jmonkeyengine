@@ -521,7 +521,7 @@ public abstract class AbstractShadowRenderer implements SceneProcessor, Savable,
             final int index = shadowMapIndex;
             ResourceHandle<FrameBuffer> target = graph.importResource(
                     "ShadowMap" + index, FrameBuffer.class, () -> shadowFB[index]);
-            FrameGraph.PassBuilder pass = graph.addPass("ShadowMap" + index, context -> {
+            FrameGraph.PassBuilder pass = graph.addScenePass("ShadowMap" + index, context -> {
                 context.get(target);
             if (debugfrustums) {
                     doDisplayFrustumDebug(index);

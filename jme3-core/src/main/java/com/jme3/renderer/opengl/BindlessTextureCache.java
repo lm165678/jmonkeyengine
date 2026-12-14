@@ -103,6 +103,9 @@ final class BindlessTextureCache {
     }
 
     long acquire(Texture texture) {
+        if (texture instanceof com.jme3.renderer.Renderer.ResidentSampler) {
+            return ((com.jme3.renderer.Renderer.ResidentSampler) texture).residentTextureHandle();
+        }
         Image image = texture.getImage();
         if (image == null || image.getMultiSamples() > 1 || isRenderTarget(image)
                 || image.getData() == null || image.getData().isEmpty()) {

@@ -3980,6 +3980,40 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         updateImageRegion(image, x, y, 0, width, height, 1, source.width, pixels);
     }
 
+    // Storage buffers already have TRANSFER_SRC usage. Keep the copy on the
+    // current command buffer and order the next dispatch after the read.
+    void copyCompressedBlocks(RGIBuffer resource, RGITexture destination,
+            int x, int y, int width, int height, int bytes) {
+        outsidePass();
+        Buffer source = own(resource, Buffer.class);
+        Sampled image = own(destination, Sampled.class);
+        if (source.size < bytes || image.viewType != VK_IMAGE_VIEW_TYPE_2D || image.levels != 1
+                || image.format < VK_FORMAT_BC1_RGB_UNORM_BLOCK || image.format > VK_FORMAT_BC5_SNORM_BLOCK
+                || x > image.width - width || y > image.height - height) {
+            throw new IllegalArgumentException("Incompatible GPU block transfer");
+        }
+        try (MemoryStack stack = deviceStack.push()) {
+            record();
+            VkBufferMemoryBarrier.Buffer barrier = VkBufferMemoryBarrier.calloc(1, stack);
+            barrier.get(0).sType(VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER)
+                    .srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_TRANSFER_READ_BIT)
+                    .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .buffer(source.buffer).offset(0).size(bytes);
+            vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    0, null, barrier, null);
+            transition(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            VkBufferImageCopy.Buffer copy = VkBufferImageCopy.calloc(1, stack);
+            copy.get(0).imageSubresource().aspectMask(image.aspect).layerCount(1);
+            copy.get(0).imageOffset().set(x, y, 0);
+            copy.get(0).imageExtent().set(width, height, 1);
+            vkCmdCopyBufferToImage(commands, source.buffer, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, copy);
+            transition(image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            barrier.get(0).srcAccessMask(VK_ACCESS_TRANSFER_READ_BIT).dstAccessMask(VK_ACCESS_SHADER_WRITE_BIT);
+            vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    0, null, barrier, null);
+        }
+    }
+
     private void updateImageRegion(Sampled image, int x, int y, int z, int width, int height, int depth,
             int rowLength, ByteBuffer pixels) {
         Buffer upload = uploadBuffer(pixels.remaining());
