@@ -1,5 +1,7 @@
 ## 2026-12-14 VT activation on an ordinary loaded scene
 
+Pair engine `6b66b0027d8e` with SDK `674b76b7b24d`.
+
 - VirtualTextureAppState keeps full textures visible during pack discovery.
   Up to four workers verify deduplicated packs. The render thread publishes
   them in scene order. Coarse J3O placeholders still require immediate setup.
