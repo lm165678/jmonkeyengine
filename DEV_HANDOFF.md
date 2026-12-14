@@ -1,3 +1,30 @@
+## 2026-12-14 Vulkan SceneDepth submission reuse
+
+Pair this engine change with SDK implementation `cb1e44016de0`.
+Baseline engine `2a77d5a21d24`. No SDK build or launch.
+See [VT and depth measurements](docs/virtual-texturing/VT_IMPLEMENTATION.md)
+for test parameters, image differences and outstanding work.
+
+The Vulkan adapter uses the existing bounded draw cache for SceneDepth
+after shader selection when the standard logic needs only automatic
+inputs. The view and indirect commands remain live. First use, sampled
+and parameterized variants and custom logic retain material preparation.
+Start a new process with `-Djme.vulkan.reuseDepth=false` to opt out.
+The global prepared and retained options, core, shader files, OpenGL
+and VulkanDrv are unchanged.
+
+On the Windows RTX 5080, 1600×900 windowed Sponza with VT, profiled depth
+CPU went from 0.0921 to 0.0670 ms. Fixed-camera long runs measured
+CPU/GPU/present medians of 0.3980/0.4408/0.0839 ms before and
+0.3720/0.4417/0.0836 ms after. Short runs varied widely. Investigate
+rapid-turn P99 (1.0454 to 1.1153 ms). TestScene6 VT off gained 5.5 FPS
+in aggregate and retained replay counts matched. Five depth modes passed
+on both APIs with and without post effects. 211 targeted Gradle tests
+and 4 readback tests passed. The wider Technique tests exposed an existing
+GiEnvironmentSpecular define index mismatch (51 vs 55), reproduced with
+the baseline jar. Vulkan direct-buffer release warnings also occur with
+reuse disabled. Keep both issues separate from this change.
+
 ## 2026-12-14 Material-owned SceneDepth and VT feedback
 
 Pair engine `87afb0d19901` with SDK `cb1e44016de0`.

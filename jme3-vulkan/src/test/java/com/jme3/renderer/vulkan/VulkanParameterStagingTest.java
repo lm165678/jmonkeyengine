@@ -4,12 +4,39 @@ package com.jme3.renderer.vulkan;
 import com.jme3.math.Vector3f;
 import com.jme3.shader.Shader;
 import com.jme3.shader.Uniform;
+import com.jme3.shader.UniformBinding;
 import com.jme3.shader.VarType;
 import org.junit.jupiter.api.Test;
 import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VulkanParameterStagingTest {
+    @Test
+    void depthReuseRequiresLiveAutomaticInputsAndNoMaterialValues() {
+        VulkanParameterLayout layout = new VulkanParameterLayout();
+        layout.add("g_Time", "float", 1, false);
+        layout.add("m_Threshold", "float", 1, false);
+        Shader shader = new Shader();
+        shader.addUniformBinding(UniformBinding.Time);
+        shader.getUniform("m_Threshold").setValue(VarType.Float, 0.5f);
+        var bindings = shader.getBoundUniformsView();
+        var solid = new VulkanParameterStaging(layout, Set.of("g_Time"));
+        var masked = new VulkanParameterStaging(layout);
+        assertTrue(solid.onlyAutomatic(shader, bindings));
+        assertFalse(masked.onlyAutomatic(shader, bindings));
+        assertFalse(masked.onlyAutomatic(shader, java.util.List.of(
+                bindings.get(0), shader.getUniform("m_Threshold"))));
+
+        // A replaced uniform cannot borrow the previous object's world binding.
+        shader.removeUniform("g_Time");
+        shader.getUniform("g_Time").setBinding(UniformBinding.Time);
+        assertFalse(solid.onlyAutomatic(shader, bindings));
+        shader.getBoundUniforms().set(0, shader.getUniform("g_Time"));
+        assertTrue(solid.onlyAutomatic(shader, bindings));
+        shader.getUniform("g_Time").setBinding(null);
+        assertFalse(solid.onlyAutomatic(shader, bindings));
+    }
+
     @Test
     void declaredLightWorldParametersKeepCapturedCallbackValues() {
         VulkanParameterLayout layout = new VulkanParameterLayout();
@@ -27,6 +54,7 @@ class VulkanParameterStagingTest {
             shader.getUniform(name).setValue(VarType.Vector4, new com.jme3.math.ColorRGBA(1, 2, 3, 4));
         }
         VulkanParameterStaging staging = new VulkanParameterStaging(layout);
+        assertFalse(staging.onlyAutomatic(shader, shader.getBoundUniformsView()));
         staging.update(shader);
         VulkanParameterStaging.AutomaticValues owned = staging.createAutomaticValues(shader);
         assertTrue(owned.bindings.isEmpty());

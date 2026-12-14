@@ -84,6 +84,32 @@ final class VulkanParameterStaging {
         }
     }
 
+    // Reflection filters unused declarations. Recheck the live slots too:
+    // applications can replace uniforms and edit the legacy binding list.
+    boolean onlyAutomatic(Shader shader, List<Uniform> bindings) {
+        if (slots.length != bindings.size()) {
+            return false;
+        }
+        for (VulkanUniformSlot slot : slots) {
+            Uniform value = slot.find(shader);
+            if (value == null || value.getClass() != Uniform.class || !slot.name.startsWith("g_")
+                    || !automaticBinding(value.getBinding())) {
+                return false;
+            }
+            boolean found = false;
+            for (int i = 0; i < bindings.size(); i++) {
+                if (bindings.get(i) == value) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     int update(Shader shader) {
         materialValues = null;
         return update(shader, false);

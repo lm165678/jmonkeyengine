@@ -35,6 +35,18 @@ import java.nio.ByteBuffer;
  * java -Dverify=true -Dvulkan=true -Dpath=TiledDeferredGPU jme3test.texture.TestDepthPrePass
  * java -Dverify=true -Dpost=true jme3test.texture.TestDepthPrePass
  * }</pre>
+ * Vulkan reuses the prepared SceneDepth submission when reflection finds
+ * only automatic inputs. Camera, time and indirect commands stay live.
+ * Other variants keep their normal material preparation. This optimization
+ * requires no change to materials or to the global retained geometry option.
+ * Choose the JVM options before startup. The example changes viewport modes
+ * on the render thread. Omit the override on the next run to restore reuse.
+ * <pre>{@code
+ * // 第一步：统计符合条件的深度提交和复用次数，退出时查看 DEPTH_DRAWS。
+ * java -Dverify=true -Dvulkan=true -Djme.vulkan.preparedDrawDiagnostics=true jme3test.texture.TestDepthPrePass
+ * // 第二步：保留相同预绘制模式，单独关闭这项优化进行对照。
+ * java -Dverify=true -Dvulkan=true -Djme.vulkan.reuseDepth=false jme3test.texture.TestDepthPrePass
+ * }</pre>
  * The verification run checks which draws use depth equality and that
  * transparent geometry never enters the prepass. See ViewPort.setDepthPrePassMode.
  */

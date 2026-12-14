@@ -32,6 +32,7 @@
 package com.jme3.renderer.vulkan;
 
 import com.jme3.material.RenderState;
+import com.jme3.material.logic.DefaultTechniqueDefLogic;
 import com.jme3.math.ColorRGBA;
 import com.jme3.renderer.*;
 import com.jme3.renderer.rgi.*;
@@ -50,7 +51,21 @@ import com.jme3.util.BufferUtils;
 import java.nio.*;
 import java.util.*;
 
-/** Ordinary asset import, kept separate from the explicit native command path. */
+/**
+ * Ordinary asset import, kept separate from the explicit native command path.
+ * SceneDepth reuses prepared submissions by default for standard draws with
+ * only automatic inputs. First use, resource-dependent variants and custom
+ * technique logic retain ordinary material preparation. The global prepared
+ * and retained geometry options remain independent. Choose the override
+ * before device creation and submit on the render thread.
+ * <pre>{@code
+ * // 第一步：仅在对照测试时，在创建 Vulkan 设备前关闭深度复用。
+ * System.setProperty("jme.vulkan.reuseDepth", "false");
+ * // 第二步：下一次创建设备前移除覆盖，恢复默认复用。
+ * System.clearProperty("jme.vulkan.reuseDepth");
+ * }</pre>
+ * See jme3test.texture.TestDepthPrePass for a runnable example.
+ */
 final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RGICommandContext {
     private static final RGIShaderBindings.StorageImageBinding[] NO_IMAGES = new RGIShaderBindings.StorageImageBinding[0];
     private final VulkanDrv device;
@@ -65,6 +80,9 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
             && Boolean.parseBoolean(System.getProperty("jme.vulkan.retainedMaterialDraws", "true"));
     private final boolean preparedDrawsEnabled = Boolean.getBoolean("jme.vulkan.preparedDraws") || retainedGeometryEnabled;
     private final boolean preparedReadOnlyBuffers = Boolean.getBoolean("jme.vulkan.preparedReadOnlyBuffers");
+    private final boolean reuseDepth = Boolean.parseBoolean(System.getProperty("jme.vulkan.reuseDepth", "true"));
+    private long depthDraws;
+    private long depthSubmissionHits;
     private long preparedBufferDraws;
     private final boolean observeVertexDependencies = Boolean.getBoolean("jme.vulkan.preparedVertexDependencies")
             || preparedDrawsEnabled;
@@ -282,6 +300,7 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         com.jme3.scene.Geometry geometry;
         com.jme3.renderer.RenderManager manager;
         int ordinal;
+        boolean depthDraw;
         Shader materialShader;
         MaterialInputs materialInputs;
         int materialTextureUnits = -1;
@@ -301,6 +320,7 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
                 throw new IllegalStateException("Geometry source scopes must close in reverse order");
             }
             group = null;
+            depthDraw = false;
             geometry = null;
             manager = null;
             materialShader = null;
@@ -317,9 +337,10 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
 
     @Override
     public Renderer.GeometryScope RGILegacyGeometrySource(com.jme3.scene.Geometry geometry) {
-        if (!preparedDrawsEnabled) {
-            return null;
-        }
+        return preparedDrawsEnabled ? openSource(geometry) : null;
+    }
+
+    private SourceScope openSource(com.jme3.scene.Geometry geometry) {
         check();
         VulkanDrawCache.Group<PreparedDraw> group = preparedDraws.source(geometry);
         if (sourceDepth == sourceScopes.size()) {
@@ -1214,7 +1235,7 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
     @Override
     public void RGIPostFrame() {
         suspend();
-        if (preparedDrawsEnabled) {
+        if (preparedDrawsEnabled || preparedDraws.size() != 0) {
             preparedDraws.trim(() -> preparedPageBytes, 32L * 1024 * 1024);
         }
         device.RGISubmitResourceCommands();
@@ -1243,6 +1264,9 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         preparedDraws.close();
         sourceScopes.clear();
         sourceDepth = 0;
+        if (VulkanDrv.DRAW_DIAGNOSTICS && depthDraws != 0) {
+            System.out.println("DEPTH_DRAWS automatic=" + depthDraws + " submissionHits=" + depthSubmissionHits);
+        }
         if (preparedDrawsEnabled && VulkanDrv.DRAW_DIAGNOSTICS) {
             System.out.println("PREPARED_DRAWS hits=" + preparedDrawHits + " misses=" + preparedDrawMisses
                     + " submissionBuilds=" + preparedSubmissionBuilds + " parameterReuses=" + preparedParameterReuses
@@ -1748,9 +1772,47 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
             "g_GiEnvironmentSpecularCommon", "g_GiEnvironmentSpecular0", "g_GiEnvironmentSpecular1",
             "g_GiEnvironmentSpecular2", "g_GiEnvironmentSpecular3");
 
+    // The active variant and raster state have already been selected. Only
+    // skip material preparation when reflection proves there are no inputs
+    // besides current world/view bindings. Keep the live mesh submission so
+    // indirect command counts, instance aliases and storage hazards stay live.
+    private boolean renderDepth(com.jme3.scene.Geometry geometry, RenderManager manager, Shader shader) {
+        Program compiled = programs.get(shader);
+        if (compiled == null || compiled.linearizeSrgb != linearizeSrgb
+                || compiled.sampledSlots.length != 0 || !compiled.images.isEmpty() || !compiled.blocks.isEmpty()
+                || !sameSources(compiled, shader)) {
+            return false;
+        }
+        var active = geometry.getMaterial().getActiveTechnique();
+        if (active == null || !manager.getForcedTechnique().equals(active.getDef().getName())
+                || active.getDef().getLogic().getClass() != DefaultTechniqueDefLogic.class) {
+            return false;
+        }
+        List<Uniform> automatic = compiled.automaticUniforms.select(shader);
+        if (!compiled.parameterState.onlyAutomatic(shader, automatic)) {
+            return false;
+        }
+        manager.updatePreparedUniformBindings(automatic);
+        Renderer renderer = manager.getRenderer();
+        renderer.prepareShader(shader);
+        // The global draw cache is opt-in. Borrow its current scope if active,
+        // otherwise restrict the source lifetime to this depth draw.
+        try (SourceScope local = sourceDepth == 0 ? openSource(geometry) : null) {
+            if (VulkanDrv.DRAW_DIAGNOSTICS) {
+                sourceScopes.get(sourceDepth - 1).depthDraw = true;
+            }
+            DefaultTechniqueDefLogic.renderMeshFromGeometry(renderer, geometry);
+        }
+        return true;
+    }
+
     @Override
     public boolean RGILegacyRetainedMaterialDraw(com.jme3.scene.Geometry geometry,
             com.jme3.light.LightList lights, RenderManager manager, Shader shader) {
+        if (reuseDepth && manager.isForcedRenderStateOverridesTechnique()
+                && "SceneDepth".equals(manager.getForcedTechnique()) && renderDepth(geometry, manager, shader)) {
+            return true;
+        }
         // Indirect proxies must execute their live argument/count buffer binding.
         // Only their material inputs and prepared native submission are reusable.
         if (!retainedMaterialDrawsEnabled || sourceDepth == 0
@@ -2401,7 +2463,7 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
 
     private PreparedDraw prepareCachedDraw(Shader shader, RenderState state, Mesh mesh,
             VertexBuffer[] instanceData, VertexBuffer indices, boolean indirect) {
-        if (!preparedDrawsEnabled || sourceDepth == 0) {
+        if (sourceDepth == 0) {
             return null;
         }
         check();
@@ -2537,6 +2599,12 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
             draw.pipeline = pending.resolvedPipeline;
         } else {
             begin();
+        }
+        if (VulkanDrv.DRAW_DIAGNOSTICS && scope.depthDraw) {
+            depthDraws++;
+            if (draw.submission != null) {
+                depthSubmissionHits++;
+            }
         }
         if (draw.submission == null) {
             draw.submission = device.prepareSubmission(draw.pipeline, draw.input.handle);
