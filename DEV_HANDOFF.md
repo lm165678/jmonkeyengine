@@ -23,7 +23,9 @@ reflections. Ignore unused GiVolumeData placeholders only for a zero count.
 Static lightmaps and incompatible inputs keep the per-material path.
 
 Validation on Windows used 1600x900 windows only. No SDK build or launch.
-274 targeted tests passed. TestTerrainDepthGi passed on OpenGL and Vulkan
+274 targeted tests passed, including the previous GBuffer define order
+regression in TechniqueGiSpecularOcclusionTest. Vulkan direct-buffer
+release warnings remain. TestTerrainDepthGi passed on OpenGL and Vulkan
 across four paths with both shared sets and single-grid multipass lighting.
 The terrain diagnostic checks individual draws with GPU Scene disabled.
 Eight VT smoke runs reported zero failed pages. Verified actual engine JAR
