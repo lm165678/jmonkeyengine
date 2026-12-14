@@ -188,7 +188,7 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
     }
 
     /**
-     * Starts a stored root-motion or masked-layer graph on its owning composer. Ordinary graphs
+     * Starts a stored root-motion, IK or masked-layer graph on its owning composer. Ordinary graphs
      * and an already selected action retain their previous startup behavior.
      *
      * @param composer attached composer on its first logical update
@@ -201,7 +201,7 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
         Object stored = owner.getUserData(AnimationGraph.USER_DATA);
         if (stored instanceof String) {
             String text = (String) stored;
-            if (text.startsWith("rootMotion.path=") || text.contains("\nrootMotion.path=")
+            if (composer.getRig() != null || text.startsWith("rootMotion.path=") || text.contains("\nrootMotion.path=")
                     || text.startsWith("layers=") || text.contains("\nlayers=")) {
                 attach(owner);
             }
@@ -240,6 +240,20 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
             previousInput = seconds;
             rootMotionDelta = RootMotionDelta.ZERO;
         }
+    }
+
+    /**
+     * Read a Boolean or clamped Float for an IK weight on the scene thread.
+     * Missing, trigger and closed-player values contribute zero.
+     * @param name shared graph parameter
+     * @return weight in [0, 1]
+     */
+    public float getParameterWeight(String name) {
+        Parameter parameter = declarations.get(name);
+        if (closed || parameter == null || parameter.type == Type.TRIGGER) {
+            return 0f;
+        }
+        return Math.max(0f, Math.min(1f, values.get(name)));
     }
 
     public void setFloat(String name, float value) {

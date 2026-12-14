@@ -31,6 +31,9 @@
  */
 package com.jme3.scene;
 
+import com.jme3.anim.AnimComposer;
+import com.jme3.anim.CharacterRig;
+import com.jme3.anim.graph.AnimationGraph;
 import com.jme3.asset.AssetManager;
 import com.jme3.asset.ModelKey;
 import com.jme3.export.InputCapsule;
@@ -57,6 +60,9 @@ import java.util.logging.Logger;
  * The source model and its materials are never written by this operation.
  * A changed source hierarchy or mesh invalidates its matching override rather
  * than applying a bake to different geometry. Older files have no overrides.
+ * A rig edited on a linked instance also saves its definition and driving
+ * graph with this link. Unedited instances keep inheriting the source rig.
+ * Runtime bindings and solved poses are never included in this override.
  * Capture, save and reload on the owning scene thread, outside rendering.
  * <pre>{@code
  * // 第一步：两个场景分别链接同一个源模型，模型文件保持共享。
@@ -66,6 +72,9 @@ import java.util.logging.Logger;
  * // 第二步：在各场景烘焙，为接收几何体设置 UV2 和 ProbeLightmapControl。
  * // 第三步：分别保存场景 J3O；重载会恢复该场景自己的网格与 Lightmap 引用。
  * // 原模型更新后，如层级或网格不匹配，需要在对应场景重新烘焙。
+ * // 第四步（角色）：在场景里选链接角色，打开 Rig / IK 修改并保存场景。
+ * // 第五步：重新加载场景，自动恢复该实例的约束。删除全部约束后保存可停用。
+ * rootNode.attachChild(assetManager.loadModel("Scenes/Actors.j3o"));
  * }</pre>
  *
  * @author normenhansen
@@ -75,6 +84,7 @@ public class AssetLinkNode extends Node {
     protected ArrayList<ModelKey> assetLoaderKeys = new ArrayList<>();
     protected Map<ModelKey, Spatial> assetChildren = new HashMap<>();
     private ArrayList<LinkedLightmap> lightmapOverrides = new ArrayList<>();
+    private ArrayList<LinkedRig> rigOverrides = new ArrayList<>();
     private transient Map<Geometry, Mesh> linkedBaseMeshes = new IdentityHashMap<>();
 
     public AssetLinkNode() {
@@ -106,6 +116,8 @@ public class AssetLinkNode extends Node {
             assetChildren.put(cloner.clone(entry.getKey()), cloner.clone(entry.getValue()));
         }
         lightmapOverrides = cloner.clone(source.lightmapOverrides);
+        // Snapshots are read-only. setRig copies the definition for each owner.
+        rigOverrides = new ArrayList<>(source.rigOverrides);
         linkedBaseMeshes = new IdentityHashMap<>();
         for (Map.Entry<Geometry, Mesh> entry : source.linkedBaseMeshes.entrySet()) {
             linkedBaseMeshes.put(cloner.clone(entry.getKey()), cloner.clone(entry.getValue()));
@@ -183,6 +195,7 @@ public class AssetLinkNode extends Node {
             rememberBaseMeshes(child);
         }
         applyLightmapOverrides();
+        applyRigOverrides();
     }
 
     public void detachLinkedChildren() {
@@ -205,6 +218,7 @@ public class AssetLinkNode extends Node {
 
         assetLoaderKeys = capsule.readSavableArrayList("assetLoaderKeyList", new ArrayList<>());
         lightmapOverrides = capsule.readSavableArrayList("linkedLightmaps", new ArrayList<>());
+        rigOverrides = capsule.readSavableArrayList("linkedRigs", new ArrayList<>());
         linkedBaseMeshes = new IdentityHashMap<>();
 
         for (final Iterator<ModelKey> iterator = assetLoaderKeys.iterator(); iterator.hasNext(); ) {
@@ -223,11 +237,13 @@ public class AssetLinkNode extends Node {
             }
         }
         applyLightmapOverrides();
+        applyRigOverrides();
     }
 
     @Override
     public void write(JmeExporter e) throws IOException {
         lightmapOverrides = snapshotLightmaps();
+        rigOverrides = snapshotRigs();
         SafeArrayList<Spatial> childList = children;
         children = new SafeArrayList<>(Spatial.class);
         try {
@@ -236,8 +252,88 @@ public class AssetLinkNode extends Node {
             capsule.writeSavableArrayList(assetLoaderKeys, "assetLoaderKeyList", null);
             capsule.writeSavableArrayList(lightmapOverrides.isEmpty() ? null : lightmapOverrides,
                     "linkedLightmaps", null);
+            capsule.writeSavableArrayList(rigOverrides.isEmpty() ? null : rigOverrides, "linkedRigs", null);
         } finally {
             children = childList;
+        }
+    }
+
+    private ArrayList<LinkedRig> snapshotRigs() {
+        ArrayList<LinkedRig> result = new ArrayList<>();
+        for (ModelKey key : assetLoaderKeys) {
+            Spatial root = assetChildren.get(key);
+            if (root == null) {
+                for (LinkedRig saved : rigOverrides) {
+                    if (key.equals(saved.key)) {
+                        result.add(saved);
+                    }
+                }
+                continue;
+            }
+            root.depthFirstTraversal(owner -> {
+                AnimComposer composer = owner.getControl(AnimComposer.class);
+                if (composer != null && composer.getRigRevision() != 0) {
+                    LinkedRig saved = new LinkedRig();
+                    saved.key = key;
+                    saved.path = CharacterRig.path(root, owner);
+                    saved.rig = composer.getRig();
+                    saved.graph = owner.getUserData(AnimationGraph.USER_DATA);
+                    result.add(saved);
+                }
+            });
+        }
+        return result;
+    }
+
+    private void applyRigOverrides() {
+        for (LinkedRig saved : rigOverrides) {
+            Spatial root = assetChildren.get(saved.key);
+            Spatial owner = root == null ? null : CharacterRig.resolve(root, saved.path);
+            if (owner == null || AnimationGraph.nodePath(root, owner) == null
+                    || !saved.path.equals(CharacterRig.path(root, owner))) {
+                Logger.getLogger(getClass().getName()).warning("Cannot rebind linked rig " + saved.path);
+                continue;
+            }
+            AnimComposer composer = owner.getControl(AnimComposer.class);
+            if (composer == null) {
+                if (saved.rig == null || saved.rig.constraints.isEmpty()) {
+                    continue;
+                }
+                Spatial skin = CharacterRig.resolve(owner, saved.rig.constraints.get(0).skin);
+                if (skin == null || skin.getControl(com.jme3.anim.SkinningControl.class) == null) {
+                    continue;
+                }
+                composer = new AnimComposer();
+                owner.addControl(composer);
+            }
+            composer.setRig(saved.rig);
+            owner.setUserData(AnimationGraph.USER_DATA, saved.graph);
+        }
+    }
+
+    /** Definition only. A null rig explicitly clears the source rig for this instance. */
+    public static final class LinkedRig implements Savable {
+        private ModelKey key;
+        private String path;
+        private CharacterRig rig;
+        private String graph;
+
+        @Override
+        public void write(JmeExporter exporter) throws IOException {
+            OutputCapsule capsule = exporter.getCapsule(this);
+            capsule.write(key, "key", null);
+            capsule.write(path, "path", ".");
+            capsule.write(rig, "rig", null);
+            capsule.write(graph, "graph", null);
+        }
+
+        @Override
+        public void read(JmeImporter importer) throws IOException {
+            InputCapsule capsule = importer.getCapsule(this);
+            key = (ModelKey) capsule.readSavable("key", null);
+            path = capsule.readString("path", ".");
+            rig = (CharacterRig) capsule.readSavable("rig", null);
+            graph = capsule.readString("graph", null);
         }
     }
 

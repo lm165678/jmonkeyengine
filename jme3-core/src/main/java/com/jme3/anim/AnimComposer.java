@@ -31,6 +31,7 @@
  */
 package com.jme3.anim;
 
+import com.jme3.anim.graph.AnimationGraphPlayer;
 import com.jme3.anim.tween.Tween;
 import com.jme3.anim.tween.Tweens;
 import com.jme3.anim.tween.action.*;
@@ -40,6 +41,7 @@ import com.jme3.export.JmeImporter;
 import com.jme3.export.OutputCapsule;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.control.AbstractControl;
 import com.jme3.util.clone.Cloner;
 import java.io.IOException;
@@ -60,6 +62,10 @@ public class AnimComposer extends AbstractControl {
     private Map<String, AnimClip> animClipMap = new HashMap<>();
     private Map<String, AnimClip> linkedClips = Collections.emptyMap();
     private boolean checkedRootMotion;
+    private CharacterRig rig;
+    private transient RigSolver solver;
+    private transient Map<String, Spatial> rigBindings = new HashMap<>();
+    private transient long rigRevision;
 
     private Map<String, Action> actions = new HashMap<>();
     private float globalSpeed = 1f;
@@ -453,24 +459,100 @@ public class AnimComposer extends AbstractControl {
         linkedClips = replacement;
     }
 
+    /** Return a detached preset for editing, or null when no IK is authored. */
+    public CharacterRig getRig() {
+        return rig == null ? null : rig.clone();
+    }
+
+    /** Local edit counter for detecting concurrent changes. Not serialized. */
+    public long getRigRevision() {
+        return rigRevision;
+    }
+
     /**
-     * used internally
+     * Read on the application thread after a logical update. Missing attachments
+     * may recover automatically on a later update. See {@link CharacterRig}.
      *
-     * @param tpf time per frame (in seconds)
+     * @return a diagnostic for an unresolved constraint, or null if none was reported
      */
+    public String getRigIssue() {
+        return solver == null ? null : solver.getIssue();
+    }
+
+    /**
+     * Install an embedded rig on the application thread. Null or empty restores
+     * the uncorrected pose. An authored rig runs automatically after all layers
+     * on every logical update. See {@link CharacterRig} for the loading workflow.
+     * A stored graph starts on the first update unless another action was chosen.
+     * A missing or changed skeleton disables the affected chain with a warning.
+     *
+     * @param definition preset to copy, or null
+     */
+    public void setRig(CharacterRig definition) {
+        if (rig == null && (definition == null || definition.constraints.isEmpty())) {
+            return;
+        }
+        if (solver != null) {
+            solver.restore();
+            solver = null;
+        }
+        rig = definition == null || definition.constraints.isEmpty() ? null : definition.clone();
+        rigRevision++;
+    }
+
+    /**
+     * Bind an external target on the application thread. The binding is transient.
+     * Pass null on removal to return to automatic lookup by unique slot name
+     * under this composer. Missing targets fade out. See {@link CharacterRig}.
+     *
+     * @param slot slot name saved in the rig
+     * @param instance root of the current attachment, or null
+     */
+    public void bindRigTarget(String slot, Spatial instance) {
+        if (instance == null) {
+            rigBindings.remove(slot);
+        } else {
+            rigBindings.put(slot, instance);
+        }
+    }
+
+    @Override
+    public void setSpatial(Spatial owner) {
+        if (owner == null) {
+            if (solver != null) {
+                solver.restore();
+                solver = null;
+            }
+            rigBindings.clear();
+        }
+        super.setSpatial(owner);
+    }
+
+    /** Update playback before solving the final layered pose. */
     @Override
     protected void controlUpdate(float tpf) {
+        if (solver != null) {
+            solver.restore();
+        }
         if (!checkedRootMotion) {
             checkedRootMotion = true;
             try {
-                com.jme3.anim.graph.AnimationGraphPlayer.startStoredRootMotion(this);
+                AnimationGraphPlayer.startStoredRootMotion(this);
             } catch (IllegalArgumentException | IllegalStateException error) {
                 java.util.logging.Logger.getLogger(AnimComposer.class.getName())
-                        .warning("Cannot start authored root motion: " + error.getMessage());
+                        .warning("Cannot start authored animation: " + error.getMessage());
             }
         }
         for (AnimLayer layer : layers.values()) {
             layer.update(tpf, globalSpeed);
+        }
+        if (rig != null) {
+            if (solver == null) {
+                solver = new RigSolver(spatial, rig);
+            }
+            Action action = getCurrentAction();
+            solver.solve(tpf, action instanceof AnimationGraphPlayer ? (AnimationGraphPlayer) action : null,
+                    rigBindings);
         }
     }
 
@@ -580,6 +662,12 @@ public class AnimComposer extends AbstractControl {
     public void cloneFields(Cloner cloner, Object original) {
         super.cloneFields(cloner, original);
         checkedRootMotion = false;
+        rigBindings = new HashMap<>();
+        if (solver != null) {
+            solver.restoreClone(cloner);
+            solver = null;
+        }
+        rig = getRig();
         Map<String, AnimClip> clips = new HashMap<>();
         for (String key : animClipMap.keySet()) {
             clips.put(key, cloner.clone(animClipMap.get(key)));
@@ -618,6 +706,7 @@ public class AnimComposer extends AbstractControl {
         InputCapsule ic = im.getCapsule(this);
         animClipMap = (Map<String, AnimClip>) ic.readStringSavableMap("animClipMap", new HashMap<String, AnimClip>());
         globalSpeed = ic.readFloat("globalSpeed", 1f);
+        rig = (CharacterRig) ic.readSavable("characterRig", null);
         layers = (Map<String, AnimLayer>) ic.readStringSavableMap("layers", new HashMap<String, AnimLayer>());
         layers.putIfAbsent(DEFAULT_LAYER, new AnimLayer(DEFAULT_LAYER, null));
     }
@@ -635,6 +724,7 @@ public class AnimComposer extends AbstractControl {
         OutputCapsule oc = ex.getCapsule(this);
         oc.writeStringSavableMap(animClipMap, "animClipMap", new HashMap<String, AnimClip>());
         oc.write(globalSpeed, "globalSpeed", 1f);
+        oc.write(rig, "characterRig", null);
         oc.writeStringSavableMap(layers, "layers", new HashMap<String, AnimLayer>());
     }
 }
