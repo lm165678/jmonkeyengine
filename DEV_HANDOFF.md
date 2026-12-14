@@ -1,5 +1,7 @@
 ## 2026-12-15 Custom GBuffer world normals
 
+Pair engine `67a05d97b116` with SDK `770a20903aa2`.
+
 - Use the GBufferWorldNormal fragment terminal or import
   `Common/ShaderLib/Deferred/CustomGBuffer.glsllib` in a DEFERRED_GBUFFER
   fragment shader and call `writeGBufferWorldNormal(worldNormal)` after
