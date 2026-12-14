@@ -1919,8 +1919,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
         void releaseTemporal() {
             if (temporalHistory != null) {
-                temporalHistory.dispose();
-                previousVisible.dispose();
+                Renderer renderer = manager == null ? null : manager.getRenderer();
+                MeshDrawPlan.releaseBuffer(renderer, temporalHistory);
+                MeshDrawPlan.releaseBuffer(renderer, previousVisible);
                 temporalHistory = null;
                 previousVisible = null;
                 temporalCommit = null;
@@ -1950,16 +1951,17 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
         void release() {
             releaseTemporal();
-            data.dispose();
-            visible.dispose();
-            commands.dispose();
-            updates.dispose();
-            drawMetadata.dispose();
-            instanceDraws.dispose();
-            compacted.dispose();
-            drawCount.dispose();
+            Renderer renderer = manager == null ? null : manager.getRenderer();
+            MeshDrawPlan.releaseBuffer(renderer, data);
+            MeshDrawPlan.releaseBuffer(renderer, visible);
+            MeshDrawPlan.releaseBuffer(renderer, commands);
+            MeshDrawPlan.releaseBuffer(renderer, updates);
+            MeshDrawPlan.releaseBuffer(renderer, drawMetadata);
+            MeshDrawPlan.releaseBuffer(renderer, instanceDraws);
+            MeshDrawPlan.releaseBuffer(renderer, compacted);
+            MeshDrawPlan.releaseBuffer(renderer, drawCount);
             if (plan != null) {
-                plan.close();
+                plan.release(renderer);
             }
         }
 

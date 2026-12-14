@@ -1,10 +1,12 @@
 package com.jme3.renderer.gpuscene;
 
+import com.jme3.renderer.Renderer;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.mesh.IndexBuffer;
 import com.jme3.util.BufferUtils;
+import com.jme3.util.NativeObject;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -170,10 +172,23 @@ final class MeshDrawPlan implements AutoCloseable {
         return mesh.getNumLodLevels() == 0 ? mesh.getBuffer(VertexBuffer.Type.Index) : mesh.getLodLevel(lod);
     }
 
+    static void releaseBuffer(Renderer renderer, NativeObject buffer) {
+        // Imported buffers can have renderer-owned storage without a native
+        // object ID. dispose() alone cannot retire those imports.
+        if (renderer != null && buffer.getId() == NativeObject.INVALID_ID) {
+            buffer.deleteObject(renderer);
+        }
+        buffer.dispose();
+    }
+
     @Override
     public void close() {
+        release(null);
+    }
+
+    void release(Renderer renderer) {
         for (VertexBuffer buffer : owned) {
-            buffer.dispose();
+            releaseBuffer(renderer, buffer);
         }
         owned.clear();
     }

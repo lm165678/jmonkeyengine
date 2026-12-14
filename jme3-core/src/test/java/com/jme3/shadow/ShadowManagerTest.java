@@ -4,11 +4,65 @@ import com.jme3.asset.DesktopAssetManager;
 import com.jme3.light.DirectionalLight;
 import com.jme3.renderer.*;
 import com.jme3.renderer.framegraph.FrameGraph;
+import com.jme3.renderer.gpuscene.ShadowCasterBatch;
+import com.jme3.renderer.queue.GeometryList;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.VertexBuffer;
+import com.jme3.scene.shape.Box;
+import com.jme3.shader.bufferobject.BufferObject;
+import com.jme3.material.Material;
+import java.util.List;
 import com.jme3.system.NullRenderer;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ShadowManagerTest {
+    @Test
+    public void previewRestorationReusesCasterBuffersAndCloseRetiresImportsOnce() {
+        DesktopAssetManager assets = new DesktopAssetManager(true);
+        Material material = new Material(assets, "Common/MatDefs/Light/PBRLighting.j3md");
+        Box mesh = new Box(1, 1, 1);
+        Geometry first = new Geometry("first", mesh);
+        Geometry second = new Geometry("second", mesh);
+        first.setMaterial(material);
+        second.setMaterial(material);
+        first.updateGeometricState();
+        second.updateGeometricState();
+        List<Geometry> casters = List.of(first, second);
+        int[] deletes = new int[2];
+        RenderManager manager = new RenderManager(new NullRenderer() {
+            @Override
+            public void deleteBuffer(VertexBuffer buffer) {
+                assertNotSame(mesh.getBuffer(buffer.getBufferType()), buffer);
+                deletes[0]++;
+            }
+
+            @Override
+            public void deleteBuffer(BufferObject buffer) {
+                deletes[1]++;
+            }
+        }) {
+            @Override
+            public void renderGeometry(Geometry packet) {
+                // Buffer lifetime does not depend on shader compilation.
+            }
+        };
+        ShadowCasterBatch batch = new ShadowCasterBatch(assets, casters);
+        first.setMaterial(material.clone());
+        assertFalse(batch.matchesCatalog(assets, casters));
+        first.setMaterial(material);
+        assertTrue(batch.matchesCatalog(assets, casters));
+        GeometryList visible = new GeometryList(null);
+        visible.add(first);
+        visible.add(second);
+        assertEquals(2, batch.draw(manager, visible, new GeometryList(null)));
+        material.setFloat("AlphaDiscardThreshold", 0.5f);
+        assertFalse(batch.matchesCatalog(assets, casters));
+        batch.close();
+        batch.close();
+        assertArrayEquals(new int[]{3, 2}, deletes);
+    }
+
     @Test
     public void noCastersSkipShadowWorkAndShadowModeChangesInvalidateCache() {
         RenderManager manager = new RenderManager(new NullRenderer() {

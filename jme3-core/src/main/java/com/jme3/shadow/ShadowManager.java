@@ -224,7 +224,6 @@ public final class ShadowManager implements AutoCloseable {
         casters.clear();
         casterSet.clear();
         bakedCandidates.clear();
-        releaseIndirectCasters();
         for (Spatial scene : catalogScenes) {
             for (Light light : scene.getWorldLightList()) {
                 catalog.add(light);
@@ -249,6 +248,9 @@ public final class ShadowManager implements AutoCloseable {
                     assets = ((Geometry) spatial).getMaterial().getMaterialDef().getAssetManager();
                 }
             });
+        }
+        if (indirectCasters != null && !indirectCasters.matchesCatalog(assets, casters)) {
+            releaseIndirectCasters();
         }
         catalogDirty = false;
     }

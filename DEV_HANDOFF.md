@@ -1,3 +1,26 @@
+## 2026-12-15 GPU batch lifetime during preview changes
+
+- Managed shadows keep their packed buffers across catalog notifications when
+  the effective caster mesh, material, eligibility and alpha inputs still match.
+  Per-draw buffer revision and LOD checks still handle real edits. GPU Scene,
+  shadow batches and the VT overlay retire their own imported buffers through
+  the renderer when there is no native object ID for ordinary dispose tracking.
+  Source meshes stay owned by the application.
+- No changes to the drivers, retained draw logic, RenderQueue, ViewPort or
+  TiledDeferredProcessor. Viewer mode selection lives entirely in the SDK.
+- Offline targeted ShadowManagerTest, FrameGraphTest and GpuScene tests, VT
+  suite and example compilation passed. The new shadow test checks catalog
+  changes and exactly-once retirement of three packed and two command/data
+  buffers. Visible 1600x900 Vulkan TestScene6 diagnostic loaded 103 surface
+  materials and 103 lightmaps. Before and after recreating the VT session it
+  reported 103 VT table and debug bindings, 527 imported shader buffers and
+  zero page failures. Separate OpenGL/AWT mode and minimize/restore check passed.
+- The reported allocation failure was not forced. Windows memory pressure,
+  full SDK device recreation and long runs remain to be checked. VT preview
+  still swaps variant materials within Lit/VT Pages draws. Its cost is separate
+  from the viewer's non-lit overrides. Existing direct-buffer cleanup warnings
+  were visible during native diagnostics. No FPS or presentation claims.
+
 ## 2026-12-15 VT page overlay and project depth policy
 
 Pair engine `2b53fae18431` with SDK `e181a77902cf`.

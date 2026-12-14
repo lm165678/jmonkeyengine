@@ -41,6 +41,10 @@ public final class ShadowCasterBatch implements AutoCloseable {
     private final Map<Material, Group> materials = new IdentityHashMap<>();
     private final List<Group> groups = new ArrayList<>();
     private final Mesh packed = new Mesh();
+    private final AssetManager assetManager;
+    private final Mesh[] casterMeshes;
+    private final Material[] casterMaterials;
+    private Renderer uploadRenderer;
     private boolean stale;
 
     private static final class Source {
@@ -69,19 +73,22 @@ public final class ShadowCasterBatch implements AutoCloseable {
     }
 
     public ShadowCasterBatch(AssetManager assets, List<Geometry> casters) {
+        assetManager = assets;
+        casterMeshes = new Mesh[casters.size()];
+        casterMaterials = new Material[casters.size()];
         int vertices = 0;
         int indices = 0;
-        for (Geometry geometry : casters) {
-            Mesh mesh = geometry.getMesh();
-            if (!eligible(geometry) || !packable(mesh)) {
+        for (int i = 0; i < casters.size(); i++) {
+            Geometry geometry = casters.get(i);
+            if (!canPack(geometry)) {
                 continue;
             }
+            Mesh mesh = geometry.getMesh();
             Material material = geometry.getMaterial();
+            casterMeshes[i] = mesh;
+            casterMaterials[i] = material;
             Float cutoff = material.getParamValue("AlphaDiscardThreshold");
             Texture2D alpha = alphaTexture(material);
-            if (cutoff != null && (alpha == null || !packableAttribute(mesh, Type.TexCoord, 2))) {
-                continue;
-            }
             materials.computeIfAbsent(material, key -> group(assets, cutoff, alpha));
             if (sources.containsKey(mesh)) {
                 continue;
@@ -125,6 +132,43 @@ public final class ShadowCasterBatch implements AutoCloseable {
         packed.setBuffer(Type.Position, 3, positionData);
         packed.setBuffer(Type.TexCoord, 2, uvData);
         packed.setBuffer(Type.Index, 3, indexData);
+    }
+
+    private static boolean canPack(Geometry geometry) {
+        if (!eligible(geometry) || !packable(geometry.getMesh())) {
+            return false;
+        }
+        Material material = geometry.getMaterial();
+        return material.getParam("AlphaDiscardThreshold") == null
+                || alphaTexture(material) != null && packableAttribute(geometry.getMesh(), Type.TexCoord, 2);
+    }
+
+    /**
+     * Checks the effective caster inputs after a scene notification. Preview
+     * overrides can be removed and reapplied between identical shadow passes.
+     * Draw still checks vertex data revisions and the selected LOD.
+     * @return whether the render thread can keep this batch for the new catalog
+     */
+    public boolean matchesCatalog(AssetManager assets, List<Geometry> casters) {
+        if (stale || assets != assetManager || casters.size() != casterMeshes.length) {
+            return false;
+        }
+        for (int i = 0; i < casters.size(); i++) {
+            Geometry geometry = casters.get(i);
+            if (!canPack(geometry)) {
+                if (casterMeshes[i] != null) {
+                    return false;
+                }
+                continue;
+            }
+            Material material = geometry.getMaterial();
+            if (casterMeshes[i] != geometry.getMesh() || casterMaterials[i] != material
+                    || !materials.get(material).matches(material.getParamValue("AlphaDiscardThreshold"),
+                            alphaTexture(material))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private Group group(AssetManager assets, Float cutoff, Texture2D alpha) {
@@ -274,6 +318,7 @@ public final class ShadowCasterBatch implements AutoCloseable {
         // Explicit backends can finish uploads for every group before the first
         // draw; immediate backends keep their established lazy upload order.
         Renderer renderer = manager.getRenderer();
+        uploadRenderer = renderer;
         for (Group group : groups) {
             if (group.count != 0) {
                 group.prepare(renderer);
@@ -287,17 +332,20 @@ public final class ShadowCasterBatch implements AutoCloseable {
         return count;
     }
 
+    /** Retire only batch-owned buffers on the render thread before replacing the renderer. */
     @Override
     public void close() {
-        if (!sources.isEmpty()) {
-            packed.getBuffer(Type.Position).dispose();
-            packed.getBuffer(Type.TexCoord).dispose();
-            packed.getBuffer(Type.Index).dispose();
+        if (uploadRenderer == null) {
+            return;
         }
+        MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.Position));
+        MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.TexCoord));
+        MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.Index));
         for (Group group : groups) {
-            group.commands.dispose();
-            group.transforms.dispose();
+            MeshDrawPlan.releaseBuffer(uploadRenderer, group.commands);
+            MeshDrawPlan.releaseBuffer(uploadRenderer, group.transforms);
         }
+        uploadRenderer = null;
     }
 
     private final class Group {

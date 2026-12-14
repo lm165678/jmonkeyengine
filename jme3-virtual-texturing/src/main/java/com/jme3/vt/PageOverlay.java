@@ -60,5 +60,11 @@ final class PageOverlay implements AutoCloseable {
     @Override
     public void close() {
         renderer.deleteBuffer(pixels);
+        for (var buffer : quad.getMesh().getBufferList()) {
+            if (buffer.getId() == com.jme3.util.NativeObject.INVALID_ID) {
+                renderer.deleteBuffer(buffer);
+            }
+            buffer.dispose();
+        }
     }
 }
