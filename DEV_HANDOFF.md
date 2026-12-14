@@ -1,5 +1,7 @@
 ## 2026-12-15 VT page overlay and project depth policy
 
+Pair engine `2b53fae18431` with SDK `e181a77902cf`.
+
 - On the application thread call `VirtualTextureAppState.setPageOverlayEnabled(true)`
   or use the same API on an attached `VirtualTextures` session. Set false
   to restore normal rendering without flushing pages. Default off. The new
