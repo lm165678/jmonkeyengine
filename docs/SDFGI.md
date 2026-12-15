@@ -140,3 +140,4 @@ OpenGL 窗口使用 LwjglFrameTiming。项目关闭时最终 blit / swap 中位�
 - 地形路径 X 依次为 −80、0、80、2048、8192、−80，两个后端的活动代理数均为 1、2、1、0、1、1。读回面板确认了红、绿、蓝和返回红色。地形测试使用静态简化代理。
 - 66 项 SDF 和 47 项 core 定向单测通过。原版和新版 OpenGL 的 128 阶段烘焙探针插值输出一致，原有半分辨率探针切换测试通过。独立 SDK 设置、项目模板服务发现和 AWT/OpenGL 预览通过。没有构建或启动 SDK，完整 IDE 和 Vulkan 编辑器工作流仍待实机验证。
 - 原生示例任务排除本机加载失败的可选 SaferAllocator JNI，使用 ReflectionAllocator。引擎运行时依赖和底层驱动未改动。本轮没有测试其他显卡、极端密集世界、HDR 或完整游戏的全流程帧率。
+- 既有烘焙探针的 Vulkan 边界问题仍在。通过 `RgiOriginalMain` 运行原始 `TestGiProbeInterpolation`，旧版与新版都在第 14 阶段期望 102、实际 0。该进程即使断言失败也返回 0，验收需检查日志。详见[原有记录](validation/2026-12-12-probe-boundary.json)。未改动原有插值断言。
