@@ -1,3 +1,21 @@
+## 2026-12-15 Shared FBX rigs, legacy foot placement and character collision
+
+Refresh the engine before the user builds the SDK. No SDK product build or launch.
+The SDK groups FBX skins by source bone identity and preserves per-mesh inverse
+bindings. Existing J3O files stay split. The engine mirrors legacy ground chains
+only across matching animated skins. Use + Foot IK to author the full set.
+See SDK docs/ANIMATION_RIG_IK.md for Enabled, Simulate Physics, Capsule bottom Y
+and Max Penetration Depth. Both editor and game need the patched Minie classes.
+An initial incline check adapts the fitted capsule tolerance at activation only.
+
+Windows checks passed 27 engine tests, native ufbx shared/independent skeleton
+and J3O round trips, AWT/OpenGL rig and physics previews, collision-only dynamic
+contact, mode switching, reset and capsule offsets. On a private TestIK scene
+copy, collision-only drift was zero over 600 frames. Simulated slope drift
+stopped after settling. The sampled Idle soles were within 2 mm at the saved
+pose. Place the root close to the floor. IK cannot correct arbitrary height.
+External TestGame assets were unchanged. Full IDE interaction remains untested.
+
 ## 2026-12-15 Compatible engine and SDK revisions
 
 Use engine `1e0db10c04b4` on `dev_opt_12_15` with SDK `a881542d28be` on

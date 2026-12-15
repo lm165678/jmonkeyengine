@@ -1,6 +1,7 @@
 package com.jme3.anim;
 
 import com.jme3.anim.CharacterRig.Constraint;
+import com.jme3.anim.util.HasLocalTransform;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import java.util.List;
@@ -88,6 +89,81 @@ class FootIkSetupTest {
         actor.getChild("Part3").move(1f, 0f, 0f);
         actor.updateLogicalState(.016f);
         assertEquals(8, queries[0]);
+    }
+
+    private static TransformTrack track(HasLocalTransform target) {
+        return new TransformTrack(target, new float[]{0}, new Vector3f[]{new Vector3f()}, null, null);
+    }
+
+    private static Joint joint(Node node, String name) {
+        return node.getControl(SkinningControl.class).getArmature().getJoint(name);
+    }
+
+    @Test
+    void legacySplitFeetFollowOnlyTheSameSourceAndKeepExplicitOverrides() {
+        Node owner = new Node("Actor");
+        AnimComposer composer = new AnimComposer();
+        owner.addControl(composer);
+        Node gear = skin("A", "LeftFoot", "RightFoot", 1.1f);
+        Node body = skin("B", "LeftFoot", "RightFoot", 1.1f);
+        Node other = skin("C", "LeftFoot", "RightFoot", 1.1f);
+        Node taller = skin("D", "LeftFoot", "RightFoot", 1.2f);
+        Node nested = skin("E", "LeftFoot", "RightFoot", 1.1f);
+        nested.addControl(new AnimComposer());
+        for (Node node : List.of(gear, body, other, taller, nested)) {
+            owner.attachChild(node);
+        }
+        CharacterRig manual = new CharacterRig();
+        for (String name : List.of("LeftFoot", "RightFoot")) {
+            Constraint c = CharacterRig.create(owner, gear, joint(gear, name), CharacterRig.Kind.TWO_BONE);
+            c.space = CharacterRig.Space.GROUND;
+            c.groundMode = CharacterRig.GroundMode.AUTO;
+            manual.constraints.add(c);
+            Node source = new Node(name);
+            Node independent = new Node(name);
+            owner.attachChild(source);
+            owner.attachChild(independent);
+            AnimClip clip = new AnimClip(name);
+            clip.setTracks(new AnimTrack<?>[]{track(source), track(joint(gear, name)),
+                track(joint(body, name)), track(joint(taller, name)), track(joint(nested, name)),
+                track(independent), track(joint(other, name))});
+            composer.addAnimClip(clip);
+        }
+        composer.setFootGroundQuery((actor, ray, point, normal) -> {
+            point.set(ray.getOrigin()).setY(.2f);
+            normal.set(Vector3f.UNIT_Y);
+            return true;
+        });
+        composer.setRig(manual);
+        owner.updateLogicalState(.016f);
+        assertEquals(2, composer.getRig().constraints.size());
+        assertEquals(0, composer.getRig().constraints.get(0).referenceScale);
+        for (Node driven : List.of(gear, body)) {
+            assertEquals(.3f, joint(driven, "LeftFoot").getModelTransform().getTranslation().y, .0001f);
+        }
+        assertEquals(.1f, joint(other, "LeftFoot").getModelTransform().getTranslation().y, .0001f);
+        assertEquals(.1f, joint(nested, "LeftFoot").getModelTransform().getTranslation().y, .0001f);
+        assertEquals(.2f, joint(taller, "LeftFoot").getModelTransform().getTranslation().y, .0001f);
+
+        CharacterRig draft = manual.clone();
+        List<Constraint> detected = FootIkSetup.createForModel(owner, gear);
+        assertEquals(2, FootIkSetup.calibrateLegacyPairs(draft, detected));
+        assertEquals(0, FootIkSetup.calibrateLegacyPairs(draft, detected));
+        assertEquals(.1f, draft.constraints.get(0).soleHeight, .0001f);
+        manual.constraints.get(0).soleHeight = .06f;
+        assertEquals(0, FootIkSetup.calibrateLegacyPairs(manual, detected));
+        Constraint disabled = detected.stream().filter(c -> c.skin.equals("B")
+                && c.tip.endsWith("RightFoot")).findFirst().orElseThrow();
+        disabled.enabled = false;
+        manual.constraints.add(disabled);
+        composer.setRig(manual);
+        owner.updateLogicalState(.016f);
+        assertEquals(.26f, joint(body, "LeftFoot").getModelTransform().getTranslation().y, .0001f);
+        assertEquals(.1f, joint(body, "RightFoot").getModelTransform().getTranslation().y, .0001f);
+        body.move(1, 0, 0);
+        composer.setRig(manual);
+        owner.updateLogicalState(.016f);
+        assertEquals(.1f, joint(body, "LeftFoot").getModelTransform().getTranslation().y, .0001f);
     }
 
     @Test

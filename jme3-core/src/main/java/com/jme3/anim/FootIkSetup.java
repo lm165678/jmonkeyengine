@@ -1,6 +1,7 @@
 package com.jme3.anim;
 
 import com.jme3.anim.CharacterRig.Constraint;
+import com.jme3.anim.graph.AnimationGraph;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -8,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -109,6 +111,234 @@ public final class FootIkSetup {
         }
     }
 
+    // Older manually-authored rigs sometimes target only the first FBX skin,
+    // even if the vertices weighted to that ankle belong to a sibling mesh.
+    // Expand once when building the solver. Never change the authored preset.
+    static List<Constraint> solverConstraints(Spatial owner, List<Constraint> authored) {
+        AnimComposer composer = owner.getControl(AnimComposer.class);
+        if (!(owner instanceof Node) || composer == null) {
+            return authored;
+        }
+        List<Constraint> result = authored;
+        for (int index = 0; index < authored.size(); index++) {
+            Constraint foot = authored.get(index);
+            if (foot.space != CharacterRig.Space.GROUND || foot.kind != CharacterRig.Kind.TWO_BONE
+                    || !foot.enabled || foot.referenceScale != 0) {
+                continue;
+            }
+            Spatial source = CharacterRig.resolve(owner, foot.skin);
+            if (source == null || source.getParent() != owner || source.getControl(AnimComposer.class) != null) {
+                continue;
+            }
+            SkinningControl skin = source.getControl(SkinningControl.class);
+            if (skin == null || (!foot.skeleton.isEmpty()
+                    && !foot.skeleton.equals(CharacterRig.signature(skin.getArmature())))) {
+                continue;
+            }
+            Joint ankle = uniqueAnkle(skin.getArmature(), foot.tip);
+            if (ankle == null) {
+                continue;
+            }
+            Constraint resolved = null;
+            for (Spatial sibling : ((Node) owner).getChildren()) {
+                SkinningControl peer = sibling.getControl(SkinningControl.class);
+                if (peer == null || peer.getArmature() == skin.getArmature()
+                        || sibling.getControl(AnimComposer.class) != null
+                        || !sibling.getLocalTransform().equals(source.getLocalTransform())) {
+                    continue;
+                }
+                String path = CharacterRig.path(owner, sibling);
+                if (result.stream().anyMatch(c -> path.equals(c.skin) && c.tip.equals(foot.tip))) {
+                    continue;
+                }
+                Joint other = uniqueAnkle(peer.getArmature(), foot.tip);
+                if (other == null || !sameRestPose(ankle, other) || !sharesSource(composer, ankle, other)) {
+                    continue;
+                }
+                if (result == authored) {
+                    result = new ArrayList<>(authored);
+                }
+                if (resolved == null) {
+                    resolved = legacySettings(owner, source, ankle, foot, authored);
+                    result.set(index, resolved);
+                }
+                Constraint copy = resolved.clone();
+                copy.skin = path;
+                copy.skeleton = CharacterRig.signature(peer.getArmature());
+                result.add(copy);
+            }
+        }
+        return result;
+    }
+
+    // A generic Two Bone pair defaults to an 8 cm ankle and no ankle
+    // rotation. On a slope a correct ankle target can still bury the toes.
+    // Retain tuned values and only size untouched Auto pairs on split skins.
+    private static Constraint legacySettings(Spatial owner, Spatial skin, Joint ankle, Constraint foot,
+            List<Constraint> authored) {
+        if (!defaultPair(foot, authored)) {
+            return foot;
+        }
+        Constraint estimate;
+        try {
+            estimate = ground(owner, skin, ankle);
+        } catch (IllegalArgumentException invalidPose) {
+            return foot;
+        }
+        return calibrated(foot, estimate);
+    }
+
+    /**
+     * Apply the detected ground settings to untouched manual Auto pairs when
+     * explicitly upgrading a split character. Names, targets, poles and order
+     * stay intact. A tuned or disabled ankle protects the entire pair.
+     * Use a detached draft on the owning update thread, before adding missing
+     * ankles. Calling again leaves calibrated pairs alone.
+     * <pre>
+     * // 第一步：在角色更新线程读取旧配置，复制一份供编辑，保留原配置用于撤销。
+     * CharacterRig saved = composer.getRig();
+     * CharacterRig draft = saved == null ? new CharacterRig() : saved.clone();
+     * // 第二步：重新识别分离蒙皮的双脚，只升级未调过参数的旧 Auto 默认值。
+     * List&lt;Constraint&gt; feet = FootIkSetup.createForModel(composer.getSpatial(), null);
+     * FootIkSetup.calibrateLegacyPairs(draft, feet);
+     * // 第三步：可继续补齐草稿中缺少的脚踝。安装后如需撤销，恢复 saved。
+     * composer.setRig(draft);
+     * composer.setRig(saved);
+     * </pre>
+     * @param draft editable preset
+     * @param feet pairs returned by {@link #createForModel}
+     * @return number of updated ankles
+     */
+    public static int calibrateLegacyPairs(CharacterRig draft, List<Constraint> feet) {
+        if (feet.size() <= 2) {
+            return 0;
+        }
+        List<Constraint> original = new ArrayList<>(draft.constraints);
+        int changed = 0;
+        for (int i = 0; i < original.size(); i++) {
+            Constraint foot = original.get(i);
+            if (!defaultPair(foot, original)) {
+                continue;
+            }
+            for (Constraint detected : feet) {
+                if (foot.skin.equals(detected.skin) && foot.tip.equals(detected.tip)
+                        && foot.skeleton.equals(detected.skeleton)) {
+                    Constraint replacement = calibrated(foot, detected);
+                    if (replacement != foot) {
+                        draft.constraints.set(i, replacement);
+                        changed++;
+                    }
+                    break;
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static Constraint calibrated(Constraint foot, Constraint estimate) {
+        if (!estimate.mid.equals(foot.mid) || !estimate.root.equals(foot.root)) {
+            return foot;
+        }
+        Constraint result = foot.clone();
+        result.soleHeight = estimate.soleHeight;
+        result.rotationWeight = estimate.rotationWeight;
+        result.referenceScale = estimate.referenceScale;
+        result.groundReferenceY = estimate.groundReferenceY;
+        result.probeDistance = estimate.probeDistance;
+        result.liftThreshold = estimate.liftThreshold;
+        result.lockRadius = estimate.lockRadius;
+        result.pelvisDrop = estimate.pelvisDrop;
+        return result;
+    }
+
+    private static boolean defaultPair(Constraint foot, List<Constraint> authored) {
+        if (!defaultAnkle(foot)) {
+            return false;
+        }
+        int side = ankleSide(foot.tip);
+        return side >= 0 && authored.stream().anyMatch(c -> c.skin.equals(foot.skin)
+                && !c.root.equals(foot.root) && defaultAnkle(c) && ankleSide(c.tip) == 1 - side);
+    }
+
+    private static int ankleSide(String path) {
+        Matcher match = ANKLE.matcher(path.substring(path.lastIndexOf('/') + 1));
+        if (!match.find()) {
+            return -1;
+        }
+        String side = match.group(1) == null ? match.group(2) : match.group(1);
+        return Character.toLowerCase(side.charAt(0)) == 'l' ? 0 : 1;
+    }
+
+    private static boolean defaultAnkle(Constraint c) {
+        return c.space == CharacterRig.Space.GROUND && c.kind == CharacterRig.Kind.TWO_BONE
+                && c.enabled && c.groundMode == CharacterRig.GroundMode.AUTO
+                && c.parameter.isEmpty() && c.weight == 1 && c.positionWeight == 1
+                && c.rotationWeight == 0 && c.polePath.isEmpty() && c.fade == .15f
+                && !c.stretch && !c.maintainOffset && c.maxAngle == 180f
+                && c.referenceScale == 0 && c.groundReferenceY == 0 && c.soleHeight == .08f
+                && c.probeDistance == .5f && c.liftThreshold == .1f && c.lockRadius == 0 && c.pelvisDrop == 0;
+    }
+
+    private static Joint uniqueAnkle(Armature armature, String path) {
+        Joint found = null;
+        for (Joint joint : armature.getJointList()) {
+            if (AnimationGraph.jointPath(joint).equals(path)) {
+                if (found != null) {
+                    return null;
+                }
+                found = joint;
+            }
+        }
+        return found;
+    }
+
+    private static boolean sameRestPose(Joint a, Joint b) {
+        while (a != null && b != null) {
+            if (!a.getInitialTransform().equals(b.getInitialTransform())) {
+                return false;
+            }
+            a = a.getParent();
+            b = b.getParent();
+        }
+        return a == null && b == null;
+    }
+
+    // The FBX importer emits one source spatial track immediately followed by
+    // its joint tracks for each mesh. Identical names alone do not imply that
+    // two skins in the same animation clip represent one actor.
+    private static boolean sharesSource(AnimComposer composer, Joint a, Joint b) {
+        boolean shared = false;
+        for (AnimClip clip : composer.getEmbeddedAnimClips()) {
+            Spatial source = null;
+            Spatial first = null;
+            Spatial second = null;
+            for (AnimTrack<?> track : clip.getTracks()) {
+                if (!(track instanceof TransformTrack)) {
+                    source = null;
+                    continue;
+                }
+                Object target = ((TransformTrack) track).getTarget();
+                if (target instanceof Spatial) {
+                    source = (Spatial) target;
+                } else if (target == a || target == b) {
+                    if (source == null || !Objects.equals(source.getName(), a.getName())) {
+                        return false;
+                    }
+                    if (target == a) {
+                        first = source;
+                    } else {
+                        second = source;
+                    }
+                }
+            }
+            if (first != second) {
+                return false;
+            }
+            shared |= first != null;
+        }
+        return shared;
+    }
+
     /**
      * Generate a pair for a single skin. The rig and current pose are untouched.
      *
@@ -133,12 +363,10 @@ public final class FootIkSetup {
             if (name == null || HELPER.matcher(name).find()) {
                 continue;
             }
-            Matcher match = ANKLE.matcher(name);
-            if (!match.find()) {
+            int index = ankleSide(name);
+            if (index < 0) {
                 continue;
             }
-            String side = match.group(1) == null ? match.group(2) : match.group(1);
-            int index = Character.toLowerCase(side.charAt(0)) == 'l' ? 0 : 1;
             if (feet[index] != null) {
                 throw new IllegalArgumentException("Ambiguous ankles " + feet[index].getName()
                         + " and " + name + ". Select the intended ankle and use + Two Bone");

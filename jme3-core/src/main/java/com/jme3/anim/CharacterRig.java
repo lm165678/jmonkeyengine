@@ -74,6 +74,14 @@ public final class CharacterRig implements Savable, Cloneable {
      * GROUND casts down the world Y axis. Only CUSTOM_NODE requires a source.
      * Distances are in world units at the authored scale. The optional
      * pelvis adjustment lowers the parent of the upper leg once for both feet.
+     * For legacy manual ground chains (referenceScale = 0), the solver also
+     * drives matching sibling skins animated by the same imported FBX source
+     * track. Explicit ankle constraints on a sibling, even disabled ones,
+     * override this fallback. When adding these missing chains, the solver sizes
+     * untouched Auto pairs from the rest pose as in the Foot IK wizard. Adjust
+     * either ankle's ground settings to retain manual distances for both feet.
+     * This does not edit the preset. Use {@link FootIkSetup#calibrateLegacyPairs}
+     * when upgrading a draft explicitly. Generated pairs use their authored skins.
      * <pre>
      * // 第一步：在 Rig / IK 点 + Foot IK 并保存 J3O，加载后挂到地形所在场景。
      * // 第二步：若希望穿过桥面只检测地形，在应用更新线程修改角色的约束副本。
@@ -119,7 +127,7 @@ public final class CharacterRig implements Savable, Cloneable {
         public float liftThreshold = 0.1f;
         public float lockRadius;
         public float pelvisDrop;
-        /** Authored absolute skin Y scale. Zero keeps legacy distances in fixed world units. */
+        /** Authored absolute skin Y scale. Zero keeps fixed world units unless a split pair is calibrated. */
         public float referenceScale;
         /** Rest sole plane relative to the skin origin, used only for swing detection. */
         public float groundReferenceY;

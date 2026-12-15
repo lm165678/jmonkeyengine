@@ -54,7 +54,7 @@ final class RigSolver {
     RigSolver(Spatial owner, CharacterRig rig) {
         this.owner = owner;
         Map<String, FootPlacement> probes = new HashMap<>();
-        for (Constraint c : rig.constraints) {
+        for (Constraint c : FootIkSetup.solverConstraints(owner, rig.constraints)) {
             try {
                 Chain chain = new Chain(owner, c);
                 chains.add(chain);
