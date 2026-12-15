@@ -43,6 +43,10 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
  * slots before moving the window. The moments atlas can store the variance
  * before quantization in blue (zero when absent). Interpolate it directly to
  * avoid inflating variance across silhouettes. RG-only producers use moments.
+ * Metadata W is zero for invalid slots. A positive stamp up to 1024 denotes
+ * a valid tile, including the original value one. Larger stamps mark valid
+ * irradiance with voxel visibility only. These tiles are ignored by moment
+ * receivers until their directional distances have been refreshed.
  *
  * <p>Debug modes 1 through 4 display indirect response, cascade, visibility
  * and coverage. Modes 5 through 7 draw depth-tested probe spheres over the
@@ -53,8 +57,8 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
  * The overlay hides coarse probes inside finer grids. It is a diagnostic
  * traversal and must be disabled when profiling the normal rendering path.
  * Forward fragments sample at their own world position, even on transparent
- * surfaces. They use full resolution and debug views 1-4. Sphere overlays
- * require the deferred lighting pass.
+ * surfaces. They use full resolution and debug views 1-4. SDFGIAppState
+ * draws the depth-tested sphere overlays in Forward after scene rendering.
  *
  * <pre>{@code
  * // 第一步：在渲染线程准备一个级联的三张纹理，填入探针后发布。
@@ -104,6 +108,7 @@ public final class SdfGiLighting {
      * that feature. Call before ViewPort.setSdfGiLighting. The producer owns the
      * circular 64-cubed textures and updates their world minima and spacing in place.
      * The visibility volume packs eight filtered corner channels plus cell masks.
+     * Only the distance sphere view requires a switch to the moments atlas.
      * <pre>{@code
      * // 第一步：发布前指定可见性纹理和三级阴影场，关闭时传 null。
      * binding.setSpatialFields(visibility, fields, grids);
@@ -116,7 +121,7 @@ public final class SdfGiLighting {
         if (fields != null && (grids == null || fields.length != 3 || grids.length != 3)) {
             throw new IllegalArgumentException("Expected three distance textures and their grids");
         }
-        this.visibility = debugMode >= 5 ? null : visibility;
+        this.visibility = debugMode == 7 ? null : visibility;
         this.distance = fields;
         this.distanceGrids = grids;
     }
@@ -136,7 +141,7 @@ public final class SdfGiLighting {
      * @param irradiance RGB stores cosine-convolved radiance (E/pi) excluding
      * direct sky, alpha stores the visible fraction of diffuse sky
      * @param moments RG stores mean distance and mean squared distance in grid units
-     * @param metadata XYZ stores relocation in grid units, W is one for valid probes
+     * @param metadata XYZ stores relocation in grid units, W is a validity stamp as described above
      * @param origins minimum world grid points of one to eight cascades, finest first
      * @param baseSpacing first grid spacing in world units, doubled at each level
      * @param intensity bounce gain, zero restores the original material path

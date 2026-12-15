@@ -1,0 +1,22 @@
+MaterialDef Forward SDFGI probe overlay {
+    MaterialParameters {
+        Matrix4 RelativeViewProjection
+        Matrix4 Inverse
+        Vector4Array Grids
+        Vector3Array Wraps
+        Texture2D SdfGiMetadata
+        Texture2D SdfGiIrradiance
+        Texture2D SdfGiMoments
+        Int SdfGiCount
+        Int SdfGiProbeMode
+    }
+    Technique {
+        VertexShader GLSL330: Common/MatDefs/SdfGi/ProbeOverlay.vert
+        FragmentShader GLSL330: Common/MatDefs/SdfGi/ProbeOverlay.frag
+        RenderState {
+            FaceCull Off
+            DepthTest On
+            DepthWrite On
+        }
+    }
+}

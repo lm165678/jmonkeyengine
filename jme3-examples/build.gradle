@@ -18,12 +18,16 @@ configurations {
 }
 
 ['sdfGiDemo', 'sdfGiSmoke', 'sdfGiVulkanSmoke', 'sdfGiTerrainSmoke', 'sdfGiTerrainVulkanSmoke',
-        'sdfGiBenchmark'].each { taskName ->
+        'sdfGiClipmap', 'sdfGiVulkanClipmap', 'sdfGiBenchmark'].each { taskName ->
     tasks.register(taskName, JavaExec) {
         group = taskName == 'sdfGiDemo' ? 'application' : 'verification'
         dependsOn classes
         classpath = sourceSets.main.runtimeClasspath
-        mainClass = taskName.contains('Terrain') ? 'jme3test.sdf.TestSdfGiTerrain' : 'jme3test.sdf.TestSdfGi'
+        if (taskName.contains('Clipmap')) {
+            mainClass = 'com.jme3.scene.plugins.sdf.TestSdfGiClipmap'
+        } else {
+            mainClass = taskName.contains('Terrain') ? 'jme3test.sdf.TestSdfGiTerrain' : 'jme3test.sdf.TestSdfGi'
+        }
         workingDir rootProject.projectDir
         jvmArgs '--enable-native-access=ALL-UNNAMED'
         def benchmark = taskName == 'sdfGiBenchmark'
@@ -50,7 +54,7 @@ configurations {
         systemProperty 'sdfgi.half', project.findProperty('sdfgiHalf') ?: 'false'
         if (taskName == 'sdfGiSmoke' || taskName == 'sdfGiVulkanSmoke') {
             ['gpuDistanceField', 'farField', 'surfaceCards', 'asyncFarField', 'voxelOcclusion',
-             'sdfShadows', 'cells', 'unbaked', 'hdr'].each { name ->
+             'sdfShadows', 'cells', 'unbaked', 'hdr', 'sharedVoxelization'].each { name ->
                 if (project.hasProperty("sdfgi.$name")) {
                     systemProperty "sdfgi.$name", project.property("sdfgi.$name")
                 }
@@ -59,7 +63,7 @@ configurations {
             systemProperty 'sdfgi.width', project.findProperty('sdfgi.width') ?: '640'
             systemProperty 'sdfgi.height', project.findProperty('sdfgi.height') ?: '360'
         }
-        if (benchmark) {
+        if (benchmark || taskName.contains('Clipmap')) {
             systemProperties project.properties.findAll { key, value -> key.startsWith('sdfgi.') }
         }
     }

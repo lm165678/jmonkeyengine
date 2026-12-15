@@ -1,0 +1,27 @@
+MaterialDef SDFGI complete clipmap comparison {
+    MaterialParameters {
+        Texture3D LiveField0
+        Texture3D LiveField1
+        Texture3D FullField0
+        Texture3D FullField1
+        Texture3D LiveAtlas
+        Texture3D FullAtlas
+        ShaderStorageBufferObject LiveSeeds0
+        ShaderStorageBufferObject LiveSeeds1
+        ShaderStorageBufferObject FullSeeds0
+        ShaderStorageBufferObject FullSeeds1
+        Boolean StoreSurface
+    }
+    Technique {
+        VertexShader GLSL430: Common/MatDefs/SdfGi/Cells.vert
+        FragmentShader GLSL430: MatDefs/SdfGi/CompareClipmap.frag
+        Defines {
+            STORE_SURFACE : StoreSurface
+        }
+        RenderState {
+            FaceCull Off
+            DepthTest Off
+            DepthWrite Off
+        }
+    }
+}

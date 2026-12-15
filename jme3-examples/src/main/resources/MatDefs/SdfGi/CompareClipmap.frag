@@ -1,0 +1,71 @@
+// Flatten two 64^3 distance fields and three 66^3 padded visibility levels
+// into a 1600x900 diagnostic target. No filtering, interpolation or tonemap.
+uniform sampler3D m_LiveField0;
+uniform sampler3D m_LiveField1;
+uniform sampler3D m_FullField0;
+uniform sampler3D m_FullField1;
+uniform sampler3D m_LiveAtlas;
+uniform sampler3D m_FullAtlas;
+layout(std430) readonly buffer m_LiveSeeds0 {
+    uint live0[];
+};
+layout(std430) readonly buffer m_LiveSeeds1 {
+    uint live1[];
+};
+layout(std430) readonly buffer m_FullSeeds0 {
+    uint full0[];
+};
+layout(std430) readonly buffer m_FullSeeds1 {
+    uint full1[];
+};
+out vec4 outColor;
+
+float visibilityError(ivec3 cell) {
+    vec4 delta = abs(texelFetch(m_LiveAtlas, cell, 0) - texelFetch(m_FullAtlas, cell, 0));
+    return max(max(delta.x, delta.y), max(delta.z, delta.w));
+}
+
+void main() {
+    int index = int(gl_FragCoord.x) + 1600 * int(gl_FragCoord.y);
+    if (index < 2 * 262144) {
+        bool nearLevel = index < 262144;
+        int offset = index & 262143;
+        ivec3 cell = (ivec3(offset) >> ivec3(0, 6, 12)) & ivec3(63);
+        vec4 a = nearLevel ? texelFetch(m_LiveField0, cell, 0) : texelFetch(m_LiveField1, cell, 0);
+        vec4 b = nearLevel ? texelFetch(m_FullField0, cell, 0) : texelFetch(m_FullField1, cell, 0);
+        uint current = nearLevel ? live0[offset] : live1[offset];
+        uint reference = nearLevel ? full0[offset] : full1[offset];
+#ifdef STORE_SURFACE
+        offset += 262144;
+        uint other = nearLevel ? live0[offset] : live1[offset];
+        uint otherRef = nearLevel ? full0[offset] : full1[offset];
+        bool changed = current != reference || other != otherRef;
+        bool occupied = (reference | otherRef) != 0u;
+#else
+        // The atomic tie-break priority is not part of the decoded seed.
+        bool occupied = reference != 0u;
+        bool changed = (current != 0u) != occupied || ((current ^ reference) & 4095u) != 0u;
+#endif
+        outColor = vec4(abs(a.r - b.r), float(any(notEqual(a.gba, b.gba))),
+                float(changed), occupied ? 2.0 : 1.0);
+        return;
+    }
+    index -= 2 * 262144;
+    if (index >= 3 * 66 * 66 * 66) {
+        outColor = vec4(0.0);
+        return;
+    }
+    ivec3 cell = ivec3(index % 66, (index / 66) % 66, index / (66 * 66));
+    float lo = visibilityError(cell);
+    float hi = visibilityError(cell + ivec3(66, 0, 0));
+    // Occupancy uses exact texel fetches and has no initialized gutter.
+    ivec3 local = ivec3(cell.xy, cell.z % 66);
+    float mask = 0.0;
+    float error = 0.0;
+    if (all(greaterThan(local, ivec3(0))) && all(lessThan(local, ivec3(65)))) {
+        cell.x += 132;
+        mask = texelFetch(m_FullAtlas, cell, 0).r;
+        error = abs(texelFetch(m_LiveAtlas, cell, 0).r - mask);
+    }
+    outColor = vec4(lo, hi, error, mask > 0.0 ? 4.0 : 3.0);
+}

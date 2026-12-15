@@ -2,33 +2,7 @@
 // origins and directional textures as the PBR receiver. No CPU readback.
 #ifdef DEFERRED_SDF_GI_PROBES
 uniform int m_SdfGiProbeMode;
-
-float sdfGiSphere(vec3 center, vec3 ray, float radius) {
-    float along = dot(center, ray);
-    vec3 lateral = center - ray * along;
-    float h = radius * radius - dot(lateral, lateral);
-    return h > 0.0 ? along - sqrt(h) : -1.0;
-}
-
-vec3 sdfGiProbeColor(int level, ivec2 tile, vec3 normal, vec4 meta) {
-    if (m_SdfGiProbeMode == 5) {
-        vec3 color = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + float(level) * 2.4);
-        if (meta.w <= 0.0) {
-            color = vec3(1.0, 0.015, 0.03);
-        } else if (dot(meta.xyz, meta.xyz) > 0.0001) {
-            color = vec3(1.5, 0.42, 0.015);
-        }
-        return color * (0.55 + 0.45 * dot(normal, vec3(0.3, 0.9, -0.3)));
-    }
-    vec2 uv = (vec2(tile) * 8.0 + 4.0 + giOctEncode(normal) * 3.0)
-            / vec2(512.0, 512.0 * float(m_SdfGiCount));
-    if (m_SdfGiProbeMode == 6) {
-        return textureLod(m_SdfGiIrradiance, uv, 0.0).rgb;
-    }
-    vec3 moments = textureLod(m_SdfGiMoments, uv, 0.0).rgb;
-    float sigma = sqrt(max(moments.z, moments.y - moments.x * moments.x));
-    return vec3(moments.x / 6.0, sigma / 3.0, moments.y / 36.0);
-}
+#import "Common/ShaderLib/GI/SdfGiProbeMarker.glsllib"
 
 bool sdfGiProbeOverlay(out vec3 color, out float depth) {
     vec2 ndc = gl_FragCoord.xy / Resolution * 2.0 - 1.0;
@@ -74,34 +48,13 @@ bool sdfGiProbeOverlay(out vec3 color, out float depth) {
                 int index = slot.x + 16 * slot.y + 256 * slot.z;
                 ivec2 tile = ivec2(index & 63, (index >> 6) + 64 * level);
                 vec4 meta = texelFetch(m_SdfGiMetadata, tile, 0);
-                if (meta.w > 0.0 || m_SdfGiProbeMode == 5) {
-                    float radius = m_SdfGiProbeMode == 5 ? (meta.w > 0.0 ? 0.07 : 0.03) : 0.12;
-                    vec3 moved = center + meta.xyz;
-                    float t = sdfGiSphere(moved, ray, radius);
-                    bool hit = t >= entry && t < limit;
-                    if (hit) {
-                        color = sdfGiProbeColor(level, tile, normalize(ray * t - moved), meta);
-                        limit = t;
-                    }
-                    if (m_SdfGiProbeMode == 5 && dot(meta.xyz, meta.xyz) > 0.0001) {
-                        // A white pin and a thin line connect the original grid
-                        // point to the displaced orange marker.
-                        float pin = sdfGiSphere(center, ray, 0.026);
-                        vec3 edge = meta.xyz - ray * dot(meta.xyz, ray);
-                        float amount = clamp(-dot(edge, center) / max(dot(edge, edge), 1e-8), 0.0, 1.0);
-                        float line = sdfGiSphere(center + amount * meta.xyz, ray, 0.009);
-                        float marker = pin >= entry ? pin : line;
-                        if (marker >= entry && marker < limit) {
-                            color = vec3(1.0);
-                            limit = marker;
-                            hit = true;
-                        }
-                    }
-                    if (hit) {
-                        found = true;
-                        closest = limit / grid.w;
-                        break;
-                    }
+                vec3 marker;
+                if (sdfGiMarkerVisible(meta)
+                        && sdfGiMarkerHit(center, ray, entry, limit, level, tile, meta, marker)) {
+                    color = marker;
+                    found = true;
+                    closest = limit / grid.w;
+                    break;
                 }
             }
             float crossing = min(next.x, min(next.y, next.z));

@@ -34,12 +34,14 @@ final class SdfGiGrid {
     private final int[] cursor;
     private final int[] initial;
     private final BitSet live = new BitSet();
+    private final BitSet staleHistory = new BitSet();
     private final BitSet written = new BitSet();
     private final BitSet invalidate = new BitSet();
     private final BitSet entering = new BitSet();
     private final float spacing;
     private int priority;
     private boolean started;
+    private boolean loadingPages;
 
     SdfGiGrid(int levels, float spacing) {
         this.spacing = spacing;
@@ -55,8 +57,17 @@ final class SdfGiGrid {
 
     void reset() {
         started = false;
+        loadingPages = false;
         live.clear();
+        staleHistory.clear();
         entering.clear();
+    }
+
+    // Keep the last complete image visible. Each slot replaces a provisional
+    // result once, on its next scheduled trace, without a full atlas clear.
+    void discardProvisionalHistory() {
+        staleHistory.or(live);
+        loadingPages = true;
     }
 
     /** Returns true when the grid has moved. Invalidated tiles cannot contribute even for one frame. */
@@ -76,6 +87,7 @@ final class SdfGiGrid {
             if (!started || Math.abs((long) x - min[0]) >= SIDE
                     || Math.abs((long) y - min[1]) >= SIDE || Math.abs((long) z - min[2]) >= SIDE) {
                 live.clear(first, first + COUNT);
+                staleHistory.clear(first, first + COUNT);
                 entering.clear(first, first + COUNT);
                 invalidate.set(first, first + COUNT);
                 initial[level] = 0;
@@ -91,6 +103,7 @@ final class SdfGiGrid {
                             || gx >= min[0] + SIDE || gy >= min[1] + SIDE || gz >= min[2] + SIDE) {
                         int slot = first + slot(gx, gy, gz);
                         live.clear(slot);
+                        staleHistory.clear(slot);
                         entering.set(slot);
                         invalidate.set(slot);
                     }
@@ -109,14 +122,11 @@ final class SdfGiGrid {
         return (x & 15) | ((y & 15) << 4) | ((z & 15) << 8);
     }
 
-    int prepare(FloatBuffer queue, int budget) {
-        written.clear();
+    private int scheduleSlots(FloatBuffer queue, BitSet slots, int budget) {
         int scheduled = 0;
-        // Fill exposed strips early while reserving half the work for regular refresh.
         // Old physical indices map to the new logical window even after repeated shifts.
-        int incomingBudget = budget / 2;
-        for (int index = entering.nextSetBit(0); index >= 0 && scheduled < incomingBudget;
-                index = entering.nextSetBit(index + 1)) {
+        for (int index = slots.nextSetBit(0); index >= 0 && scheduled < budget;
+                index = slots.nextSetBit(index + 1)) {
             int level = index / COUNT;
             int[] min = minimum[level];
             int x = min[0] + ((index - min[0]) & 15);
@@ -125,6 +135,19 @@ final class SdfGiGrid {
             write(queue, index, level, x, y, z);
             scheduled++;
         }
+        return scheduled;
+    }
+
+    int prepare(FloatBuffer queue, int budget) {
+        written.clear();
+        // Fill exposed strips first. Once page uploads settle, use remaining
+        // priority slots for provisional hits, including the slow outer level.
+        int incomingBudget = budget / 2;
+        int scheduled = scheduleSlots(queue, entering, incomingBudget);
+        if (!loadingPages && scheduled < incomingBudget && !staleHistory.isEmpty()) {
+            scheduled += scheduleSlots(queue, staleHistory, incomingBudget - scheduled);
+        }
+        loadingPages = false;
         while (scheduled < budget) {
             int level = PRIORITY[priority];
             priority = (priority + 1) % PRIORITY.length;
@@ -165,7 +188,9 @@ final class SdfGiGrid {
 
     private void write(FloatBuffer queue, int index, int level, int x, int y, int z) {
         float step = spacing * (1 << level);
-        queue.put(x * step).put(y * step).put(z * step).put(index + (live.get(index) ? 0 : FRESH));
+        boolean fresh = !live.get(index) || staleHistory.get(index);
+        queue.put(x * step).put(y * step).put(z * step).put(index + (fresh ? FRESH : 0));
+        staleHistory.clear(index);
         written.set(index);
         live.set(index);
         entering.clear(index);

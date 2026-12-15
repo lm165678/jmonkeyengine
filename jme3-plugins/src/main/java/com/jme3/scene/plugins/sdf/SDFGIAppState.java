@@ -136,6 +136,7 @@ public final class SDFGIAppState extends BaseAppState {
         boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
                 || value.isGpuDistanceField() != settings.isGpuDistanceField()
                 || value.isSurfaceCards() != settings.isSurfaceCards()
+                || value.useSharedVoxelization() != settings.useSharedVoxelization()
                 || value.isFarField() != settings.isFarField()
                 || value.isAsyncFarField() != settings.isAsyncFarField()
                 || value.getProbeCascades() != settings.getProbeCascades()
@@ -212,7 +213,43 @@ public final class SDFGIAppState extends BaseAppState {
      * }</pre>
      */
     public void setVoxelOcclusion(boolean enabled) {
-        settings.setVoxelOcclusion(enabled);
+        if (settings.isVoxelOcclusion() != enabled) {
+            SDFGISettings next = getEffectiveSettings();
+            next.setVoxelOcclusion(enabled);
+            setSettings(next);
+        }
+    }
+
+    /**
+     * Shares near-field triangle processing between distance and visibility
+     * generation with either near surface source. Off by default. With GPU
+     * distances or voxel occlusion disabled the request is retained without
+     * changing the active path.
+     * Switching the active layout rebuilds the field on the next view update.
+     * Call between frames on the application thread.
+     * <pre>{@code
+     * // 第一步：在已挂载 SDFGI 的应用中保存当前配置。
+     * SDFGIAppState gi = stateManager.getState(SDFGIAppState.class);
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * // 第二步：开启近景 GPU 距离场、体素遮挡和共享体素化，沿用当前卡片开关。
+     * SDFGISettings trial = new SDFGISettings(saved);
+     * trial.setGpuDistanceField(true);
+     * trial.setVoxelOcclusion(true);
+     * trial.setSharedVoxelization(true);
+     * gi.setSettings(trial);
+     * // 第三步：待探针收敛后单独关闭共享做对照，比较结束后再恢复原配置。
+     * gi.setSharedVoxelization(false);
+     * gi.setSettings(saved);
+     * }</pre>
+     *
+     * @param enabled true to request sharing, false for separate passes
+     */
+    public void setSharedVoxelization(boolean enabled) {
+        if (settings.isSharedVoxelization() != enabled) {
+            SDFGISettings next = getEffectiveSettings();
+            next.setSharedVoxelization(enabled);
+            setSettings(next);
+        }
     }
 
     /** 0 normal, 1 indirect, 2 cascades, 3 visibility, 4 coverage, 5 relocation, 6 irradiance, 7 moments, 8 voxel cells. */

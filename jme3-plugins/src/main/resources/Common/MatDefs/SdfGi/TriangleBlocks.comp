@@ -1,0 +1,36 @@
+// Match the voxelizer's workgroup size and keep the original triangle order.
+layout(local_size_x = 64) in;
+layout(std430) readonly buffer m_VoxelTriangles {
+    vec4 vertices[];
+};
+layout(std430) writeonly buffer m_TriangleBounds {
+    vec4 bounds[];
+};
+uniform int m_TriangleCount;
+shared vec3 lower[64];
+shared vec3 upper[64];
+
+void main() {
+    uint lane = gl_LocalInvocationIndex;
+    uint block = gl_WorkGroupID.x;
+    // Load three contiguous runs. Duplicate the last vertex in a partial
+    // block so every lane reaches the barriers without widening the bounds.
+    uint first = block * 192u + lane;
+    uint last = uint(m_TriangleCount) * 3u - 1u;
+    vec3 a = vertices[min(first, last)].xyz;
+    vec3 b = vertices[min(first + 64u, last)].xyz;
+    vec3 c = vertices[min(first + 128u, last)].xyz;
+    lower[lane] = min(a, min(b, c));
+    upper[lane] = max(a, max(b, c));
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        barrier();
+        if (lane < stride) {
+            lower[lane] = min(lower[lane], lower[lane + stride]);
+            upper[lane] = max(upper[lane], upper[lane + stride]);
+        }
+    }
+    if (lane == 0u) {
+        bounds[block * 2u] = vec4(lower[0], 0.0);
+        bounds[block * 2u + 1u] = vec4(upper[0], 0.0);
+    }
+}

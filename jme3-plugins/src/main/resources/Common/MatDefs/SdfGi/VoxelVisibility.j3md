@@ -5,6 +5,8 @@ MaterialDef SDFGI cell visibility {
         Vector3 VoxelScroll
         Vector3 VoxelWrap
         Int Level
+        Int FaceOffset
+        Vector3 FineWrap
     }
     Technique {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/VoxelVisibility.comp

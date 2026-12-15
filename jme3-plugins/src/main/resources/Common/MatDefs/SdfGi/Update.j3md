@@ -2,6 +2,7 @@ MaterialDef SDFGI probe update {
     MaterialParameters {
         Boolean NearOnly
         Boolean MeshSurface
+        Boolean VoxelIrradiance
         ShaderStorageBufferObject SdfSurfaces
         Vector3 SurfaceOrigin
         Texture3D SdfField0
@@ -25,7 +26,6 @@ MaterialDef SDFGI probe update {
         Float History
         Int Rays
         Int MaxSteps
-        Int Sequence
         Int Lights
         Int LightVersion
     }
@@ -34,6 +34,7 @@ MaterialDef SDFGI probe update {
         Defines {
             NEAR_ONLY : NearOnly
             MESH_SURFACE : MeshSurface
+            VOXEL_IRRADIANCE : VoxelIrradiance
         }
     }
 }

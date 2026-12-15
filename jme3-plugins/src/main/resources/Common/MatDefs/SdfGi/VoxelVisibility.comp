@@ -8,6 +8,8 @@ layout(rgba8) uniform writeonly image3D m_VoxelAtlas;
 uniform vec3 m_VoxelScroll;
 uniform vec3 m_VoxelWrap;
 uniform int m_Level;
+uniform int m_FaceOffset;
+uniform vec3 m_FineWrap;
 shared uint solids[64];
 
 float traceCorner(ivec3 cell, ivec3 corner, uint face) {
@@ -28,7 +30,17 @@ float traceCorner(ivec3 cell, ivec3 corner, uint face) {
         }
         ivec3 mask = ivec3(lessThanEqual(next, vec3(t + 0.00001)));
         cell += stepDir * mask;
-        if (solids[cell.x + 4 * cell.y + 16 * cell.z] != 0u) {
+        uint solid = solids[cell.x + 4 * cell.y + 16 * cell.z];
+        if (solid != 0u) {
+            // A coarse cell can contain both a wall and its relocated probe.
+            // Keep a weak candidate only at the endpoint, facing the receiver.
+            if (m_Level > 0 && all(equal(cell, corner * 3))) {
+                uint towards = uint(stepDir.x > 0 ? 8 : 1) | uint(stepDir.y > 0 ? 16 : 2)
+                        | uint(stepDir.z > 0 ? 32 : 4);
+                if ((solid & towards) != 0u) {
+                    return -0.125;
+                }
+            }
             return 0.0;
         }
         next += vec3(mask) * stride;
@@ -43,7 +55,16 @@ void main() {
         return;
     }
     ivec3 p = ivec3(gl_GlobalInvocationID);
-    uint face = faces[p.x + 64 * p.y + 4096 * p.z];
+    uint face;
+    if (m_FaceOffset != 0) {
+        ivec3 fine = (p + ivec3(m_FineWrap)) & ivec3(127);
+        ivec3 slot = fine >> 1;
+        int address = slot.x + 64 * slot.y + 4096 * slot.z;
+        int shift = 6 * ((fine.x & 1) + 2 * (fine.y & 1));
+        face = (faces[m_FaceOffset + address * 2 + (fine.z & 1)] >> shift) & 63u;
+    } else {
+        face = faces[p.x + 64 * p.y + 4096 * p.z];
+    }
     solids[gl_LocalInvocationIndex] = face;
     barrier();
     ivec3 physical = (p + ivec3(m_VoxelWrap)) & ivec3(63);
@@ -60,6 +81,15 @@ void main() {
         } else {
             hi[i - 4] = vis;
         }
+    }
+    // Prefer any unobstructed ray. Never accept a crossing through a
+    // middle voxel, even when the eight nominal corners are all occluded.
+    if (any(greaterThan(max(lo, hi), vec4(0.0)))) {
+        lo = max(lo, vec4(0.0));
+        hi = max(hi, vec4(0.0));
+    } else {
+        lo = -lo;
+        hi = -hi;
     }
     // The third slab carries the exact six-bit occupancy for the cell view.
     // Repeat the boundary texels for hardware trilinear filtering on all axes.

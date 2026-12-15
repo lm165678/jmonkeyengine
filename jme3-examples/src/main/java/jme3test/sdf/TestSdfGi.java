@@ -12,6 +12,8 @@ import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
+import com.jme3.post.FilterPostProcessor;
+import com.jme3.post.WorldSettings;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.RenderPath;
 import com.jme3.renderer.queue.RenderQueue;
@@ -49,14 +51,17 @@ import javax.imageio.ImageIO;
  * The Vulkan task loads the same small room baked by the GL task. Press G to
  * toggle, V to cycle debug modes, F to freeze and L to change the light.
  * P switches between Forward and TiledDeferredGPU. T toggles two unbaked
- * 50% alpha receivers. Sphere overlays require the deferred path.
+ * 50% alpha receivers. Both paths support depth-tested probe markers (5-7).
+ * In voxel mode, leave mode 7 active while the moment atlas fills in batches.
  * For isolated timing, pass --bench and optionally --gpu or --window.
  * For an unconfigured project, --project-off measures only one disabled stage.
  * The sdfGiBenchmark task takes -PsdfgiBackend=Vulkan, -PsdfgiWindow=true
  * and -Psdfgi.move=true for a moving camera. Use -Psdfgi.forward=true
  * to measure Forward instead of TiledDeferredGPU. With an SDL GL display,
  * -Psdfgi.phases=true also records final resolve and swap wall times.
- * Screen captures are only performed by --verify. Readback metrics use the
+ * Screen captures are only performed by --verify. With the default fixed
+ * budget the built-in room also compares two live probe views 24 frames
+ * apart before moving the camera or changing the light. Readback metrics use the
  * linear RGB8 channels. Add -PsdfgiWall=true to the sdfGiVulkanSmoke task
  * to check a lit emitter separated from a dark receiver by a thin partition.
  * Verification uses RGBA16F and converts linear values to sRGB before
@@ -64,13 +69,18 @@ import javax.imageio.ImageIO;
  * Use -Psdfgi.hdr=false for the original target. Test runtime fields with
  * {@code gradlew :jme3-examples:sdfGiVulkanSmoke -Psdfgi.width=1600 -Psdfgi.height=900
  * -Psdfgi.gpuDistanceField=true -Psdfgi.voxelOcclusion=true -Psdfgi.cells=true}.
+ * Add -Psdfgi.sharedVoxelization=true to reuse the two near-field voxel grids
+ * for visibility. The default uses separate passes. Run
+ * {@code gradlew :jme3-examples:sdfGiVulkanClipmap} for full-volume comparisons.
  * Add -Psdfgi.surfaceCards=false -Psdfgi.farField=false -Psdfgi.unbaked=true
  * to exercise resident mesh color and emission without any bakes.
  * The width, height, samples and warmup system properties use the sdfgi prefix.
  * Run the GL verification first to write the benchmark room. To load your own
  * baked J3O instead, set sdfgi.assets to the project asset root and sdfgi.model
  * to an asset-relative key. Keep the model's original runtime dependencies on
- * the classpath. Timing excludes scene baking.
+ * the classpath. Timing excludes scene baking. External --verify captures
+ * bypass the imported world's post filters in memory so exposure history
+ * cannot alter the texel comparisons. Benchmarks retain the project filters.
  * <pre>{@code
  * // 第一步：常规项目在 Render/project.properties 写入 sdfgi.enabled=true。
  * // 示例启动时在 GL 上生成小型测试资产，正式场景应提前在 SDK 完成两项烘焙。
@@ -86,6 +96,7 @@ import javax.imageio.ImageIO;
  * live.setFarField(true);
  * live.setAsyncFarField(true);
  * live.setVoxelOcclusion(true);
+ * live.setSharedVoxelization(true); // 默认关闭。两个近景网格共用精细朝向数据，额外占用 4 MiB。
  * live.setSdfShadows(true); // 接收面还要启用 Receive 或 CastAndReceive
  * state.setSettings(live);
  * state.setDebugMode(8); // 显示真实体素格，切换 3 查看可见性
@@ -96,6 +107,8 @@ import javax.imageio.ImageIO;
  * state.setDebugMode(0);
  * // 第四步：渲染线程切换到 Forward，共用当前网格。透明表面按自己的世界位置采样。
  * viewPort.setRenderPath(RenderPath.Forward);
+ * state.setDebugMode(6); // 查看辐照度球，保持探针更新。下一帧或之后恢复模式 0。
+ * state.setDebugMode(0);
  * Material pane = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
  * pane.setFloat("Metallic", 0f);
  * pane.setColor("BaseColor", new ColorRGBA(1f, 1f, 1f, 0.5f));
@@ -149,7 +162,9 @@ public final class TestSdfGi extends SimpleApplication {
     private Node room;
     private Node panels;
     private int[] forwardCoverage;
+    private int[] forwardLit;
     private int[] initialCells;
+    private int[] liveProbes;
 
     private TestSdfGi(String[] args) {
         var flags = Arrays.asList(args);
@@ -243,6 +258,10 @@ public final class TestSdfGi extends SimpleApplication {
             BinaryImporter importer = BinaryImporter.getInstance();
             importer.setAssetManager(assetManager);
             Spatial instance = (Spatial) importer.load(assets.resolve(model).toFile());
+            WorldSettings world = instance.getControl(WorldSettings.class);
+            if (verify && !original && world != null) {
+                world.setPostProcessing(new FilterPostProcessor(assetManager), world.getEditorOptions());
+            }
             room = new Node("External model");
             room.attachChild(instance);
             room.updateGeometricState();
@@ -421,6 +440,7 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setFarField(Boolean.parseBoolean(System.getProperty("sdfgi.farField", "true")));
         settings.setAsyncFarField(Boolean.getBoolean("sdfgi.asyncFarField"));
         settings.setVoxelOcclusion(Boolean.getBoolean("sdfgi.voxelOcclusion"));
+        settings.setSharedVoxelization(Boolean.getBoolean("sdfgi.sharedVoxelization"));
         settings.setSdfShadows(Boolean.getBoolean("sdfgi.sdfShadows"));
         gi = stateManager.getState(SDFGIAppState.class);
         if (gi == null) {
@@ -442,6 +462,15 @@ public final class TestSdfGi extends SimpleApplication {
             switch (frame) {
                 case 4:
                     gi.setEnabled(true);
+                    break;
+                case 132:
+                    if (model == null && gi.getEffectiveSettings().getMaxProbesPerFrame() >= 256
+                            && gi.getEffectiveSettings().getGpuTargetMs() == 0f) {
+                        gi.setDebugMode(6);
+                    }
+                    break;
+                case 160:
+                    gi.setDebugMode(0);
                     break;
                 case 161:
                     if (Boolean.getBoolean("sdfgi.cells")) {
@@ -524,7 +553,20 @@ public final class TestSdfGi extends SimpleApplication {
                         togglePanels();
                         room.setCullHint(Spatial.CullHint.Inherit);
                         viewPort.setBackgroundColor(new ColorRGBA(0.025f, 0.03f, 0.04f, 1));
+                        viewPort.setRenderPath(RenderPath.Forward);
+                        gi.setDebugMode(5);
+                    }
+                    break;
+                case 560:
+                case 563:
+                    if (model == null) {
+                        gi.setDebugMode(frame == 560 ? 6 : 7);
+                    }
+                    break;
+                case 616:
+                    if (model == null) {
                         gi.setDebugMode(0);
+                        viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
                         gi.setFrozen(false);
                     }
                     gi.setEnabled(false);
@@ -728,6 +770,20 @@ public final class TestSdfGi extends SimpleApplication {
             case 3:
                 off = capture("off");
                 break;
+            case 134:
+                if (gi.getDebugMode() == 6) {
+                    liveProbes = capture("live-probes");
+                }
+                break;
+            case 158:
+                if (liveProbes != null) {
+                    int[] next = capture("live-probes-later");
+                    if (gi.isFrozen() || gi.getLastProbeCount() <= 0 || !Arrays.equals(liveProbes, next)) {
+                        throw new AssertionError("Static probe lighting changed or stopped updating");
+                    }
+                    liveProbes = null;
+                }
+                break;
             case 164:
                 on = capture("on");
                 break;
@@ -786,8 +842,11 @@ public final class TestSdfGi extends SimpleApplication {
                 }
                 break;
             case 547:
-                if (model == null && difference(capture("forward"), off) < 0.1) {
-                    throw new AssertionError("Forward dropped the rolling probe field");
+                if (model == null) {
+                    forwardLit = capture("forward");
+                    if (difference(forwardLit, off) < 0.1) {
+                        throw new AssertionError("Forward dropped the rolling probe field");
+                    }
                 }
                 break;
             case 550:
@@ -820,6 +879,16 @@ public final class TestSdfGi extends SimpleApplication {
                 }
                 break;
             case 559:
+            case 562:
+            case 615:
+                if (model == null) {
+                    String label = frame == 559 ? "positions" : frame == 562 ? "irradiance" : "moments";
+                    if (difference(capture("forward-" + label), forwardLit) < 0.1) {
+                        throw new AssertionError("Missing Forward probe overlay: " + label);
+                    }
+                }
+                break;
+            case 618:
                 int[] disabled = capture("disabled");
                 if (!Arrays.equals(disabled, off) || viewPort.getSdfGiLighting() != null) {
                     throw new AssertionError("SDFGI remained active after disabling");

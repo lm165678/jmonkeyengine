@@ -8,6 +8,8 @@ MaterialDef Local jump flood field {
         ShaderStorageBufferObject TriangleIds
         Int Stride
         Vector3 GridWrap
+        Vector3 RetainedBegin
+        Vector3 RetainedEnd
     }
     Technique {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/Distance.comp

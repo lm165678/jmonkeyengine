@@ -18,9 +18,44 @@ layout(r32f) uniform writeonly image3D m_Distance;
 uniform float m_CellSize;
 uniform int m_Stride;
 uniform vec3 m_GridWrap;
+uniform vec3 m_RetainedBegin;
+uniform vec3 m_RetainedEnd;
+
+int ringAddress(ivec3 cell) {
+    ivec3 slot = (cell + ivec3(m_GridWrap)) & ivec3(63);
+    return slot.x + 64 * slot.y + 4096 * slot.z;
+}
+
+// Skip the fully retained interior. The X strips are full height/depth,
+// the Y strips cover the remaining X interval, and Z covers its rectangle.
+ivec3 jumpCell() {
+    if (gl_NumWorkGroups.y != 1u) {
+        return ivec3(gl_GlobalInvocationID);
+    }
+    ivec3 begin = ivec3(m_RetainedBegin);
+    ivec3 size = ivec3(m_RetainedEnd) - begin;
+    int group = int(gl_WorkGroupID.x);
+    int nx = (16 - size.x) * 256;
+    int ny = (16 - size.y) * size.x * 16;
+    ivec3 block;
+    if (group < nx) {
+        int x = group >> 8;
+        block = ivec3(x < begin.x ? x : x + size.x, group & 15, (group >> 4) & 15);
+    } else if (group < nx + ny) {
+        group -= nx;
+        int y = (group >> 4) / size.x;
+        block = ivec3(begin.x + (group >> 4) % size.x, y < begin.y ? y : y + size.y, group & 15);
+    } else {
+        group -= nx + ny;
+        int z = group / (size.x * size.y);
+        block = ivec3(begin.x + group % size.x, begin.y + (group / size.x) % size.y,
+                z < begin.z ? z : z + size.z);
+    }
+    return block * 4 + ivec3(gl_LocalInvocationID);
+}
 
 void main() {
-    ivec3 p = ivec3(gl_GlobalInvocationID);
+    ivec3 p = jumpCell();
     int index = p.x + 64 * p.y + 4096 * p.z;
     uint nearest = 0u;
     int best = 49 * 64;
@@ -32,10 +67,11 @@ void main() {
                     continue;
                 }
                 int addr = q.x + 64 * q.y + 4096 * q.z;
-                uint seed = src[addr];
+                int source = m_Stride == 4 ? ringAddress(q) : addr;
+                uint seed = src[source];
 #ifdef STORE_SURFACE
                 if (m_Stride == 4) {
-                    seed |= ids[addr + 262144];
+                    seed |= ids[source + 262144];
                 }
 #endif
                 if (seed == 0u) {
@@ -67,8 +103,9 @@ void main() {
         vec4 result = vec4(distanceCells * m_CellSize, 0.0, 0.0, 0.0);
 #ifdef STORE_SURFACE
         if (nearest != 0u) {
-            result.g = float(ids[nearest - 1u]);
-            result.b = float(ids[nearest - 1u + 262144u]);
+            int source = ringAddress((ivec3(int(nearest) - 1) >> ivec3(0, 6, 12)) & ivec3(63));
+            result.g = float(ids[source]);
+            result.b = float(ids[source + 262144]);
         }
 #endif
         imageStore(m_Distance, (p + ivec3(m_GridWrap)) & ivec3(63), result);

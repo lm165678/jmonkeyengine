@@ -28,6 +28,8 @@ import java.util.logging.Logger;
  * settings.setFarField(true);
  * settings.setAsyncFarField(true);
  * settings.setVoxelOcclusion(true);
+ * // 可选：距离场与可见性共享体素化，设回 false 可独立生成两者。
+ * settings.setSharedVoxelization(true);
  * settings.setSdfShadows(false);
  * // 第二步：保留原有渲染配置，写入 sdfgi.enabled、sdfgi.baseProbeSpacing 等键。
  * Properties project = new Properties();
@@ -43,6 +45,7 @@ public final class SDFGISettings {
     private boolean enabled;
     private boolean halfResolution;
     private boolean voxelOcclusion;
+    private boolean sharedVoxelization;
     private boolean gpuDistanceField;
     private boolean asyncFarField;
     private boolean farField = true;
@@ -67,6 +70,7 @@ public final class SDFGISettings {
         enabled = source.enabled;
         halfResolution = source.halfResolution;
         voxelOcclusion = source.voxelOcclusion;
+        sharedVoxelization = source.sharedVoxelization;
         gpuDistanceField = source.gpuDistanceField;
         asyncFarField = source.asyncFarField;
         farField = source.farField;
@@ -122,6 +126,7 @@ public final class SDFGISettings {
         }
         settings.setHalfResolution(Boolean.parseBoolean(half));
         settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion"));
+        settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
         settings.setFarField(readSwitch(project, "sdfgi.farField", true));
         settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", true));
         settings.setGpuDistanceField(readSwitch(project, "sdfgi.gpuDistanceField"));
@@ -166,6 +171,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.enabled", String.valueOf(enabled));
         project.setProperty("sdfgi.halfResolution", String.valueOf(halfResolution));
         project.setProperty("sdfgi.voxelOcclusion", String.valueOf(voxelOcclusion));
+        project.setProperty("sdfgi.sharedVoxelization", String.valueOf(sharedVoxelization));
         project.setProperty("sdfgi.farField", String.valueOf(farField));
         project.setProperty("sdfgi.surfaceCards", String.valueOf(surfaceCards));
         project.setProperty("sdfgi.gpuDistanceField", String.valueOf(gpuDistanceField));
@@ -208,6 +214,27 @@ public final class SDFGISettings {
      */
     public void setVoxelOcclusion(boolean value) {
         voxelOcclusion = value;
+    }
+
+    /** @return the shared voxelization request, retained even when a prerequisite is off */
+    public boolean isSharedVoxelization() {
+        return sharedVoxelization;
+    }
+
+    /**
+     * Requests shared voxelization of near distances and visibility. Defaults
+     * to false. Only applies with GPU near fields and voxel occlusion enabled.
+     * The choice of surface cards or mesh materials remains independent.
+     * See {@link SDFGIAppState#setSharedVoxelization(boolean)} for live switching.
+     *
+     * @param value true to request sharing, false to use independent passes
+     */
+    public void setSharedVoxelization(boolean value) {
+        sharedVoxelization = value;
+    }
+
+    boolean useSharedVoxelization() {
+        return sharedVoxelization && gpuDistanceField && voxelOcclusion;
     }
 
     /** @return the requested gpuDistanceField switch, false by default */

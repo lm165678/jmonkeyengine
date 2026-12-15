@@ -1,6 +1,9 @@
 package com.jme3.scene.plugins.sdf;
 
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.renderer.ViewPort;
+import com.jme3.scene.Node;
 import java.nio.FloatBuffer;
 import java.util.BitSet;
 import java.util.Properties;
@@ -22,12 +25,14 @@ public class SdfGiGridTest {
         assertFalse(source.isAsyncFarField());
         assertFalse(source.isGpuDistanceField());
         assertFalse(source.isVoxelOcclusion());
+        assertFalse(source.isSharedVoxelization());
         assertFalse(source.isSdfShadows());
         source.setFarField(false);
         source.setSurfaceCards(false);
         source.setAsyncFarField(true);
         source.setGpuDistanceField(true);
         source.setVoxelOcclusion(true);
+        source.setSharedVoxelization(true);
         source.setSdfShadows(true);
         assertEquals(1f, source.getBaseProbeSpacing(), 0f);
         source.setEnabled(true);
@@ -47,9 +52,11 @@ public class SdfGiGridTest {
         assertTrue(copy.isAsyncFarField());
         assertTrue(copy.isGpuDistanceField());
         assertTrue(copy.isVoxelOcclusion());
+        assertTrue(copy.isSharedVoxelization());
+        assertTrue(copy.useSharedVoxelization());
         assertTrue(copy.isSdfShadows());
         for (String key : new String[]{"farField", "surfaceCards", "gpuDistanceField", "asyncFarField",
-                "voxelOcclusion", "sdfShadows"}) {
+                "voxelOcclusion", "sharedVoxelization", "sdfShadows"}) {
             Properties invalid = new Properties(p);
             invalid.setProperty("sdfgi." + key, "on");
             assertThrows(IllegalArgumentException.class, () -> SDFGISettings.fromProperties(invalid));
@@ -64,6 +71,45 @@ public class SdfGiGridTest {
         assertThrows(IllegalArgumentException.class, () -> copy.setMaxProbesPerFrame(4097));
         assertThrows(IllegalArgumentException.class, () -> copy.setMaxTraceSteps(0));
         assertThrows(IllegalArgumentException.class, () -> copy.setRaysPerProbe(129));
+    }
+
+    @Test
+    public void sharedVoxelizationFollowsPrerequisitesAndRestoresWithoutEnablingTheView() {
+        SDFGISettings options = new SDFGISettings();
+        options.setEnabled(true);
+        options.setVoxelOcclusion(true);
+        options.setSharedVoxelization(true);
+        assertFalse(options.useSharedVoxelization());
+        options.setGpuDistanceField(true);
+        assertTrue(options.useSharedVoxelization());
+        options.setSurfaceCards(false);
+        assertTrue(options.useSharedVoxelization());
+        options.setSurfaceCards(true);
+        SDFGIAppState state = new SDFGIAppState(new Node(), new ViewPort("test", new Camera(1, 1)), options);
+        state.setEnabled(false);
+        state.setVoxelOcclusion(false);
+        assertFalse(state.getEffectiveSettings().useSharedVoxelization());
+        assertTrue(state.getEffectiveSettings().isSharedVoxelization());
+        state.setVoxelOcclusion(true);
+        assertTrue(state.getEffectiveSettings().useSharedVoxelization());
+        state.setSharedVoxelization(false);
+        assertFalse(state.getEffectiveSettings().useSharedVoxelization());
+        assertFalse(state.isEnabled());
+        state.clearOverrides();
+        assertTrue(state.isEnabled());
+        assertTrue(state.getEffectiveSettings().useSharedVoxelization());
+    }
+
+    @Test
+    public void reuseRequiresMatchingAbsoluteAndRelativeRingSlots() {
+        Vector3f a = new Vector3f(524288.125f, 0, 0);
+        Vector3f b = new Vector3f(524288.75f, 0, 0);
+        assertEquals(64 * 64 * 64, SdfGiVoxels.changedCells(SdfGiVoxels.scroll(a, b, 0.075f, 8)));
+        assertEquals(64 * 64 * 64, SdfGiVoxels.changedCells(SdfGiVoxels.scroll(b, a, 0.075f, 8)));
+        assertFalse(SdfGiVoxels.containsVisibility(a, b, 0.075f));
+        Vector3f step = new Vector3f(-0.6f, 0, 0);
+        assertEquals(8 * 64 * 64, SdfGiVoxels.changedCells(SdfGiVoxels.scroll(Vector3f.ZERO, step, 0.075f, 8)));
+        assertTrue(SdfGiVoxels.containsVisibility(step, Vector3f.ZERO, 0.075f));
     }
 
     @Test
@@ -84,6 +130,26 @@ public class SdfGiGridTest {
         assertTrue(grid.move(new Vector3f(8192f, 0, -8192f)));
         assertEquals(12288, verify(grid, 1));
         assertEquals(1, grid.size());
+    }
+
+    @Test
+    public void streamedPagesReplaceProvisionalHistoryOnTheNextVisitOnly() {
+        SdfGiGrid grid = new SdfGiGrid(1, 1f);
+        grid.move(Vector3f.ZERO);
+        verify(grid, 4096);
+        grid.discardProvisionalHistory();
+        assertEquals(4096, grid.size());
+        BitSet replaced = new BitSet();
+        for (int batch = 0; batch < 4; batch++) {
+            assertEquals(2048, verify(grid, 2048));
+            for (int i = 0; i < 2048; i++) {
+                int flags = (int) data.get(4 * i + 3);
+                int slot = flags & 4095;
+                assertEquals(!replaced.get(slot), flags >= SdfGiGrid.FRESH);
+                replaced.set(slot);
+            }
+        }
+        assertEquals(4096, replaced.cardinality());
     }
 
     @Test

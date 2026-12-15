@@ -78,6 +78,7 @@ public final class SdfGiScene implements AutoCloseable {
     final Texture[] active = new Texture[3];
     private boolean nearOnly;
     private boolean meshSurface;
+    private boolean newSurfaceData;
     private SdfGiVoxels gpu;
     private long instanceRevision = -1;
     private long cardRevision = -1;
@@ -156,6 +157,7 @@ public final class SdfGiScene implements AutoCloseable {
             grids[2].set(grids[1]);
         }
         bytes = fields.getUploadedBytes() + (voxels == null ? 0 : voxels.uploaded);
+        newSurfaceData = false;
         if (meshSurface && nearOnly) {
             instanceRevision = fields.instanceRevision();
             return;
@@ -174,7 +176,9 @@ public final class SdfGiScene implements AutoCloseable {
             nearby.sort(Comparator.comparingDouble(model -> model.getWorldBound() == null
                     ? model.getWorldTranslation().distance(camera) : model.getWorldBound().distanceToEdge(camera)));
         }
-        bytes += local.update(renderer, nearby);
+        long localBytes = local.update(renderer, nearby);
+        newSurfaceData = localBytes != 0 || cards.getUploadedCardCount() != 0 || cards.getEvictedCardCount() != 0;
+        bytes += localBytes;
         bytes += table.rebuild(nearby, cards, local, outer, grids[2].w);
         instanceRevision = fields.instanceRevision();
         cardRevision = cards.instanceRevision();
@@ -225,6 +229,10 @@ public final class SdfGiScene implements AutoCloseable {
         return fields.wasReplaced();
     }
 
+    boolean hasNewSurfaceData() {
+        return newSurfaceData;
+    }
+
     void prepareFrozen(SdfGiVoxels voxels, Spatial root, Vector3f eye) {
         voxels.prepare(fields, root, eye);
     }
@@ -235,6 +243,7 @@ public final class SdfGiScene implements AutoCloseable {
 
     String sources() {
         return (gpu == null ? "CPU/cards" : meshSurface ? "GPU/mesh" : "GPU/cards")
+                + (gpu != null && gpu.sharedActive() ? " shared voxels" : "")
                 + (nearOnly ? " near only" : " + CPU/cards far") + (fields.farPending() ? " (pending)" : "");
     }
 
@@ -262,9 +271,9 @@ public final class SdfGiScene implements AutoCloseable {
         return bytes;
     }
 
-    /** @return coarse SDF samples recomputed during the last update */
+    /** @return CPU samples composed plus GPU seed cells rasterized during the last update */
     public int getUpdatedVoxelCount() {
-        return fields.getUpdatedVoxelCount() + (gpu == null ? 0 : gpu.rebuilt * 64 * 64 * 64);
+        return fields.getUpdatedVoxelCount() + (gpu == null ? 0 : gpu.rasterCells);
     }
 
     private void retire(Texture texture) {

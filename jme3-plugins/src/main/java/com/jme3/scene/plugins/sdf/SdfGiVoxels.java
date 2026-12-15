@@ -29,6 +29,7 @@ import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 
 /** Render-thread mesh snapshot and shared 64^3 raster scratch. No readbacks. */
@@ -47,6 +48,12 @@ final class SdfGiVoxels implements AutoCloseable {
     private final BufferObject faces = new BufferObject();
     private final BufferObject scratch = new BufferObject();
     private final BufferObject temporary = new BufferObject();
+    // The jump passes must never overwrite the unpropagated ring of seeds.
+    private final BufferObject[] seeds = new BufferObject[2];
+    private final SdfGiTriangleBlocks blocks;
+    private final boolean shared;
+    private boolean planesReady;
+    int rasterCells;
     private final TextureImage[] distances = new TextureImage[2];
     private final Vector3f[] minima = new Vector3f[2];
     private final Vector3f[] history;
@@ -63,7 +70,6 @@ final class SdfGiVoxels implements AutoCloseable {
     private long[] colors = new long[0];
     private int count;
     long uploaded;
-    int rebuilt;
     String reason = "";
 
     SdfGiVoxels(AssetManager assets, RenderManager manager, SDFGISettings options) {
@@ -72,6 +78,8 @@ final class SdfGiVoxels implements AutoCloseable {
         renderer = manager.getRenderer();
         history = new Vector3f[options.getProbeCascades()];
         attributes = options.isGpuDistanceField() && !options.isSurfaceCards();
+        shared = options.useSharedVoxelization();
+        blocks = new SdfGiTriangleBlocks(assets, manager);
         raster = new Material(assets, PATH + "Voxelize.j3md");
         faces.initializeEmpty(attributes ? 2 * BYTES : BYTES);
         raster.setShaderStorageBufferObject("VoxelFaces", faces);
@@ -182,6 +190,7 @@ final class SdfGiVoxels implements AutoCloseable {
         int bytes = count * 48;
         if (attributes && surfaces.getDataSize() < count * 32) {
             surfaces.initializeEmpty(count * 32);
+            surfaces.setUpdateNeeded();
             raster.setShaderStorageBufferObject("SurfaceRecords", surfaces);
         }
         if (triangles.getDataSize() < bytes) {
@@ -192,6 +201,9 @@ final class SdfGiVoxels implements AutoCloseable {
             copyMesh(geometry, destination);
         }
         triangles.setUpdateNeeded();
+        blocks.update(triangles, count);
+        raster.setShaderStorageBufferObject("TriangleBounds", blocks.bounds());
+        planesReady = false;
         uploaded = triangles.getData().capacity();
         return true;
     }
@@ -225,7 +237,7 @@ final class SdfGiVoxels implements AutoCloseable {
 
     boolean prepare(GlobalDistanceField fields, Spatial root, Vector3f eye) {
         uploaded = 0;
-        rebuilt = 0;
+        rasterCells = 0;
         Iterable<Spatial> sources;
         if (attributes) {
             float cell = fields.getCellSize(1);
@@ -235,12 +247,18 @@ final class SdfGiVoxels implements AutoCloseable {
                 meshIndex.synchronize();
             }
             // The extra margin keeps the snapshot valid over small camera scrolls.
-            if (meshIndex.getVisitedNodeCount() == 0 && center.distanceSquared(eye) < 64 * cell * cell
-                    && !colorsChanged()) {
+            boolean stable = meshIndex.getVisitedNodeCount() == 0 && !colorsChanged();
+            if (stable && center.distanceSquared(eye) < 64 * cell * cell) {
                 return count > 0;
             }
             center.set(eye);
-            sources = meshIndex.query(eye, 72 * cell);
+            List<Spatial> selected = meshIndex.query(eye, 72 * cell);
+            selected.removeIf(spatial -> spatial.getQueueBucket() != RenderQueue.Bucket.Opaque);
+            // Preserve seed IDs across a query refresh only for the same ordered meshes.
+            if (stable && count > 0 && resident.equals(selected)) {
+                return true;
+            }
+            sources = selected;
         } else {
             // Keep meshless streamed proxies in the far CPU field. Only a
             // proxy overlapping the rolling near window needs CPU fallback.
@@ -273,11 +291,26 @@ final class SdfGiVoxels implements AutoCloseable {
         return resident.size();
     }
 
-    private void rasterize(Vector3f origin, float step, Vector3f scroll, boolean distanceField) {
+    boolean sharedActive() {
+        return shared && minima[0] != null && history[0] != null;
+    }
+
+    BufferObject seeds(int level) {
+        return seeds[level];
+    }
+
+    private void rasterize(Vector3f origin, float step, Vector3f scroll, int level, Vector3f ring) {
+        boolean distanceField = level >= 0;
+        boolean writePlanes = distanceField && attributes && !planesReady;
+        raster.setShaderStorageBufferObject("VoxelFaces", distanceField ? seeds[level] : faces);
+        raster.setVector3("SeedWrap", ring);
+        raster.setBoolean("WritePlanes", writePlanes);
+        raster.setBoolean("SharedCells", distanceField && shared);
         raster.setVector4("VoxelGrid", new Vector4f(origin.x, origin.y, origin.z, 1f / step));
         raster.setVector3("VoxelScroll", scroll);
-        if (distanceField && attributes) {
+        if (writePlanes) {
             surfaceOrigin.set(origin);
+            planesReady = true;
         }
         raster.setBoolean("StoreSurface", distanceField && attributes);
         raster.setBoolean("DistanceSeeds", distanceField && !attributes);
@@ -307,39 +340,105 @@ final class SdfGiVoxels implements AutoCloseable {
         if (previous != null && previous.x == x && previous.y == y && previous.z == z) {
             return (Texture3D) distances[level].getTexture();
         }
+        Vector3f min = new Vector3f(x, y, z);
+        Vector3f scroll = scroll(previous, min, cell, 8);
+        Vector3f ring = wrap(min, cell);
+        if (seeds[level] == null) {
+            seeds[level] = new BufferObject();
+            // The optional high-resolution layer packs 8 six-bit faces in two words.
+            int words = (attributes ? 2 : 1) + (shared ? 2 : 0);
+            seeds[level].initializeEmpty(BYTES * words);
+        }
         if (jump == null) {
             jump = new Material(assets, PATH + "Distance.j3md");
             jump.setBoolean("StoreSurface", attributes);
             scratch.initializeEmpty(BYTES);
-            if (attributes) {
-                temporary.initializeEmpty(BYTES);
-                jump.setShaderStorageBufferObject("TriangleIds", faces);
-            }
+            temporary.initializeEmpty(BYTES);
         }
         if (distances[level] == null) {
             distances[level] = volume(attributes ? Image.Format.RGBA32F : Image.Format.R32F,
                     64, 64, 64, Texture.WrapMode.Repeat);
         }
         TextureImage target = distances[level];
-        Vector3f min = new Vector3f(x, y, z);
         float shift = 0.5f * cell;
-        rasterize(min.subtract(shift, shift, shift), cell, ALL, true);
-        jump.setVector3("GridWrap", wrap(min, cell));
+        rasterize(min.subtract(shift, shift, shift), cell, scroll, level, ring);
+        rasterCells += changedCells(scroll);
+        if (attributes) {
+            jump.setShaderStorageBufferObject("TriangleIds", seeds[level]);
+        }
+        jump.setVector3("GridWrap", ring);
         jump.setFloat("CellSize", cell);
         jump.setParam("Distance", VarType.Image3D, target);
-        BufferObject middle = attributes ? temporary : faces;
         for (int stride = 4; stride > 0; stride >>= 1) {
-            jump.setShaderStorageBufferObject("SourceCells", stride == 4 ? faces : stride == 2 ? scratch : middle);
-            jump.setShaderStorageBufferObject("TargetCells", stride == 2 ? middle : scratch);
+            jump.setShaderStorageBufferObject("SourceCells", stride == 4 ? seeds[level] : stride == 2 ? scratch : temporary);
+            jump.setShaderStorageBufferObject("TargetCells", stride == 2 ? temporary : scratch);
             jump.setInt("Stride", stride);
             target.setUpdateNeeded();
-            jump.dispatchCompute(manager, 16, 16, 16);
+            dispatchJump(scroll, stride);
             renderer.resourceBarrier(stride == 1 ? RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE
                     : RGIBarrier.STORAGE_BUFFER);
         }
         minima[level] = min;
-        rebuilt++;
         return (Texture3D) target.getTexture();
+    }
+
+    // A scroll expresses new logical coordinates in the preceding window.
+    // Never wrap a teleport into a small translation.
+    static Vector3f scroll(Vector3f previous, Vector3f origin, float cell, int quantum) {
+        if (previous == null) {
+            return ALL;
+        }
+        Vector3f delta = origin.subtract(previous).divideLocal(cell);
+        for (int axis = 0; axis < 3; axis++) {
+            int move = Math.round(delta.get(axis));
+            // At large coordinates subtracting first can select a different
+            // ring slot from the two absolute addresses used by the shaders.
+            int oldCell = Math.round(previous.get(axis) / cell);
+            int newCell = Math.round(origin.get(axis) / cell);
+            if (move <= -64 || move >= 64 || move % quantum != 0
+                    || (long) newCell - oldCell != move
+                    || (move == 0 && previous.get(axis) != origin.get(axis))) {
+                return ALL;
+            }
+            delta.set(axis, move);
+        }
+        return delta;
+    }
+
+    static int changedCells(Vector3f scroll) {
+        int overlap = 1;
+        for (int axis = 0; axis < 3; axis++) {
+            overlap *= 64 - Math.abs((int) scroll.get(axis));
+        }
+        return 64 * 64 * 64 - overlap;
+    }
+
+    private void dispatchJump(Vector3f scroll, int stride) {
+        // The output depends on at most 4+2+1 cells in either direction.
+        // Scratch must additionally cover every read of the following passes.
+        // Round the final seven-cell halo to two full workgroups before
+        // expanding it by 1 and 3 for the intermediate reads.
+        int halo = 8 + stride - 1;
+        Vector3f first = new Vector3f();
+        Vector3f end = new Vector3f(16, 16, 16);
+        int retained = 1;
+        for (int axis = 0; axis < 3; axis++) {
+            int move = (int) scroll.get(axis);
+            if (move != 0) {
+                first.set(axis, (Math.max(0, -move) + halo + 3) / 4);
+                end.set(axis, (64 - Math.max(0, move) - halo) / 4);
+            }
+            retained *= Math.max(0, (int) (end.get(axis) - first.get(axis)));
+        }
+        // Unroll the six disjoint faces of the shell into a single dispatch.
+        // On a teleport the shader uses ordinary 3D workgroup coordinates.
+        jump.setVector3("RetainedBegin", first);
+        jump.setVector3("RetainedEnd", end);
+        if (retained == 0) {
+            jump.dispatchCompute(manager, 16, 16, 16);
+        } else {
+            jump.dispatchCompute(manager, 4096 - retained, 1, 1);
+        }
     }
 
     void bindSurface(Material update) {
@@ -363,11 +462,18 @@ final class SdfGiVoxels implements AutoCloseable {
                 continue;
             }
             float step = spacing * (1 << i) * 0.25f;
-            Vector3f scroll = history[i] == null ? ALL : origin.subtract(history[i]).divideLocal(step);
-            if (scroll != ALL) {
-                scroll.set(Math.round(scroll.x), Math.round(scroll.y), Math.round(scroll.z));
+            Vector3f scroll = scroll(history[i], origin, step, 4);
+            boolean useSeeds = shared && i < seeds.length && minima[i] != null
+                    && containsVisibility(minima[i], origin, step);
+            if (useSeeds) {
+                // A distance sample at integer grid coordinates owns the two
+                // half-sized voxels on either side of its center.
+                visibility.setVector3("FineWrap", fineWrap(origin, step));
+            } else {
+                rasterize(origin, step, scroll, -1, Vector3f.ZERO);
             }
-            rasterize(origin, step, scroll, false);
+            visibility.setInt("FaceOffset", useSeeds ? (attributes ? 524288 : 262144) : 0);
+            visibility.setShaderStorageBufferObject("VoxelFaces", useSeeds ? seeds[i] : faces);
             atlas.setUpdateNeeded();
             visibility.setVector3("VoxelWrap", wrap(origin, step));
             visibility.setVector3("VoxelScroll", scroll);
@@ -376,6 +482,23 @@ final class SdfGiVoxels implements AutoCloseable {
             renderer.resourceBarrier(RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE | RGIBarrier.STORAGE_BUFFER);
             history[i] = origin.clone();
         }
+    }
+
+    static boolean containsVisibility(Vector3f minimum, Vector3f origin, float step) {
+        for (int axis = 0; axis < 3; axis++) {
+            int base = Math.round((origin.get(axis) - minimum.get(axis)) / step) + 1;
+            int coarse = Math.round(minimum.get(axis) / (step * 2));
+            int fine = Math.round(origin.get(axis) / step);
+            if (base < 0 || base > 64 || fine - 2L * coarse + 1 != base) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Vector3f fineWrap(Vector3f origin, float step) {
+        return new Vector3f((Math.round(origin.x / step) + 1) & 127,
+                (Math.round(origin.y / step) + 1) & 127, (Math.round(origin.z / step) + 1) & 127);
     }
 
     Texture3D atlas() {
@@ -421,6 +544,12 @@ final class SdfGiVoxels implements AutoCloseable {
     public void close() {
         if (meshIndex != null) {
             meshIndex.close();
+        }
+        blocks.close();
+        for (BufferObject buffer : seeds) {
+            if (buffer != null) {
+                dispose(buffer);
+            }
         }
         dispose(triangles);
         dispose(surfaces);

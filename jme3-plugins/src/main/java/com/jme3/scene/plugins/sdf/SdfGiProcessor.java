@@ -12,6 +12,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.post.SceneProcessor;
 import com.jme3.profile.AppProfiler;
 import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.RenderPath;
 import com.jme3.renderer.Renderer;
 import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.deferred.SdfGiLighting;
@@ -52,7 +53,9 @@ final class SdfGiProcessor implements SceneProcessor {
     private SdfGiVoxels voxels;
     private SdfGiStream stream;
     private String streamFailure;
-    private Material compute;
+    private Material momentUpdate;
+    private Material voxelUpdate;
+    private int frozenCursor;
     private BufferObject jobs;
     private BufferObject scrollJobs;
     private SdfGiGrid grid;
@@ -61,7 +64,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private int lightHash;
     private int lightVersion;
     private int responsive;
-    private int sequence;
+    private SdfGiProbeOverlay overlay;
     private int publishedMode;
     private float publishedGain;
     private float publishedBias;
@@ -82,24 +85,42 @@ final class SdfGiProcessor implements SceneProcessor {
         manager = rm;
     }
 
-    private void texture(String name, int side, int index) {
+    private void texture(int side, int index) {
         Texture2D atlas = new Texture2D(side, side * grid.origins.length, Image.Format.RGBA16F);
         atlas.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
         atlas.setMagFilter(Texture.MagFilter.Bilinear);
         atlas.setWrap(Texture.WrapMode.EdgeClamp);
         images[index] = new TextureImage(atlas, TextureImage.Access.ReadWrite);
-        compute.setParam(name, VarType.Image2D, images[index]);
+    }
+
+    // Keep storage images before scene samplers in both variants. A voxel
+    // update does not allocate or bind the distance-moment atlas on the GPU.
+    private Material updateMaterial(boolean voxel) {
+        Material compute = voxel ? voxelUpdate : momentUpdate;
+        if (compute == null) {
+            compute = new Material(assets, "Common/MatDefs/SdfGi/Update.j3md");
+            compute.setBoolean("VoxelIrradiance", voxel);
+            compute.setFloat("BaseSpacing", state.settings().getBaseProbeSpacing());
+            compute.setParam("ProbeIrradiance", VarType.Image2D, images[0]);
+            if (voxel) {
+                voxelUpdate = compute;
+            } else {
+                compute.setParam("ProbeMoments", VarType.Image2D, images[1]);
+                momentUpdate = compute;
+            }
+            compute.setParam("ProbeMeta", VarType.Image2D, images[2]);
+        }
+        return compute;
     }
 
     private void allocate(SDFGISettings options) {
         int levels = options.getProbeCascades();
         float spacing = options.getBaseProbeSpacing();
         grid = new SdfGiGrid(levels, spacing);
-        compute = new Material(assets, "Common/MatDefs/SdfGi/Update.j3md");
-        compute.setFloat("BaseSpacing", spacing);
-        texture("ProbeIrradiance", 512, 0);
-        texture("ProbeMoments", 512, 1);
-        texture("ProbeMeta", 64, 2);
+        texture(512, 0);
+        texture(512, 1);
+        texture(64, 2);
+        frozenCursor = levels * SdfGiGrid.COUNT;
         scene = new SdfGiScene(spacing * 0.5f, 1024);
         boolean onlyMesh = options.isGpuDistanceField() && !options.isSurfaceCards() && !options.isFarField();
         if (!onlyMesh && !options.getWorldIndex().isEmpty()) {
@@ -115,7 +136,6 @@ final class SdfGiProcessor implements SceneProcessor {
         jobs = new BufferObject();
         scrollJobs = new BufferObject();
         scrollJobs.initializeEmpty((LIGHT_FLOATS + levels * SdfGiGrid.COUNT * 4) * Float.BYTES);
-        sequence = 0;
     }
 
     private void collect(Light light) {
@@ -200,6 +220,17 @@ final class SdfGiProcessor implements SceneProcessor {
                 scene.prepareFrozen(voxels, root, view.getCamera().getLocation());
                 voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
             }
+            if (visibility() == null && frozenCursor < grid.origins.length * SdfGiGrid.COUNT) {
+                // A frozen field has no scheduled probes. Reconstruct only
+                // missing distances, leaving radiance and relocation intact.
+                Renderer renderer = manager.getRenderer();
+                int count = budget.begin(renderer, opts);
+                try {
+                    dispatchProbes(opts, renderer, count, false, true);
+                } finally {
+                    budget.end(renderer);
+                }
+            }
             publish(false);
             return;
         }
@@ -232,6 +263,9 @@ final class SdfGiProcessor implements SceneProcessor {
         // Discard the old indirect light even if there was no intervening empty frame.
         if (scene.wasReplaced()) {
             grid.reset();
+        } else if (scene.hasNewSurfaceData()) {
+            // Earlier hits may have sampled incomplete card or local SDF pages.
+            grid.discardProvisionalHistory();
         }
         lightCount = 0;
         lightData[SKY_START + 3] = 0f;
@@ -256,6 +290,20 @@ final class SdfGiProcessor implements SceneProcessor {
         if (opts.isVoxelOcclusion() || state.getDebugMode() == 8) {
             voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
         }
+        dispatchProbes(opts, renderer, count, moved, false);
+        publish(moved);
+    }
+
+    private Texture3D visibility() {
+        if (!state.settings().isVoxelOcclusion() || state.getDebugMode() == 7 || voxels == null) {
+            return null;
+        }
+        return voxels.atlas();
+    }
+
+    private void dispatchProbes(SDFGISettings opts, Renderer renderer, int count, boolean moved, boolean frozen) {
+        boolean voxel = visibility() != null;
+        Material compute = updateMaterial(voxel);
         BufferObject buffer = moved ? scrollJobs : jobs;
         int required = (LIGHT_FLOATS + count * 4) * Float.BYTES;
         if (buffer.getDataSize() < required) {
@@ -263,7 +311,16 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         FloatBuffer destination = buffer.getData().asFloatBuffer();
         destination.put(lightData);
-        int groups = grid.prepare(destination, count);
+        int groups;
+        if (frozen) {
+            groups = prepareFrozen(destination, grid.origins, opts.getBaseProbeSpacing(), frozenCursor, count);
+            frozenCursor += groups;
+        } else {
+            if (voxel || (moved && frozenCursor < grid.origins.length * SdfGiGrid.COUNT)) {
+                frozenCursor = 0;
+            }
+            groups = grid.prepare(destination, count);
+        }
         buffer.setUpdateNeeded();
         scene.bind(compute);
         compute.setShaderStorageBufferObject("SdfJobs", buffer);
@@ -271,21 +328,41 @@ final class SdfGiProcessor implements SceneProcessor {
         compute.setInt("MaxSteps", opts.getMaxTraceSteps());
         compute.setInt("Lights", lightCount);
         compute.setInt("LightVersion", lightVersion);
-        compute.setInt("Sequence", sequence++ & 65535);
         compute.setFloat("History", responsive > 0 ? Math.min(0.25f, opts.getHysteresis()) : opts.getHysteresis());
-        responsive = Math.max(0, responsive - count);
-        for (TextureImage image : images) {
-            image.setUpdateNeeded();
+        if (!frozen) {
+            responsive = Math.max(0, responsive - count);
+            images[0].setUpdateNeeded();
         }
+        if (!voxel) {
+            images[1].setUpdateNeeded();
+        }
+        images[2].setUpdateNeeded();
         compute.dispatchCompute(manager, groups, 1, 1);
         renderer.resourceBarrier(RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE);
-        lastCount = count;
-        publish(moved);
+        lastCount = frozen ? groups : count;
+    }
+
+    // One bounded sweep of the existing grid. Bit 16 asks the shader to skip
+    // invalid slots and up-to-date moments without advancing the live queue.
+    static int prepareFrozen(FloatBuffer queue, Vector3f[] origins, float spacing, int first, int count) {
+        int end = Math.min(first + count, origins.length * SdfGiGrid.COUNT);
+        for (int i = first; i < end; i++) {
+            int level = i / SdfGiGrid.COUNT;
+            int cell = (i * 1583 + SdfGiGrid.slot(8, 8, 8)) & (SdfGiGrid.COUNT - 1);
+            float step = spacing * (1 << level);
+            Vector3f min = origins[level];
+            int x = Math.round(min.x / step) + (cell & 15);
+            int y = Math.round(min.y / step) + ((cell >> 4) & 15);
+            int z = Math.round(min.z / step) + (cell >> 8);
+            int slot = level * SdfGiGrid.COUNT + SdfGiGrid.slot(x, y, z);
+            queue.put(x * step).put(y * step).put(z * step).put(65536 + slot);
+        }
+        return end - first;
     }
 
     private void publish(boolean moved) {
         SDFGISettings opts = state.settings();
-        var visibility = opts.isVoxelOcclusion() && voxels != null ? voxels.atlas() : null;
+        Texture3D visibility = visibility();
         if (binding == null || moved || visibility != publishedVisibility || publishedShadows != opts.isSdfShadows()
                 || publishedMode != state.getDebugMode()
                 || publishedGain != opts.getIntensity() || publishedBias != opts.getNormalBias()
@@ -358,6 +435,10 @@ final class SdfGiProcessor implements SceneProcessor {
 
     void release() {
         unpublish();
+        if (overlay != null) {
+            overlay.close();
+            overlay = null;
+        }
         if (voxels != null) {
             voxels.close();
             voxels = null;
@@ -385,7 +466,8 @@ final class SdfGiProcessor implements SceneProcessor {
             dispose(scrollJobs);
             jobs = null;
             scrollJobs = null;
-            compute = null;
+            momentUpdate = null;
+            voxelUpdate = null;
             grid = null;
         }
     }
@@ -407,14 +489,30 @@ final class SdfGiProcessor implements SceneProcessor {
 
     @Override
     public void postFrame(FrameBuffer out) {
-        if (state.getDebugMode() == 8 && voxels != null && binding != null) {
-            voxels.draw(view.getCamera(), state.settings().getBaseProbeSpacing());
+        int mode = state.getDebugMode();
+        if (binding == null) {
+            return;
         }
+        if (mode == 8 && voxels != null) {
+            voxels.draw(view.getCamera(), state.settings().getBaseProbeSpacing());
+        } else if (mode >= 5 && mode <= 7 && forward()) {
+            if (overlay == null) {
+                overlay = new SdfGiProbeOverlay(assets, grid.origins.length);
+            }
+            overlay.draw(manager, view.getCamera(), grid.origins, state.settings().getBaseProbeSpacing(),
+                    images, mode);
+        }
+    }
+
+    private boolean forward() {
+        RenderPath path = view.getRenderPath();
+        return (path == RenderPath.Inherit ? manager.getRenderPath() : path) == RenderPath.Forward;
     }
 
     @Override
     public void appendPostFramePasses(FrameGraph graph, ViewPort vp) {
-        if (state.getDebugMode() == 8) {
+        int mode = state.getDebugMode();
+        if (mode == 8 || (mode >= 5 && mode <= 7 && forward())) {
             SceneProcessor.super.appendPostFramePasses(graph, vp);
         }
     }
