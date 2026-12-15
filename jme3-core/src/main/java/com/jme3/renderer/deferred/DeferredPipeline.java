@@ -507,6 +507,23 @@ public final class DeferredPipeline implements OpaquePipeline {
                 && renderer.getLimits().get(Limits.FragmentTextureUnits) >= 20) {
             batch.probeGi = DeferredProbeGi.select(batch);
         }
+        SdfGiLighting sdfGi = vp.getSdfGiLighting();
+        if (sdfGi != null && sdfGi.enabled(renderer.getLimits().get(Limits.FragmentTextureUnits),
+                batch.probeGi != null)) {
+            // Write the nearest sphere depth once. Subsequent batches and
+            // Forward draws occlude it through the ordinary depth test.
+            if (index == 0 && sdfGi.getDebugMode() >= 5) {
+                batch.visualizeSdfGi = true;
+                batch.sdfGi = sdfGi;
+            } else {
+                for (Geometry geometry : batch.geometries) {
+                    if (SdfGiLighting.accepts(geometry, batch)) {
+                        batch.sdfGi = sdfGi;
+                        break;
+                    }
+                }
+            }
+        }
         Image.Format[] colors = temporal
                 ? new Image.Format[]{Image.Format.RGBA32F, Image.Format.RGBA16F, Image.Format.RGBA16F,
                     Image.Format.RGBA16F, Image.Format.RGBA16F, Image.Format.RGBA16F}
@@ -618,18 +635,36 @@ public final class DeferredPipeline implements OpaquePipeline {
             resolvedGi = null;
             fallbackGi = null;
         }
+        ResourceHandle<RenderTarget> halfSdfGi;
+        if (batch.sdfGi != null && batch.sdfGi.useHalf(renderer.getLimits().get(Limits.FragmentTextureUnits),
+                batch.probeGi != null)) {
+            halfSdfGi = graph.createResource(name + "SDFGI/Half", new RenderTargetDefinition(
+                    0.5f, 1, null, Image.Format.RGBA16F, Image.Format.RGBA16F));
+            graph.addPass(name + "SDFGI/HalfEvaluate", context -> {
+                if (ready[0]) {
+                    context.get(surfaces);
+                    probeGiPass.evaluateSdfGi(frame, context.get(halfSdfGi));
+                }
+            }).read(surfaces).write(halfSdfGi);
+        } else {
+            halfSdfGi = null;
+        }
         FrameGraph.PassBuilder lighting = graph.addPass(name + "Lighting", context -> {
             if (ready[0]) {
                 context.get(surfaces);
                 context.get(output);
                 frame.resources.resolvedProbeGi = resolvedGi == null ? null : context.get(resolvedGi);
                 frame.resources.fallbackProbeGi = fallbackGi == null ? null : context.get(fallbackGi);
+                frame.resources.halfSdfGi = halfSdfGi == null ? null : context.get(halfSdfGi);
                 lightingPass.execute(frame);
                 deferredCount += batch.geometries.size();
                 activePath = frame.untiled ? RenderPath.Deferred
                     : frame.gpu ? RenderPath.TiledDeferredGPU : RenderPath.TiledDeferredCPU;
             }
         }).read(surfaces).write(output);
+        if (halfSdfGi != null) {
+            lighting.read(halfSdfGi);
+        }
         if (resolvedGi != null) {
             lighting.read(resolvedGi);
             if (fallbackGi != null) {

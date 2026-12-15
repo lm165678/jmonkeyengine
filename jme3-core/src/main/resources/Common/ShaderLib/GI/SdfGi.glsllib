@@ -1,0 +1,172 @@
+// Dynamic probe receiver for the built-in deferred PBR model. All lengths
+// inside a cascade are measured in units of that cascade's grid spacing.
+#ifdef DEFERRED_SDF_GI
+#import "Common/ShaderLib/GI/ProbeMath.glsllib"
+#import "Common/ShaderLib/IrradianceSH.glsllib"
+
+uniform sampler2D m_SdfGiIrradiance;
+uniform sampler2D m_SdfGiMoments;
+uniform sampler2D m_SdfGiMetadata;
+uniform mat4 m_SdfGiInverse;
+uniform vec4 m_SdfGiGrids[8];
+uniform vec3 m_SdfGiWraps[8];
+uniform int m_SdfGiCount;
+uniform float m_SdfGiIntensity;
+uniform float m_SdfGiBias;
+uniform int m_SdfGiDebug;
+uniform vec3 m_SdfGiSky[9];
+uniform float m_SdfGiSkyIntensity;
+
+// RGB is diffuse radiance for a white Lambert receiver (E/pi). Alpha is
+// cosine-weighted sky visibility. Both maps have mirrored one-texel borders.
+vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
+        vec2 atlasScale, out float valid, out float visibility) {
+    ivec3 cell = ivec3(floor(gridPosition));
+    ivec3 base = cell + ivec3(m_SdfGiWraps[level]);
+    vec3 alpha = fract(gridPosition);
+    vec4 sum = vec4(0.0);
+    float weightSum = 0.0;
+    valid = 0.0;
+    visibility = 0.0;
+    for (int corner = 0; corner < 8; ++corner) {
+        ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & ivec3(1);
+        ivec3 slot = (base + offset) & ivec3(15);
+        int index = slot.x + 16 * slot.y + 256 * slot.z;
+        ivec2 tile = ivec2(index & 63, (index >> 6) + 64 * level);
+        vec4 metadata = texelFetch(m_SdfGiMetadata, tile, 0);
+        if (metadata.w <= 0.0) {
+            continue;
+        }
+        float trilinear = giTrilinearWeight(alpha, vec3(offset));
+        valid += trilinear;
+        vec3 delta = alpha - vec3(offset) - metadata.xyz;
+        float distanceToProbe = length(delta);
+        vec3 direction = delta / max(0.00001, distanceToProbe);
+        vec2 center = (vec2(tile) * 8.0 + 4.0) * atlasScale;
+        vec2 momentsUv = center + giOctEncode(direction) * (3.0 * atlasScale);
+        // The pre-quantization variance in B protects narrow distributions
+        // from cancellation in half-precision E[d*d] - E[d]*E[d].
+        vec3 moments = textureLod(m_SdfGiMoments, momentsUv, 0.0).rgb;
+        float probability = giVisibility(moments.xy, distanceToProbe, moments.z);
+        visibility += trilinear * probability;
+        float facing = clamp(0.5 - 0.5 * dot(direction, normal), 0.0, 1.0);
+        float weight = trilinear * facing * facing * probability * probability * probability;
+        sum += textureLod(m_SdfGiIrradiance, center + normalUv, 0.0) * weight;
+        weightSum += weight;
+    }
+    // Occluded probes are not missing data. Normalizing tiny tail probabilities
+    // to full brightness here would reintroduce light through thin walls.
+    return sum / max(weightSum, 0.001);
+}
+
+vec3 sdfGiPosition() {
+    vec2 ndc = (vec2(getGBufferPixel()) + 0.5) / Resolution * 2.0 - 1.0;
+    vec4 relative = m_SdfGiInverse * vec4(ndc, getSurfaceDepth() * 2.0 - 1.0, 1.0);
+    return relative.xyz / relative.w;
+}
+
+vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
+    vec2 atlasScale = vec2(1.0 / 512.0, 1.0 / (512.0 * float(m_SdfGiCount)));
+    vec2 normalUv = giOctEncode(normal) * (3.0 * atlasScale);
+    vec4 radiance = vec4(0.0);
+    float coverage = 0.0;
+    float visibility = 0.0;
+    vec3 cascadeColor = vec3(0.0);
+    for (int level = 0; level < m_SdfGiCount; ++level) {
+        vec4 grid = m_SdfGiGrids[level];
+        vec3 local = (position - grid.xyz) * grid.w + normal * m_SdfGiBias;
+        vec3 margin = min(local, 15.0 - local);
+        float edge = min(min(margin.x, margin.y), margin.z);
+        if (edge <= 0.0) {
+            continue;
+        }
+        float valid;
+        float cellVisibility;
+        vec4 sampleValue = sdfGiCell(level, local, normal, normalUv, atlasScale,
+                valid, cellVisibility);
+        // Blend across the last cell and borrow a coarser field for new slots.
+        // The common resident interior exits after exactly one eight-probe cell.
+        float weight = (1.0 - coverage) * smoothstep(0.0, 1.0, edge) * clamp(valid, 0.0, 1.0);
+        radiance += sampleValue * weight;
+        if (m_SdfGiDebug == 2) {
+            cascadeColor += (0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + float(level) * 2.4)) * weight;
+        }
+        visibility += cellVisibility * weight / max(valid, 0.00001);
+        coverage += weight;
+        if (coverage >= 0.9999) {
+            break;
+        }
+    }
+    if (m_SdfGiDebug == 2) {
+        return cascadeColor;
+    }
+    if (m_SdfGiDebug == 3) {
+        return vec3(visibility);
+    }
+    if (m_SdfGiDebug == 4) {
+        return vec3(coverage);
+    }
+    vec3 diffuse = radiance.rgb * m_SdfGiIntensity;
+    if (useSky) {
+        // Outside the field, restore precisely the ordinary diffuse sky. At
+        // low gain, fade its occlusion out with the bounce contribution.
+        float skyWeight = 1.0 - min(1.0, m_SdfGiIntensity) * clamp(coverage - radiance.a, 0.0, 1.0);
+        diffuse += shNativeIrradiance(m_SdfGiSky, normal) * (m_SdfGiSkyIntensity * skyWeight / 3.14159265359);
+    }
+    return diffuse;
+}
+
+#ifdef DEFERRED_SDF_GI_HALF
+uniform sampler2D m_SdfGiHalfLight;
+uniform sampler2D m_SdfGiHalfGuide;
+
+// Half samples coincide with even full-resolution pixels. Keep sky ownership
+// and the receiver's albedo, AO and fog separate from the incident light.
+bool sdfGiReconstruct(vec3 position, vec3 normal, bool useSky, out vec3 incident) {
+    ivec2 pixel = getGBufferPixel();
+    ivec2 base = pixel / 2;
+    ivec2 odd = pixel & ivec2(1);
+    if (all(equal(odd, ivec2(0)))) {
+        incident = texelFetch(m_SdfGiHalfLight, base, 0).rgb;
+        return true;
+    }
+    float distanceToEye = length(position);
+    float tolerance = max(0.001, distanceToEye * max(0.0015, 3.0 / Resolution.y));
+    ivec2 size = textureSize(m_SdfGiHalfLight, 0);
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int y = 0; y <= odd.y; ++y) {
+        for (int x = 0; x <= odd.x; ++x) {
+            ivec2 tap = base + ivec2(x, y);
+            if (any(greaterThanEqual(tap, size))) {
+                continue;
+            }
+            vec4 guide = texelFetch(m_SdfGiHalfGuide, tap, 0);
+            vec4 light = texelFetch(m_SdfGiHalfLight, tap, 0);
+            if (light.a != (useSky ? 1.0 : -1.0)) {
+                continue;
+            }
+            float alignment = smoothstep(0.7, 0.96, dot(guide.xyz, normal));
+            float depth = 1.0 - smoothstep(tolerance, 2.0 * tolerance, abs(guide.w - distanceToEye));
+            float weight = alignment * depth;
+            sum += light.rgb * weight;
+            total += weight;
+        }
+    }
+    incident = sum / max(total, 0.001);
+    return total > 0.15;
+}
+#endif
+
+vec3 sdfGiLighting(vec3 normal, vec3 response, bool useSky) {
+    vec3 position = sdfGiPosition();
+    #ifdef DEFERRED_SDF_GI_HALF
+        vec3 reconstructed;
+        if (sdfGiReconstruct(position, normal, useSky, reconstructed)) {
+            return reconstructed * response;
+        }
+    #endif
+    vec3 incident = sdfGiIncident(position, normal, useSky);
+    return m_SdfGiDebug > 1 ? incident : incident * response;
+}
+#endif

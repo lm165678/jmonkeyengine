@@ -1,0 +1,178 @@
+package com.jme3.scene.plugins.sdf;
+
+import com.jme3.math.Vector3f;
+import java.nio.FloatBuffer;
+import java.util.Arrays;
+import java.util.BitSet;
+
+/** Logical cells scroll over a fixed atlas. Each physical tile has one writer per dispatch. */
+final class SdfGiGrid {
+    static final int SIDE = 16;
+    static final int COUNT = SIDE * SIDE * SIDE;
+    static final int FRESH = 16384;
+    static final int CLEAR = 32768;
+    private static final int[] PRIORITY = {0, 1, 0, 2, 0, 1, 0};
+    private static final Integer[] CENTER_FIRST = new Integer[COUNT];
+
+    static {
+        for (int i = 0; i < COUNT; i++) {
+            CENTER_FIRST[i] = i;
+        }
+        Arrays.sort(CENTER_FIRST, java.util.Comparator.comparingInt(SdfGiGrid::radius));
+    }
+
+    private static int radius(int cell) {
+        int x = (cell & 15) - 8;
+        int y = ((cell >> 4) & 15) - 8;
+        int z = (cell >> 8) - 8;
+        return x * x + y * y + z * z;
+    }
+
+    final Vector3f[] origins;
+    private final int[][] minimum;
+    private final int[][] initialMinimum;
+    private final int[] cursor;
+    private final int[] initial;
+    private final BitSet live = new BitSet();
+    private final BitSet written = new BitSet();
+    private final BitSet invalidate = new BitSet();
+    private final BitSet entering = new BitSet();
+    private final float spacing;
+    private int priority;
+    private boolean started;
+
+    SdfGiGrid(int levels, float spacing) {
+        this.spacing = spacing;
+        minimum = new int[levels][3];
+        initialMinimum = new int[levels][3];
+        origins = new Vector3f[levels];
+        cursor = new int[levels];
+        initial = new int[levels];
+        for (int level = 0; level < levels; level++) {
+            origins[level] = new Vector3f();
+        }
+    }
+
+    void reset() {
+        started = false;
+        live.clear();
+        entering.clear();
+    }
+
+    /** Returns true when the grid has moved. Invalidated tiles cannot contribute even for one frame. */
+    boolean move(Vector3f camera) {
+        boolean moved = false;
+        for (int level = 0; level < origins.length; level++) {
+            float step = spacing * (1 << level);
+            int[] min = minimum[level];
+            int x = (int) Math.floor(camera.x / step) - 8;
+            int y = (int) Math.floor(camera.y / step) - 8;
+            int z = (int) Math.floor(camera.z / step) - 8;
+            if (started && x == min[0] && y == min[1] && z == min[2]) {
+                continue;
+            }
+            moved = true;
+            int first = level * COUNT;
+            if (!started || Math.abs((long) x - min[0]) >= SIDE
+                    || Math.abs((long) y - min[1]) >= SIDE || Math.abs((long) z - min[2]) >= SIDE) {
+                live.clear(first, first + COUNT);
+                entering.clear(first, first + COUNT);
+                invalidate.set(first, first + COUNT);
+                initial[level] = 0;
+                initialMinimum[level][0] = x;
+                initialMinimum[level][1] = y;
+                initialMinimum[level][2] = z;
+            } else {
+                for (int i = 0; i < COUNT; i++) {
+                    int gx = x + (i & 15);
+                    int gy = y + ((i >> 4) & 15);
+                    int gz = z + (i >> 8);
+                    if (gx < min[0] || gy < min[1] || gz < min[2]
+                            || gx >= min[0] + SIDE || gy >= min[1] + SIDE || gz >= min[2] + SIDE) {
+                        int slot = first + slot(gx, gy, gz);
+                        live.clear(slot);
+                        entering.set(slot);
+                        invalidate.set(slot);
+                    }
+                }
+            }
+            min[0] = x;
+            min[1] = y;
+            min[2] = z;
+            origins[level].set(x * step, y * step, z * step);
+        }
+        started = true;
+        return moved;
+    }
+
+    static int slot(int x, int y, int z) {
+        return (x & 15) | ((y & 15) << 4) | ((z & 15) << 8);
+    }
+
+    int prepare(FloatBuffer queue, int budget) {
+        written.clear();
+        int scheduled = 0;
+        // Fill exposed strips early while reserving half the work for regular refresh.
+        // Old physical indices map to the new logical window even after repeated shifts.
+        int incomingBudget = budget / 2;
+        for (int index = entering.nextSetBit(0); index >= 0 && scheduled < incomingBudget;
+                index = entering.nextSetBit(index + 1)) {
+            int level = index / COUNT;
+            int[] min = minimum[level];
+            int x = min[0] + ((index - min[0]) & 15);
+            int y = min[1] + (((index >> 4) - min[1]) & 15);
+            int z = min[2] + (((index >> 8) - min[2]) & 15);
+            write(queue, index, level, x, y, z);
+            scheduled++;
+        }
+        while (scheduled < budget) {
+            int level = PRIORITY[priority];
+            priority = (priority + 1) % PRIORITY.length;
+            if (level >= origins.length) {
+                continue;
+            }
+            int cell;
+            int[] min = minimum[level];
+            int[] anchor = min;
+            if (initial[level] < COUNT) {
+                // Keep the cold traversal tied to physical slots. Moving its logical
+                // center mid-sweep would skip part of the old, still-empty interior.
+                anchor = initialMinimum[level];
+                cell = CENTER_FIRST[initial[level]++];
+            } else {
+                // Odd stride distributes consecutive updates over distinct parts of the volume.
+                cell = cursor[level];
+                cursor[level] = (cell + 1583) & (COUNT - 1);
+            }
+            int x = min[0] + ((anchor[0] - min[0] + cell) & 15);
+            int y = min[1] + ((anchor[1] - min[1] + (cell >> 4)) & 15);
+            int z = min[2] + ((anchor[2] - min[2] + (cell >> 8)) & 15);
+            int index = level * COUNT + slot(x, y, z);
+            if (written.get(index)) {
+                continue;
+            }
+            write(queue, index, level, x, y, z);
+            scheduled++;
+        }
+        int records = scheduled;
+        for (int i = invalidate.nextSetBit(0); i >= 0; i = invalidate.nextSetBit(i + 1)) {
+            queue.put(0f).put(0f).put(0f).put(CLEAR + i);
+            records++;
+        }
+        invalidate.clear();
+        return records;
+    }
+
+    private void write(FloatBuffer queue, int index, int level, int x, int y, int z) {
+        float step = spacing * (1 << level);
+        queue.put(x * step).put(y * step).put(z * step).put(index + (live.get(index) ? 0 : FRESH));
+        written.set(index);
+        live.set(index);
+        entering.clear(index);
+        invalidate.clear(index);
+    }
+
+    int size() {
+        return live.cardinality();
+    }
+}

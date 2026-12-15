@@ -8,6 +8,7 @@
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/Deferred/LightingModel.glsllib"
 #import "Common/ShaderLib/Deferred/PbrModel.glsllib"
+#import "Common/ShaderLib/GI/SdfGiDebug.glsllib"
 #import "Common/ShaderLib/Deferred/UnshadedModel.glsllib"
 #import "Common/ShaderLib/IrradianceSH.glsllib"
 #import "Common/ShaderLib/GI/SpecularOcclusion.glsllib"
@@ -122,6 +123,16 @@ vec4 subfaceShading(int shadingId) {
 }
 
 void main() {
+    #ifdef DEFERRED_SDF_GI_PROBES
+        vec3 probeColor;
+        float probeDepth;
+        if (sdfGiProbeOverlay(probeColor, probeDepth)) {
+            outFragColor = vec4(probeColor, 1.0);
+            outVelocity = vec4(0.0);
+            gl_FragDepth = probeDepth;
+            return;
+        }
+    #endif
     int shadingId = getShadingId();
     if (shadingId == SHADING_MODEL_BACKGROUND) {
         discard;

@@ -33,6 +33,30 @@ final class DeferredProbeGiPass {
         execute(frame, output, reconstructed, 2);
     }
 
+    void evaluateSdfGi(DeferredRenderContext frame, RenderTarget output) {
+        Renderer renderer = frame.renderer;
+        Camera camera = frame.camera();
+        Shader shader = frame.resources.sdfGiHalfShader();
+        renderer.setFrameBuffer(output.getFrameBuffer());
+        try {
+            // Update RenderManager's cached extent as well as the renderer.
+            frame.manager.setCamera(camera, false,
+                    output.getFrameBuffer().getWidth(), output.getFrameBuffer().getHeight());
+            texture(renderer, shader, "gbuffer0", 0, frame.resources.targets[0]);
+            texture(renderer, shader, "gbuffer1", 1, frame.resources.targets[1]);
+            texture(renderer, shader, "gbuffer4", 2, frame.resources.targets[4]);
+            texture(renderer, shader, "gbufferDepth", 3, frame.resources.targets[5]);
+            uniform(shader, "Resolution", VarType.Vector2, resolution.set(camera.getWidth(), camera.getHeight()));
+            frame.batch.sdfGi.bind(renderer, shader, camera, frame.batch.sdfGiSky, 4);
+            renderer.prepareRenderState(state);
+            renderer.prepareShader(shader);
+            renderer.renderMesh(frame.resources.quad, 0, 1, null);
+        } finally {
+            renderer.setFrameBuffer(frame.viewport.getOutputFrameBuffer());
+            frame.manager.setCamera(camera, false);
+        }
+    }
+
     private void execute(DeferredRenderContext frame, RenderTarget output, RenderTarget source, int phase) {
         Renderer renderer = frame.renderer;
         Camera camera = frame.camera();

@@ -1,0 +1,206 @@
+package com.jme3.scene.plugins.sdf;
+
+import com.jme3.app.Application;
+import com.jme3.app.state.BaseAppState;
+import com.jme3.renderer.Caps;
+import com.jme3.renderer.Limits;
+import com.jme3.renderer.Renderer;
+import com.jme3.renderer.ViewPort;
+import com.jme3.scene.Spatial;
+import java.util.Objects;
+
+/**
+ * Camera-centered, single-bounce software-traced dynamic diffuse lighting.
+ * Put jme3-plugins and its service provider on the runtime classpath. Set
+ * {@code sdfgi.enabled=true} in Render/project.properties to attach this state
+ * before simpleInitApp. Missing settings keep the old rendering path.
+ *
+ * <p>Use a desktop compute-capable deferred viewport, rigid models carrying
+ * matching {@link SdfVolume} and {@link SurfaceBakeData}, and ordinary PBR
+ * receivers. Unbaked objects may receive light but do not participate in
+ * tracing. Lightmaps and existing dynamic baked probe bindings take precedence.
+ * The first eight supported scene lights illuminate hits. Visibility, contact
+ * bias and six-card coverage are approximate. See jme3test.sdf.TestSdfGi.
+ *
+ * <pre>{@code
+ * // 第一步：在 simpleInitApp 中获取自动挂载的状态，或手动绑定本视口。
+ * SDFGIAppState gi = stateManager.getState(SDFGIAppState.class);
+ * if (gi == null) {
+ *     SDFGISettings options = new SDFGISettings();
+ *     options.setEnabled(true);
+ *     gi = new SDFGIAppState(rootNode, viewPort, options);
+ *     stateManager.attach(gi);
+ * }
+ * // 第二步：载入已烘焙距离与表面属性的场景。相机周围的网格自动滚动。
+ * rootNode.attachChild(assetManager.loadModel("Scenes/Baked.j3o"));
+ * gi.setMaxProbesPerFrame(256);
+ * gi.setRaysPerProbe(64);
+ * // 可选：用异步 GPU 计时微调更新量，0 恢复固定预算。
+ * gi.setGpuTargetMs(0.7f);
+ * // 第三步：调试间接光并冻结更新，正常游戏恢复为模式 0 和 false。
+ * gi.setDebugMode(1);
+ * gi.setFrozen(true);
+ * gi.setFrozen(false);
+ * gi.setDebugMode(0);
+ * // 第四步：恢复初始设置，或关闭并立即撤下渲染资源。
+ * gi.clearOverrides();
+ * gi.setEnabled(false);
+ * }</pre>
+ * All mutations belong on the application thread between frames. Use
+ * Application.enqueue from other threads. Each viewport has one owner.
+ * Disable or detach before destroying its renderer. Re-enabling starts cold.
+ */
+public final class SDFGIAppState extends BaseAppState {
+    private final Spatial root;
+    private final ViewPort view;
+    private final SDFGISettings defaults;
+    private SDFGISettings settings;
+    private SdfGiProcessor processor;
+    private String inactive = "Disabled";
+    private int debugMode;
+    private boolean frozen;
+
+    public SDFGIAppState(Spatial root, ViewPort view, SDFGISettings settings) {
+        this.root = Objects.requireNonNull(root);
+        this.view = Objects.requireNonNull(view);
+        this.defaults = new SDFGISettings(settings);
+        this.settings = new SDFGISettings(settings);
+        setEnabled(settings.isEnabled());
+    }
+
+    /** Hardware gate for the compute and deferred receiver paths. */
+    public static boolean isSupported(Renderer renderer) {
+        var caps = renderer.getCaps();
+        return (caps.contains(Caps.ComputeShader) || caps.contains(Caps.OpenGL43))
+                && caps.contains(Caps.ShaderStorageBufferObject)
+                && caps.contains(Caps.HalfFloatColorBufferRGBA)
+                && renderer.getLimits().getOrDefault(Limits.FragmentTextureUnits, 0) >= 16;
+    }
+
+    @Override
+    protected void initialize(Application app) {
+        // Allocation waits for a supported active viewport.
+    }
+
+    @Override
+    protected void onEnable() {
+        if (!isSupported(getApplication().getRenderer())) {
+            inactive = "Requires desktop compute, SSBO, RGBA16F and 16 texture units";
+            return;
+        }
+        for (var existing : view.getProcessors()) {
+            if (existing instanceof SdfGiProcessor) {
+                inactive = "Another SDFGI state owns this viewport";
+                return;
+            }
+        }
+        processor = new SdfGiProcessor(this, root, view, getApplication().getAssetManager());
+        view.addProcessor(processor);
+    }
+
+    @Override
+    protected void onDisable() {
+        if (processor != null) {
+            view.removeProcessor(processor);
+            processor = null;
+        }
+        inactive = "Disabled";
+    }
+
+    @Override
+    protected void cleanup(Application app) {
+        // onDisable removes the processor and releases all borrowed bindings.
+    }
+
+    /** Installs a copy. Layout and streaming source changes rebuild the field. */
+    public void setSettings(SDFGISettings value) {
+        boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
+                || value.getProbeCascades() != settings.getProbeCascades()
+                || !value.getWorldIndex().equals(settings.getWorldIndex())
+                || value.getStreamMiB() != settings.getStreamMiB();
+        settings = new SDFGISettings(value);
+        if (resize && isInitialized() && processor != null) {
+            processor.release();
+        }
+        setEnabled(settings.isEnabled());
+    }
+
+    /** Returns an independent copy including the current manual enable flag. */
+    public SDFGISettings getEffectiveSettings() {
+        SDFGISettings copy = new SDFGISettings(settings);
+        copy.setEnabled(isEnabled());
+        return copy;
+    }
+
+    SDFGISettings settings() {
+        return settings;
+    }
+
+    /** Restores the constructor snapshot, including its enabled flag. */
+    public void clearOverrides() {
+        setSettings(defaults);
+    }
+
+    /** Changes the per-frame workgroup budget without reallocating history. */
+    public void setMaxProbesPerFrame(int probes) {
+        settings.setMaxProbesPerFrame(probes);
+    }
+
+    /** See {@link SDFGISettings#setGpuTargetMs(float)}. */
+    public void setGpuTargetMs(float milliseconds) {
+        settings.setGpuTargetMs(milliseconds);
+    }
+
+    /** Last submitted ray budget, zero if no update has been submitted. */
+    public int getLastProbeCount() {
+        return processor == null ? 0 : processor.lastCount();
+    }
+
+    /** Latest asynchronous field update sample in ms, or -1 without feedback. */
+    public float getLastUpdateMs() {
+        return processor == null ? -1f : processor.lastUpdateMs();
+    }
+
+    /** Changes the samples per workgroup without reallocating history. */
+    public void setRaysPerProbe(int rays) {
+        settings.setRaysPerProbe(rays);
+    }
+
+    /** Changes diffuse gain. Zero or Forward releases the field at the next view update. */
+    public void setIntensity(float intensity) {
+        settings.setIntensity(intensity);
+    }
+
+    /** 0 normal, 1 indirect, 2 cascades, 3 visibility, 4 coverage, 5 relocation, 6 irradiance, 7 moments. */
+    public void setDebugMode(int mode) {
+        if (mode < 0 || mode > 7) {
+            throw new IllegalArgumentException("Invalid SDFGI debug mode");
+        }
+        debugMode = mode;
+    }
+
+    public int getDebugMode() {
+        return debugMode;
+    }
+
+    /** Pauses updates, retaining the current grid and its original world position. */
+    public void setFrozen(boolean frozen) {
+        this.frozen = frozen;
+    }
+
+    public boolean isFrozen() {
+        return frozen;
+    }
+
+    /** Invalidates all history on the next unfrozen update. */
+    public void resetHistory() {
+        if (processor != null) {
+            processor.resetHistory();
+        }
+    }
+
+    /** Current render-thread diagnostics. Does not read back the GPU. */
+    public String getStatus() {
+        return processor == null ? inactive : processor.status();
+    }
+}

@@ -1,0 +1,310 @@
+// SdfGiScene owns these resources. GPU coordinates are relative to the
+// outer grid minimum. Distances, directions and returned normals use world units.
+uniform sampler3D m_SdfField0;
+uniform sampler3D m_SdfField1;
+uniform sampler3D m_SdfField2;
+uniform sampler3D m_SdfLocal;
+uniform sampler2D m_SdfTable;
+uniform vec3 m_SdfTableOffset;
+uniform sampler2D m_SdfDiffuse;
+uniform sampler2D m_SdfNormal;
+uniform sampler2D m_SdfEmission;
+uniform sampler2D m_SdfDepth;
+uniform vec4 m_SdfGrid0;
+uniform vec4 m_SdfGrid1;
+uniform vec4 m_SdfGrid2;
+
+const int SDFGI_MISS = 0;
+const int SDFGI_HIT = 1;
+const int SDFGI_BLOCKED = 2;
+const int SDFGI_UNKNOWN = 3;
+
+struct SdfGiHit {
+    int status;
+    float distance;
+    vec3 normal;
+    vec3 diffuse;
+    vec3 emission;
+};
+
+// The grids contain samples at their endpoints. Do not extrapolate the
+// outermost field. A step budget or a coverage failure is not a sky ray.
+bool sdfGiInside(vec3 grid) {
+    return all(greaterThanEqual(grid, vec3(0.0))) && all(lessThanEqual(grid, vec3(63.0)));
+}
+
+// Physical texture addresses are world lattice coordinates modulo 64.
+// Repeat filtering interpolates seamlessly across the internal ring boundary.
+vec3 sdfGiRing(vec3 grid, vec4 level) {
+    vec3 offset = mod(round(level.xyz / level.w), 64.0);
+    return (grid + offset + 0.5) / 64.0;
+}
+
+float sdfGiField(vec3 p, out float cell) {
+    vec3 grid = (p - (m_SdfGrid0.xyz - m_SdfGrid2.xyz)) / m_SdfGrid0.w;
+    if (sdfGiInside(grid)) {
+        cell = m_SdfGrid0.w;
+        return textureLod(m_SdfField0, sdfGiRing(grid, m_SdfGrid0), 0.0).r;
+    }
+    grid = (p - (m_SdfGrid1.xyz - m_SdfGrid2.xyz)) / m_SdfGrid1.w;
+    if (sdfGiInside(grid)) {
+        cell = m_SdfGrid1.w;
+        return textureLod(m_SdfField1, sdfGiRing(grid, m_SdfGrid1), 0.0).r;
+    }
+    grid = p / m_SdfGrid2.w;
+    if (sdfGiInside(grid)) {
+        cell = m_SdfGrid2.w;
+        return textureLod(m_SdfField2, sdfGiRing(grid, m_SdfGrid2), 0.0).r;
+    }
+    cell = 0.0;
+    return 0.0;
+}
+
+// Negative values require a signed bake. Unsigned near-zero values alone
+// cannot certify inside/outside classification.
+float sdfGiClearance(vec3 world) {
+    float cell;
+    return sdfGiField(world - m_SdfGrid2.xyz, cell);
+}
+
+// Short, coarse contact shadow for the direct-light injection. The caller
+// offsets the origin along the surface normal. Only confirmed blockers occlude.
+float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit) {
+    vec3 p = world - m_SdfGrid2.xyz;
+    float t = m_SdfGrid0.w * 0.5;
+    float previous = -1.0;
+    float visibility = 1.0;
+    for (int stepIndex = 0; stepIndex < 12 && t < distanceLimit; stepIndex++) {
+        float cell;
+        float d = sdfGiField(p + t * dir, cell);
+        if (cell == 0.0) {
+            break;
+        }
+        if (d < 0.48 * cell) {
+            // A grazing light can begin inside the receiver's distance
+            // band. Only escape that initial band while clearance increases.
+            if (stepIndex == 0) {
+                float originCell;
+                previous = sdfGiField(p, originCell);
+            }
+            if (d <= 0.0) {
+                return 0.0;
+            }
+            if (d <= previous || t >= cell) {
+                // A trilinearly filtered unsigned field has a wide surface
+                // band. Fade the uncertain outer part instead of turning a
+                // grazing, sub-voxel clearance into a fully black shadow.
+                visibility = min(visibility, smoothstep(0.24, 0.48, d / cell));
+                if (visibility <= 0.0) {
+                    return 0.0;
+                }
+            }
+        }
+        previous = d;
+        t += max(d * 0.8, 0.35 * cell);
+    }
+    return visibility;
+}
+
+// SdfGiTable stores exact integer offsets in a 256-wide RGBA32F texture.
+vec4 sdfGiRecord(int index) {
+    return texelFetch(m_SdfTable, ivec2(index & 255, index >> 8), 0);
+}
+
+vec3 sdfGiTransform(int index, vec3 p) {
+    vec4 v = vec4(p, 1.0);
+    return vec3(dot(sdfGiRecord(index), v), dot(sdfGiRecord(index + 1), v),
+            dot(sdfGiRecord(index + 2), v));
+}
+
+// Check all resident faces of this geometry. The projection is orthographic.
+// Dividing the clip-depth error by the plane gradient converts it back to
+// world distance even with non-uniform instance scale. Rank by depth agreement.
+void sdfGiCards(int address, int mask, vec3 p, float tolerance, inout float bestError,
+        inout float planeOffset, inout SdfGiHit hit) {
+    for (int face = 0; face < 6; face++) {
+        if (mask != 0 && (mask & (1 << face)) == 0) {
+            continue;
+        }
+        int base = address + 10 + face * 4;
+        vec4 rect = sdfGiRecord(base);
+        if (rect.z == 0.0) {
+            continue;
+        }
+        vec3 clip = sdfGiTransform(base + 1, p);
+        vec2 uv = 0.5 * (clip.xy + 1.0);
+        if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) {
+            continue;
+        }
+        ivec2 pixel = ivec2((rect.xy + uv * rect.zw) * vec2(textureSize(m_SdfDepth, 0)));
+        float depth = texelFetch(m_SdfDepth, pixel, 0).r;
+        vec3 gradient = sdfGiRecord(base + 3).xyz;
+        float error = abs(clip.z - (2.0 * depth - 1.0)) / max(length(gradient), 1e-10);
+        if (depth >= 1.0 || error > tolerance || error >= bestError) {
+            continue;
+        }
+        vec4 diffuse = texelFetch(m_SdfDiffuse, pixel, 0);
+        vec3 n = texelFetch(m_SdfNormal, pixel, 0).xyz;
+        // The inverse transform rows are columns of the normal matrix.
+        n = mat3(sdfGiRecord(address + 7).xyz, sdfGiRecord(address + 8).xyz,
+                sdfGiRecord(address + 9).xyz) * n;
+        if (diffuse.a <= 0.0 || dot(n, n) < 1e-12) {
+            continue;
+        }
+        bestError = error;
+        hit.normal = normalize(n);
+        // Signed distance to the tangent plane of the actual depth texel.
+        // Measuring at the expanded SDF threshold collapses the moments of
+        // probes relocated just above the floor to zero in every direction.
+        planeOffset = dot(hit.normal, gradient) * (2.0 * depth - 1.0 - clip.z)
+                / max(dot(gradient, gradient), 1e-20);
+        hit.diffuse = diffuse.rgb;
+        hit.emission = texelFetch(m_SdfEmission, pixel, 0).rgb;
+        hit.status = SDFGI_HIT;
+    }
+}
+
+// A negative head points to X-fastest octants or, from texel 65536 on,
+// to one dense leaf. Retain the already fetched first four candidates.
+int sdfGiBucket(vec3 grid, out vec4 first, out int capacity) {
+    ivec3 brick = ivec3(grid * 0.25);
+    int start = 2 * (brick.x + 16 * (brick.y + 16 * brick.z));
+    vec3 sub = fract(grid * 0.25);
+    first = sdfGiRecord(start);
+    for (int level = 0; level < 3; level++) {
+        int next = -int(first.x);
+        if (next <= 0 || next >= 65536) {
+            break;
+        }
+        sub *= 2.0;
+        ivec3 child = ivec3(sub);
+        start = next + 2 * (child.x + 2 * (child.y + 2 * child.z));
+        first = sdfGiRecord(start);
+        sub = fract(sub);
+    }
+    capacity = 8;
+    if (first.x <= -65536.0) {
+        start = -int(first.x);
+        first = sdfGiRecord(start);
+        capacity = 24;
+    }
+    return start;
+}
+
+// Ordinary leaves have eight entries, dense leaves at most 24. Refine the broad field
+// with model-local distances when available. Model containment alone never
+// assigns a material. Missing local data still permits a depth-tested card.
+float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiHit hit) {
+    // Only the card table is allowed to retain a nearby previous origin.
+    // Global distance lookups, shadows and radiance still use the current grid.
+    p += m_SdfTableOffset;
+    vec3 grid = p / m_SdfGrid2.w;
+    if (any(lessThan(grid, vec3(0.0))) || any(greaterThanEqual(grid, vec3(64.0)))) {
+        if (coarse <= 0.55 * cell) {
+            hit.status = SDFGI_BLOCKED;
+        }
+        return cell * 0.3;
+    }
+    vec4 candidates;
+    int capacity;
+    int start = sdfGiBucket(grid, candidates, capacity);
+    float pad = cell / m_SdfGrid2.w;
+    float bestError = 1e20;
+    float planeOffset = 0.0;
+    float advance = cell;
+    bool refined = false;
+    bool blocked = false;
+    int lastModel = -1;
+    float tolerance = 0.78 * cell;
+    bool nearModel = false;
+    for (int i = 0; i < capacity; i++) {
+        if (i > 0 && (i & 3) == 0) {
+            candidates = sdfGiRecord(start + (i >> 2));
+        }
+        int entry = int(candidates[i & 3]);
+        int address = entry & 65535;
+        if (address == 0) {
+            break;
+        }
+        if (any(lessThan(grid + pad, sdfGiRecord(address + 34).xyz))
+                || any(greaterThan(grid - pad, sdfGiRecord(address + 35).xyz))) {
+            continue;
+        }
+        // All geometries of one model share its local distance sample. The
+        // decimated page can miss a thin surface present in the global grid;
+        // allow a projected depth match to independently confirm that hit.
+        vec4 page = sdfGiRecord(address + 5);
+        if (int(page.w) != lastModel) {
+            lastModel = int(page.w);
+            vec4 lo = sdfGiRecord(address + 3);
+            vec4 hi = sdfGiRecord(address + 4);
+            vec3 local = sdfGiTransform(address, p);
+            vec3 bounded = clamp(local, lo.xyz, hi.xyz);
+            float outside = length(local - bounded) * lo.w;
+            tolerance = 0.78 * cell;
+            nearModel = outside <= tolerance;
+            if (page.x >= 0.0) {
+                vec3 f = (bounded - lo.xyz) / (hi.xyz - lo.xyz);
+                vec3 coord = page.xyz + f * sdfGiRecord(address + 6).xyz + 0.5;
+                float d = textureLod(m_SdfLocal, coord / 128.0, 0.0).r * lo.w;
+                d = outside + max(d, 0.0);
+                tolerance = max(0.025 * cell, min(0.78 * cell, hi.w * 1.1));
+                advance = min(advance, max(d - tolerance * 0.75, cell * 0.035));
+                refined = true;
+                blocked = blocked || d <= tolerance;
+                nearModel = nearModel && (d <= tolerance || (coarse <= 0.78 * cell && d <= hi.w + tolerance));
+            }
+        }
+        if (nearModel) {
+            sdfGiCards(address, entry >> 16, p, tolerance, bestError, planeOffset, hit);
+        }
+    }
+    if (hit.status == SDFGI_HIT) {
+        float facing = dot(hit.normal, direction);
+        if (hit.distance < cell && coarse >= 0.0 && planeOffset <= 0.0 && facing >= 0.0) {
+            // The probe lies on the free side of the touched surface and the
+            // ray is leaving it. Do not treat this as an immediate blocker.
+            hit.status = SDFGI_UNKNOWN;
+            return 0.5 * cell;
+        }
+        if (facing < -0.05 && planeOffset < 0.0) {
+            hit.distance += min(planeOffset / facing, cell);
+        }
+    }
+    if (hit.status != SDFGI_HIT && (blocked || (!refined && coarse <= 0.55 * cell))) {
+        hit.status = SDFGI_BLOCKED;
+    }
+    return refined ? advance : cell * 0.3;
+}
+
+// The input direction is normalized. A finite miss indicates all requested
+// steps through the range completed, not an intersection test at infinity.
+SdfGiHit sdfGiTrace(vec3 origin, vec3 direction, float maxDistance, int maxSteps) {
+    SdfGiHit hit = SdfGiHit(SDFGI_UNKNOWN, 0.0, vec3(0.0), vec3(0.0), vec3(0.0));
+    vec3 start = origin - m_SdfGrid2.xyz;
+    for (int stepIndex = 0; stepIndex < maxSteps; stepIndex++) {
+        vec3 p = start + hit.distance * direction;
+        float cell;
+        float d = sdfGiField(p, cell);
+        if (cell == 0.0) {
+            return hit;
+        }
+        float advance = d - 0.7 * cell;
+        if (d <= cell) {
+            advance = sdfGiRefine(p, direction, d, cell, hit);
+            if (hit.status != SDFGI_UNKNOWN) {
+                hit.distance = min(hit.distance, maxDistance);
+                return hit;
+            }
+        }
+        hit.distance += advance;
+        if (hit.distance >= maxDistance) {
+            hit.distance = maxDistance;
+            if (sdfGiInside((start + hit.distance * direction) / m_SdfGrid2.w)) {
+                hit.status = SDFGI_MISS;
+            }
+            return hit;
+        }
+    }
+    return hit;
+}

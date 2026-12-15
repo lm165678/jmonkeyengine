@@ -112,6 +112,11 @@ public final class SurfaceCacheLayout implements Savable {
         return paths[geometry];
     }
 
+    // Bounds of the six orthographic captures, including their common padding.
+    com.jme3.bounding.BoundingBox captureBounds(int geometry) {
+        return new com.jme3.bounding.BoundingBox(minimum[geometry], maximum[geometry]);
+    }
+
     /** @param geometry index @return independent matrix into model-root local space */
     public Matrix4f getGeometryToRoot(int geometry) {
         return geometryToRoot[geometry].clone();
