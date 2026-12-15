@@ -31,6 +31,7 @@ struct PbrSurface {
     int flags;
     #ifdef DEFERRED_SDF_GI
         float sdfGiAo;
+        float skyFraction;
     #endif
     #ifdef DEFERRED_BAKED_DIRECT
         float bakedCoverage;
@@ -93,6 +94,7 @@ PbrSurface decodePbrSurface() {
     #endif
     #ifdef DEFERRED_SDF_GI
         surface.sdfGiAo = record4.b;
+        surface.skyFraction = record2.a;
         #ifdef DEFERRED_BAKED_DIRECT
             if (surface.flags == 3 || surface.flags == 7) {
                 surface.bakedCoverage = 0.0;
@@ -140,6 +142,9 @@ vec4 shadePbrSurface() {
             vec3 indirect = sdfGiLighting(surface.normal, response, surface.flags == 7);
             if (m_SdfGiDebug != 0) {
                 return vec4(indirect, surface.opacity);
+            }
+            if (surface.flags == 7) {
+                result = sdfGiOccludeSky(result, surface.skyFraction);
             }
             result += indirect;
         }

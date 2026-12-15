@@ -1,6 +1,13 @@
 // Dynamic probe receiver for Lighting and PBRLighting. All lengths
 // inside a cascade are measured in units of that cascade's grid spacing.
-#if (defined(DEFERRED_SDF_GI) && !defined(DEFERRED_GBUFFER)) || defined(FORWARD_SDF_GI)
+#if defined(DEFERRED_SDF_GI) && defined(DEFERRED_GBUFFER)
+// A half-float exactly stores this R3 G4 B3 fraction of the existing base
+// color. Both endpoints are exact. No extra MRT or changes to local IBL.
+float sdfGiPackSky(vec3 sky, vec3 base) {
+    vec3 ratio = clamp(sky / max(base, vec3(1e-7)), vec3(0.0), vec3(1.0));
+    return dot(floor(ratio * vec3(7.0, 15.0, 7.0) + 0.5), vec3(1.0, 8.0, 128.0));
+}
+#elif defined(DEFERRED_SDF_GI) || defined(FORWARD_SDF_GI)
 #import "Common/ShaderLib/GI/ProbeMath.glsllib"
 #import "Common/ShaderLib/IrradianceSH.glsllib"
 
@@ -13,10 +20,16 @@ uniform int m_SdfGiCount;
 uniform float m_SdfGiIntensity;
 uniform float m_SdfGiBias;
 uniform int m_SdfGiDebug;
+float sdfGiSkyWeight = 1.0;
 #ifdef DEFERRED_SDF_GI
 uniform mat4 m_SdfGiInverse;
 uniform vec3 m_SdfGiSky[9];
 uniform float m_SdfGiSkyIntensity;
+vec3 sdfGiOccludeSky(vec3 base, float code) {
+    ivec3 bits = (ivec3(int(code)) >> ivec3(0, 3, 7)) & ivec3(7, 15, 7);
+    vec3 ratio = vec3(bits) / vec3(7.0, 15.0, 7.0);
+    return base * (1.0 - ratio * (1.0 - sdfGiSkyWeight));
+}
 #endif
 
 // RGB is diffuse radiance for a white Lambert receiver (E/pi). Alpha is
@@ -46,10 +59,13 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         vec3 direction = delta / max(0.00001, distanceToProbe);
         vec2 center = (vec2(tile) * 8.0 + 4.0) * atlasScale;
         vec2 momentsUv = center + giOctEncode(direction) * (3.0 * atlasScale);
-        // The pre-quantization variance in B protects narrow distributions
-        // from cancellation in half-precision E[d*d] - E[d]*E[d].
+        // Interpolate within-direction variance directly. Mixing first and
+        // second moments across a silhouette adds a spurious between-lobe
+        // variance. Keep RG compatibility for producers without a B channel.
         vec3 moments = textureLod(m_SdfGiMoments, momentsUv, 0.0).rgb;
-        float probability = giVisibility(moments.xy, distanceToProbe, moments.z);
+        float probability = moments.z > 0.0
+                ? giVisibilityFromVariance(moments.xz, distanceToProbe)
+                : giVisibility(moments.xy, distanceToProbe, 0.0);
         visibility += trilinear * probability;
         // A normalized direction flips across a relocated probe. Fade the
         // directional preference inside half a cell instead of forming a pole.
@@ -117,6 +133,7 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
         // Outside the field, restore precisely the ordinary diffuse sky. At
         // low gain, fade its occlusion out with the bounce contribution.
         float skyWeight = 1.0 - min(1.0, m_SdfGiIntensity) * clamp(coverage - radiance.a, 0.0, 1.0);
+        sdfGiSkyWeight = skyWeight;
         #ifdef DEFERRED_SDF_GI
             diffuse += shNativeIrradiance(m_SdfGiSky, normal) * (m_SdfGiSkyIntensity * skyWeight / 3.14159265359);
         #elif defined(ENVIRONMENT_LIGHTING)
@@ -140,6 +157,9 @@ vec3 sdfGiForward(vec3 position, vec3 normal, vec3 response, bool firstPass) {
         bool useSky = false;
     #endif
     vec3 incident = sdfGiIncident(position, normal, useSky);
+    #ifdef ENVIRONMENT_LIGHTING
+        sdfGiSkyReflection = sdfGiSkyWeight;
+    #endif
     return m_SdfGiDebug > 1 ? incident : incident * response;
 }
 #else
@@ -154,13 +174,16 @@ bool sdfGiReconstruct(vec3 position, vec3 normal, bool useSky, out vec3 incident
     ivec2 base = pixel / 2;
     ivec2 odd = pixel & ivec2(1);
     if (all(equal(odd, ivec2(0)))) {
-        incident = texelFetch(m_SdfGiHalfLight, base, 0).rgb;
+        vec4 tap = texelFetch(m_SdfGiHalfLight, base, 0);
+        incident = tap.rgb;
+        sdfGiSkyWeight = abs(tap.a) - 1.0;
         return true;
     }
     float distanceToEye = length(position);
     float tolerance = max(0.001, distanceToEye * max(0.0015, 3.0 / Resolution.y));
     ivec2 size = textureSize(m_SdfGiHalfLight, 0);
     vec3 sum = vec3(0.0);
+    float skySum = 0.0;
     float total = 0.0;
     for (int y = 0; y <= odd.y; ++y) {
         for (int x = 0; x <= odd.x; ++x) {
@@ -170,17 +193,19 @@ bool sdfGiReconstruct(vec3 position, vec3 normal, bool useSky, out vec3 incident
             }
             vec4 guide = texelFetch(m_SdfGiHalfGuide, tap, 0);
             vec4 light = texelFetch(m_SdfGiHalfLight, tap, 0);
-            if (light.a != (useSky ? 1.0 : -1.0)) {
+            if (light.a == 0.0 || (light.a > 0.0) != useSky) {
                 continue;
             }
             float alignment = smoothstep(0.7, 0.96, dot(guide.xyz, normal));
             float depth = 1.0 - smoothstep(tolerance, 2.0 * tolerance, abs(guide.w - distanceToEye));
             float weight = alignment * depth;
             sum += light.rgb * weight;
+            skySum += (abs(light.a) - 1.0) * weight;
             total += weight;
         }
     }
     incident = sum / max(total, 0.001);
+    sdfGiSkyWeight = skySum / max(total, 0.001);
     return total > 0.15;
 }
 #endif

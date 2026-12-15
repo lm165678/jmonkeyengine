@@ -129,7 +129,15 @@ index.save(assets.resolve("GI/City-v1.j3o"));
 
 交互示例 G 开关，V 切换调试模式，F 冻结，L 切灯，P 切换 Forward 和 TiledDeferredGPU，T 显示或隐藏两块 50% 透明面板。基准默认使用 TiledDeferredGPU 和离屏 GPU 时间戳，添加 `'-Psdfgi.forward=true'` 测 Forward，添加 `-PsdfgiWindow=true` 和 `'-Psdfgi.fullscreen=true'` 测窗口。另有 `sdfgi.move`、`sdfgi.samples`、`sdfgi.warmup` 和 OpenGL 窗口的 `sdfgi.phases` 属性。要测项目资产，传入 `sdfgi.assets` 和 `sdfgi.model` 并提供资产所需的运行库。示例的外部模型机位按中庭尺度布置。计时阶段不截图。读回比较使用线性 RGB8，预览 PNG 转到 sRGB。
 
-## 1600×900 窗口验收，Forward 与延迟接收
+## 距离矩、天光与薄墙回归
+
+探针靠近表面时先用深度匹配的卡片估计外法线与间距，避免只按无符号场梯度把探针移到地板下。方向距离矩使用余弦 32 次方的窄核。接收时优先插值量化前的方差，避免相邻方向平均深度差异又被计入方差。旧的 RG 输入仍支持切比雪夫评估。
+
+漫反射天空开启时，命中点用一次半球采样估计天光遮挡，按第一个可用环境光的球谐计算反弹。探针的天空可见度也用于抑制天空镜面项。它是半球近似，不能给出精确镜面反射方向的遮挡。延迟路径用接收面的 gbuffer2.a 保存天空占原有底色的 RGB 比例，按 3/4/3 位量化，含自发光或局部反射的混合像素存在舍入误差。关闭 SDFGI 后沿用原材质。
+
+用 `./gradlew.bat :jme3-examples:sdfGiVulkanSmoke -PsdfgiWall=true '-Psdfgi.width=1600' '-Psdfgi.height=900'` 检查厚 0.16、探针间距 1 的隔断。左侧为红色发光板。采样同一白色平板两侧的线性红通道，OpenGL 从 122.02 / 7.53 改善至 122.37 / 2.10，Vulkan 改后 122.37 / 2.10。遮挡侧仍有约 1.7% 的残留，不能推断所有资产都不会漏光。
+
+## 1600×900 窗口验收，Forward 与延迟接收（距离矩调整前）
 
 RTX 5080，驱动 621.01，Vulkan，Sponza 中庭 262267 三角形，618 张卡片，三级探针，每帧 256 个探针，每个 64 条射线。无垂直同步，无 MSAA。按关、开、开、关顺序测试。首轮短预热关闭段波动大，普通窗口复测每段预热 2400 帧、采集 3600 帧。GPU 时间来自另一组同分辨率离屏测试，每段预热 600 帧、采集 1200 帧。
 

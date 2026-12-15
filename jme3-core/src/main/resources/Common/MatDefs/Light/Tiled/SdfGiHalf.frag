@@ -32,6 +32,8 @@ void main() {
         return;
     }
     vec3 position = sdfGiPosition();
-    outIncident = vec4(sdfGiIncident(position, normal, useSky), useSky ? 1.0 : -1.0);
+    vec3 incident = sdfGiIncident(position, normal, useSky);
+    // Keep zero for non-receivers. Sign selects sky, magnitude stores its visibility.
+    outIncident = vec4(incident, (useSky ? 1.0 : -1.0) * (1.0 + sdfGiSkyWeight));
     outGuide = vec4(normal, min(length(position), 65504.0));
 }

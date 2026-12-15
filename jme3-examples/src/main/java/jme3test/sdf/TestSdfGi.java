@@ -56,7 +56,9 @@ import javax.imageio.ImageIO;
  * to measure Forward instead of TiledDeferredGPU. With an SDL GL display,
  * -Psdfgi.phases=true also records final resolve and swap wall times.
  * Screen captures are only performed by --verify. Readback metrics use the
- * original linear bytes. The PNGs apply the SDR transfer function for viewing.
+ * linear RGB8 channels. Add -PsdfgiWall=true to the sdfGiVulkanSmoke task
+ * to check a lit emitter separated from a dark receiver by a thin partition.
+ * The PNGs apply the SDR transfer function for viewing.
  * The width, height, samples and warmup system properties use the sdfgi prefix.
  * Run the GL verification first to write the benchmark room. To load your own
  * baked J3O instead, set sdfgi.assets to the project asset root and sdfgi.model
@@ -93,6 +95,7 @@ public final class TestSdfGi extends SimpleApplication {
     private static final Path OUTPUT = Path.of("build", "sdfgi");
     private static final Path ROOM = OUTPUT.resolve("test-room.j3o");
     private final String model = System.getProperty("sdfgi.model");
+    private final boolean partition = Boolean.getBoolean("sdfgi.wall");
     private final String prefix = System.getProperty("sdfgi.prefix", "");
     private final Vector3f home = new Vector3f(0, 3.2f, 9.5f);
     private final boolean verify;
@@ -157,6 +160,10 @@ public final class TestSdfGi extends SimpleApplication {
         Geometry geometry = new Geometry(name, new Box(x, y, z));
         Material material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
         material.setColor("BaseColor", color);
+        if (name.equals("Emitter")) {
+            material.setColor("Emissive", new ColorRGBA(1f, 0f, 0f, 1f));
+            material.setFloat("EmissiveIntensity", 2f);
+        }
         material.setFloat("Roughness", 0.9f);
         material.setFloat("Metallic", 0f);
         geometry.setMaterial(material);
@@ -202,6 +209,10 @@ public final class TestSdfGi extends SimpleApplication {
     }
 
     private void loadRoom() throws IOException {
+        if (partition) {
+            loadPartition();
+            return;
+        }
         if (model != null) {
             Path assets = Path.of(System.getProperty("sdfgi.assets", "assets"));
             assetManager.registerLocator(assets.toString(), FileLocator.class);
@@ -249,6 +260,34 @@ public final class TestSdfGi extends SimpleApplication {
         }
     }
 
+    private void loadPartition() throws IOException {
+        // 第一步：用宽 0.16 的隔墙挡住左边的红色发光板。右侧不应收到红光。
+        Path file = OUTPUT.resolve("thin-wall.j3o");
+        if (vulkan) {
+            BinaryImporter importer = BinaryImporter.getInstance();
+            importer.setAssetManager(assetManager);
+            room = (Node) importer.load(file.toFile());
+        } else {
+            room = new Node("Partition");
+            place(box("Emitter", 0.1f, 4f, 2.5f, ColorRGBA.White), -2.4f, 0f, 1.5f);
+            place(box("Divider", 0.08f, 5f, 5f, ColorRGBA.White), 0.35f, 0f, 0f);
+            Files.createDirectories(OUTPUT);
+            BinaryExporter.getInstance().save(room, file.toFile());
+        }
+        rootNode.attachChild(room);
+        // 第二步：用不带烘焙数据的白色接收板隔离可见性误差。
+        Geometry screen = new Geometry("Receiver", new Quad(8f, 4.5f));
+        Material material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
+        material.setFloat("Metallic", 0f);
+        screen.setMaterial(material);
+        screen.setLocalTranslation(-3.65f, -2.25f, 0f);
+        rootNode.attachChild(screen);
+        cam.setParallelProjection(true);
+        cam.setFrustum(0.1f, 20f, -4f, 4f, 2.25f, -2.25f);
+        cam.setLocation(new Vector3f(0.35f, 0f, 6f));
+        cam.lookAtDirection(new Vector3f(0f, 0f, -1f), Vector3f.UNIT_Y);
+    }
+
     @Override
     public void simpleInitApp() {
         setDisplayFps(false);
@@ -271,7 +310,9 @@ public final class TestSdfGi extends SimpleApplication {
             sun.setDirection(new Vector3f(-0.25f, -1f, 0.15f).normalizeLocal());
             sun.setColor(new ColorRGBA(5f, 5f, 5f, 1f));
         }
-        rootNode.addLight(sun);
+        if (!partition) {
+            rootNode.addLight(sun);
+        }
         if (!original && !projectOff) {
             setupGi();
         }
@@ -342,6 +383,11 @@ public final class TestSdfGi extends SimpleApplication {
 
     @Override
     public void simpleUpdate(float tpf) {
+        if (partition && verify) {
+            gi.setEnabled(true);
+            gi.setDebugMode(1);
+            return;
+        }
         if (verify && !original) {
             switch (frame) {
                 case 4:
@@ -561,6 +607,20 @@ public final class TestSdfGi extends SimpleApplication {
     }
 
     private void check() {
+        if (partition) {
+            if (frame == 220) {
+                int[] rgb = capture("partition");
+                double bright = partitionBand(rgb, -1);
+                double dark = partitionBand(rgb, 1);
+                System.out.printf(java.util.Locale.ROOT,
+                        "SDFGI_PARTITION bright=%.4f dark=%.4f%n", bright, dark);
+                if (bright < 8.0 || dark > 0.03 * bright) {
+                    throw new AssertionError("Too little light or excessive leakage across the partition");
+                }
+                stop();
+            }
+            return;
+        }
         switch (frame) {
             case 3:
                 off = capture("off");
@@ -656,6 +716,22 @@ public final class TestSdfGi extends SimpleApplication {
             default:
                 break;
         }
+    }
+
+    // 第三步：沿隔墙两侧对称取样，比较同一接收面上的线性红色通道。
+    private double partitionBand(int[] rgb, int side) {
+        int width = cam.getWidth();
+        int height = cam.getHeight();
+        int count = 0;
+        long sum = 0;
+        for (int y = height / 3; y < 2 * height / 3; y++) {
+            for (int i = width / 50; i < width / 9; i++) {
+                int x = width / 2 + i * side;
+                sum += rgb[3 * (x + y * width)];
+                count++;
+            }
+        }
+        return sum / (double) count;
     }
 
     private void checkTransparentCoverage(int[] rgb) {

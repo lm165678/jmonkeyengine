@@ -22,6 +22,9 @@ struct LightingSurface {
     float opacity;
     vec3 reflection;
     int flags;
+    #ifdef DEFERRED_SDF_GI
+        float skyFraction;
+    #endif
 };
 LightingSurface decodeLightingSurface() {
     vec4 record0 = getGBuffer0();
@@ -39,6 +42,9 @@ LightingSurface decodeLightingSurface() {
     surface.opacity = record3.a;
     surface.reflection = record4.rgb;
     surface.flags = int(record4.a);
+    #ifdef DEFERRED_SDF_GI
+        surface.skyFraction = record2.a;
+    #endif
     #if defined(DEFERRED_GI_LIGHT) && defined(GI_ENVIRONMENT_SPECULAR)
         deferredPhongSpecularPayload = (surface.flags & 4) != 0;
         deferredPhongDiffuseResponse = surface.diffuse;
@@ -78,6 +84,9 @@ vec4 shadeLightingSurface() {
             vec3 indirect = sdfGiLighting(surface.normal, surface.diffuse, (surface.flags & 16) != 0);
             if (m_SdfGiDebug != 0) {
                 return vec4(indirect, surface.opacity);
+            }
+            if ((surface.flags & 16) != 0) {
+                result = sdfGiOccludeSky(result, surface.skyFraction);
             }
             result += indirect;
             surface.flags &= 3;

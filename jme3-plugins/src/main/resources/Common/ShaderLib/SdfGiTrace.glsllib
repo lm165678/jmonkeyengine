@@ -194,7 +194,9 @@ int sdfGiBucket(vec3 grid, out vec4 first, out int capacity) {
 // Ordinary leaves have eight entries, dense leaves at most 24. Refine the broad field
 // with model-local distances when available. Model containment alone never
 // assigns a material. Missing local data still permits a depth-tested card.
-float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiHit hit) {
+float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiHit hit,
+        out float planeOffset) {
+    planeOffset = 0.0;
     // Only the card table is allowed to retain a nearby previous origin.
     // Global distance lookups, shadows and radiance still use the current grid.
     p += m_SdfTableOffset;
@@ -210,7 +212,6 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
     int start = sdfGiBucket(grid, candidates, capacity);
     float pad = cell / m_SdfGrid2.w;
     float bestError = 1e20;
-    float planeOffset = 0.0;
     float advance = cell;
     bool refined = false;
     bool blocked = false;
@@ -260,6 +261,9 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
         }
     }
     if (hit.status == SDFGI_HIT) {
+        if (all(equal(direction, vec3(0.0)))) {
+            return 0.0;
+        }
         float facing = dot(hit.normal, direction);
         if (hit.distance < cell && coarse >= 0.0 && planeOffset <= 0.0 && facing >= 0.0) {
             // The probe lies on the free side of the touched surface and the
@@ -291,7 +295,8 @@ SdfGiHit sdfGiTrace(vec3 origin, vec3 direction, float maxDistance, int maxSteps
         }
         float advance = d - 0.7 * cell;
         if (d <= cell) {
-            advance = sdfGiRefine(p, direction, d, cell, hit);
+            float planeOffset;
+            advance = sdfGiRefine(p, direction, d, cell, hit, planeOffset);
             if (hit.status != SDFGI_UNKNOWN) {
                 hit.distance = min(hit.distance, maxDistance);
                 return hit;

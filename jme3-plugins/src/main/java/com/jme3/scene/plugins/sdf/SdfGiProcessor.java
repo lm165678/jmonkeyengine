@@ -2,6 +2,7 @@ package com.jme3.scene.plugins.sdf;
 
 import com.jme3.asset.AssetManager;
 import com.jme3.light.DirectionalLight;
+import com.jme3.light.EnvironmentLight;
 import com.jme3.light.Light;
 import com.jme3.light.PointLight;
 import com.jme3.light.SpotLight;
@@ -33,7 +34,9 @@ import java.util.logging.Logger;
 /** A single update before opaque batch expansion, independent of screen size and draw count. */
 final class SdfGiProcessor implements SceneProcessor {
     private static final int LIGHTS = 8;
-    private static final int LIGHT_FLOATS = LIGHTS * 12;
+    // Three vec4 records per punctual light followed by the nine diffuse sky bands.
+    private static final int SKY_START = LIGHTS * 12;
+    private static final int LIGHT_FLOATS = SKY_START + 9 * 4;
     private final SDFGIAppState state;
     private final Spatial root;
     private final ViewPort view;
@@ -110,6 +113,20 @@ final class SdfGiProcessor implements SceneProcessor {
     }
 
     private void collect(Light light) {
+        EnvironmentLight sky = light instanceof EnvironmentLight ? (EnvironmentLight) light : null;
+        if (sky != null && sky.isEnabled() && sky.isReady()
+                && sky.isDiffuseEnabled() && sky.getIntensity() > 0f && lightData[SKY_START + 3] == 0f
+                && sky.getShCoeffs() != null && sky.getShCoeffs().length == 9) {
+            for (int i = 0; i < 9; i++) {
+                int offset = SKY_START + 4 * i;
+                Vector3f band = sky.getShCoeffs()[i];
+                lightData[offset] = band.x;
+                lightData[offset + 1] = band.y;
+                lightData[offset + 2] = band.z;
+            }
+            lightData[SKY_START + 3] = sky.getIntensity();
+            return;
+        }
         if (!light.isEnabled() || lightCount >= LIGHTS) {
             return;
         }
@@ -200,8 +217,14 @@ final class SdfGiProcessor implements SceneProcessor {
             grid.reset();
         }
         lightCount = 0;
+        lightData[SKY_START + 3] = 0f;
         manager.getShadowManager(view).forEachSceneLight(this::collect);
         int signature = lightCount;
+        if (lightData[SKY_START + 3] != 0f) {
+            for (int i = SKY_START; i < LIGHT_FLOATS; i++) {
+                signature = 31 * signature + Float.floatToIntBits(lightData[i]);
+            }
+        }
         for (int i = 0; i < lightCount * 12; i++) {
             signature = 31 * signature + Float.floatToIntBits(lightData[i]);
         }

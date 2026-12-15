@@ -196,7 +196,7 @@ void main(){
         if (g_EnvironmentData.z > 0.5) {
             vec3 reflected = getSpecularDominantDir(surface.normal,
                     reflect(-surface.viewDir, surface.normal), surface.roughness * surface.roughness);
-            surface.envLightContribution += ApproximateSpecularIBLPolynomial(g_SkyMap,
+            vec3 skySpecular = ApproximateSpecularIBLPolynomial(g_SkyMap,
                     surface.specularColor, surface.roughness, surface.NdotV, reflected,
                     g_SkyMipCount) * g_SkyIntensity
                     #if defined(GI_ENVIRONMENT_SPECULAR) && !defined(DEFERRED_GI_LIGHT)
@@ -211,6 +211,11 @@ void main(){
                         * skyHemisphere
                     #endif
                     ;
+            #if defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI)
+                skySpecular *= sdfGiSkyReflection;
+                sdfGiSkySpecular = skySpecular;
+            #endif
+            surface.envLightContribution += skySpecular;
         }
     #endif
 
@@ -312,6 +317,9 @@ void main(){
             #ifdef ENVIRONMENT_LIGHTING
                 if (g_EnvironmentData.z > 0.5) {
                     outGBuffer4.a = 7.0;
+                    // This receiver owns record2.a. Local IBL and emission
+                    // must not be darkened with the distant sky.
+                    outGBuffer2.a = sdfGiPackSky(sdfGiSkySpecular * transmission, gl_FragColor.rgb);
                 }
             #endif
         #endif

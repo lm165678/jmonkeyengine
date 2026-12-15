@@ -39,8 +39,8 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
  * texels plus a mirrored one-texel border. Metadata uses one texel per tile.
  * Use linear color space and no mipmaps. The producer must invalidate recycled
  * slots before moving the window. The moments atlas can store the variance
- * before quantization in blue (zero when absent). It is used as a lower bound
- * when the half-precision moments nearly cancel.
+ * before quantization in blue (zero when absent). Interpolate it directly to
+ * avoid inflating variance across silhouettes. RG-only producers use moments.
  *
  * <p>Debug modes 1 through 4 display indirect response, cascade, visibility
  * and coverage. Modes 5 through 7 draw depth-tested probe spheres over the

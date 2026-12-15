@@ -48,6 +48,11 @@ configurations {
         classpath = classpath.filter { !it.name.startsWith('jme3-saferallocator-') }
         systemProperty 'com.jme3.BufferAllocatorImplementation', 'com.jme3.util.ReflectionAllocator'
         systemProperty 'sdfgi.half', project.findProperty('sdfgiHalf') ?: 'false'
+        if (taskName == 'sdfGiSmoke' || taskName == 'sdfGiVulkanSmoke') {
+            systemProperty 'sdfgi.wall', project.findProperty('sdfgiWall') ?: 'false'
+            systemProperty 'sdfgi.width', project.findProperty('sdfgi.width') ?: '640'
+            systemProperty 'sdfgi.height', project.findProperty('sdfgi.height') ?: '360'
+        }
         if (benchmark) {
             systemProperties project.properties.findAll { key, value -> key.startsWith('sdfgi.') }
         }

@@ -335,6 +335,10 @@ void main(){
         #endif
         writeDeferredSurface(deferredDiffuse,deferredN,deferredParameter,deferredSpec,
                              deferredBase,alpha,deferredRef,deferredFlags,deferredModel);
+        #if defined(DEFERRED_SDF_GI) && defined(ENVIRONMENT_LIGHTING)
+            // Lighting owns record2.a for the sky part of its environment.
+            outGBuffer2.a = sdfGiPackSky(sdfGiSkySpecular * fogTransmission, deferredBase);
+        #endif
         return;
     #endif
 
