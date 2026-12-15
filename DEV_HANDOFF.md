@@ -1,3 +1,7 @@
+## 2026-12-15 Character implementation pair
+
+Use engine d23d745383a8 (dev_opt_12_15) with SDK ec345e7d05a1 (master).
+
 ## 2026-12-15 Shared FBX rigs, legacy foot placement and character collision
 
 Refresh the engine before the user builds the SDK. No SDK product build or launch.
