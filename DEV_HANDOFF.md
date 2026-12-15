@@ -1,3 +1,23 @@
+## 2026-12-15 Merged development baseline
+
+Use engine `0bd52303dd58` with SDK `506132bc7b6b` on `master`. The branch
+pairs below describe the individual features before integration. Start new
+work from the updated master of each fork.
+
+- Engine master merged `dev_opt_12_15` first and `dev_feature_sdfgi` second
+  (`79062e7f8ea7`). The following change only updates the profiler test
+  through the GUI root so attached controls inherit material overrides.
+  The original layout and input assertions remain in place.
+- All 174 selected tests passed across core (73), plugins (66), VT (30),
+  terrain (1) and JBullet (4). OpenGL and Vulkan both passed the full
+  resolution SDFGI room and terrain checks. Both restored the original
+  room with zero pixel delta and streamed out to x=8192 and back.
+  The fullscreen timings below predate this merge. No VulkanDrv changes.
+- The SDK kept both preview teardown paths. Standalone settings, VT,
+  AWT/OpenGL SDFGI and physics checks passed. Refresh the engine before
+  the user builds the SDK. Verify the integrated IDE and Vulkan editor
+  separately. External TestGame assets remain outside the forks.
+
 ## 2026-12-15 SDFGI software tracing and streaming
 
 Pair engine `9b82a6deab42` on `dev_feature_sdfgi` with SDK
