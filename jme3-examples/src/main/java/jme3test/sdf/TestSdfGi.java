@@ -1,0 +1,544 @@
+package jme3test.sdf;
+
+import com.jme3.app.SimpleApplication;
+import com.jme3.asset.plugins.FileLocator;
+import com.jme3.export.binary.BinaryExporter;
+import com.jme3.export.binary.BinaryImporter;
+import com.jme3.input.KeyInput;
+import com.jme3.input.controls.ActionListener;
+import com.jme3.input.controls.KeyTrigger;
+import com.jme3.light.DirectionalLight;
+import com.jme3.material.Material;
+import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector3f;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.RenderPath;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.plugins.sdf.SDFGIAppState;
+import com.jme3.scene.plugins.sdf.SDFGISettings;
+import com.jme3.scene.plugins.sdf.SdfGenerator;
+import com.jme3.scene.plugins.sdf.SdfSettings;
+import com.jme3.scene.plugins.sdf.SurfaceAttributeBaker;
+import com.jme3.scene.shape.Box;
+import com.jme3.system.AppSettings;
+import com.jme3.system.JmeContext;
+import com.jme3.system.lwjgl.LwjglFrameTiming;
+import com.jme3.system.lwjgl.LwjglWindow;
+import com.jme3.texture.Image;
+import com.jme3.util.BufferUtils;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import javax.imageio.ImageIO;
+
+/**
+ * TestSdfGi exercises one-bounce indirect diffuse, atlas scrolling and restoration.
+ * Requires desktop OpenGL 4.3 or Vulkan with compute and deferred opaque PBR.
+ * Run {@code gradlew :jme3-examples:sdfGiDemo} or verify both backends with
+ * {@code gradlew :jme3-examples:sdfGiSmoke :jme3-examples:sdfGiVulkanSmoke}.
+ * The Vulkan task loads the same small room baked by the GL task. Press G to
+ * toggle, V to cycle debug modes, F to freeze and L to change the light.
+ * For isolated timing, pass --bench and optionally --gpu or --window.
+ * For an unconfigured project, --project-off measures only one disabled stage.
+ * The sdfGiBenchmark task takes -PsdfgiBackend=Vulkan, -PsdfgiWindow=true
+ * and -Psdfgi.move=true for a moving camera. With an SDL GL display,
+ * -Psdfgi.phases=true also records final resolve and swap wall times.
+ * Screen captures are only performed by --verify. Readback metrics use the
+ * original linear bytes. The PNGs apply the SDR transfer function for viewing.
+ * The width, height, samples and warmup system properties use the sdfgi prefix.
+ * Run the GL verification first to write the benchmark room. To load your own
+ * baked J3O instead, set sdfgi.assets to the project asset root and sdfgi.model
+ * to an asset-relative key. Keep the model's original runtime dependencies on
+ * the classpath. Timing excludes scene baking.
+ * <pre>{@code
+ * // 第一步：常规项目在 Render/project.properties 写入 sdfgi.enabled=true。
+ * // 示例启动时在 GL 上生成小型测试资产，正式场景应提前在 SDK 完成两项烘焙。
+ * SDFGIAppState state = stateManager.getState(SDFGIAppState.class);
+ * // 第二步：调整每帧追踪量。网格滚动、八面体边框、距离矩历史由状态管理。
+ * state.setMaxProbesPerFrame(256);
+ * state.setRaysPerProbe(64);
+ * // 第三步：只看反弹光，随后恢复正常画面。
+ * state.setDebugMode(1);
+ * state.setDebugMode(0);
+ * // 第四步：关闭即撤下绑定，重新开启从空历史开始。
+ * state.setEnabled(false);
+ * state.setEnabled(true);
+ * }</pre>
+ */
+public final class TestSdfGi extends SimpleApplication {
+    private static final Path OUTPUT = Path.of("build", "sdfgi");
+    private static final Path ROOM = OUTPUT.resolve("test-room.j3o");
+    private final String model = System.getProperty("sdfgi.model");
+    private final String prefix = System.getProperty("sdfgi.prefix", "");
+    private final Vector3f home = new Vector3f(0, 3.2f, 9.5f);
+    private final boolean verify;
+    private final boolean bench;
+    private final boolean gpu;
+    private final boolean vulkan;
+    private final boolean window;
+    private final boolean original;
+    private final boolean projectOff;
+    private final int warmup = Integer.getInteger("sdfgi.warmup", 250);
+    private final int samples = Integer.getInteger("sdfgi.samples", 600);
+    private final long[] times = new long[samples];
+    private final long[] submit = new long[samples];
+    private final boolean moving = Boolean.getBoolean("sdfgi.move");
+    private final long[] swaps = new long[samples];
+    private final long[] blits = new long[samples];
+    private LwjglFrameTiming timing;
+    private final DirectionalLight sun = new DirectionalLight();
+    private SDFGIAppState gi;
+    private int frame;
+    private int stage;
+    private int[] queries;
+    private long start;
+    private long previous;
+    private int[] off;
+    private int[] on;
+    private int[] indirect;
+    private Node room;
+
+    private TestSdfGi(String[] args) {
+        var flags = Arrays.asList(args);
+        verify = flags.contains("--verify");
+        bench = flags.contains("--bench");
+        gpu = flags.contains("--gpu");
+        vulkan = flags.contains("--vulkan");
+        window = flags.contains("--window") || !verify && !bench;
+        original = flags.contains("--original");
+        projectOff = bench && flags.contains("--project-off");
+    }
+
+    public static void main(String[] args) {
+        TestSdfGi app = new TestSdfGi(args);
+        AppSettings settings = new AppSettings(true);
+        settings.setRenderer(app.vulkan ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
+        settings.setResolution(Integer.getInteger("sdfgi.width", app.verify ? 640 : 1600),
+                Integer.getInteger("sdfgi.height", app.verify ? 360 : 900));
+        settings.setAudioRenderer(null);
+        settings.setFullscreen(Boolean.getBoolean("sdfgi.fullscreen"));
+        settings.setVSync(false);
+        settings.setSamples(0);
+        settings.setFrameRate(-1);
+        settings.setTitle("jME SDFGI | G toggle  V visualize  F freeze  L light");
+        app.setSettings(settings);
+        app.setShowSettings(false);
+        app.setPauseOnLostFocus(false);
+        app.start(app.window ? JmeContext.Type.Display : JmeContext.Type.OffscreenSurface);
+    }
+
+    private Geometry box(String name, float x, float y, float z, ColorRGBA color) {
+        Geometry geometry = new Geometry(name, new Box(x, y, z));
+        Material material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
+        material.setColor("BaseColor", color);
+        material.setFloat("Roughness", 0.9f);
+        material.setFloat("Metallic", 0f);
+        geometry.setMaterial(material);
+        geometry.updateGeometricState();
+        SdfGenerator.bake(geometry, new SdfSettings(32, 32, 32, 0.05f,
+                SdfSettings.SignMode.UNSIGNED), null).attachTo(geometry);
+        SurfaceAttributeBaker.bake(geometry, "sdfgi-room-1", renderManager, viewPort, 32, null)
+                .attachTo(geometry);
+        return geometry;
+    }
+
+    private void place(Geometry geometry, float x, float y, float z) {
+        geometry.setLocalTranslation(x, y, z);
+        room.attachChild(geometry);
+    }
+
+    private void loadRoom() throws IOException {
+        if (model != null) {
+            Path assets = Path.of(System.getProperty("sdfgi.assets", "assets"));
+            assetManager.registerLocator(assets.toString(), FileLocator.class);
+            BinaryImporter importer = BinaryImporter.getInstance();
+            importer.setAssetManager(assetManager);
+            Spatial instance = (Spatial) importer.load(assets.resolve(model).toFile());
+            room = new Node("External model");
+            room.attachChild(instance);
+            room.updateGeometricState();
+            System.out.println("SDFGI_MODEL " + instance.getWorldBound() + " triangles=" + instance.getTriangleCount());
+            home.set(9.5f, 2.1f, 0.05f);
+            cam.setLocation(home.clone());
+            cam.lookAtDirection(new Vector3f(-1f, 0.03f, 0f).normalizeLocal(), Vector3f.UNIT_Y);
+        } else if (vulkan || bench) {
+            BinaryImporter importer = BinaryImporter.getInstance();
+            importer.setAssetManager(assetManager);
+            room = (Node) importer.load(ROOM.toFile());
+        } else {
+            room = new Node("SDFGI Room");
+            ColorRGBA neutral = new ColorRGBA(0.76f, 0.76f, 0.76f, 1f);
+            place(box("Floor", 5f, 0.25f, 5f, neutral), 0, -0.25f, 0);
+            place(box("Rear", 5f, 3f, 0.25f, neutral), 0, 3f, -5f);
+            place(box("Red", 0.25f, 3f, 5f, new ColorRGBA(0.95f, 0.035f, 0.02f, 1)),
+                    -5, 3, 0);
+            place(box("Green", 0.25f, 3f, 5f, new ColorRGBA(0.04f, 0.8f, 0.08f, 1)),
+                    5, 3, 0);
+            place(box("Column", 0.9f, 1.7f, 1f, neutral), 1.6f, 1.7f, -1.4f);
+            place(box("Block", 1.2f, 0.65f, 1.1f, neutral), -1.8f, 0.65f, 0.5f);
+            if (verify) {
+                Files.createDirectories(OUTPUT);
+                BinaryExporter.getInstance().save(room, ROOM.toFile());
+            }
+        }
+        rootNode.attachChild(room);
+        int blocks = Integer.getInteger("sdfgi.blocks", 0);
+        if (blocks > 0) {
+            Geometry sample = (Geometry) room.getChild("Block");
+            int width = (int) Math.ceil(Math.sqrt(blocks));
+            for (int i = 0; i < blocks; i++) {
+                Geometry copy = sample.clone(false);
+                copy.setLocalScale(3f / width, 0.3f + 0.15f * (i % 5), 3f / width);
+                place(copy, ((i % width) + 0.5f) * 9f / width - 4.5f,
+                        0.15f, ((i / width) + 0.5f) * 8f / width - 4f);
+            }
+        }
+    }
+
+    @Override
+    public void simpleInitApp() {
+        setDisplayFps(false);
+        setDisplayStatView(false);
+        viewPort.setBackgroundColor(new ColorRGBA(0.025f, 0.03f, 0.04f, 1));
+        viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
+        cam.setFrustumPerspective(52f, (float) cam.getWidth() / cam.getHeight(), 0.1f, 500f);
+        cam.setLocation(home.clone());
+        cam.lookAt(new Vector3f(0, 2f, -1.0f), Vector3f.UNIT_Y);
+        flyCam.setEnabled(!bench && !verify);
+        try {
+            loadRoom();
+        } catch (IOException error) {
+            throw new IllegalStateException("Bake the room with the GL --verify run first", error);
+        }
+        sun.setDirection(new Vector3f(-0.65f, -0.8f, -0.5f).normalizeLocal());
+        sun.setColor(new ColorRGBA(2.6f, 2.6f, 2.6f, 1f));
+        if (model != null) {
+            sun.setDirection(new Vector3f(-0.25f, -1f, 0.15f).normalizeLocal());
+            sun.setColor(new ColorRGBA(5f, 5f, 5f, 1f));
+        }
+        rootNode.addLight(sun);
+        if (!original && !projectOff) {
+            setupGi();
+        }
+        if (gpu) {
+            queries = renderer.generateProfilingTasks(samples);
+        }
+        if (bench && window && Boolean.getBoolean("sdfgi.phases") && getContext() instanceof LwjglWindow) {
+            LwjglWindow display = (LwjglWindow) getContext();
+            if (display.isFrameTimingSupported()) {
+                timing = new LwjglFrameTiming();
+                display.setFrameTimingEnabled(true);
+            }
+        }
+        if (!bench && !verify) {
+            inputManager.addMapping("GI", new KeyTrigger(KeyInput.KEY_G));
+            inputManager.addMapping("Debug", new KeyTrigger(KeyInput.KEY_V));
+            inputManager.addMapping("Freeze", new KeyTrigger(KeyInput.KEY_F));
+            inputManager.addMapping("Light", new KeyTrigger(KeyInput.KEY_L));
+            inputManager.addListener((ActionListener) (action, pressed, dt) -> {
+                if (pressed) {
+                    switch (action) {
+                        case "GI":
+                            gi.setEnabled(!gi.isEnabled());
+                            break;
+                        case "Debug":
+                            gi.setDebugMode((gi.getDebugMode() + 1) % 8);
+                            break;
+                        case "Freeze":
+                            gi.setFrozen(!gi.isFrozen());
+                            break;
+                        case "Light":
+                            sun.setEnabled(!sun.isEnabled());
+                            break;
+                        default:
+                            break;
+                    }
+                }
+            }, "GI", "Debug", "Freeze", "Light");
+        }
+    }
+
+    private void setupGi() {
+        SDFGISettings settings = new SDFGISettings();
+        settings.setEnabled(!verify && !bench);
+        settings.setBaseProbeSpacing(Float.parseFloat(System.getProperty("sdfgi.spacing", "1.0")));
+        settings.setProbeCascades(Integer.getInteger("sdfgi.cascades", settings.getProbeCascades()));
+        settings.setMaxProbesPerFrame(Integer.getInteger("sdfgi.probes", 256));
+        settings.setRaysPerProbe(Integer.getInteger("sdfgi.rays", 64));
+        settings.setGpuTargetMs(Float.parseFloat(System.getProperty("sdfgi.gpuTargetMs", "0")));
+        settings.setHalfResolution(Boolean.getBoolean("sdfgi.half"));
+        gi = stateManager.getState(SDFGIAppState.class);
+        if (gi == null) {
+            gi = new SDFGIAppState(rootNode, viewPort, settings);
+            stateManager.attach(gi);
+        } else {
+            gi.setSettings(settings);
+        }
+    }
+
+    @Override
+    public void simpleUpdate(float tpf) {
+        if (verify && !original) {
+            switch (frame) {
+                case 4:
+                    gi.setEnabled(true);
+                    break;
+                case 165:
+                    gi.setDebugMode(1);
+                    break;
+                case 167:
+                    gi.setDebugMode(2);
+                    break;
+                case 169:
+                    gi.setDebugMode(3);
+                    break;
+                case 171:
+                    gi.setDebugMode(4);
+                    break;
+                case 173:
+                case 174:
+                case 175:
+                    gi.setDebugMode(frame - 168);
+                    break;
+                case 176:
+                    gi.setDebugMode(1);
+                    sun.setEnabled(false);
+                    break;
+                case 320:
+                    sun.setEnabled(true);
+                    gi.setDebugMode(0);
+                    cam.setLocation(cam.getLocation().add(2048, 0, -2048));
+                    break;
+                case 323:
+                    cam.setLocation(home.clone());
+                    break;
+                case 545:
+                    gi.setEnabled(false);
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (bench) {
+            if (moving) {
+                float travel = (float) Math.sin(frame * Math.PI / 300.0);
+                cam.setLocation(home.add(model == null ? 3f * travel : -6f * travel, 0f, 0f));
+            }
+            if (frame == 0 && !original && !projectOff) {
+                gi.setEnabled(stage == 1 || stage == 2);
+            }
+            if (frame >= warmup && frame < warmup + samples) {
+                int sample = frame - warmup;
+                if (timing != null && ((LwjglWindow) getContext()).copyFrameTiming(timing)) {
+                    blits[sample] = timing.getDurationNanos(LwjglFrameTiming.Phase.FINAL_RESOLVE_BLIT);
+                    swaps[sample] = timing.getDurationNanos(LwjglFrameTiming.Phase.SWAP);
+                }
+                if (gpu) {
+                    renderer.startProfiling(queries[sample]);
+                }
+                start = System.nanoTime();
+                times[sample] = start - previous;
+            }
+            previous = System.nanoTime();
+        }
+    }
+
+    @Override
+    public void simpleRender(RenderManager rm) {
+        if (verify && original && frame == 3) {
+            capture("original");
+            stop();
+        } else if (verify && !original) {
+            check();
+        }
+        if (bench) {
+            int sample = frame - warmup;
+            if (sample >= 0 && sample < samples) {
+                submit[sample] = System.nanoTime() - start;
+                if (gpu) {
+                    renderer.stopProfiling();
+                }
+            }
+            if (sample >= samples && (!gpu || renderer.isTaskResultAvailable(queries[samples - 1]))) {
+                report();
+                frame = -1;
+                stage++;
+                if (original || projectOff || stage == 4) {
+                    if (gpu) {
+                        renderer.deleteProfilingTasks(queries);
+                    }
+                    stop();
+                }
+            }
+        }
+        frame++;
+    }
+
+    private void report() {
+        if (gpu) {
+            for (int i = 0; i < samples; i++) {
+                times[i] = renderer.getProfilingTime(queries[i]);
+            }
+        }
+        Arrays.sort(times);
+        Arrays.sort(submit);
+        if (timing != null) {
+            Arrays.sort(swaps);
+            Arrays.sort(blits);
+            System.out.printf(java.util.Locale.ROOT,
+                    "SDFGI_DISPLAY stage=%d blit=%.4f swap=%.4f%n", stage,
+                    blits[samples / 2] / 1e6, swaps[samples / 2] / 1e6);
+        }
+        String mode = original ? "original" : projectOff ? "projectOff" : gi.isEnabled() ? "on" : "off";
+        double fps = window && !gpu ? 1e9 * samples / Arrays.stream(times).sum() : 0;
+        System.out.printf(java.util.Locale.ROOT,
+                "SDFGI_BENCH %s %dx%d %s stage=%d %s median=%.4f p95=%.4f p99=%.4f submit=%.4f displayFPS=%.2f %s%n",
+                vulkan ? "VK" : "GL", cam.getWidth(), cam.getHeight(), mode, stage, gpu ? "GPU" : "wall",
+                times[samples / 2] / 1e6, times[samples * 95 / 100] / 1e6, times[samples * 99 / 100] / 1e6,
+                submit[samples / 2] / 1e6, fps, gi == null ? "" : gi.getStatus());
+    }
+
+    private int[] capture(String label) {
+        int width = cam.getWidth();
+        int height = cam.getHeight();
+        ByteBuffer data = BufferUtils.createByteBuffer(width * height * 4);
+        renderer.readFrameBufferWithFormat(viewPort.getOutputFrameBuffer(), data, Image.Format.RGBA8);
+        BufferedImage output = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        int[] srgb = new int[256];
+        for (int c = 0; c < srgb.length; c++) {
+            double linear = c / 255.0;
+            srgb[c] = (int) Math.round(255 * (linear <= 0.0031308
+                    ? linear * 12.92 : 1.055 * Math.pow(linear, 1.0 / 2.4) - 0.055));
+        }
+        int[] rgb = new int[width * height * 3];
+        for (int i = 0; i < width * height; i++) {
+            int r = data.get(4 * i) & 255;
+            int g = data.get(4 * i + 1) & 255;
+            int b = data.get(4 * i + 2) & 255;
+            rgb[i * 3] = r;
+            rgb[i * 3 + 1] = g;
+            rgb[i * 3 + 2] = b;
+            output.setRGB(i % width, height - i / width - 1, (srgb[r] << 16) | (srgb[g] << 8) | srgb[b]);
+        }
+        try {
+            Files.createDirectories(OUTPUT);
+            ImageIO.write(output, "png", OUTPUT.resolve(prefix + (vulkan ? "vk-" : "gl-") + label + ".png").toFile());
+        } catch (IOException error) {
+            throw new IllegalStateException(error);
+        }
+        System.out.println("SDFGI_IMAGE " + label + " hash=" + Arrays.hashCode(rgb)
+                + (original ? "" : " " + gi.getStatus()));
+        return rgb;
+    }
+
+    private static double difference(int[] a, int[] b) {
+        long sum = 0;
+        for (int i = 0; i < a.length; i++) {
+            sum += Math.abs(a[i] - b[i]);
+        }
+        return sum / (double) a.length;
+    }
+
+    private void checkBounce(int[] dark) {
+        int width = cam.getWidth();
+        int height = cam.getHeight();
+        long red = 0;
+        long green = 0;
+        long residual = 0;
+        int count = 0;
+        // The floor is neutral. It can only pick up red here via the left wall.
+        for (int y = height / 8; y < height / 6; y++) {
+            for (int x = width / 6; x < width / 4; x++) {
+                int p = 3 * (x + y * width);
+                red += indirect[p];
+                green += indirect[p + 1];
+                residual += dark[p] + dark[p + 1] + dark[p + 2];
+                count++;
+            }
+        }
+        System.out.printf(java.util.Locale.ROOT,
+                "SDFGI_BOUNCE red=%.3f green=%.3f residual=%.3f%n",
+                red / (double) count, green / (double) count, residual / (3.0 * count));
+        if (red <= green + count || residual > count * 3L) {
+            throw new AssertionError("Missing color transfer or stale lighting after lamp change");
+        }
+    }
+
+    private void check() {
+        switch (frame) {
+            case 3:
+                off = capture("off");
+                break;
+            case 164:
+                on = capture("on");
+                break;
+            case 166:
+                indirect = capture("indirect");
+                break;
+            case 168:
+                capture("cascades");
+                break;
+            case 170:
+                capture("visibility");
+                break;
+            case 172:
+                capture("coverage");
+                break;
+            case 173:
+                capture("relocation");
+                break;
+            case 174:
+                capture("probes");
+                break;
+            case 175:
+                capture("moments");
+                break;
+            case 319:
+                int[] dark = capture("dark");
+                System.out.println("SDFGI_DELTA on=" + difference(on, off) + " lamp=" + difference(indirect, dark));
+                if (difference(on, off) < 0.1 || difference(indirect, dark) < 0.1) {
+                    throw new AssertionError("No visible dynamic indirect light");
+                }
+                if (model == null && Integer.getInteger("sdfgi.blocks", 0) == 0) {
+                    checkBounce(dark);
+                }
+                break;
+            case 322:
+                capture("teleport");
+                if (model == null && viewPort.getSdfGiLighting() != null) {
+                    throw new AssertionError("Teleported camera still has the room's lighting");
+                }
+                break;
+            case 544:
+                int[] restored = capture("return");
+                if (difference(restored, off) < 0.1) {
+                    throw new AssertionError("No indirect light after returning");
+                }
+                break;
+            case 547:
+                int[] disabled = capture("disabled");
+                if (!Arrays.equals(disabled, off) || viewPort.getSdfGiLighting() != null) {
+                    throw new AssertionError("SDFGI remained active after disabling");
+                }
+                System.out.println("SDFGI_PASS restore=" + difference(disabled, off));
+                stop();
+                break;
+            default:
+                break;
+        }
+    }
+
+    @Override
+    public void handleError(String message, Throwable error) {
+        if (verify || bench) {
+            error.printStackTrace();
+            System.exit(1);
+        }
+        super.handleError(message, error);
+    }
+}

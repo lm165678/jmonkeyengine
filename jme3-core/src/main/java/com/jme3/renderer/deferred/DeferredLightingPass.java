@@ -67,11 +67,12 @@ final class DeferredLightingPass implements DeferredPass {
         List<Light> lights = frame.lights;
         Vector3f ambient = frame.ambient;
         DeferredProbeGi probeGi = frame.batch.probeGi;
+        SdfGiLighting sdfGi = frame.batch.sdfGi;
         boolean specularOcclusion = rm.isGiSpecularOcclusionEnabled();
         Shader shader = frame.resources.lightingShader(gpu, frame.models, probeGi != null,
                 frame.resources.resolvedProbeGi != null, rm.hasBakedShadowRecords(),
                 frame.batch.directShadowId != null, specularOcclusion,
-                probeGi != null && probeGi.environmentSpecular());
+                probeGi != null && probeGi.environmentSpecular(), sdfGi != null, frame.batch.visualizeSdfGi);
         if (specularOcclusion) {
             uniform(shader, "GiSpecularOcclusionStrength", VarType.Float, frame.batch.giSpecularOcclusionStrength);
             uniform(shader, "GiSpecularOcclusionLuminance", VarType.Float, frame.batch.giSpecularOcclusionLuminance);
@@ -130,8 +131,18 @@ final class DeferredLightingPass implements DeferredPass {
             if (temporal) {
                 bindTexture(renderer, temporalUnit, frame.resources.velocity);
             }
+            int giUnit = temporalUnit + (temporal ? 1 : 0);
+            if (sdfGi != null) {
+                sdfGi.bind(renderer, shader, camera, frame.batch.sdfGiSky, giUnit);
+                giUnit += 3;
+                if (frame.resources.halfSdfGi != null) {
+                    DeferredProbeGiPass.texture(renderer, shader, "SdfGiHalfLight", giUnit++,
+                            frame.resources.halfSdfGi.getColorTexture(0));
+                    DeferredProbeGiPass.texture(renderer, shader, "SdfGiHalfGuide", giUnit++,
+                            frame.resources.halfSdfGi.getColorTexture(1));
+                }
+            }
             if (probeGi != null) {
-                int giUnit = temporalUnit + (temporal ? 1 : 0);
                 if (frame.resources.resolvedProbeGi != null) {
                     probeGi.bindResolved(renderer, shader, frame.resources.giReceivers,
                             frame.resources.resolvedProbeGi, frame.resources.fallbackProbeGi, giUnit);

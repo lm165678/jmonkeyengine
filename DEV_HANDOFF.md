@@ -1,3 +1,47 @@
+## 2026-12-15 SDFGI software tracing and streaming
+
+Pair engine `9b82a6deab42` on `dev_feature_sdfgi` with SDK
+`2407e727a75d`. See [SDFGI](docs/SDFGI.md) for the controls, architecture,
+limits, commands, complete timing table and image comparisons. The earlier
+estimate is historical. The local Godot checkout identifies as 4.1.0 dev.
+
+- Off by default. SimpleApplication loads the jme3-plugins provider before
+  simpleInitApp. Keep its service entry alongside VT. The SDK Render panel
+  edits 13 properties. Deferred Lit has seven Visualize modes plus reset,
+  freeze and a temporary preview. Default spacing 1, three 16³ cascades,
+  256 probes per frame, 64 rays, full resolution, optional soft GPU feedback.
+- Rigid roots use SDF and matching surface bakes. SdfGiScene maintains a
+  CPU-composed three-level circular distance field, bounded refinement pages,
+  adaptive candidate table and card atlas. SdfGiWorld and SdfGiStream add
+  detached static proxies. Compute traces and shades hits on demand using
+  up to eight lights. Deferred PBR receives single-bounce diffuse with
+  distance moments, relocation, temporal history and sky occlusion. Existing
+  baked receivers retain priority. No VulkanDrv or backend changes.
+- 66 plugin and 47 core tests passed. The two SDFGI room paths (full and
+  half), terrain route through x=8192, Sponza and asynchronous budget checks
+  passed on GL and VK. Sponza original, off and disabled 640×360 captures
+  are byte-identical. SDK standalone settings, service discovery and AWT/GL
+  passed. The SDK was neither built nor launched. Full IDE and Vulkan editor
+  integration remain unverified. These diagnostics use an isolated allocator
+  fallback due to local optional SaferAllocator native loading failures.
+- Windows RTX 5080, Sponza 262267 triangles, 2560×1440 fullscreen, VSync
+  off. VK old / project off / enabled was 1031.72 / 1025.44 / 736.75–767.27
+  FPS. GL was 1014.30 / 1014.83 / 661.07–661.34 FPS. Separate GPU cost rose
+  by 0.425 ms VK and 0.492 ms GL. VK half resolution was slower here. GL
+  after a toggle reached 998.26 FPS in one segment. Keep Windows P0 phase
+  separation. Vulkan Present has no independent sample in this test.
+- Original TestGiProbeInterpolation GL produced the same 128 values on
+  both revisions. RgiOriginalMain Vulkan still fails phase 14 at the baked
+  volume boundary on both `15c188672aff` and this implementation, reference
+  102 versus 0. The process exits 0 despite the assertion. Keep the original
+  oracle. See the 2026-12-12 record. The original GL half switch passed.
+- Profile cold start, teleport spikes and large multi-asset worlds next.
+  Complete model bakes are the streaming unit. Missing chunks may expose sky.
+  Recheck thin surfaces, high overlap, precision at large coordinates and
+  dynamic blockers. Multi-bounce, skinned occlusion, specular SDF tracing,
+  automatic origin rebasing and a persistent lit-card cache are outside this
+  implementation.
+
 ## 2026-12-15 Character implementation pair
 
 Use engine d23d745383a8 (dev_opt_12_15) with SDK ec345e7d05a1 (master).

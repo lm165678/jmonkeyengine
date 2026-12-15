@@ -19,6 +19,8 @@ public final class MaterialParams {
     public static final String DEFERRED_GI_IN_LIGHTING = "DeferredGiInLighting";
     /** Enable the deferred indirect receiver attachments. */
     public static final String DEFERRED_GI_PAYLOAD = "DeferredGiPayload";
+    /** Select the built-in deferred PBR receiver of dynamic SDFGI. */
+    public static final String DEFERRED_SDF_GI = "DeferredSdfGi";
 
     /** Optional page table used to enable virtual sampling on a material. */
     public static final String VT_TABLE = "VtTable";

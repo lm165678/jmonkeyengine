@@ -1,0 +1,239 @@
+package com.jme3.scene.plugins.sdf;
+
+import com.jme3.material.Material;
+import com.jme3.math.Vector3f;
+import com.jme3.math.Vector4f;
+import com.jme3.renderer.Renderer;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Render-thread scene inputs for the SDFGI compute material. Owns three 64^3
+ * camera-centered R32F fields, an eight-slot local refinement pool, a bounded
+ * geometry lookup table and a shared attribute atlas. The nearest eight
+ * distinct fields use up to 64 samples per local axis. Large inputs are
+ * decimated and can miss thin features. Up to 1024 geometry records are
+ * distributed across camera-relative bricks with three levels of adaptive
+ * subdivision, a shared limit of 1280 splits and eight candidates per ordinary
+ * leaf. A further 64 KiB holds up to 682 dense leaves of 24 candidates each.
+ * Overlapping geometry beyond those limits can still lose coverage. The CPU still composes
+ * the global fields. A scroll updates newly exposed slabs. Large teleports,
+ * bulk dirtiness and devices lacking volume uploads can transfer whole levels.
+ *
+ * <p>Use rigid, validated SdfVolume and SurfaceBakeData roots. Unbaked models
+ * do not occlude. Geometry hits with missing or incompatible cards retain their
+ * distance but provide no reflected radiance. Six-view capture cannot resolve
+ * all concavities or alpha holes. The approximate tracer does not replace mesh
+ * intersection. Coordinates must remain within scene float precision.</p>
+ *
+ * <p>The trace pass binds nine samplers. Keep the four volume names
+ * (SdfField0..2, SdfLocal), five 2D names (SdfTable, SdfDiffuse, SdfNormal,
+ * SdfEmission, SdfDepth), three grid vectors and SdfTableOffset in
+ * {@code Common/MatDefs/SdfGi/Update.j3md} synchronized with
+ * {@code Common/ShaderLib/SdfGiTrace.glsllib}. SdfGiTable publishes the
+ * current instance transforms and resident card rectangles. A negative first
+ * bucket entry points to child buckets or a bounded dense leaf. Positive entries pack a record and
+ * an optional face mask. A single fully contained static asset can retain
+ * its table origin across short scrolls. SdfTableOffset translates the outer
+ * grid's coordinates to that origin. Newly resident faces extend the table.
+ * Never reuse a previous table after an atlas eviction.
+ * Local refinement admits up to two volumes per update. The attribute atlas
+ * admits at most four cards and 2 MiB of new card texels including gutters.
+ * Oversized cards stay unavailable. Initial allocation, metadata, volume
+ * updates and recovery are separate costs.</p>
+ *
+ * <pre>{@code
+ * // 第一步：通常由 SDFGIAppState 管理。自定义计算路径只在渲染线程创建一次。
+ * SdfGiScene scene = new SdfGiScene(0.5f, 1024);
+ * // 第二步：每帧场景变换更新完成后，在第一次消费前发布附近的距离场和卡片。
+ * scene.update(rootNode, cam.getLocation(), renderer);
+ * // 第三步：按 Update.j3md 的声明绑定九张纹理和三级位置/间距参数。
+ * Material compute = new Material(assetManager, "Common/MatDefs/SdfGi/Update.j3md");
+ * scene.bind(compute);
+ * // Update.comp 从探针发射单位方向射线，SdfGiTrace 先查询环形全局场，
+ * // 在近表面用局部距离场和当前驻留的卡片深度复核。越界或步数耗尽不能当作天空。
+ * // 这里只绑定追踪输入；实际调度还需由 SdfGiProcessor 绑定任务、光源和探针输出。
+ * // 在当前视口的计算阶段调度材质。统计的是提交量，不是 GPU 计时。
+ * long bytes = scene.getUploadedBytes();
+ * // 第四步：移除计算消费者后在同一线程释放；切换设备或配置需重新创建。
+ * scene.close();
+ * }</pre>
+ */
+public final class SdfGiScene implements AutoCloseable {
+    private final GlobalDistanceField fields;
+    private final SurfaceAttributeAtlas cards;
+    private final SdfGiLocalPool local;
+    private final SdfGiTable table;
+    private final List<Spatial> nearby = new ArrayList<>();
+    private final Vector3f anchor = new Vector3f();
+    private final Vector4f[] grids = {new Vector4f(), new Vector4f(), new Vector4f()};
+    private Renderer owner;
+    private long instanceRevision = -1;
+    private long cardRevision = -1;
+    private long bytes;
+    private boolean closed;
+
+    /**
+     * @param cellSize world units between samples of the finest field
+     * @param atlasSize card atlas edge, a power of two from 32 to 2048
+     */
+    public SdfGiScene(float cellSize, int atlasSize) {
+        fields = new GlobalDistanceField(64, 3, cellSize, true);
+        cards = new SurfaceAttributeAtlas(atlasSize, cellSize * 224f, 4, true);
+        cards.setUploadByteBudget(2L * 1024 * 1024);
+        cards.setRetentionMargin(8 * cellSize);
+        local = new SdfGiLocalPool();
+        table = new SdfGiTable();
+    }
+
+    /**
+     * Synchronize indexed scene changes and publish one clipmap snapshot.
+     * @param root active scene subtree after geometric update
+     * @param camera world position of the tracking camera
+     * @param renderer renderer that owns these resources
+     */
+    public void update(Spatial root, Vector3f camera, Renderer renderer) {
+        update(root, camera, renderer, null);
+    }
+
+    /**
+     * Include the detached placements of an optional {@link SdfGiStream}.
+     * Matching source geometry hash and world transform identify the same
+     * placement. Embedded data wins, including for a matching SDF-only root.
+     * Export separate static render assets without embedded bakes to reclaim
+     * CPU memory. Do not index moving or destructible objects as static proxies.
+     * <pre>{@code
+     * // 第一步：在场景变换更新完成后推进独立的 SDFGI 数据流。
+     * stream.update(cam.getLocation());
+     * // 第二步：同帧合并代理与已有嵌入缓存，切回三参数版本即可移除代理。
+     * scene.update(rootNode, cam.getLocation(), renderer, stream.getRoot());
+     * }</pre>
+     * @param root active scene subtree after geometric update
+     * @param camera world position of the tracking camera
+     * @param renderer renderer that owns these resources
+     * @param proxyRoot detached stream root after update, or null
+     */
+    public void update(Spatial root, Vector3f camera, Renderer renderer, Node proxyRoot) {
+        if (closed || owner != null && owner != renderer) {
+            throw new IllegalStateException("Recreate the SDFGI scene for a new renderer");
+        }
+        owner = Objects.requireNonNull(renderer, "renderer");
+        fields.update(root, camera, renderer, proxyRoot);
+        cards.updateTrace(root, camera, renderer, fields.candidates());
+        bytes = fields.getUploadedBytes() + cards.getLastTransferBytes();
+        Vector3f outer = fields.getMin(2);
+        for (int level = 0; level < 3; level++) {
+            Vector3f min = fields.getMin(level);
+            grids[level].set(min.x, min.y, min.z, fields.getCellSize(level));
+        }
+        boolean changed = fields.instanceRevision() != instanceRevision || !anchor.equals(outer);
+        if (!changed && cards.instanceRevision() == cardRevision && cards.getUploadedCardCount() == 0
+                && cards.getEvictedCardCount() == 0 && !local.pending) {
+            return;
+        }
+        if (changed) {
+            nearby.clear();
+            fields.candidates().forEach(nearby::add);
+            nearby.sort(Comparator.comparingDouble(model -> model.getWorldBound() == null
+                    ? model.getWorldTranslation().distance(camera) : model.getWorldBound().distanceToEdge(camera)));
+        }
+        bytes += local.update(renderer, nearby);
+        bytes += table.rebuild(nearby, cards, local, outer, fields.getCellSize(2));
+        instanceRevision = fields.instanceRevision();
+        cardRevision = cards.instanceRevision();
+        anchor.set(outer);
+    }
+
+    /**
+     * Bind resources for the current snapshot before recording the compute dispatch.
+     * @param compute material declaring the SdfGiTrace parameters
+     */
+    public void bind(Material compute) {
+        if (closed || instanceRevision < 0) {
+            throw new IllegalStateException("Update the SDFGI scene before binding");
+        }
+        for (int level = 0; level < 3; level++) {
+            compute.setTexture("SdfField" + level, fields.getTexture(level));
+            compute.setVector4("SdfGrid" + level, grids[level]);
+        }
+        compute.setTexture("SdfLocal", local.texture);
+        compute.setTexture("SdfTable", table.texture);
+        compute.setVector3("SdfTableOffset", table.offset);
+        compute.setTexture("SdfDiffuse", cards.getTexture(SurfaceAttributeCache.Channel.DIFFUSE));
+        compute.setTexture("SdfNormal", cards.getTexture(SurfaceAttributeCache.Channel.NORMAL));
+        compute.setTexture("SdfEmission", cards.getTexture(SurfaceAttributeCache.Channel.EMISSION));
+        compute.setTexture("SdfDepth", cards.getDepthTexture());
+    }
+
+    /** @return nearby baked SDF roots, including broad-phase candidates */
+    public int getInstanceCount() {
+        return fields.getInstanceCount();
+    }
+
+    boolean wasReplaced() {
+        return fields.wasReplaced();
+    }
+
+    /** @return requested cards outside the currently resident set */
+    public int getMissingCardCount() {
+        return cards.getMissingCardCount();
+    }
+
+    /** @return distinct cards in the GPU atlas */
+    public int getResidentCardCount() {
+        return cards.getResidentCardCount();
+    }
+
+    /** @return skipped candidate references due to full bricks or records */
+    public int getCandidateOverflowCount() {
+        return table.overflow;
+    }
+
+    /** @return estimated bytes submitted or marked for upload by the last update */
+    public long getUploadedBytes() {
+        return bytes;
+    }
+
+    /** @return coarse SDF samples recomputed during the last update */
+    public int getUpdatedVoxelCount() {
+        return fields.getUpdatedVoxelCount();
+    }
+
+    private void retire(Texture texture) {
+        Image image = texture.getImage();
+        // Imported Vulkan textures have no GL id for NativeObject disposal.
+        if (owner != null && image.getId() < 0) {
+            owner.deleteImage(image);
+        }
+    }
+
+    /** Remove all consumers before closing on the render thread. Idempotent. */
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        nearby.clear();
+        for (int level = 0; level < 3; level++) {
+            retire(fields.getTexture(level));
+        }
+        for (SurfaceAttributeCache.Channel channel : SurfaceAttributeCache.Channel.values()) {
+            retire(cards.getTexture(channel));
+        }
+        retire(cards.getDepthTexture());
+        retire(table.texture);
+        retire(local.texture);
+        fields.close();
+        cards.close();
+        table.texture.getImage().dispose();
+        local.texture.getImage().dispose();
+        owner = null;
+    }
+}

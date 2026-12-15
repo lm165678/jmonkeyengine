@@ -35,6 +35,7 @@ import com.jme3.asset.AssetManager;
 import com.jme3.math.ColorRGBA;
 import com.jme3.post.SceneProcessor;
 import com.jme3.post.WorldSettings;
+import com.jme3.renderer.deferred.SdfGiLighting;
 import com.jme3.renderer.pipeline.PipelineContext;
 import com.jme3.renderer.pipeline.RenderPipeline;
 import com.jme3.renderer.queue.RenderQueue;
@@ -334,6 +335,30 @@ public class ViewPort {
     private boolean halfResolutionProbeGi;
     private boolean probeGiFullFallback = true;
     private ProbeGiObserver probeGiObserver;
+    private SdfGiLighting sdfGiLighting;
+
+    /**
+     * Publishes a dynamic probe field to the deferred PBR lighting pass.
+     * Call on the render thread before the view is drawn. Passing null restores
+     * material lighting, without releasing any producer-owned textures.
+     * See {@link SdfGiLighting} for the atlas layout and publication example.
+     *
+     * @param lighting borrowed field or null (default)
+     */
+    public void setSdfGiLighting(SdfGiLighting lighting) {
+        if (temporalScene != null && sdfGiLighting != lighting
+                && (sdfGiLighting == null || lighting == null
+                || sdfGiLighting.getDebugMode() != lighting.getDebugMode()
+                || sdfGiLighting.isHalfResolution() != lighting.isHalfResolution())) {
+            temporalScene.resetHistory();
+        }
+        sdfGiLighting = lighting;
+    }
+
+    /** @return the borrowed SDFGI field or null when no producer is attached */
+    public SdfGiLighting getSdfGiLighting() {
+        return sdfGiLighting;
+    }
 
     /**
      * Selects the GI_SPECULAR_OCCLUSION shader variant without mutating materials.

@@ -16,6 +16,43 @@ ext.mainClassName = 'jme3test.TestChooser'
 configurations {
     rgiVulkanRuntime
 }
+
+['sdfGiDemo', 'sdfGiSmoke', 'sdfGiVulkanSmoke', 'sdfGiTerrainSmoke', 'sdfGiTerrainVulkanSmoke',
+        'sdfGiBenchmark'].each { taskName ->
+    tasks.register(taskName, JavaExec) {
+        group = taskName == 'sdfGiDemo' ? 'application' : 'verification'
+        dependsOn classes
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = taskName.contains('Terrain') ? 'jme3test.sdf.TestSdfGiTerrain' : 'jme3test.sdf.TestSdfGi'
+        workingDir rootProject.projectDir
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+        def benchmark = taskName == 'sdfGiBenchmark'
+        if (benchmark) {
+            if (!project.hasProperty('sdfgi.model')) {
+                dependsOn 'sdfGiSmoke'
+            }
+            args '--bench', project.findProperty('sdfgiWindow') == 'true' ? '--window' : '--gpu'
+        } else if (taskName != 'sdfGiDemo') {
+            args '--verify'
+        }
+        if (taskName.contains('Vulkan') || (benchmark && project.findProperty('sdfgiBackend') == 'Vulkan')) {
+            if (!benchmark) {
+                dependsOn taskName.replace('Vulkan', '')
+            }
+            dependsOn ':jme3-vulkan:classes'
+            classpath += configurations.rgiVulkanRuntime
+            args '--vulkan'
+        }
+        // Keep isolated diagnostics independent of the optional SaferAllocator JNI.
+        // LwjglContext also probes this class directly before choosing an allocator.
+        classpath = classpath.filter { !it.name.startsWith('jme3-saferallocator-') }
+        systemProperty 'com.jme3.BufferAllocatorImplementation', 'com.jme3.util.ReflectionAllocator'
+        systemProperty 'sdfgi.half', project.findProperty('sdfgiHalf') ?: 'false'
+        if (benchmark) {
+            systemProperties project.properties.findAll { key, value -> key.startsWith('sdfgi.') }
+        }
+    }
+}
 dependencies {
     rgiVulkanRuntime project(':jme3-vulkan')
     implementation project(':jme3-foliage-materials')

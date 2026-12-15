@@ -52,6 +52,8 @@ final class GBufferPass implements DeferredPass {
         new MatParamOverride(VarType.Int, "DeferredShadingId", 0);
     private final MatParamOverride giPayload = new MatParamOverride(VarType.Boolean, MaterialParams.DEFERRED_GI_PAYLOAD, true);
     private final MatParamOverride giInLighting = new MatParamOverride(VarType.Boolean, MaterialParams.DEFERRED_GI_IN_LIGHTING, true);
+    private final MatParamOverride sdfGiInLighting =
+            new MatParamOverride(VarType.Boolean, MaterialParams.DEFERRED_SDF_GI, true);
 
     @Override
     public void reset() {
@@ -69,6 +71,7 @@ final class GBufferPass implements DeferredPass {
         lightCountOverride.setValue(frame.lights.size());
         String oldTechnique = rm.getForcedTechnique();
         DeferredProbeGi probeGi = frame.batch.probeGi;
+        boolean useSdfGi = frame.batch.sdfGi != null;
         try {
             renderer.setFrameBuffer(frame.resources.gbuffer);
             renderer.setBackgroundColor(ColorRGBA.BlackNoAlpha);
@@ -79,6 +82,9 @@ final class GBufferPass implements DeferredPass {
             if (probeGi != null) {
                 rm.addForcedMatParam(giPayload);
                 rm.addForcedMatParam(giInLighting);
+            }
+            if (useSdfGi) {
+                rm.addForcedMatParam(sdfGiInLighting);
             }
             for (Geometry geometry : frame.batch.geometries) {
                 Material material = geometry.getMaterial();
@@ -100,6 +106,9 @@ final class GBufferPass implements DeferredPass {
                 }
                 if (probeGi != null) {
                     giInLighting.setEnabled(probeGi.includes(geometry));
+                }
+                if (useSdfGi) {
+                    sdfGiInLighting.setEnabled(SdfGiLighting.accepts(geometry, frame.batch));
                 }
                 boolean direct = frame.batch.directShadowId != null && geometry.getResidentDirectLightmap() != null;
                 com.jme3.material.RenderState oldState = rm.getForcedRenderState();
@@ -129,6 +138,9 @@ final class GBufferPass implements DeferredPass {
             }
             return true;
         } finally {
+            if (useSdfGi) {
+                rm.removeForcedMatParam(sdfGiInLighting);
+            }
             if (probeGi != null) {
                 rm.removeForcedMatParam(giInLighting);
                 rm.removeForcedMatParam(giPayload);

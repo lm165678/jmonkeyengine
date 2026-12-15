@@ -14,9 +14,12 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.BitSet;
 import com.jme3.renderer.Renderer;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Camera-centered, power-of-two clipmaps composed from baked model distance fields.
@@ -29,7 +32,9 @@ import java.util.Map;
  * the old static region; scrolling preserves both caches. This adds two CPU float
  * grids per level (no additional GPU texture) and avoids resampling static assets
  * every time a nearby dynamic object moves.
- * Renderer-aware updates upload changed bricks; scrolling/allocation uses full uploads.
+ * Renderer-aware updates upload changed bricks. The public layout uses full
+ * uploads when scrolling. SDFGI internally uses a toroidal texture layout to
+ * update only newly exposed slabs during normal camera motion.
  *
  * <p>Each level stores a truncated union estimate in world units. Source interpolation
  * uncertainty is not subtracted from stored samples: a marching safety margin must
@@ -70,12 +75,14 @@ public final class GlobalDistanceField implements AutoCloseable {
     private final int resolution;
     private final Level[] levels;
     private Map<Spatial, Instance> instances = new IdentityHashMap<>();
+    private long instanceRevision;
+    private boolean replaced;
     private int updatedVoxelCount;
     private long uploadedBytes;
     private long indexNanos;
     private long compositionNanos;
     private long uploadNanos;
-    private final ByteBuffer uploadBlock = BufferUtils.createByteBuffer(8 * 8 * 8 * 4);
+    private final ByteBuffer uploadBlock;
     private boolean closed;
 
     /**
@@ -85,15 +92,24 @@ public final class GlobalDistanceField implements AutoCloseable {
      * @param finestCellSize finite positive world-space spacing
      */
     public GlobalDistanceField(int resolution, int cascades, float finestCellSize) {
+        this(resolution, cascades, finestCellSize, false);
+    }
+
+    // Keep ordinary consumers on a linear layout. Only SdfGiTrace addresses
+    // world sample coordinates modulo the power-of-two resolution.
+    GlobalDistanceField(int resolution, int cascades, float finestCellSize, boolean circular) {
         if (resolution < 8 || resolution > 128 || cascades < 1 || cascades > 6
+                || circular && Integer.bitCount(resolution) != 1
                 || !Float.isFinite(finestCellSize) || finestCellSize <= 0
                 || !Float.isFinite(finestCellSize * (1 << cascades) * resolution)) {
             throw new IllegalArgumentException("Invalid clipmap dimensions/cell size");
         }
         this.resolution = resolution;
+        int samples = circular ? resolution * resolution * 8 : 8 * 8 * 8;
+        uploadBlock = BufferUtils.createByteBuffer(samples * Float.BYTES);
         levels = new Level[cascades];
         for (int i = 0; i < cascades; i++) {
-            levels[i] = new Level(finestCellSize * (1 << i), resolution);
+            levels[i] = new Level(finestCellSize * (1 << i), resolution, circular);
         }
     }
 
@@ -136,6 +152,10 @@ public final class GlobalDistanceField implements AutoCloseable {
      * @param renderer renderer for immediate region uploads, or null for deferred uploads
      */
     public void update(Spatial root, Vector3f camera, Renderer renderer) {
+        update(root, camera, renderer, null);
+    }
+
+    void update(Spatial root, Vector3f camera, Renderer renderer, Node proxyRoot) {
         checkOpen();
         if (!Vector3f.isValidVector(camera)) {
             throw new IllegalArgumentException("Invalid camera position");
@@ -157,12 +177,36 @@ public final class GlobalDistanceField implements AutoCloseable {
         for (Spatial candidate : sceneIndex.query(camera, radius)) {
             discover(candidate, next, dirty);
         }
+        if (proxyRoot != null && proxyRoot.getQuantity() != 0) {
+            // Legacy embedded bakes win over matching index placements. Do not
+            // attach a proxy under the renderable root or mutate source assets.
+            Map<String, Set<Transform>> seen = new HashMap<>();
+            for (Instance instance : next.values()) {
+                seen.computeIfAbsent(instance.volume.getSourceGeometryHash(), key -> new HashSet<>())
+                        .add(instance.transform);
+            }
+            for (Spatial proxy : proxyRoot.getChildren()) {
+                SdfVolume volume = proxy.getUserData(SdfVolume.USER_DATA_KEY);
+                if (volume != null && SurfaceSceneIndex.distance(proxy, camera) <= radius
+                        && seen.computeIfAbsent(volume.getSourceGeometryHash(), key -> new HashSet<>())
+                                .add(proxy.getWorldTransform())) {
+                    discover(proxy, next, dirty);
+                }
+            }
+        }
+        replaced = !instances.isEmpty() && !next.isEmpty();
         for (Map.Entry<Spatial, Instance> entry : instances.entrySet()) {
-            if (!next.containsKey(entry.getKey())) {
+            Instance current = next.get(entry.getKey());
+            if (current == null) {
                 dirty.add(entry.getValue());
+            } else if (current.volume == entry.getValue().volume) {
+                replaced = false;
             }
         }
         instances = next;
+        if (!dirty.isEmpty()) {
+            instanceRevision++;
+        }
         updatedVoxelCount = 0;
         uploadedBytes = 0;
         uploadNanos = 0;
@@ -170,11 +214,12 @@ public final class GlobalDistanceField implements AutoCloseable {
         long compositionStart = System.nanoTime();
         for (Level level : levels) {
             updateLevel(level, camera, dirty, renderer);
-            if (renderer != null && (level.texture.getImage().getId() < 0
-                    || level.texture.getImage().isUpdateNeeded())) {
+            if (renderer != null && !level.submitted(renderer)) {
                 long uploadStart = System.nanoTime();
                 try {
                     renderer.setTexture(0, level.texture);
+                    level.lastRenderer = renderer;
+                    level.submittedRevision = level.texture.getImage().getContentRevision();
                 } catch (com.jme3.renderer.TextureUnitException exception) {
                     throw new com.jme3.renderer.RendererException(exception);
                 }
@@ -183,6 +228,20 @@ public final class GlobalDistanceField implements AutoCloseable {
             }
         }
         compositionNanos = System.nanoTime() - compositionStart - uploadNanos;
+    }
+
+    // Borrowed on the scene thread until the next update. Keep the coarse union
+    // and hit-refinement candidates on the same spatial-index snapshot.
+    Iterable<Spatial> candidates() {
+        return instances.keySet();
+    }
+
+    long instanceRevision() {
+        return instanceRevision;
+    }
+
+    boolean wasReplaced() {
+        return replaced;
     }
 
     private void discover(Spatial spatial, Map<Spatial, Instance> next, List<Instance> dirty) {
@@ -261,8 +320,29 @@ public final class GlobalDistanceField implements AutoCloseable {
                 }
             }
         }
+        if (level.circular) {
+            int sx = Math.round(min.x / level.cell);
+            int sy = Math.round(min.y / level.cell);
+            int sz = Math.round(min.z / level.cell);
+            ox = sx - level.originX;
+            oy = sy - level.originY;
+            oz = sz - level.originZ;
+            level.originX = sx;
+            level.originY = sy;
+            level.originZ = sz;
+            if (!level.initialized || Math.abs((long) ox) >= resolution
+                    || Math.abs((long) oy) >= resolution || Math.abs((long) oz) >= resolution) {
+                ox = resolution;
+                oy = 0;
+                oz = 0;
+            }
+            updateDirtyBricks(level, min, localDirty, bins, tiles, band, renderer, ox, oy, oz);
+            level.min.set(min);
+            level.initialized = true;
+            return;
+        }
         if (level.initialized && !moved) {
-            updateDirtyBricks(level, min, localDirty, bins, tiles, band, renderer);
+            updateDirtyBricks(level, min, localDirty, bins, tiles, band, renderer, 0, 0, 0);
             return;
         }
         Vector3f point = new Vector3f();
@@ -328,7 +408,7 @@ public final class GlobalDistanceField implements AutoCloseable {
     }
 
     private void updateDirtyBricks(Level level, Vector3f min, List<Instance> dirty,
-            List<Instance>[] bins, int tiles, float band, Renderer renderer) {
+            List<Instance>[] bins, int tiles, float band, Renderer renderer, int ox, int oy, int oz) {
         // Mark exact affected rows directly. No full-grid scan, no per-voxel dirty-object loop.
         BitSet voxels = level.dirtyVoxels;
         BitSet bricks = level.dirtyBricks;
@@ -336,6 +416,10 @@ public final class GlobalDistanceField implements AutoCloseable {
         bricks.clear();
         BitSet staticDirty = level.staticDirty;
         staticDirty.clear();
+        if (ox != 0 || oy != 0 || oz != 0) {
+            expose(voxels, ox, oy, oz);
+            staticDirty.or(voxels);
+        }
         for (Instance instance : dirty) {
             int x0 = Math.max(0, (int) Math.ceil((instance.worldMin.x - band - min.x) / level.cell));
             int y0 = Math.max(0, (int) Math.ceil((instance.worldMin.y - band - min.y) / level.cell));
@@ -364,7 +448,8 @@ public final class GlobalDistanceField implements AutoCloseable {
             int z = index / (resolution * resolution);
             point.set(min.x + x * level.cell, min.y + y * level.cell, min.z + z * level.cell);
             int brick = x / 8 + tiles * (y / 8 + tiles * (z / 8));
-            float staticDistance = level.staticValues[index];
+            int physical = level.circular ? level.physical(x, y, z, resolution) : index;
+            float staticDistance = level.staticValues[physical];
             boolean rebuildStatic = staticDirty.get(index);
             if (rebuildStatic) {
                 staticDistance = band;
@@ -383,22 +468,35 @@ public final class GlobalDistanceField implements AutoCloseable {
                     }
                 }
             }
-            level.staticValues[index] = Math.max(-band, staticDistance);
+            level.staticValues[physical] = Math.max(-band, staticDistance);
             float distance = Math.min(staticDistance, dynamicDistance);
-            level.values[index] = Math.max(-band, distance);
-            level.bytes.putFloat(index * 4, level.values[index]);
-            bricks.set(brick);
+            level.values[physical] = Math.max(-band, distance);
+            level.bytes.putFloat(physical * 4, level.values[physical]);
+            if (!level.circular) {
+                bricks.set(brick);
+            } else if (inside(x + ox) && inside(y + oy) && inside(z + oz)) {
+                // Scroll slabs already cover every changed cell outside the overlap.
+                int px = physical % resolution;
+                int py = physical / resolution % resolution;
+                int pz = physical / (resolution * resolution);
+                bricks.set(px / 8 + tiles * (py / 8 + tiles * (pz / 8)));
+            }
         }
         updatedVoxelCount += voxels.cardinality();
         if (voxels.isEmpty()) {
             return;
         }
         Image image = level.texture.getImage();
-        if (renderer == null || image.getId() < 0 || image.isUpdateNeeded()) {
+        if (renderer == null || !level.submitted(renderer)
+                || level.circular && (Math.abs(ox) + Math.abs(oy) + Math.abs(oz) >= resolution
+                || bricks.cardinality() > 96)) {
             image.setUpdateNeeded();
             return;
         }
         try {
+            uploadSlab(renderer, level, 0, level.originX, ox);
+            uploadSlab(renderer, level, 1, level.originY, oy);
+            uploadSlab(renderer, level, 2, level.originZ, oz);
             for (int brick = bricks.nextSetBit(0); brick >= 0; brick = bricks.nextSetBit(brick + 1)) {
                 int x0 = brick % tiles * 8;
                 int y0 = brick / tiles % tiles * 8;
@@ -406,19 +504,7 @@ public final class GlobalDistanceField implements AutoCloseable {
                 int width = Math.min(8, resolution - x0);
                 int height = Math.min(8, resolution - y0);
                 int depth = Math.min(8, resolution - z0);
-                uploadBlock.clear();
-                for (int z = z0; z < z0 + depth; z++) {
-                    for (int y = y0; y < y0 + height; y++) {
-                        for (int x = x0; x < x0 + width; x++) {
-                            uploadBlock.putFloat(level.values[x + resolution * (y + resolution * z)]);
-                        }
-                    }
-                }
-                uploadBlock.flip();
-                long uploadStart = System.nanoTime();
-                renderer.updateTexture3DRegion(level.texture, x0, y0, z0, width, height, depth, uploadBlock);
-                uploadNanos += System.nanoTime() - uploadStart;
-                uploadedBytes += (long) width * height * depth * 4;
+                uploadRegion(renderer, level, x0, y0, z0, width, height, depth);
             }
         } catch (UnsupportedOperationException unsupported) {
             image.setUpdateNeeded();
@@ -427,6 +513,62 @@ public final class GlobalDistanceField implements AutoCloseable {
             image.setUpdateNeeded();
             throw failure;
         }
+    }
+
+    private boolean inside(int coordinate) {
+        return coordinate >= 0 && coordinate < resolution;
+    }
+
+    // The logical invalidation mask stays linear. Only storage and upload
+    // offsets wrap. The overlap requires no copying of either CPU union.
+    private void expose(BitSet voxels, int ox, int oy, int oz) {
+        int left = ox > 0 ? resolution - ox : 0;
+        for (int z = 0; z < resolution; z++) {
+            int plane = z * resolution * resolution;
+            if (!inside(z + oz) || ox == resolution) {
+                voxels.set(plane, plane + resolution * resolution);
+                continue;
+            }
+            for (int y = 0; y < resolution; y++) {
+                int row = plane + y * resolution;
+                if (!inside(y + oy)) {
+                    voxels.set(row, row + resolution);
+                } else if (ox != 0) {
+                    voxels.set(row + left, row + left + Math.abs(ox));
+                }
+            }
+        }
+    }
+
+    private void uploadSlab(Renderer renderer, Level level, int axis, int origin, int delta) {
+        int start = (origin - Math.max(delta, 0)) & (resolution - 1);
+        int remaining = Math.abs(delta);
+        while (remaining > 0) {
+            // Split at the physical seam. Reuse an eight-slice staging buffer.
+            int count = Math.min(Math.min(remaining, 8), resolution - start);
+            uploadRegion(renderer, level, axis == 0 ? start : 0, axis == 1 ? start : 0, axis == 2 ? start : 0,
+                    axis == 0 ? count : resolution, axis == 1 ? count : resolution, axis == 2 ? count : resolution);
+            remaining -= count;
+            start = (start + count) & (resolution - 1);
+        }
+    }
+
+    private void uploadRegion(Renderer renderer, Level level, int x0, int y0, int z0,
+            int width, int height, int depth) {
+        uploadBlock.clear();
+        for (int z = z0; z < z0 + depth; z++) {
+            for (int y = y0; y < y0 + height; y++) {
+                int row = x0 + resolution * (y + resolution * z);
+                for (int x = 0; x < width; x++) {
+                    uploadBlock.putFloat(level.values[row + x]);
+                }
+            }
+        }
+        uploadBlock.flip();
+        long start = System.nanoTime();
+        renderer.updateTexture3DRegion(level.texture, x0, y0, z0, width, height, depth, uploadBlock);
+        uploadNanos += System.nanoTime() - start;
+        uploadedBytes += (long) width * height * depth * 4;
     }
 
     /**
@@ -507,7 +649,9 @@ public final class GlobalDistanceField implements AutoCloseable {
         if (!levels[level].initialized) {
             throw new IllegalStateException("Call update first");
         }
-        return levels[level].values[x + resolution * (y + resolution * z)];
+        Level layer = levels[level];
+        int index = layer.circular ? layer.physical(x, y, z, resolution) : x + resolution * (y + resolution * z);
+        return layer.values[index];
     }
 
     private void checkOpen() {
@@ -534,7 +678,20 @@ public final class GlobalDistanceField implements AutoCloseable {
     }
 
     private static final class Level {
+        Renderer lastRenderer;
+        long submittedRevision;
+
+        // Deferred imports can retain a negative GL id even after submission.
+        // A reset or a CPU-only update increments the image revision.
+        boolean submitted(Renderer renderer) {
+            return renderer == lastRenderer && submittedRevision == texture.getImage().getContentRevision();
+        }
+
         final float cell;
+        final boolean circular;
+        int originX;
+        int originY;
+        int originZ;
         final Vector3f min = new Vector3f();
         final ByteBuffer bytes;
         final Texture3D texture;
@@ -547,19 +704,26 @@ public final class GlobalDistanceField implements AutoCloseable {
         final BitSet dirtyVoxels = new BitSet();
         final BitSet dirtyBricks = new BitSet();
 
-        Level(float cell, int resolution) {
+        int physical(int x, int y, int z, int resolution) {
+            int mask = resolution - 1;
+            return ((x + originX) & mask) + resolution * (((y + originY) & mask)
+                    + resolution * ((z + originZ) & mask));
+        }
+
+        Level(float cell, int resolution, boolean circular) {
             this.cell = cell;
+            this.circular = circular;
             values = new float[resolution * resolution * resolution];
-            scratch = new float[values.length];
+            scratch = circular ? null : new float[values.length];
             staticValues = new float[values.length];
-            staticScratch = new float[values.length];
+            staticScratch = circular ? null : new float[values.length];
             bytes = BufferUtils.createByteBuffer(values.length * 4);
             ArrayList<ByteBuffer> data = new ArrayList<>();
             data.add(bytes);
             texture = new Texture3D(new Image(Image.Format.R32F, resolution, resolution, resolution, data, ColorSpace.Linear));
             texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
             texture.setMagFilter(Texture.MagFilter.Bilinear);
-            texture.setWrap(Texture.WrapMode.EdgeClamp);
+            texture.setWrap(circular ? Texture.WrapMode.Repeat : Texture.WrapMode.EdgeClamp);
         }
     }
 

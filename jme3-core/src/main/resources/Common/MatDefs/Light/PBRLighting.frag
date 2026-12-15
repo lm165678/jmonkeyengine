@@ -153,7 +153,7 @@ void main(){
     prepareDeferredPbrIndirect(surface);
 
     vec3 volumeIrradiance = vec3(0.0);
-    #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT)
+    #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI)
         volumeIrradiance = giSampleIrradiance(wpos, surface.normal, surface.geometryNormal);
     #endif
     #ifdef GI_FORWARD_SPECULAR_OCCLUSION
@@ -176,7 +176,7 @@ void main(){
             float skyHemisphere;
             vec3 skyMask = giCaptureSkyMask(wpos, surface.geometryNormal, surface.normal, skyHemisphere);
         #endif
-        #ifndef DEFERRED_GI_LIGHT
+        #if !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI)
         surface.envLightContribution += shLambertResponse(shNativeIrradiance(g_SkySh, giSkyDirection(surface.normal)),
                 surface.diffuseColor, surface.ao.r) * giSkyDiffuseWeight * g_SkyIntensity
                 #ifdef GI_CAPTURE_SKY
@@ -294,6 +294,17 @@ void main(){
         writeDeferredSurface(surface.diffuseColor, surface.normal, deferredRoughness,
                 surface.fZero, gl_FragColor.rgb, surface.alpha,
                 vec3(transmission, surface.exposure, 0.0), 1.0, model);
+        #ifdef DEFERRED_SDF_GI
+            // PBR-only: bit 1 selects dynamic GI, bit 2 requests this batch's
+            // sky. The blue channel carries diffuse AO instead of baked coverage.
+            outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
+            outGBuffer4.a = 3.0;
+            #ifdef ENVIRONMENT_LIGHTING
+                if (g_EnvironmentData.z > 0.5) {
+                    outGBuffer4.a = 7.0;
+                }
+            #endif
+        #endif
         #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
             // The batch identifies the light. Keep the original fog/exposure flags in alpha.
             outGBuffer4.b = bakedCoverage.x;

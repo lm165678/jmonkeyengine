@@ -57,11 +57,13 @@ final class DeferredResources {
     Texture2D giReceivers;
     com.jme3.renderer.framegraph.RenderTarget resolvedProbeGi;
     com.jme3.renderer.framegraph.RenderTarget fallbackProbeGi;
+    com.jme3.renderer.framegraph.RenderTarget halfSdfGi;
     final Texture2D[] targets = new Texture2D[6];
     Texture2D lightTexture, tileTexture;
     BufferObject gpuIndices;
     final Mesh quad = new Quad(1, 1);
-    private final Shader[] lightingShaders = new Shader[128];
+    private final Shader[] lightingShaders = new Shader[512];
+    private Shader sdfGiHalfShader;
     private final Shader[] probeGiShaders = new Shader[4];
     private Shader computeShader;
     private int gpuRecords;
@@ -149,6 +151,13 @@ final class DeferredResources {
 
     Shader lightingShader(boolean gpu, ShadingModelRegistry models, boolean probeGi, boolean halfGi,
             boolean bakedShadows, boolean directLightmaps, boolean specularOcclusion, boolean environmentSpecular) {
+        return lightingShader(gpu, models, probeGi, halfGi, bakedShadows, directLightmaps,
+                specularOcclusion, environmentSpecular, false, false);
+    }
+
+    Shader lightingShader(boolean gpu, ShadingModelRegistry models, boolean probeGi, boolean halfGi,
+            boolean bakedShadows, boolean directLightmaps, boolean specularOcclusion, boolean environmentSpecular,
+            boolean sdfGi, boolean visualizeProbes) {
         requireOpen();
         if (modelVersion != models.getVersion()) {
             deleteLightingShaders();
@@ -156,7 +165,8 @@ final class DeferredResources {
         }
         Map<Integer, String> customModels = models.getSources();
         int variant = (gpu ? 1 : 0) + (probeGi ? 2 : 0) + (halfGi ? 4 : 0) + (bakedShadows ? 8 : 0)
-                + (directLightmaps ? 16 : 0) + (specularOcclusion ? 32 : 0) + (environmentSpecular ? 64 : 0);
+                + (directLightmaps ? 16 : 0) + (specularOcclusion ? 32 : 0) + (environmentSpecular ? 64 : 0)
+                + (visualizeProbes ? 384 : sdfGi ? (halfSdfGi != null ? 256 : 128) : 0);
         Shader shader = lightingShaders[variant];
         if (shader == null) {
             String source = (String) assets.loadAsset(ROOT + "Lighting.frag");
@@ -169,6 +179,9 @@ final class DeferredResources {
                 DeferredRenderContext.uniformDefines() + (gpu ? "#define GPU_TILES\n" : "")
                         + (probeGi ? "#define DEFERRED_GI_LIGHT\n#define GI_PROBES\n" : "")
                         + (halfGi ? "#define DEFERRED_GI_HALF\n" : "")
+                        + (sdfGi ? "#define DEFERRED_SDF_GI\n" : "")
+                        + (visualizeProbes ? "#define DEFERRED_SDF_GI_PROBES\n" : "")
+                        + (sdfGi && halfSdfGi != null ? "#define DEFERRED_SDF_GI_HALF\n" : "")
                         + (environmentSpecular ? "#define GI_ENVIRONMENT_SPECULAR\n" : "")
                         + (bakedShadows ? "#define BAKED_DIRECTIONAL_SHADOWS\n" : "")
                         + (directLightmaps ? "#define DEFERRED_BAKED_DIRECT\n" : "")
@@ -179,6 +192,19 @@ final class DeferredResources {
             lightingShaders[variant] = shader;
         }
         return shader;
+    }
+
+    Shader sdfGiHalfShader() {
+        requireOpen();
+        if (sdfGiHalfShader == null) {
+            sdfGiHalfShader = new Shader();
+            sdfGiHalfShader.addSource(Shader.ShaderType.Vertex, ROOT + "Fullscreen.vert",
+                    (String) assets.loadAsset(ROOT + "Fullscreen.vert"), "", "GLSL330");
+            String name = ROOT + "SdfGiHalf.frag";
+            sdfGiHalfShader.addSource(Shader.ShaderType.Fragment, name, (String) assets.loadAsset(name),
+                    DeferredRenderContext.uniformDefines(), "GLSL330");
+        }
+        return sdfGiHalfShader;
     }
 
     Shader probeGiShader(int phase) {
@@ -260,6 +286,7 @@ final class DeferredResources {
         giReceivers = null;
         resolvedProbeGi = null;
         fallbackProbeGi = null;
+        halfSdfGi = null;
         java.util.Arrays.fill(targets, null);
     }
     private void deleteLightingShaders() {
@@ -284,6 +311,10 @@ final class DeferredResources {
         closed = true;
         releaseTargets();
         deleteLightingShaders();
+        if (sdfGiHalfShader != null) {
+            sdfGiHalfShader.dispose();
+            sdfGiHalfShader = null;
+        }
         for (Shader shader : probeGiShaders) {
             if (shader != null) {
                 shader.dispose();

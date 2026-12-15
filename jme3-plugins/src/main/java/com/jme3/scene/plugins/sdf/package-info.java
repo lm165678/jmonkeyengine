@@ -1,10 +1,11 @@
 /**
- * Offline triangle distance-field generation and j3o-persisted model data.
+ * Offline triangle distance-field generation, J3O-persisted model data and
+ * optional software-traced dynamic diffuse lighting.
  *
  * <p>Geometry is captured in root-local coordinates, then baked without a renderer.
  * Grid values are float Euclidean distances to the nearest captured triangle;
  * sign is optional and requires suitable closed, non-self-intersecting surfaces.
- * This is not mesh repair, CSG union, voxel occupancy, an animation baker, or DDGI.
+ * Baking alone does not run the GI solver or repair open or self-intersecting meshes.
  * References: <a href="https://www.pbr-book.org/4ed/Primitives_and_Intersection_Acceleration/Bounding_Volume_Hierarchies">BVH acceleration</a>
  * and <a href="https://doc.cgal.org/latest/Polygon_mesh_processing/">closed-mesh side classification</a>.
  * No code or runtime dependency from either reference is included.</p>
@@ -39,9 +40,37 @@
  * actual diffuse reflectance, local shading normal, emission and depth pixels,
  * and dependency signatures. These are not lit radiance. SdfBakeData remains a
  * legacy CPU-only SDF/layout bundle; new callers should use the independent APIs.
- * GlobalDistanceField provides CPU incremental clipmap composition; DDGI probe
- * updates and production GPU composition are not implemented. SurfaceAttributeAtlas
- * provides bounded whole-card residency, not virtual-texture paging.</p>
+ * GlobalDistanceField provides CPU incremental clipmap composition.
+ * SurfaceAttributeAtlas provides bounded whole-card residency. The separate
+ * {@link com.jme3.scene.plugins.sdf.SDFGIAppState} updates diffuse probes on
+ * the GPU. Its software tracer uses the same baked inputs and a private
+ * toroidal storage layout. Use the public linear field for other shaders.</p>
+ *
+ * <p>For a large world, export static GI-only data using
+ * {@link com.jme3.scene.plugins.sdf.SdfGiWorld}. The default empty
+ * {@code sdfgi.worldIndex} uses the attached scene. A nonempty project-relative
+ * index adds detached proxies using {@code sdfgi.streamMiB} (default 128).
+ * A missing index leaves embedded inputs available. Only the small index is
+ * read synchronously. Each independently loaded chunk still contains one
+ * complete model bake. The stream never loads renderable geometry or enables
+ * origin rebasing. See jme3test.sdf.TestSdfGiTerrain for terrain export,
+ * camera movement, unloading and teleport checks.</p>
+ *
+ * <pre>{@code
+ * // 第一步：在 Render/project.properties 设置 sdfgi.enabled=true，
+ * // sdfgi.worldIndex=GI/City-v1.j3o 和 sdfgi.streamMiB=128。
+ * // 第二步：在应用线程读取自动挂载的状态，按需改变运行时预算。
+ * SDFGIAppState gi = stateManager.getState(SDFGIAppState.class);
+ * if (gi != null) {
+ *     SDFGISettings options = gi.getEffectiveSettings();
+ *     options.setStreamMiB(256);
+ *     gi.setSettings(options);
+ *     // 第三步：切回仅场景内烘焙数据，或用 clearOverrides 恢复挂载时的配置。
+ *     options.setWorldIndex("");
+ *     gi.setSettings(options);
+ *     gi.clearOverrides();
+ * }
+ * }</pre>
  * <pre>{@code
  * // 第一步：SDK 按需独立调用；SDF 只处理几何，不隐式生成表面布局或属性。
  * SdfVolume sdf = SdfGenerator.bake(source, settings, progress);

@@ -74,11 +74,16 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
     private final int size;
     private final float radius;
     private final int uploadBudget;
+    private final boolean traceOnly;
+    private Iterable<Spatial> traceCandidates;
     private final Block allocator;
     private final Texture2D[] textures = new Texture2D[4];
+    private final long[] submittedRevision = new long[4];
+    private com.jme3.renderer.Renderer lastRenderer;
     private final ByteBuffer[] pixels = new ByteBuffer[4];
     private final Map<Key, Region> residents = new LinkedHashMap<>();
     private Map<Spatial, SurfaceBakeData> instances = new IdentityHashMap<>();
+    private long instanceRevision;
     private int uploaded;
     private int evicted;
     private int missing;
@@ -98,6 +103,10 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
      * @param uploadBudget maximum new cards copied per update, positive
      */
     public SurfaceAttributeAtlas(int size, float radius, int uploadBudget) {
+        this(size, radius, uploadBudget, false);
+    }
+
+    SurfaceAttributeAtlas(int size, float radius, int uploadBudget, boolean traceOnly) {
         if (size < 32 || size > 2048 || (size & (size - 1)) != 0
                 || !Float.isFinite(radius) || radius <= 0 || uploadBudget < 1) {
             throw new IllegalArgumentException("Invalid surface atlas budget");
@@ -105,6 +114,7 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         this.size = size;
         this.radius = radius;
         this.uploadBudget = uploadBudget;
+        this.traceOnly = traceOnly;
         allocator = new Block(0, 0, size, size);
         for (int channel = 0; channel < 4; channel++) {
             boolean depth = channel == 3;
@@ -141,18 +151,25 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         evicted = 0;
         Map<Spatial, SurfaceBakeData> next = new IdentityHashMap<>();
         List<Asset> assets = new ArrayList<>();
-        if (sceneIndex == null || indexedRoot != root) {
-            if (sceneIndex != null) {
-                sceneIndex.close();
+        Iterable<Spatial> candidates = traceCandidates;
+        if (candidates == null) {
+            if (sceneIndex == null || indexedRoot != root) {
+                if (sceneIndex != null) {
+                    sceneIndex.close();
+                }
+                sceneIndex = new SurfaceSceneIndex(root, radius);
+                indexedRoot = root;
+            } else {
+                sceneIndex.synchronize();
             }
-            sceneIndex = new SurfaceSceneIndex(root, radius);
-            indexedRoot = root;
-        } else {
-            sceneIndex.synchronize();
+            candidates = sceneIndex.query(camera, radius + retentionMargin);
         }
         Map<SurfaceBakeData, Asset> unique = new IdentityHashMap<>();
-        for (Spatial nearby : sceneIndex.query(camera, radius + retentionMargin)) {
+        for (Spatial nearby : candidates) {
             collect(nearby, camera, next, unique, assets);
+        }
+        if (!instances.equals(next)) {
+            instanceRevision++;
         }
         instances = next;
         assets.sort(Comparator.comparingDouble(asset -> asset.distance));
@@ -222,6 +239,17 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         }
     }
 
+    // Reuse the distance union's filtered snapshot, including detached proxies.
+    void updateTrace(Spatial root, Vector3f camera, com.jme3.renderer.Renderer renderer,
+            Iterable<Spatial> candidates) {
+        traceCandidates = candidates;
+        try {
+            update(root, camera, renderer);
+        } finally {
+            traceCandidates = null;
+        }
+    }
+
     /**
      * Update residency and upload only dirty rectangles before drawing, on the render thread.
      * First allocation/context recovery uploads the complete staging image. Unsupported
@@ -245,7 +273,13 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
                 Texture2D texture = textures[channel];
                 Image image = texture.getImage();
                 int stride = channel == 3 ? 4 : 8;
-                if (image.getId() < 0 || image.isUpdateNeeded()) {
+                // Vulkan imports are revision-based and need not assign a GL id
+                // or clear the GL update flag. Rebinding alone could reuse stale
+                // data after a slot was evicted and filled by a different card.
+                if (lastRenderer != renderer || submittedRevision[channel] != image.getContentRevision()) {
+                    if (lastRenderer != renderer && !dirty.isEmpty()) {
+                        image.setUpdateNeeded();
+                    }
                     try {
                         renderer.setTexture(0, texture);
                     } catch (com.jme3.renderer.TextureUnitException exception) {
@@ -255,8 +289,16 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
                 } else {
                     try {
                         for (Block rect : dirty) {
-                            renderer.modifyTexture(texture, image, rect.x, rect.y, rect.x, rect.y,
-                                    rect.width, rect.height);
+                            if (image.getId() < 0 && rect.width < size) {
+                                // Deferred imports may stage the entire source row pitch.
+                                // Supply a tight tile so transfer size follows the card.
+                                Image tile = packedTile(image, rect, stride);
+                                renderer.modifyTexture(texture, tile, rect.x, rect.y, 0, 0,
+                                        rect.width, rect.height);
+                            } else {
+                                renderer.modifyTexture(texture, image, rect.x, rect.y, rect.x, rect.y,
+                                        rect.width, rect.height);
+                            }
                             lastTransferBytes += (long) rect.width * rect.height * stride;
                         }
                     } catch (UnsupportedOperationException unsupported) {
@@ -269,7 +311,9 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
                         lastTransferBytes += (long) size * size * stride;
                     }
                 }
+                submittedRevision[channel] = image.getContentRevision();
             }
+            lastRenderer = renderer;
         } catch (RuntimeException | Error failure) {
             // A failed partial upload must not leave a silently stale GPU copy.
             for (Texture2D texture : textures) {
@@ -278,6 +322,26 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
             throw failure;
         }
         dirty.clear();
+    }
+
+    private ByteBuffer tilePixels;
+
+    private Image packedTile(Image image, Block rect, int stride) {
+        int row = rect.width * stride;
+        int required = rect.height * row;
+        if (tilePixels == null || tilePixels.capacity() < required) {
+            tilePixels = BufferUtils.createByteBuffer(required);
+        }
+        tilePixels.clear();
+        ByteBuffer src = image.getData(0).duplicate();
+        for (int y = rect.y; y < rect.y + rect.height; y++) {
+            int offset = (y * size + rect.x) * stride;
+            src.limit(offset + row).position(offset);
+            tilePixels.put(src);
+        }
+        tilePixels.flip();
+        return new Image(image.getFormat(), rect.width, rect.height,
+                tilePixels.slice().order(tilePixels.order()), ColorSpace.Linear);
     }
 
     /**
@@ -319,6 +383,9 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
             Map<SurfaceBakeData, Asset> unique, List<Asset> assets) {
         SurfaceBakeData data = spatial.getUserData(SurfaceBakeData.USER_DATA_KEY);
         if (data != null) {
+            if (traceOnly && !data.isCompatibleWith(spatial.getUserData(SdfVolume.USER_DATA_KEY))) {
+                return;
+            }
             float distance = spatial.getWorldBound() == null ? spatial.getWorldTranslation().distance(camera)
                     : Math.max(0, spatial.getWorldBound().distanceToEdge(camera));
             if (!data.isInvalidated() && distance <= radius + (instances.containsKey(spatial) ? retentionMargin : 0)) {
@@ -367,6 +434,14 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         residents.remove(region.key);
         region.resident = false;
         Block block = region.block;
+        if (traceOnly) {
+            // SDFGI publishes a replacement table before any ray can run. No
+            // consumer can address a retired slot, even during a teleport.
+            block.used = false;
+            allocator.coalesce();
+            evicted++;
+            return;
+        }
         dirty.add(block);
         for (int y = block.y; y < block.y + block.height; y++) {
             for (int x = block.x; x < block.x + block.width; x++) {
@@ -441,6 +516,20 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         return residents.size();
     }
 
+    long instanceRevision() {
+        return instanceRevision;
+    }
+
+    // Iterate the bounded resident set, not every geometry of every baked asset.
+    // The mask is valid only for the current atlas snapshot.
+    Map<SurfaceBakeData, java.util.BitSet> residentGeometries() {
+        Map<SurfaceBakeData, java.util.BitSet> result = new IdentityHashMap<>();
+        for (Key key : residents.keySet()) {
+            result.computeIfAbsent(key.data, ignored -> new java.util.BitSet()).set(key.card / 6);
+        }
+        return result;
+    }
+
     /** @return cards copied this update (zero on stable fully resident frames) */
     public int getUploadedCardCount() {
         return uploaded;
@@ -507,6 +596,7 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         private final Block block;
         private final int resolution;
         private boolean resident = true;
+        private Matrix4f projection;
 
         private Region(Key key, Block block, int resolution) {
             this.key = key;
@@ -522,6 +612,14 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         /** @return original card edge size, without gutter or block rounding */
         public int getResolution() {
             return resolution;
+        }
+
+        Matrix4f projection() {
+            if (projection == null) {
+                projection = key.data.getLayout().createCamera(key.card, resolution)
+                        .getViewProjectionMatrix().clone();
+            }
+            return projection;
         }
 
         /** @return (offsetU,offsetV,scaleU,scaleV); atlasUV=cardUV*zw+xy */

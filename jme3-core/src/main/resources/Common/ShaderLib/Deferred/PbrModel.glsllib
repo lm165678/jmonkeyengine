@@ -1,4 +1,5 @@
 #import "Common/ShaderLib/PBR.glsllib"
+#import "Common/ShaderLib/GI/SdfGi.glsllib"
 
 // PBR-only layout; record4 holds fog/exposure factors, NOT a Phong reflection color.
 // gbuffer0.rgb: diffuse response; .a: shared shadingId
@@ -6,6 +7,7 @@
 // gbuffer2.rgb: F0
 // gbuffer3.rgb: precomputed IBL/indirect/emissive; .a: opacity
 // gbuffer4.rg: fog transmission/sun exposure; .a: modifier flags (bit 0 enables factors)
+// SDFGI: bit 1 selects the receiver and reuses .b as AO, bit 2 requests diffuse sky.
 #if (defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)) && defined(DEFERRED_GI_LIGHT)
 // Enabled live-GI PBR receivers instead use record4.b for diffuse AO and
 // negative record4.a for unfiltered roughness (-2 means zero). Receiver.rgb
@@ -28,6 +30,9 @@ struct PbrSurface {
     float opacity;
     vec2 terrainFactors;
     int flags;
+    #ifdef DEFERRED_SDF_GI
+        float sdfGiAo;
+    #endif
     #ifdef DEFERRED_BAKED_DIRECT
         float bakedCoverage;
     #endif
@@ -87,6 +92,14 @@ PbrSurface decodePbrSurface() {
     #ifdef DEFERRED_BAKED_DIRECT
         surface.bakedCoverage = record4.b;
     #endif
+    #ifdef DEFERRED_SDF_GI
+        surface.sdfGiAo = record4.b;
+        #ifdef DEFERRED_BAKED_DIRECT
+            if (surface.flags == 3 || surface.flags == 7) {
+                surface.bakedCoverage = 0.0;
+            }
+        #endif
+    #endif
     #if (defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)) && defined(DEFERRED_GI_LIGHT)
         deferredPbrSpecularPayload = record4.a < 0.0;
         if (deferredPbrSpecularPayload) {
@@ -122,6 +135,16 @@ vec4 shadePbrSurface() {
     vec3 viewDirection = getViewDirection(position);
     DeferredLightList lights = getLightList();
     vec3 result = surface.indirect;
+    #ifdef DEFERRED_SDF_GI
+        if (surface.flags == 3 || surface.flags == 7) {
+            vec3 response = surface.diffuse * surface.sdfGiAo * surface.terrainFactors.x;
+            vec3 indirect = sdfGiLighting(surface.normal, response, surface.flags == 7);
+            if (m_SdfGiDebug != 0) {
+                return vec4(indirect, surface.opacity);
+            }
+            result += indirect;
+        }
+    #endif
     for (int entry = 0; entry < lights.count; ++entry) {
         #ifdef DEFERRED_BAKED_DIRECT
             int index = lights.allLights ? entry : readLightIndex(lights.offset + entry);

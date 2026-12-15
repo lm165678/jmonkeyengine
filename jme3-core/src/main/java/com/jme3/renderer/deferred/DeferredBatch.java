@@ -31,6 +31,7 @@
  */
 package com.jme3.renderer.deferred;
 
+import com.jme3.light.EnvironmentLight;
 import com.jme3.light.Light;
 import com.jme3.light.LightList;
 import com.jme3.light.LightProbe;
@@ -49,6 +50,9 @@ final class DeferredBatch {
     final Set<Light> identities = Collections.newSetFromMap(new IdentityHashMap<Light, Boolean>());
     Texture colorRamp;
     DeferredProbeGi probeGi;
+    SdfGiLighting sdfGi;
+    EnvironmentLight sdfGiSky;
+    boolean visualizeSdfGi;
     String directShadowId;
     float giSpecularOcclusionStrength = 1f;
     float giSpecularOcclusionLuminance = 0.125f;
@@ -59,6 +63,9 @@ final class DeferredBatch {
         identities.clear();
         colorRamp = null;
         probeGi = null;
+        sdfGi = null;
+        sdfGiSky = null;
+        visualizeSdfGi = false;
         directShadowId = null;
         giSpecularOcclusionStrength = 1f;
         giSpecularOcclusionLuminance = 0.125f;
