@@ -1,3 +1,39 @@
+## 2026-12-16 Selectable SDFGI fields, receiver quality and diagnostics
+
+Compatible local implementation pair is engine `15f6e46d69bd` on
+`dev_feature_opt_sdfgi` and SDK `c8238c22a6d7` on `master`. These follow
+the merged baseline. This work has not been pushed. The engine includes
+Forward and transparent receivers in `d8c9cb1de6ab`, distance moment and
+sky corrections in `9be384ef1c37`, and the selectable field producers.
+See `docs/SDFGI.md` and `jme3test.sdf.TestSdfGi` for settings and checks.
+VulkanDrv and project scene assets are unchanged.
+
+- The project default remains disabled. Enabled projects retain CPU distances,
+  baked cards, the CPU outer field and moment visibility by default. The two
+  GPU near levels can use existing cards or mesh color and emission. The
+  separate CPU far level keeps baked cards. Async scrolls, directional SDF
+  contact shadows and 3D voxel visibility are independent options.
+- The GPU path voxelizes triangles in compute. It reuses static input and
+  cached volumes. Card mode keeps subcell distance seeds. Mode 8 inspects
+  occupied cells in either render path. Nonresident near proxies or input
+  limits can trigger fallback. Terrain still requires representative assets.
+- Passed 153 core and 68 plugin tests, including async scroll, teleport and
+  option round trips. GL and Vulkan passed 1600x900 room and partition runs,
+  mixed and unbaked surface paths, camera return, Forward transparency,
+  half deferred, shadow receiver and exact disabled image restoration.
+  Earlier terrain checks included a teleport to 8192. SDK validation used
+  isolated settings and AWT tests only. No full SDK build or launch.
+- Windows RTX 5080, moving Sponza, Vulkan 1600x900. GPU near + cards,
+  async far and voxel visibility measured 0.787/0.834 ms GPU medians
+  and 1.71/1.86 ms P99. Window runs recorded 1143/1172 FPS on and
+  1366/1861 off. Resolve/Present were not isolated. Follow roadmap P0
+  before attributing window FPS differences to rendering.
+- Remaining work includes the one-bounce interior darkness, thin-wall leakage,
+  grazing shadow bias, no texture maps on the mesh-only path, heavy triangle
+  expansion on invalidation, and verification of large streamed scenes on
+  other devices. The HDR readback change affects the example only. No claim
+  of performance superiority over Godot or of completed roadmap tasks.
+
 ## 2026-12-15 Merged development baseline
 
 Use engine `0bd52303dd58` with SDK `506132bc7b6b` on `master`. The branch
