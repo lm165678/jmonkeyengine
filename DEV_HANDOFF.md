@@ -1,3 +1,39 @@
+## 2026-12-16 Rolling SDFGI fields and stable probe diagnostics
+
+Local pair is engine `56e349b36065` on `dev_feature_opt_sdfgi` and SDK
+`ee9646fa9b8f` on `master`. No push, VulkanDrv changes or SDK builds.
+The user owns SDK re-export and build. Existing local SDK binaries predate
+the new settings API.
+
+- Probe ray direction and sky sampling now follow each physical world slot.
+  Incoming strips get priority, followed by replacement of provisional hits
+  from staged surface uploads after the data settles. Coarse visibility
+  keeps a weak endpoint candidate and a same-side diffuse fallback.
+  Continuous eye-relative transition weights reduce jumps at grid edges.
+  Forward gets depth-tested markers for modes 5–7. Mode 7 can reconstruct
+  missing moments under freeze without changing stored irradiance.
+- Voxel visibility omits moment integration and storage. The two GPU distance
+  levels retain circular seeds and restrict propagation to affected shells.
+  Groups of 64 triangles use GPU bounds. Optional `sdfgi.sharedVoxelization`
+  uses packed fine face masks with GPU near fields and voxel occlusion.
+  Default off. Keep separate passes as the reference for quality and timing.
+- Read `docs/SDFGI.md` for script options, local Godot 4.1.0 dev sources,
+  the two real scenes, measurements and limits. Engine compilation and 321
+  tests passed. `5639de4ac` updates stale standalone sky intensity expectations
+  to the existing unit default from `1b3148a1b` and checks 0.05 round trips.
+  Both GL and Vulkan passed the 84-frame full-volume comparison, room and
+  Forward checks at 1600x900. The two real scenes passed static lit and live
+  marker checks with project filters. No project assets were modified.
+- The dedicated Vulkan 8-cell scroll test on TestSDFGI2 dropped from 0.884
+  to 0.230 ms without cards and from 1.165 to 0.274 ms with cards for the
+  first distance level. Shared mode cost more on this route. Whole-frame
+  GPU medians rose slightly while P99 improved. Windows P0 presentation
+  separation remains open. See local `build/sdfgi-scroll` logs and captures.
+- Remaining concerns include gradual return-path shading changes, a narrow
+  bright line at the room seam, sparse directional sampling of small emitters,
+  and larger streaming workloads. Recheck with representative world chunks.
+  The new profile measures crossings, not a general frame-time guarantee.
+
 ## 2026-12-16 Selectable SDFGI fields, receiver quality and diagnostics
 
 Compatible local implementation pair is engine `15f6e46d69bd` on
