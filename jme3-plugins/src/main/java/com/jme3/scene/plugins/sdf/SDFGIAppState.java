@@ -15,9 +15,11 @@ import java.util.Objects;
  * {@code sdfgi.enabled=true} in Render/project.properties to attach this state
  * before simpleInitApp. Missing settings keep the old rendering path.
  *
- * <p>Use a desktop compute-capable deferred viewport, rigid models carrying
- * matching {@link SdfVolume} and {@link SurfaceBakeData}, and ordinary PBR
- * receivers. Unbaked objects may receive light but do not participate in
+ * <p>Use a desktop compute-capable viewport, rigid models carrying matching
+ * {@link SdfVolume} and {@link SurfaceBakeData}, and PBRLighting or Lighting
+ * receivers. Both Forward and deferred views share the same probe grid.
+ * Forward draws, including alpha-blended surfaces, evaluate GI at full
+ * resolution. Unbaked objects may receive light but do not participate in
  * tracing. Lightmaps and existing dynamic baked probe bindings take precedence.
  * The first eight supported scene lights illuminate hits. Visibility, contact
  * bias and six-card coverage are approximate. See jme3test.sdf.TestSdfGi.
@@ -68,7 +70,7 @@ public final class SDFGIAppState extends BaseAppState {
         setEnabled(settings.isEnabled());
     }
 
-    /** Hardware gate for the compute and deferred receiver paths. */
+    /** Hardware gate for probe updates and the Forward and deferred receivers. */
     public static boolean isSupported(Renderer renderer) {
         var caps = renderer.getCaps();
         return (caps.contains(Caps.ComputeShader) || caps.contains(Caps.OpenGL43))
@@ -166,7 +168,7 @@ public final class SDFGIAppState extends BaseAppState {
         settings.setRaysPerProbe(rays);
     }
 
-    /** Changes diffuse gain. Zero or Forward releases the field at the next view update. */
+    /** Changes diffuse gain. Zero releases the field at the next view update. */
     public void setIntensity(float intensity) {
         settings.setIntensity(intensity);
     }

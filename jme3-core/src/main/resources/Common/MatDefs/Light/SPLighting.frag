@@ -8,6 +8,7 @@
 uniform vec4 g_ShadowIndices[NB_LIGHTS];
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/GI/SdfGi.glsllib"
 #import "Common/ShaderLib/TransparentVolumetricFog.glsllib"
 
 #ifdef VOLUMETRIC_FOG_BLEND
@@ -274,13 +275,23 @@ void main(){
                 deferredFlags+=1.0;
             #endif
         #endif
-        #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT)
+        #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI)
             deferredBase += giDiffuseReflectance * diffuseColor.rgb
                     * giSampleIrradiance(giWorldPosition, giSurfaceNormal, normalize(giWorldNormal)) / 3.14159265359;
         #endif
+        #ifdef DEFERRED_SDF_GI
+            // Lighting owns bits 3 and 4 of gbuffer4.a. Keep ramp, reflection
+            // and baked specular flags intact. Fog already scales deferredDiffuse.
+            deferredFlags += 8.0;
+        #endif
     #ifdef ENVIRONMENT_LIGHTING
-            #ifdef DEFERRED_GI_LIGHT
+            #if defined(DEFERRED_GI_LIGHT) || defined(DEFERRED_SDF_GI)
                 giSkyDiffuseWeight = 0.0;
+            #endif
+            #ifdef DEFERRED_SDF_GI
+                if (g_EnvironmentData.z > 0.5) {
+                    deferredFlags += 16.0;
+                }
             #endif
             vec3 phongEnvironment = environmentPhong(giWorldPosition, giSurfaceNormal,
                     normalize(g_CameraPosition - giWorldPosition),
@@ -398,7 +409,15 @@ void main(){
      #endif
 
 
-    #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+    #if defined(FORWARD_SDF_GI)
+        vec3 dynamicDiffuse = sdfGiForward(giWorldPosition - g_CameraPosition, giSurfaceNormal,
+                giDiffuseReflectance * diffuseColor.rgb, g_IsFirstLightPass);
+        if (m_SdfGiDebug != 0) {
+            gl_FragColor = vec4(dynamicDiffuse, alpha);
+            return;
+        }
+        gl_FragColor.rgb += dynamicDiffuse;
+    #elif defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
         if (g_IsFirstLightPass) {
             gl_FragColor.rgb += giDiffuseReflectance * diffuseColor.rgb
                     * giSampleIrradiance(giWorldPosition, giSurfaceNormal, normalize(giWorldNormal)) / 3.14159265359;

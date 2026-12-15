@@ -9,10 +9,12 @@ import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.light.DirectionalLight;
 import com.jme3.material.Material;
+import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.RenderPath;
+import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -22,6 +24,7 @@ import com.jme3.scene.plugins.sdf.SdfGenerator;
 import com.jme3.scene.plugins.sdf.SdfSettings;
 import com.jme3.scene.plugins.sdf.SurfaceAttributeBaker;
 import com.jme3.scene.shape.Box;
+import com.jme3.scene.shape.Quad;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
 import com.jme3.system.lwjgl.LwjglFrameTiming;
@@ -38,15 +41,19 @@ import javax.imageio.ImageIO;
 
 /**
  * TestSdfGi exercises one-bounce indirect diffuse, atlas scrolling and restoration.
- * Requires desktop OpenGL 4.3 or Vulkan with compute and deferred opaque PBR.
+ * Requires desktop OpenGL 4.3 or Vulkan with compute. Exercises both Forward
+ * and deferred rendering, including transparent Lighting and PBRLighting.
  * Run {@code gradlew :jme3-examples:sdfGiDemo} or verify both backends with
  * {@code gradlew :jme3-examples:sdfGiSmoke :jme3-examples:sdfGiVulkanSmoke}.
  * The Vulkan task loads the same small room baked by the GL task. Press G to
  * toggle, V to cycle debug modes, F to freeze and L to change the light.
+ * P switches between Forward and TiledDeferredGPU. T toggles two unbaked
+ * 50% alpha receivers. Sphere overlays require the deferred path.
  * For isolated timing, pass --bench and optionally --gpu or --window.
  * For an unconfigured project, --project-off measures only one disabled stage.
  * The sdfGiBenchmark task takes -PsdfgiBackend=Vulkan, -PsdfgiWindow=true
- * and -Psdfgi.move=true for a moving camera. With an SDL GL display,
+ * and -Psdfgi.move=true for a moving camera. Use -Psdfgi.forward=true
+ * to measure Forward instead of TiledDeferredGPU. With an SDL GL display,
  * -Psdfgi.phases=true also records final resolve and swap wall times.
  * Screen captures are only performed by --verify. Readback metrics use the
  * original linear bytes. The PNGs apply the SDR transfer function for viewing.
@@ -65,7 +72,19 @@ import javax.imageio.ImageIO;
  * // 第三步：只看反弹光，随后恢复正常画面。
  * state.setDebugMode(1);
  * state.setDebugMode(0);
- * // 第四步：关闭即撤下绑定，重新开启从空历史开始。
+ * // 第四步：渲染线程切换到 Forward，共用当前网格。透明表面按自己的世界位置采样。
+ * viewPort.setRenderPath(RenderPath.Forward);
+ * Material pane = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
+ * pane.setFloat("Metallic", 0f);
+ * pane.setColor("BaseColor", new ColorRGBA(1f, 1f, 1f, 0.5f));
+ * pane.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Alpha);
+ * pane.getAdditionalRenderState().setDepthWrite(false);
+ * Geometry panel = new Geometry("Pane", new Quad(2f, 2f));
+ * panel.setMaterial(pane);
+ * panel.setQueueBucket(RenderQueue.Bucket.Transparent);
+ * rootNode.attachChild(panel);
+ * // 第五步：切回延迟渲染，透明队列继续走 Forward。停用后恢复原有光照。
+ * viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
  * state.setEnabled(false);
  * state.setEnabled(true);
  * }</pre>
@@ -102,6 +121,8 @@ public final class TestSdfGi extends SimpleApplication {
     private int[] on;
     private int[] indirect;
     private Node room;
+    private Node panels;
+    private int[] forwardCoverage;
 
     private TestSdfGi(String[] args) {
         var flags = Arrays.asList(args);
@@ -150,6 +171,34 @@ public final class TestSdfGi extends SimpleApplication {
     private void place(Geometry geometry, float x, float y, float z) {
         geometry.setLocalTranslation(x, y, z);
         room.attachChild(geometry);
+    }
+
+    private void togglePanels() {
+        if (panels != null) {
+            panels.removeFromParent();
+            panels = null;
+            return;
+        }
+        panels = new Node("Transparent receivers");
+        for (int i = 0; i < 2; i++) {
+            boolean pbr = i == 1;
+            String modelName = pbr ? "PBRLighting" : "Lighting";
+            Material material = new Material(assetManager, "Common/MatDefs/Light/" + modelName + ".j3md");
+            if (pbr) {
+                material.setFloat("Metallic", 0f);
+            } else {
+                material.setBoolean("UseMaterialColors", true);
+            }
+            material.setColor(pbr ? "BaseColor" : "Diffuse", new ColorRGBA(1f, 1f, 1f, 0.5f));
+            material.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Alpha);
+            material.getAdditionalRenderState().setDepthWrite(false);
+            Geometry panel = new Geometry(modelName, new Quad(2f, 2f));
+            panel.setLocalTranslation(pbr ? 0.3f : -2.3f, 1.5f, 3f);
+            panel.setMaterial(material);
+            panel.setQueueBucket(RenderQueue.Bucket.Transparent);
+            panels.attachChild(panel);
+        }
+        rootNode.attachChild(panels);
     }
 
     private void loadRoom() throws IOException {
@@ -205,7 +254,8 @@ public final class TestSdfGi extends SimpleApplication {
         setDisplayFps(false);
         setDisplayStatView(false);
         viewPort.setBackgroundColor(new ColorRGBA(0.025f, 0.03f, 0.04f, 1));
-        viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
+        viewPort.setRenderPath(bench && Boolean.getBoolean("sdfgi.forward")
+                ? RenderPath.Forward : RenderPath.TiledDeferredGPU);
         cam.setFrustumPerspective(52f, (float) cam.getWidth() / cam.getHeight(), 0.1f, 500f);
         cam.setLocation(home.clone());
         cam.lookAt(new Vector3f(0, 2f, -1.0f), Vector3f.UNIT_Y);
@@ -240,6 +290,8 @@ public final class TestSdfGi extends SimpleApplication {
             inputManager.addMapping("Debug", new KeyTrigger(KeyInput.KEY_V));
             inputManager.addMapping("Freeze", new KeyTrigger(KeyInput.KEY_F));
             inputManager.addMapping("Light", new KeyTrigger(KeyInput.KEY_L));
+            inputManager.addMapping("Path", new KeyTrigger(KeyInput.KEY_P));
+            inputManager.addMapping("Panels", new KeyTrigger(KeyInput.KEY_T));
             inputManager.addListener((ActionListener) (action, pressed, dt) -> {
                 if (pressed) {
                     switch (action) {
@@ -255,11 +307,18 @@ public final class TestSdfGi extends SimpleApplication {
                         case "Light":
                             sun.setEnabled(!sun.isEnabled());
                             break;
+                        case "Path":
+                            viewPort.setRenderPath(viewPort.getRenderPath() == RenderPath.Forward
+                                    ? RenderPath.TiledDeferredGPU : RenderPath.Forward);
+                            break;
+                        case "Panels":
+                            togglePanels();
+                            break;
                         default:
                             break;
                     }
                 }
-            }, "GI", "Debug", "Freeze", "Light");
+            }, "GI", "Debug", "Freeze", "Light", "Path", "Panels");
         }
     }
 
@@ -318,6 +377,38 @@ public final class TestSdfGi extends SimpleApplication {
                     cam.setLocation(home.clone());
                     break;
                 case 545:
+                    if (model == null) {
+                        gi.setFrozen(true);
+                        viewPort.setRenderPath(RenderPath.Forward);
+                    }
+                    break;
+                case 548:
+                    if (model == null) {
+                        // Keep the six traced walls but isolate the alpha response over black.
+                        room.setCullHint(Spatial.CullHint.Always);
+                        viewPort.setBackgroundColor(ColorRGBA.Black);
+                        togglePanels();
+                        gi.setDebugMode(1);
+                    }
+                    break;
+                case 551:
+                    if (model == null) {
+                        gi.setDebugMode(4);
+                    }
+                    break;
+                case 554:
+                    if (model == null) {
+                        viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
+                    }
+                    break;
+                case 557:
+                    if (model == null) {
+                        togglePanels();
+                        room.setCullHint(Spatial.CullHint.Inherit);
+                        viewPort.setBackgroundColor(new ColorRGBA(0.025f, 0.03f, 0.04f, 1));
+                        gi.setDebugMode(0);
+                        gi.setFrozen(false);
+                    }
                     gi.setEnabled(false);
                     break;
                 default:
@@ -521,6 +612,40 @@ public final class TestSdfGi extends SimpleApplication {
                 }
                 break;
             case 547:
+                if (model == null && difference(capture("forward"), off) < 0.1) {
+                    throw new AssertionError("Forward dropped the rolling probe field");
+                }
+                break;
+            case 550:
+                if (model == null) {
+                    int[] bounce = capture("forward-alpha-indirect");
+                    int width = cam.getWidth();
+                    int height = cam.getHeight();
+                    for (int sign : new int[]{-1, 1}) {
+                        int x = width / 2 + sign * height / 5;
+                        int pixel = 3 * (height / 2 * width + x);
+                        if (bounce[pixel] + bounce[pixel + 1] + bounce[pixel + 2] == 0) {
+                            throw new AssertionError("Missing transparent indirect light at x=" + x);
+                        }
+                    }
+                }
+                break;
+            case 553:
+                if (model == null) {
+                    forwardCoverage = capture("forward-alpha");
+                    checkTransparentCoverage(forwardCoverage);
+                }
+                break;
+            case 556:
+                if (model == null) {
+                    int[] mixed = capture("deferred-alpha");
+                    checkTransparentCoverage(mixed);
+                    if (!Arrays.equals(mixed, forwardCoverage)) {
+                        throw new AssertionError("Alpha response changed when switching pipelines");
+                    }
+                }
+                break;
+            case 559:
                 int[] disabled = capture("disabled");
                 if (!Arrays.equals(disabled, off) || viewPort.getSdfGiLighting() != null) {
                     throw new AssertionError("SDFGI remained active after disabling");
@@ -530,6 +655,23 @@ public final class TestSdfGi extends SimpleApplication {
                 break;
             default:
                 break;
+        }
+    }
+
+    private void checkTransparentCoverage(int[] rgb) {
+        // Full coverage is white. Blending a single 50% layer over black must
+        // preserve half the energy on both sides of the optical axis.
+        int width = cam.getWidth();
+        int height = cam.getHeight();
+        for (int sign : new int[]{-1, 1}) {
+            int x = width / 2 + sign * height / 5;
+            int pixel = 3 * (height / 2 * width + x);
+            for (int channel = 0; channel < 3; channel++) {
+                int value = rgb[pixel + channel];
+                if (Math.abs(value - 128) > 2) {
+                    throw new AssertionError("Expected 50% coverage at x=" + x + ", got " + value);
+                }
+            }
         }
     }
 

@@ -7,6 +7,7 @@
 #import "Common/ShaderLib/ManagedShadows.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/GI/SdfGi.glsllib"
 #import "Common/ShaderLib/DeferredSurface.glsllib"
 #import "Common/ShaderLib/SurfaceCapture.glsllib"
 #import "Common/ShaderLib/TransparentVolumetricFog.glsllib"
@@ -153,7 +154,14 @@ void main(){
     prepareDeferredPbrIndirect(surface);
 
     vec3 volumeIrradiance = vec3(0.0);
-    #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI)
+    #if defined(FORWARD_SDF_GI)
+        vec3 dynamicDiffuse = sdfGiForward(wpos - g_CameraPosition, surface.normal,
+                surface.diffuseColor * surface.ao.r, g_IsFirstLightPass);
+        if (m_SdfGiDebug != 0) {
+            gl_FragColor = vec4(dynamicDiffuse, surface.alpha);
+            return;
+        }
+    #elif (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI)
         volumeIrradiance = giSampleIrradiance(wpos, surface.normal, surface.geometryNormal);
     #endif
     #ifdef GI_FORWARD_SPECULAR_OCCLUSION
@@ -176,7 +184,7 @@ void main(){
             float skyHemisphere;
             vec3 skyMask = giCaptureSkyMask(wpos, surface.geometryNormal, surface.normal, skyHemisphere);
         #endif
-        #if !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI)
+        #if !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI) && !defined(FORWARD_SDF_GI)
         surface.envLightContribution += shLambertResponse(shNativeIrradiance(g_SkySh, giSkyDirection(surface.normal)),
                 surface.diffuseColor, surface.ao.r) * giSkyDiffuseWeight * g_SkyIntensity
                 #ifdef GI_CAPTURE_SKY
@@ -217,7 +225,9 @@ void main(){
     // Additional passes accumulate only their batch of direct lights.
     if (g_IsFirstLightPass) {
         gl_FragColor.rgb += surface.bakedLightContribution;
-        #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+        #if defined(FORWARD_SDF_GI)
+            gl_FragColor.rgb += dynamicDiffuse;
+        #elif defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
             gl_FragColor.rgb += shLambertResponse(volumeIrradiance, surface.diffuseColor, surface.ao.r);
         #endif
         #ifdef GI_DEFERRED_SPECULAR_PAYLOAD

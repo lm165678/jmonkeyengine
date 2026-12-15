@@ -7,6 +7,7 @@ uniform sampler2D ColorRamp;
 // gbuffer2.rgb: specular color
 // gbuffer3.rgb: precomputed indirect/emissive; .a: opacity
 // gbuffer4.rgb: reflection; .a: flags (bit 0 ColorRamp, bit 1 reflection)
+// SDFGI: bit 3 selects the receiver and bit 4 requests the batch's diffuse sky.
 #if defined(DEFERRED_GI_LIGHT) && defined(GI_ENVIRONMENT_SPECULAR)
 // Bit 2: receiver.rgb holds local + sky specular. Diffuse already includes fog transmission.
 bool deferredPhongSpecularPayload = false;
@@ -41,7 +42,7 @@ LightingSurface decodeLightingSurface() {
     #if defined(DEFERRED_GI_LIGHT) && defined(GI_ENVIRONMENT_SPECULAR)
         deferredPhongSpecularPayload = (surface.flags & 4) != 0;
         deferredPhongDiffuseResponse = surface.diffuse;
-        surface.flags &= 3;
+        surface.flags &= ~4;
     #endif
     return surface;
 }
@@ -72,6 +73,16 @@ vec4 shadeLightingSurface() {
     vec3 viewDirection = getViewDirection(position);
     DeferredLightList lights = getLightList();
     vec3 result = surface.indirect;
+    #ifdef DEFERRED_SDF_GI
+        if ((surface.flags & 8) != 0) {
+            vec3 indirect = sdfGiLighting(surface.normal, surface.diffuse, (surface.flags & 16) != 0);
+            if (m_SdfGiDebug != 0) {
+                return vec4(indirect, surface.opacity);
+            }
+            result += indirect;
+            surface.flags &= 3;
+        }
+    #endif
     for (int entry = 0; entry < lights.count; ++entry) {
         DeferredLight light = getLight(lights, entry, position, surface.normal);
         result += evaluateLightingLight(surface, viewDirection, light);

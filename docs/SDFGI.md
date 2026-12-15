@@ -1,12 +1,12 @@
 # SDFGI 动态漫反射
 
-在桌面 Deferred、TiledDeferredCPU 或 TiledDeferredGPU 视口中，用已有的模型 SDF 和表面缓存计算一跳间接光。默认关闭。需要 `jme3-plugins`、计算着色器、SSBO、RGBA16F 和至少 16 个片元纹理单元。示例用 OpenGL 4.3 或 Vulkan。没有新增 JNI、VulkanDrv 或硬件光追要求。
+在桌面 Forward、Deferred、TiledDeferredCPU 或 TiledDeferredGPU 视口中，用已有的模型 SDF 和表面缓存计算一跳间接光。默认关闭。需要 `jme3-plugins`、计算着色器、SSBO、RGBA16F 和至少 16 个片元纹理单元。示例用 OpenGL 4.3 或 Vulkan。没有新增 JNI、VulkanDrv 或硬件光追要求。
 
 ## 使用
 
 1. 在 SDK 模型转换时同时烘焙 **Bake SDF** 和 **Bake surface attributes**，将生成的 J3O 放入场景。刚体可复用同一烘焙根并更新根变换。修改网格、内部子节点布局或材质后要重新烘焙。
 2. Java SE 项目属性中进入 **Build → Render**，勾选 **Enable SDFGI** 并应用。游戏下次启动读取资产根目录的 `Render/project.properties`。也可在原文件中加入下列键，保留原有其他渲染设置。
-3. 在 3DViewer 选 Deferred 和 Lit，通过 **Visualize → SDFGI** 对照预览、冻结和重置。选 **Use project settings** 恢复项目值。已应用的静态光照图、动态物体的烘焙探针会优先工作。单独检查 SDFGI 时可暂停 Apply baked GI。
+3. 在 3DViewer 选 Lit，使用 Forward 或延迟渲染，通过 **Visualize → SDFGI** 对照预览、冻结和重置。选 **Use project settings** 恢复项目值。已应用的静态光照图、动态物体的烘焙探针会优先工作。单独检查 SDFGI 时可暂停 Apply baked GI。
 4. 保留服务文件 `META-INF/services/com.jme3.app.state.ProjectAppStateProvider`。合并 JAR 时要合并所有服务提供者，包括 VT。SimpleApplication 通过项目配置在 `simpleInitApp()` 前自动挂载一个 SDFGIAppState。未开启时没有自动创建的状态。
 
 除第一项外，下例均为默认值。
@@ -51,7 +51,27 @@ gi.setSettings(options);
 // 第五步：需要完全撤下时调用 gi.setEnabled(false)，重启会重新积累历史。
 ```
 
-服务读取到缺失或错误的配置时保持关闭。Forward、强度为零会在下一次视口更新释放资源。缺少卡片和 SDF 时保留原有照明。更改级联、间距、索引或流送预算会重建数据。冻结保留网格的世界位置，`resetHistory()` 在下次非冻结更新时生效。调试模式 1 至 7 依次为间接光、级联、可见性、覆盖、重定位、辐照度球、距离矩球。
+服务读取到缺失或错误的配置时保持关闭。强度为零会在下一次视口更新释放资源。缺少卡片和 SDF 时保留原有照明。更改级联、间距、索引或流送预算会重建数据。冻结保留网格的世界位置，`resetHistory()` 在下次非冻结更新时生效。调试模式 1 至 7 依次为间接光、级联、可见性、覆盖、重定位、辐照度球、距离矩球。后面三种球体叠加需要延迟渲染，Forward 下显示正常光照。
+
+在渲染线程的帧间切换路径，保留探针和历史。示例中的透明面板只接收漫反射间接光。没有烘焙数据时不会参与追踪。透射、折射和透明阴影需另行处理。
+
+```java
+// 第一步：在已启用 SDFGI 的场景里保存路径，切换到 Forward。
+RenderPath previous = viewPort.getRenderPath();
+viewPort.setRenderPath(RenderPath.Forward);
+// 第二步：使用内置受光材质，保持普通 Alpha 混合。
+Material pane = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
+pane.setFloat("Metallic", 0f);
+pane.setColor("BaseColor", new ColorRGBA(1f, 1f, 1f, 0.5f));
+pane.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Alpha);
+pane.getAdditionalRenderState().setDepthWrite(false);
+Geometry panel = new Geometry("Pane", new Quad(2f, 2f));
+panel.setMaterial(pane);
+panel.setQueueBucket(RenderQueue.Bucket.Transparent);
+rootNode.attachChild(panel);
+// 第三步：在后续帧恢复先前路径，延迟视口中的透明队列仍使用 Forward。
+viewPort.setRenderPath(previous);
+```
 
 ## 实现与性能边界
 
@@ -60,9 +80,19 @@ gi.setSettings(options);
 - CPU 通过场景索引更新三级 64³ 环形全局距离场。常规移动仅合成新切片和变更区域，传送可能完整更新。局部细化池最多容纳 8 个独立模型距离场，每轴上限 64。1024² 属性图集每帧最多上传 4 张卡和 2 MiB 卡片像素，初次分配、索引、距离场另计。最多 1024 条几何记录，普通叶 8 个候选，额外 64 KiB 可容纳 682 个密集叶，每叶 24 个候选。关注 `getStatus()` 的 missing 和 overflow。
 - 每个探针级联为 16³，间距逐级翻倍。首次从中心向外填充，滚动保留重叠槽，进入区域优先。近中远层按 4∶2∶1 轮转。每组 64 个线程，按旋转球面方向发射射线。GPU 通过全局距离、局部模型、候选表和卡片深度确认命中，在命中点计算自发光及最多前 8 个受支持光源的漫反射与近似遮挡。支持方向光、点光、聚光。无单独的全表面受光缓存。
 - 距离梯度用于重定位。两个 RGBA16F 图集保存 E/π、天空可见性、距离一二阶矩、量化前方差和光源版本。6×6 八面体有效区域带 1 像素镜像边框。光源变化跳过旧光照融合。场景完全更换、传送、手动重置时清理失效槽位。普通刚体变换按更新预算逐渐收敛。
-- 仅内置不透明 PBR 接收。全分辨率在延迟光照阶段按相机相对位置评估八个邻居，边界跨级混合。保留原有直接光、镜面和烘焙优先级。半分辨率用深度和法线引导重建，不兼容的采样点回退全分辨率。半分辨率需 18 个纹理单元，混合烘焙探针时全分辨率需 23 个，半分辨率需 25 个。多天空批次只接管首个适用天空。
+- 内置 Lighting 和 PBRLighting 共享八邻居插值，边界跨级混合。保留原有直接光、镜面和烘焙优先级。延迟路径中 Lighting 需要逐像素光照。半分辨率用深度和法线引导重建，不兼容的采样点回退全分辨率。半分辨率需 18 个纹理单元，混合烘焙探针时全分辨率需 23 个，半分辨率需 25 个。多天空批次只接管首个适用天空。
+- Forward 和延迟视口的透明队列按片元自身位置全分辨率查询，首个光照批次叠加一次间接光。使用三张纹理，采样器预算不足时保留原材质光照。仅接收 SDFGI 的 Forward 绘制跳过整段材质回放，以免复用旧网格。无光照材质和未接入的自定义着色器不自动采样。透明层重叠会增加片元成本。
+- Coverage 显示有效探针覆盖。Visibility 显示按三线性权重混合的方向可见性。最终光照还使用朝向平方和可见性三次方，按总权重归一化并限制极小权重的增益。距重定位后探针不足半格时平滑减弱朝向偏好，避免穿过探针中心时方向翻转。距离矩查询仍用真实方向和距离，未给被遮挡的探针添加保底光。
 - `gpuTargetMs` 为可选的更新软目标，异步查询，每四帧至多一次，已有计时器工作时避免嵌套。零或不支持查询时使用固定预算。它不限制全屏接收、CPU 合成、流送或呈现。调低探针数会减慢收敛，无法消除全屏接收成本。
 - 无符号距离、薄墙、低分辨率网格、六向卡片盲区和透明孔洞会影响遮挡。缺卡的已知命中仍遮挡，但没有反弹颜色。未烘焙刚体或骨骼变形不提供精确动态遮挡。范围不含多跳反弹、屏幕空间 GI 或 SDF 镜面反射。
+
+### 与本地 Godot SDFGI 方案的差别
+
+《Godot SDFGI plan for 4.1》第 10–12、21 页描述了独立的 16×16 八面体方向深度、距离矩可见性和体素 DDA。第 12 页示例标注 McGuire。当前本地 4.1.0 dev 源码的 `shaders/environment/gi.glsl` 和 `shaders/scene_forward_gi_inc.glsl` 采用三线性与法线朝向权重。启用可选遮挡后，按探针格点奇偶取 3D 纹理通道，乘以至少 0.01 的遮挡系数。`sdfgi_preprocess.glsl` 从体素实体和朝向传播可见性，每项打包为 4 位。`scene/resources/environment.h` 默认关闭该选项。该检出树的 SDFGI 遮挡路径没有距离矩切比雪夫评估。
+
+该版本的 `GI::SDFGI::create` 分配固定大小的局部三维网格。默认启用 SDFGI 后有四级，每级 128³。X/Z 格长从 0.2 开始逐级翻倍，覆盖边长依次为 25.6、51.2、102.4 和 204.8 个世界单位。Y 轴按设置缩放。`_render_sdfgi` 对待更新的区域做三轴正交投影，`MODE_RENDER_SDF` 写入占用、颜色、自发光和六向朝向位。`GI::SDFGI::update` 按相机位置移动级联，复用重叠区域，脏区过大时重建。地图范围不决定这个局部缓存的分配量。
+
+按纹理格式估算，打包遮挡纹理是 R16_UINT，宽度翻倍，深度乘级联数。四级共 32 MiB，四份 R8 距离场共 8 MiB。另有共用的八份 R8 遮挡工作纹理共 16 MiB，以及光照、跳跃洪泛、表面数据和历史缓存等开销。这里的遮挡开关控制接收时采样，该检出树在创建 SDFGI 资源时已分配遮挡纹理。以上为源码布局推算，不能作为实际总显存读数。
 
 ## 大世界和地形
 
@@ -93,12 +123,26 @@ index.save(assets.resolve("GI/City-v1.j3o"));
 ./gradlew.bat :jme3-examples:sdfGiVulkanSmoke :jme3-examples:sdfGiTerrainVulkanSmoke
 ./gradlew.bat :jme3-examples:sdfGiVulkanSmoke -PsdfgiHalf=true
 ./gradlew.bat :jme3-plugins:test --tests 'com.jme3.scene.plugins.sdf.*' :jme3-core:test --tests 'com.jme3.renderer.deferred.*' --tests '*HalfResolutionProbeGiTest' --tests '*TechniqueStaticProbeGiTest'
-./gradlew.bat :jme3-examples:sdfGiBenchmark -PsdfgiBackend=Vulkan '-Psdfgi.width=2560' '-Psdfgi.height=1440'
+./gradlew.bat :jme3-examples:sdfGiBenchmark -PsdfgiBackend=Vulkan '-Psdfgi.width=1600' '-Psdfgi.height=900'
+./gradlew.bat :jme3-examples:sdfGiBenchmark -PsdfgiBackend=Vulkan -PsdfgiWindow=true '-Psdfgi.width=1600' '-Psdfgi.height=900' '-Psdfgi.forward=true'
 ```
 
-交互示例 G 开关，V 切换调试模式，F 冻结，L 切灯。基准默认使用离屏 GPU 时间戳，添加 `-PsdfgiWindow=true` 和 `'-Psdfgi.fullscreen=true'` 测窗口。另有 `sdfgi.move`、`sdfgi.samples`、`sdfgi.warmup` 和 OpenGL 窗口的 `sdfgi.phases` 属性。要测项目资产，传入 `sdfgi.assets` 和 `sdfgi.model` 并提供资产所需的运行库。示例的外部模型机位按中庭尺度布置。计时阶段不截图。读回比较使用线性 RGB8，预览 PNG 转到 sRGB。
+交互示例 G 开关，V 切换调试模式，F 冻结，L 切灯，P 切换 Forward 和 TiledDeferredGPU，T 显示或隐藏两块 50% 透明面板。基准默认使用 TiledDeferredGPU 和离屏 GPU 时间戳，添加 `'-Psdfgi.forward=true'` 测 Forward，添加 `-PsdfgiWindow=true` 和 `'-Psdfgi.fullscreen=true'` 测窗口。另有 `sdfgi.move`、`sdfgi.samples`、`sdfgi.warmup` 和 OpenGL 窗口的 `sdfgi.phases` 属性。要测项目资产，传入 `sdfgi.assets` 和 `sdfgi.model` 并提供资产所需的运行库。示例的外部模型机位按中庭尺度布置。计时阶段不截图。读回比较使用线性 RGB8，预览 PNG 转到 sRGB。
 
-## 2026-12-15 验收
+## 1600×900 窗口验收，Forward 与延迟接收
+
+RTX 5080，驱动 621.01，Vulkan，Sponza 中庭 262267 三角形，618 张卡片，三级探针，每帧 256 个探针，每个 64 条射线。无垂直同步，无 MSAA。按关、开、开、关顺序测试。首轮短预热关闭段波动大，普通窗口复测每段预热 2400 帧、采集 3600 帧。GPU 时间来自另一组同分辨率离屏测试，每段预热 600 帧、采集 1200 帧。
+
+| 渲染路径 | 应用 FPS 关 / 开 / 开 / 关 | 窗口提交中位数 ms | 离屏 GPU 中位数 ms | 开启增量 ms |
+|---|---|---|---|---|
+| TiledDeferredGPU | 1870 / 1237 / 1232 / 2037 | 0.289 / 0.598 / 0.605 / 0.276 | 0.440 / 0.766 / 0.777 / 0.450 | 0.327 |
+| Forward | 1896 / 1274 / 1273 / 1981 | 0.234 / 0.517 / 0.520 / 0.235 | 0.213 / 0.725 / 0.740 / 0.248 | 0.502 |
+
+应用 FPS 包含呈现等待，Vulkan 未独立拆出 Present。GPU 增量取开启两段和关闭两段的中位数均值之差。数值仅适用于这台机器的稳态场景。Forward 全分辨率着色和重叠片元存在额外成本，不能保证开启后帧率不变。
+
+两后端通过彩墙、灯光、传送、地形流送和开关恢复检查。两块 50% 透明面板均接收到间接光，纯 Forward 和混合队列的覆盖图一致。独立 AWT 预览中，约 56 单位宽的 Lighting 房间在外部机位、间距 4 下，Vulkan 两条路径关闭恢复后均有 0 个变化像素。项目本身未改。另一份 Sponza 场景的相同机位用 16 倍诊断增益对照，修正半格内的方向偏好后，地板圆斑中心区域线性 RGB8 均值由 0 变为 1.32，两张可见性图和两张覆盖图各自逐字节一致。该对照只定位局部圆斑，走廊整体偏暗仍需独立验证。
+
+## 早期延迟路径验收记录（加入 Forward 前）
 
 Windows、RTX 5080、驱动 621.01、JDK 25、TiledDeferredGPU、SDR、无 MSAA、关闭垂直同步与限帧。使用本机 TestGame 的 Sponza J3O，262267 个三角形，1 个烘焙根，618 张卡片。静止镜头在中庭，单方向光。配置同上，预热后 12288 个探针均已调度，0 缺卡，0 候选溢出。应用每阶段预热 600 帧、计时 1200 帧。原版对照使用改动前保留的 `15c188672aff` core 和 plugins 二进制及同一基准入口。项目关闭对照在独立新进程中无自动状态，开关测试另用关、开、开、关四段。
 

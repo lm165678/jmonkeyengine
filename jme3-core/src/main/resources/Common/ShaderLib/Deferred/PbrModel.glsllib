@@ -1,5 +1,4 @@
 #import "Common/ShaderLib/PBR.glsllib"
-#import "Common/ShaderLib/GI/SdfGi.glsllib"
 
 // PBR-only layout; record4 holds fog/exposure factors, NOT a Phong reflection color.
 // gbuffer0.rgb: diffuse response; .a: shared shadingId

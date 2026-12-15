@@ -41,6 +41,7 @@ import com.jme3.shader.Shader;
 import com.jme3.shader.Uniform;
 import com.jme3.shader.VarType;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -454,6 +455,7 @@ public class MaterialMatParamTest {
     private boolean evaluated = false;
     private Shader usedShader = null;
     private final Texture[] usedTextures = new Texture[32];
+    private final HashMap<String, Uniform> defaults = new HashMap<>();
 
     private void inputMp(MatParam... params) {
         if (evaluated) {
@@ -520,7 +522,17 @@ public class MaterialMatParamTest {
 
     private void material(String path) {
         AssetManager assetManager = TestUtil.createAssetManager();
-        geometry.setMaterial(new Material(assetManager, path));
+        Material material = new Material(assetManager, path);
+        geometry.setMaterial(material);
+        // Lighting supplies default environment and GI uniforms even with no
+        // active probe field. Capture them before applying any test overrides.
+        defaults.clear();
+        for (MatParam param : material.getParams()) {
+            Uniform value = uniform(param.getName(), param.getVarType(), param.getValue());
+            if (!IGNORED_UNIFORMS.contains(value.getName())) {
+                defaults.put(value.getName(), value);
+            }
+        }
     }
 
     private void evaluateTechniqueDef() {
@@ -566,16 +578,20 @@ public class MaterialMatParamTest {
             evaluateTechniqueDef();
         }
 
-        HashSet<Uniform> actualUniforms = new HashSet<>();
+        // Uniform.equals compares value and type but omits the uniform name.
+        HashMap<String, Uniform> actualUniforms = new HashMap<>();
 
         for (Uniform uniform : usedShader.getUniformMap().values()) {
             if (uniform.getName().startsWith("m_")
                     && !IGNORED_UNIFORMS.contains(uniform.getName())) {
-                actualUniforms.add(uniform);
+                actualUniforms.put(uniform.getName(), uniform);
             }
         }
 
-        HashSet<Uniform> expectedUniforms = new HashSet<>(Arrays.asList(uniforms));
+        HashMap<String, Uniform> expectedUniforms = new HashMap<>(defaults);
+        for (Uniform uniform : uniforms) {
+            expectedUniforms.put(uniform.getName(), uniform);
+        }
 
         if (!expectedUniforms.equals(actualUniforms)) {
             Assertions.fail("Uniform lists must match: " + expectedUniforms + " != " + actualUniforms);

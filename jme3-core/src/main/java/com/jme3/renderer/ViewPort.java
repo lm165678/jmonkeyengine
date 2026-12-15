@@ -338,7 +338,8 @@ public class ViewPort {
     private SdfGiLighting sdfGiLighting;
 
     /**
-     * Publishes a dynamic probe field to the deferred PBR lighting pass.
+     * Publishes a dynamic probe field to deferred and Forward Lighting and
+     * PBRLighting draws, including Forward transparency in deferred views.
      * Call on the render thread before the view is drawn. Passing null restores
      * material lighting, without releasing any producer-owned textures.
      * See {@link SdfGiLighting} for the atlas layout and publication example.

@@ -1,21 +1,23 @@
-// Dynamic probe receiver for the built-in deferred PBR model. All lengths
+// Dynamic probe receiver for Lighting and PBRLighting. All lengths
 // inside a cascade are measured in units of that cascade's grid spacing.
-#ifdef DEFERRED_SDF_GI
+#if (defined(DEFERRED_SDF_GI) && !defined(DEFERRED_GBUFFER)) || defined(FORWARD_SDF_GI)
 #import "Common/ShaderLib/GI/ProbeMath.glsllib"
 #import "Common/ShaderLib/IrradianceSH.glsllib"
 
 uniform sampler2D m_SdfGiIrradiance;
 uniform sampler2D m_SdfGiMoments;
 uniform sampler2D m_SdfGiMetadata;
-uniform mat4 m_SdfGiInverse;
 uniform vec4 m_SdfGiGrids[8];
 uniform vec3 m_SdfGiWraps[8];
 uniform int m_SdfGiCount;
 uniform float m_SdfGiIntensity;
 uniform float m_SdfGiBias;
 uniform int m_SdfGiDebug;
+#ifdef DEFERRED_SDF_GI
+uniform mat4 m_SdfGiInverse;
 uniform vec3 m_SdfGiSky[9];
 uniform float m_SdfGiSkyIntensity;
+#endif
 
 // RGB is diffuse radiance for a white Lambert receiver (E/pi). Alpha is
 // cosine-weighted sky visibility. Both maps have mirrored one-texel borders.
@@ -49,7 +51,9 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         vec3 moments = textureLod(m_SdfGiMoments, momentsUv, 0.0).rgb;
         float probability = giVisibility(moments.xy, distanceToProbe, moments.z);
         visibility += trilinear * probability;
-        float facing = clamp(0.5 - 0.5 * dot(direction, normal), 0.0, 1.0);
+        // A normalized direction flips across a relocated probe. Fade the
+        // directional preference inside half a cell instead of forming a pole.
+        float facing = clamp(0.5 - 0.5 * dot(delta, normal) / max(distanceToProbe, 0.5), 0.0, 1.0);
         float weight = trilinear * facing * facing * probability * probability * probability;
         sum += textureLod(m_SdfGiIrradiance, center + normalUv, 0.0) * weight;
         weightSum += weight;
@@ -59,11 +63,13 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     return sum / max(weightSum, 0.001);
 }
 
+#ifdef DEFERRED_SDF_GI
 vec3 sdfGiPosition() {
     vec2 ndc = (vec2(getGBufferPixel()) + 0.5) / Resolution * 2.0 - 1.0;
     vec4 relative = m_SdfGiInverse * vec4(ndc, getSurfaceDepth() * 2.0 - 1.0, 1.0);
     return relative.xyz / relative.w;
 }
+#endif
 
 vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
     vec2 atlasScale = vec2(1.0 / 512.0, 1.0 / (512.0 * float(m_SdfGiCount)));
@@ -111,11 +117,32 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
         // Outside the field, restore precisely the ordinary diffuse sky. At
         // low gain, fade its occlusion out with the bounce contribution.
         float skyWeight = 1.0 - min(1.0, m_SdfGiIntensity) * clamp(coverage - radiance.a, 0.0, 1.0);
-        diffuse += shNativeIrradiance(m_SdfGiSky, normal) * (m_SdfGiSkyIntensity * skyWeight / 3.14159265359);
+        #ifdef DEFERRED_SDF_GI
+            diffuse += shNativeIrradiance(m_SdfGiSky, normal) * (m_SdfGiSkyIntensity * skyWeight / 3.14159265359);
+        #elif defined(ENVIRONMENT_LIGHTING)
+            diffuse += shNativeIrradiance(g_SkySh, normal) * (g_SkyIntensity * skyWeight / 3.14159265359);
+        #endif
     }
     return diffuse;
 }
 
+#ifdef FORWARD_SDF_GI
+// Forward transparency must sample its own surface, independent of opaque depth.
+// The first light pass owns diffuse sky and GI. Preserve material alpha and fog.
+vec3 sdfGiForward(vec3 position, vec3 normal, vec3 response, bool firstPass) {
+    if (!firstPass) {
+        return vec3(0.0);
+    }
+    #ifdef ENVIRONMENT_LIGHTING
+        bool useSky = g_EnvironmentData.z > 0.5;
+        giSkyDiffuseWeight = 0.0;
+    #else
+        bool useSky = false;
+    #endif
+    vec3 incident = sdfGiIncident(position, normal, useSky);
+    return m_SdfGiDebug > 1 ? incident : incident * response;
+}
+#else
 #ifdef DEFERRED_SDF_GI_HALF
 uniform sampler2D m_SdfGiHalfLight;
 uniform sampler2D m_SdfGiHalfGuide;
@@ -169,4 +196,5 @@ vec3 sdfGiLighting(vec3 normal, vec3 response, bool useSky) {
     vec3 incident = sdfGiIncident(position, normal, useSky);
     return m_SdfGiDebug > 1 ? incident : incident * response;
 }
+#endif
 #endif

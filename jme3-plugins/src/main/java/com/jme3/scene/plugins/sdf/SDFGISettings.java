@@ -196,7 +196,10 @@ public final class SDFGISettings {
         streamMiB = value;
     }
 
-    /** Requests half-width, half-height receiver evaluation. Full quality is the default. */
+    /**
+     * Requests half-width, half-height deferred evaluation. Full resolution is
+     * the default and always applies to Forward draws, including transparency.
+     */
     public void setHalfResolution(boolean value) {
         halfResolution = value;
     }

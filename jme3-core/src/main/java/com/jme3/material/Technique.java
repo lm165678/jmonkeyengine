@@ -75,6 +75,7 @@ public final class Technique {
     private final Integer probeGiDefineId;
     private final Integer giEnvironmentSpecularDefineId;
     private final Integer volumetricFogBlendDefineId;
+    private final Integer forwardSdfGiDefineId;
 
     /**
      * Creates a new technique instance that implements the given
@@ -106,6 +107,7 @@ public final class Technique {
         this.probeGiDefineId = def.getShaderParamDefineId("GiIrradiance");
         this.giEnvironmentSpecularDefineId = def.getShaderParamDefineId("GiEnvironmentSpecular");
         this.volumetricFogBlendDefineId = def.getShaderParamDefineId("VolumetricFogBlend");
+        this.forwardSdfGiDefineId = def.getShaderParamDefineId(MaterialParams.FORWARD_SDF_GI);
     }
 
     /**
@@ -126,7 +128,7 @@ public final class Technique {
     final void notifyParamChanged(String paramName, VarType type, Object value) {
         Integer defineId = def.getShaderParamDefineId(paramName);
 
-        if (defineId == null || defineId.equals(volumetricFogBlendDefineId)) {
+        if (defineId == null || defineId.equals(volumetricFogBlendDefineId) || defineId.equals(forwardSdfGiDefineId)) {
             return;
         }
 
@@ -162,7 +164,7 @@ public final class Technique {
                 continue;
             }
             Integer defineId = def.getShaderParamDefineId(override.name);
-            if (defineId != null && !defineId.equals(volumetricFogBlendDefineId)) {
+            if (defineId != null && !defineId.equals(volumetricFogBlendDefineId) && !defineId.equals(forwardSdfGiDefineId)) {
                 if (def.getDefineIdType(defineId) == override.type) {
                     defineList.set(defineId, override.type, override.value);
                 }
@@ -231,6 +233,12 @@ public final class Technique {
         if (giEnvironmentSpecularDefineId != null) {
             dynamicDefines.set(giEnvironmentSpecularDefineId,
                     com.jme3.environment.gi.GiEnvironmentSpecular.enabled(geometry, renderManager));
+        }
+        if (forwardSdfGiDefineId != null && geometry != null) {
+            var field = renderManager.getForwardSdfGi();
+            if (field != null && field.acceptsForward(geometry, renderManager, lights)) {
+                dynamicDefines.set(forwardSdfGiDefineId, true);
+            }
         }
 
         if (giSpecularOcclusionDefineId != null) {
@@ -360,10 +368,18 @@ public final class Technique {
         if (giEnvironmentSpecularDefineId != null && dynamicDefines.isSet(giEnvironmentSpecularDefineId)) {
             com.jme3.environment.gi.GiEnvironmentSpecular.bind(shader, geometry, renderManager);
         }
+        if (usesForwardSdfGi()) {
+            lastBindUnits.textureUnit = renderManager.getForwardSdfGi().bindForward(
+                    renderManager.getRenderer(), shader, renderManager.getCurrentCamera(), lastBindUnits.textureUnit);
+        }
         TechniqueDefLogic logic = def.getLogic();
         logic.render(renderManager, shader, geometry, lights, lastBindUnits);
     }
     
+    boolean usesForwardSdfGi() {
+        return forwardSdfGiDefineId != null && dynamicDefines.isSet(forwardSdfGiDefineId);
+    }
+
     // Optional terrain detail samplers must not consume bindings in disabled variants.
     boolean omitsTerrainDetailTexture(String name) {
         return terrainDetailMaterial && (terrainDetailDefineId == null || !dynamicDefines.isSet(terrainDetailDefineId))

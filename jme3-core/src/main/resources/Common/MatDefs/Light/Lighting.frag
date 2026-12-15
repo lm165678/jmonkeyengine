@@ -8,6 +8,7 @@
 uniform float g_ShadowIndex;
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/GI/SdfGi.glsllib"
 
 #import "Common/ShaderLib/Parallax.glsllib"
 #import "Common/ShaderLib/Optics.glsllib"
@@ -221,6 +222,14 @@ void main(){
        diffuseColor.rgb  *= lightMapColor;
     #endif
 
+    #ifdef FORWARD_SDF_GI
+        vec3 dynamicDiffuse = sdfGiForward(giWorldPosition - g_CameraPosition, giSurfaceNormal,
+                giDiffuseReflectance * diffuseColor.rgb, g_IsFirstLightPass);
+        if (m_SdfGiDebug != 0) {
+            gl_FragColor = vec4(dynamicDiffuse, alpha);
+            return;
+        }
+    #endif
     #ifdef VERTEX_LIGHTING
        vec2 light = vertexLightValues.xy;
        #ifdef COLORRAMP
@@ -249,7 +258,9 @@ void main(){
               gl_FragColor.rgb = AmbientSum * diffuseColor.rgb;
               gl_FragColor.a   = alpha;
 
-    #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+    #if defined(FORWARD_SDF_GI)
+        gl_FragColor.rgb += dynamicDiffuse;
+    #elif defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
         if (g_IsFirstLightPass) {
             gl_FragColor.rgb += giDiffuseReflectance * diffuseColor.rgb
                     * giSampleIrradiance(giWorldPosition, giSurfaceNormal, normalize(giWorldNormal)) / 3.14159265359;
@@ -296,7 +307,9 @@ void main(){
     #endif
 
 
-    #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+    #if defined(FORWARD_SDF_GI)
+        gl_FragColor.rgb += dynamicDiffuse;
+    #elif defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
         if (g_IsFirstLightPass) {
             gl_FragColor.rgb += giDiffuseReflectance * diffuseColor.rgb
                     * giSampleIrradiance(giWorldPosition, giSurfaceNormal, normalize(giWorldNormal)) / 3.14159265359;

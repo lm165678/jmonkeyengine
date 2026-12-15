@@ -11,7 +11,6 @@ import com.jme3.math.Vector3f;
 import com.jme3.post.SceneProcessor;
 import com.jme3.profile.AppProfiler;
 import com.jme3.renderer.RenderManager;
-import com.jme3.renderer.RenderPath;
 import com.jme3.renderer.Renderer;
 import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.deferred.SdfGiLighting;
@@ -160,10 +159,9 @@ final class SdfGiProcessor implements SceneProcessor {
     @Override
     public void postQueue(RenderQueue queue) {
         SDFGISettings opts = state.settings();
-        RenderPath path = view.getRenderPath() == RenderPath.Inherit ? manager.getRenderPath() : view.getRenderPath();
-        if (path == RenderPath.Forward || opts.getIntensity() == 0f) {
+        if (opts.getIntensity() == 0f) {
             release();
-            inactive = "Inactive (Forward or zero intensity)";
+            inactive = "Inactive (zero intensity)";
             return;
         }
         if (state.isFrozen() && binding != null) {

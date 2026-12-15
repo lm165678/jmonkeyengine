@@ -1484,7 +1484,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
                 staticReceiver.setValue(VarType.Boolean, geometry.getMobility() == Mobility.Static);
             }
         }
-        if (!bindless && this == geometry.getMaterial()
+        // A rolling probe field can move or be replaced without a material or light change.
+        if (!bindless && this == geometry.getMaterial() && !technique.usesForwardSdfGi()
                 && renderer.renderRetainedMaterial(geometry, lights, renderManager, shader)) {
             return;
         }

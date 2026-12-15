@@ -185,6 +185,50 @@ public class SdfGiLightingTest {
     }
 
     @Test
+    public void lightingReceiversKeepForwardAndGBufferSwitchesSeparate() {
+        DesktopAssetManager assets = new DesktopAssetManager(true);
+        TrackingRenderer renderer = new TrackingRenderer();
+        renderer.initialize();
+        renderer.getLimits().put(Limits.FragmentTextureUnits, 16);
+        RenderManager manager = new RenderManager(renderer);
+        Geometry geometry = new Geometry("receiver", new Box(1f, 1f, 1f));
+        geometry.updateGeometricState();
+        SdfGiLighting field = half(1);
+        for (String name : new String[]{"Lighting", "PBRLighting"}) {
+            Material material = new Material(assets, "Common/MatDefs/Light/" + name + ".j3md");
+            geometry.setMaterial(material);
+            var definition = material.getMaterialDef();
+            for (var technique : definition.getTechniqueDefs(TechniqueDef.DEFAULT_TECHNIQUE_NAME)) {
+                assertEquals("FORWARD_SDF_GI", technique.getShaderParamDefine(MaterialParams.FORWARD_SDF_GI));
+                assertNull(technique.getShaderParamDefine(MaterialParams.DEFERRED_SDF_GI));
+            }
+            var gbuffer = definition.getTechniqueDefs(TechniqueDef.G_BUFFER).get(0);
+            assertEquals("DEFERRED_SDF_GI", gbuffer.getShaderParamDefine(MaterialParams.DEFERRED_SDF_GI));
+            assertNull(gbuffer.getShaderParamDefine(MaterialParams.FORWARD_SDF_GI));
+            assertTrue(SdfGiLighting.accepts(geometry, new DeferredBatch()));
+            assertTrue(field.acceptsForward(geometry, manager, geometry.getWorldLightList()));
+            geometry.setResidentProbeLightmap(texture(1, 1));
+            assertFalse(field.acceptsForward(geometry, manager, null));
+            assertFalse(SdfGiLighting.accepts(geometry, new DeferredBatch()));
+            geometry.setResidentProbeLightmap(null);
+            geometry.setMobility(Mobility.Dynamic);
+            material.setBoolean("GiEnabled", true);
+            material.setTexture("GiIrradiance", texture(1, 1));
+            material.setTexture("GiMoments", texture(1, 1));
+            assertFalse(field.acceptsForward(geometry, manager, null));
+            geometry.setMobility(Mobility.Static);
+            assertTrue(field.acceptsForward(geometry, manager, null));
+            renderer.getLimits().put(Limits.FragmentTextureUnits, 7);
+            assertFalse(field.acceptsForward(geometry, manager, null));
+            renderer.getLimits().put(Limits.FragmentTextureUnits, 16);
+            if (name.equals("Lighting")) {
+                material.setBoolean("VertexLighting", true);
+                assertFalse(SdfGiLighting.accepts(geometry, new DeferredBatch()));
+            }
+        }
+    }
+
+    @Test
     public void sharedPbrMaterialKeepsBakedAndUncoveredReceiversSeparate() {
         DesktopAssetManager assets = new DesktopAssetManager(true);
         Material pbr = new Material(assets, "Common/MatDefs/Light/PBRLighting.j3md");

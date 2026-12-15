@@ -62,8 +62,9 @@ MaterialDef PBR Lighting {
         Int DeferredShadingId
         Boolean DeferredGiPayload
         Boolean DeferredGiInLighting
-        // Set only by GBufferPass for uncovered deferred PBR receivers.
+        // GBufferPass and the Forward technique select these per draw.
         Boolean DeferredSdfGi
+        Boolean ForwardSdfGi
 
         // Alpha threshold for fragment discarding
         Float AlphaDiscardThreshold (AlphaTestFallOff)
@@ -276,6 +277,7 @@ MaterialDef PBR Lighting {
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            FORWARD_SDF_GI : ForwardSdfGi
             GI_CAPTURE_SKY : GiCaptureSkyDepth
             BOUND_DRAW_BUFFER: BoundDrawBuffer       
             BASECOLORMAP : BaseColorMap            

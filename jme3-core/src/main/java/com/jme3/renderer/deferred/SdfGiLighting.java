@@ -4,12 +4,17 @@ package com.jme3.renderer.deferred;
 import com.jme3.environment.EnvironmentLighting;
 import com.jme3.light.EnvironmentLight;
 import com.jme3.light.Light;
+import com.jme3.light.LightList;
+import com.jme3.light.LightProbe;
+import com.jme3.material.MatParamOverride;
 import com.jme3.material.MaterialParams;
 import com.jme3.material.ShadingModel;
 import com.jme3.math.Matrix4f;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
 import com.jme3.renderer.Camera;
+import com.jme3.renderer.Limits;
+import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.Renderer;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mobility;
@@ -20,10 +25,11 @@ import java.util.Objects;
 import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
 
 /**
- * Render-thread publication of a rolling diffuse probe field for deferred PBR.
+ * Render-thread publication of a rolling diffuse probe field for the built-in
+ * Lighting and PBRLighting models in Forward and deferred views.
  * The producer owns the textures and must finish updating them before rendering
  * the viewport. The renderer copies the origins, borrows the textures and never
- * disposes them. Forward draws, resident lightmaps and dynamic receivers with
+ * disposes them. Deferred vertex lighting, resident lightmaps and dynamic receivers with
  * baked probe data keep their existing lighting. A batch with multiple skies
  * retains the material path for skies other than the first receiving sky.
  *
@@ -44,6 +50,9 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
  * green and second moment to blue, normalized to the six-cell trace range.
  * The overlay hides coarse probes inside finer grids. It is a diagnostic
  * traversal and must be disabled when profiling the normal rendering path.
+ * Forward fragments sample at their own world position, even on transparent
+ * surfaces. They use full resolution and debug views 1-4. Sphere overlays
+ * require the deferred lighting pass.
  *
  * <pre>{@code
  * // 第一步：在渲染线程准备一个级联的三张纹理，填入探针后发布。
@@ -59,7 +68,11 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
  * // 第三步：调试时用模式 6 查看探针球面的方向光照。
  * viewPort.setSdfGiLighting(new SdfGiLighting(irradiance, moments, metadata,
  *         origins, 1f, 1f, 0.1f, 6));
- * // 第四步：停用时先恢复旧绑定，再由纹理所有者释放资源。
+ * // 第四步：切换到 Forward，共用同一组探针。半透明材质使用自己的表面位置。
+ * RenderPath original = viewPort.getRenderPath();
+ * viewPort.setRenderPath(RenderPath.Forward);
+ * // 在后续帧恢复原路径。关闭前恢复旧绑定并由纹理所有者释放资源。
+ * viewPort.setRenderPath(original);
  * viewPort.setSdfGiLighting(previous);
  * }</pre>
  */
@@ -177,11 +190,15 @@ public final class SdfGiLighting {
         return halfResolution && debugMode == 0 && enabled(units - 2, mixedProbeGi);
     }
 
-    static boolean accepts(Geometry geometry, DeferredBatch batch) {
+    private static boolean acceptsSurface(Geometry geometry, boolean deferred) {
         var definition = geometry.getMaterial().getMaterialDef();
-        if (definition.getShadingId() != ShadingModel.PBRLighting.getId()
-                || definition.getDeferredLightingShader() != null
-                || definition.getMaterialParam(MaterialParams.DEFERRED_SDF_GI) == null
+        int model = definition.getShadingId();
+        if ((model != ShadingModel.PBRLighting.getId() && model != ShadingModel.Lighting.getId())
+                || (deferred && definition.getDeferredLightingShader() != null)
+                || definition.getMaterialParam(deferred ? MaterialParams.DEFERRED_SDF_GI
+                        : MaterialParams.FORWARD_SDF_GI) == null
+                || (deferred && model == ShadingModel.Lighting.getId()
+                    && Boolean.TRUE.equals(GBufferPass.parameter(geometry, "VertexLighting")))
                 || geometry.getResidentProbeLightmap() != null
                 || GBufferPass.parameter(geometry, "GiStaticLightmap") != null
                 || GBufferPass.parameter(geometry, "DebugValuesMode") != null
@@ -192,6 +209,13 @@ public final class SdfGiLighting {
                 && Boolean.TRUE.equals(GBufferPass.parameter(geometry, "GiEnabled"))
                 && GBufferPass.parameter(geometry, "GiIrradiance") != null
                 && GBufferPass.parameter(geometry, "GiMoments") != null) {
+            return false;
+        }
+        return true;
+    }
+
+    static boolean accepts(Geometry geometry, DeferredBatch batch) {
+        if (!acceptsSurface(geometry, true)) {
             return false;
         }
         for (Light light : geometry.getWorldLightList()) {
@@ -207,30 +231,97 @@ public final class SdfGiLighting {
         return true;
     }
 
+    /**
+     * Internal Forward variant selection before shader compilation. Reserve
+     * units for shadows, optional fog and the filtered environment light list.
+     * A draw that may exceed the sampler budget retains ordinary lighting.
+     * The render thread calls this after selecting the current viewport.
+     */
+    public boolean acceptsForward(Geometry geometry, RenderManager manager, LightList lights) {
+        if (intensity <= 0f || !acceptsSurface(geometry, false)
+                || GBufferPass.parameter(geometry, "GiCaptureSkyDepth") != null) {
+            return false;
+        }
+        int units = manager.getRenderer().getLimits().getOrDefault(Limits.FragmentTextureUnits, 0);
+        // Three field textures, up to three shadow textures and one fog texture.
+        int available = units - 6 - (manager.hasTransparentVolumetricFog() ? 1 : 0);
+        if (lights != null) {
+            boolean sky = false;
+            int probes = 0;
+            for (int i = 0; i < lights.size(); i++) {
+                Light light = lights.get(i);
+                if (light instanceof EnvironmentLight) {
+                    sky = true;
+                } else if (light instanceof LightProbe) {
+                    probes++;
+                }
+            }
+            // EnvironmentLighting reserves unit zero and binds up to two cubemaps.
+            if (sky || probes != 0) {
+                available -= sky && probes != 0 ? 3 : 2;
+                available -= Math.min(3, probes);
+            }
+        }
+        var params = geometry.getMaterial().getParamsMap();
+        if (params.size() <= available && geometry.getWorldMatParamOverrides().isEmpty()
+                && manager.getForcedMatParams().isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < params.size(); i++) {
+            if (params.getValue(i).getVarType().isTextureType()) {
+                available--;
+            }
+        }
+        for (MatParamOverride param : geometry.getWorldMatParamOverrides().getArray()) {
+            if (param.isEnabled() && param.getVarType().isTextureType()) {
+                available--;
+            }
+        }
+        for (MatParamOverride param : manager.getForcedMatParams().getArray()) {
+            if (param.isEnabled() && param.getVarType().isTextureType()) {
+                available--;
+            }
+        }
+        return available >= 0;
+    }
+
     void bind(Renderer renderer, Shader shader, Camera camera, EnvironmentLight sky, int unit) {
         // Reconstruct relative to the camera. Subtracting two large world
         // positions after inverting a translated view matrix loses cell detail.
         relativeView.set(camera.getViewMatrix());
         relativeView.setTranslation(0f, 0f, 0f);
         camera.getProjectionMatrix().mult(relativeView, inverse).invertLocal();
-        Vector3f eye = camera.getLocation();
-        for (int i = 0; i < cascadeCount; i++) {
-            Vector3f point = origins[i];
-            relativeGrids[i].set(point.x - eye.x, point.y - eye.y, point.z - eye.z, relativeGrids[i].w);
-        }
         uniform(shader, "SdfGiInverse", VarType.Matrix4, inverse);
-        uniform(shader, "SdfGiGrids", VarType.Vector4Array, relativeGrids);
-        uniform(shader, "SdfGiWraps", VarType.Vector3Array, wraps);
-        uniform(shader, "SdfGiCount", VarType.Int, cascadeCount);
-        uniform(shader, "SdfGiIntensity", VarType.Float, intensity);
-        uniform(shader, "SdfGiBias", VarType.Float, normalBias);
-        uniform(shader, "SdfGiDebug", VarType.Int, debugMode >= 5 ? 0 : debugMode);
         if (debugMode >= 5) {
             uniform(shader, "SdfGiProbeMode", VarType.Int, debugMode);
         }
         uniform(shader, "SdfGiSky", VarType.Vector3Array,
                 sky != null && sky.isDiffuseEnabled() ? sky.getShCoeffs() : EnvironmentLighting.ZERO_SH);
         uniform(shader, "SdfGiSkyIntensity", VarType.Float, sky == null ? 0f : sky.getIntensity());
+        bindField(renderer, shader, camera, unit);
+    }
+
+    /**
+     * Internal render-thread binding for an accepted Forward draw. The material
+     * supplies its own sky and world position. Returns the next free sampler unit.
+     */
+    public int bindForward(Renderer renderer, Shader shader, Camera camera, int unit) {
+        bindField(renderer, shader, camera, unit);
+        return unit + 3;
+    }
+
+    private void bindField(Renderer renderer, Shader shader, Camera camera, int unit) {
+        Vector3f eye = camera.getLocation();
+        for (int i = 0; i < cascadeCount; i++) {
+            Vector3f point = origins[i];
+            relativeGrids[i].set(point.x - eye.x, point.y - eye.y, point.z - eye.z, relativeGrids[i].w);
+        }
+        uniform(shader, "SdfGiGrids", VarType.Vector4Array, relativeGrids);
+        uniform(shader, "SdfGiWraps", VarType.Vector3Array, wraps);
+        uniform(shader, "SdfGiCount", VarType.Int, cascadeCount);
+        uniform(shader, "SdfGiIntensity", VarType.Float, intensity);
+        uniform(shader, "SdfGiBias", VarType.Float, normalBias);
+        uniform(shader, "SdfGiDebug", VarType.Int, debugMode >= 5 ? 0 : debugMode);
         DeferredProbeGiPass.texture(renderer, shader, "SdfGiIrradiance", unit, irradiance);
         DeferredProbeGiPass.texture(renderer, shader, "SdfGiMoments", unit + 1, moments);
         DeferredProbeGiPass.texture(renderer, shader, "SdfGiMetadata", unit + 2, metadata);

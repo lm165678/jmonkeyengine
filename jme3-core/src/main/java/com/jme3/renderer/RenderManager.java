@@ -111,6 +111,18 @@ public class RenderManager {
     private DepthPrePass forwardDepth;
     private final Vector2f giSpecularRoughness = new Vector2f();
 
+    /**
+     * Internal draw-time hook for ordinary materials, including transparent
+     * queues in a deferred viewport. Captures and forced passes stay independent.
+     * Configure the field through {@link ViewPort#setSdfGiLighting} before rendering.
+     *
+     * @return the active viewport's borrowed field or null
+     */
+    public com.jme3.renderer.deferred.SdfGiLighting getForwardSdfGi() {
+        return currentViewPort == null || forcedTechnique != null || forcedMaterial != null
+                || currentViewPort.isEnvironmentCapture() ? null : currentViewPort.getSdfGiLighting();
+    }
+
     /** Internal terrain variant policy; captures keep their material settings. */
     public Boolean getTerrainDetailOverride() {
         return currentViewPort == null || currentViewPort.isEnvironmentCapture()
