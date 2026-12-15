@@ -1,3 +1,12 @@
+## 2026-12-15 Compatible engine and SDK revisions
+
+Use engine `1e0db10c04b4` on `dev_opt_12_15` with SDK `a881542d28be` on
+`master` for Foot IK, character import, the VT pool settings and profiling.
+These are the implementation commits for the entries below. Later handoff
+commits only record the pair. On another machine, select the engine branch
+before refreshing the local engine export and building the SDK. The user
+owns both steps. The TestGame assets and backups are outside these forks.
+
 ## 2026-12-15 Automatic ground placement for humanoid rigs
 
 Pair the working tree based on engine `15c188672aff` with SDK `3a1771a85960`
