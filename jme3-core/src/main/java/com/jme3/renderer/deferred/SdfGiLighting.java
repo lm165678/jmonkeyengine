@@ -20,7 +20,9 @@ import com.jme3.scene.Geometry;
 import com.jme3.scene.Mobility;
 import com.jme3.shader.Shader;
 import com.jme3.shader.VarType;
+import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
+import com.jme3.texture.Texture3D;
 import java.util.Objects;
 import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
 
@@ -91,6 +93,42 @@ public final class SdfGiLighting {
     private final float normalBias;
     private final int debugMode;
     private final boolean halfResolution;
+    private Texture3D visibility;
+    private Texture[] distance;
+    private Vector4f[] distanceGrids;
+    private final Vector4f[] shadowGrids = {new Vector4f(), new Vector4f(), new Vector4f()};
+    private final Vector3f[] shadowWraps = {new Vector3f(), new Vector3f(), new Vector3f()};
+
+    /**
+     * Optional render-thread bindings borrowed until unpublication. Each null disables
+     * that feature. Call before ViewPort.setSdfGiLighting. The producer owns the
+     * circular 64-cubed textures and updates their world minima and spacing in place.
+     * The visibility volume packs eight filtered corner channels plus cell masks.
+     * <pre>{@code
+     * // 第一步：发布前指定可见性纹理和三级阴影场，关闭时传 null。
+     * binding.setSpatialFields(visibility, fields, grids);
+     * // 第二步：视口停用后解除发布，再由生产者释放纹理。
+     * viewPort.setSdfGiLighting(binding);
+     * viewPort.setSdfGiLighting(null);
+     * }</pre>
+     */
+    public void setSpatialFields(Texture3D visibility, Texture[] fields, Vector4f[] grids) {
+        if (fields != null && (grids == null || fields.length != 3 || grids.length != 3)) {
+            throw new IllegalArgumentException("Expected three distance textures and their grids");
+        }
+        this.visibility = debugMode >= 5 ? null : visibility;
+        this.distance = fields;
+        this.distanceGrids = grids;
+    }
+
+    /** Internal shader variant mask. Zero keeps the default three-sampler receiver. */
+    public int features() {
+        return (visibility == null ? 0 : 1) | (distance == null ? 0 : 2);
+    }
+
+    int units() {
+        return distance == null ? 3 : 6;
+    }
 
     /**
      * Creates a binding without uploading data or changing texture filters.
@@ -183,7 +221,7 @@ public final class SdfGiLighting {
 
     boolean enabled(int units, boolean mixedProbeGi) {
         // 9 base + 3 managed shadows + 1 velocity + 3 SDFGI + up to 7 baked GI.
-        return intensity > 0f && units >= (mixedProbeGi ? 23 : 16);
+        return intensity > 0f && units >= (mixedProbeGi ? 20 : 13) + units();
     }
 
     boolean useHalf(int units, boolean mixedProbeGi) {
@@ -244,7 +282,7 @@ public final class SdfGiLighting {
         }
         int units = manager.getRenderer().getLimits().getOrDefault(Limits.FragmentTextureUnits, 0);
         // Three field textures, up to three shadow textures and one fog texture.
-        int available = units - 6 - (manager.hasTransparentVolumetricFog() ? 1 : 0);
+        int available = units - 3 - units() - (manager.hasTransparentVolumetricFog() ? 1 : 0);
         if (lights != null) {
             boolean sky = false;
             int probes = 0;
@@ -307,7 +345,7 @@ public final class SdfGiLighting {
      */
     public int bindForward(Renderer renderer, Shader shader, Camera camera, int unit) {
         bindField(renderer, shader, camera, unit);
-        return unit + 3;
+        return unit + units();
     }
 
     private void bindField(Renderer renderer, Shader shader, Camera camera, int unit) {
@@ -323,7 +361,22 @@ public final class SdfGiLighting {
         uniform(shader, "SdfGiBias", VarType.Float, normalBias);
         uniform(shader, "SdfGiDebug", VarType.Int, debugMode >= 5 ? 0 : debugMode);
         DeferredProbeGiPass.texture(renderer, shader, "SdfGiIrradiance", unit, irradiance);
-        DeferredProbeGiPass.texture(renderer, shader, "SdfGiMoments", unit + 1, moments);
+        if (visibility != null) {
+            DeferredProbeGiPass.texture(renderer, shader, "SdfGiVoxels", unit + 1, visibility);
+        } else {
+            DeferredProbeGiPass.texture(renderer, shader, "SdfGiMoments", unit + 1, moments);
+        }
+        if (distance != null) {
+            for (int i = 0; i < 3; i++) {
+                Vector4f grid = distanceGrids[i];
+                shadowGrids[i].set(grid.x - eye.x, grid.y - eye.y, grid.z - eye.z, grid.w);
+                shadowWraps[i].set(Math.round(grid.x / grid.w) & 63,
+                        Math.round(grid.y / grid.w) & 63, Math.round(grid.z / grid.w) & 63);
+                DeferredProbeGiPass.texture(renderer, shader, "SdfGiDistance" + i, unit + 3 + i, distance[i]);
+            }
+            uniform(shader, "SdfGiShadowGrid", VarType.Vector4Array, shadowGrids);
+            uniform(shader, "SdfGiShadowWrap", VarType.Vector3Array, shadowWraps);
+        }
         DeferredProbeGiPass.texture(renderer, shader, "SdfGiMetadata", unit + 2, metadata);
     }
 }

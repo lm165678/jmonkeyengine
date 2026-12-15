@@ -22,6 +22,13 @@ import java.util.logging.Logger;
  * SDFGISettings settings = SDFGISettings.load(assetManager);
  * settings.setEnabled(true);
  * settings.setBaseProbeSpacing(2f);
+ * // 可选：切换近景为 GPU 生成距离，CPU 保留六向卡片和第三级远景。
+ * settings.setGpuDistanceField(true);
+ * settings.setSurfaceCards(true);
+ * settings.setFarField(true);
+ * settings.setAsyncFarField(true);
+ * settings.setVoxelOcclusion(true);
+ * settings.setSdfShadows(false);
  * // 第二步：保留原有渲染配置，写入 sdfgi.enabled、sdfgi.baseProbeSpacing 等键。
  * Properties project = new Properties();
  * settings.writeTo(project);
@@ -35,6 +42,12 @@ import java.util.logging.Logger;
 public final class SDFGISettings {
     private boolean enabled;
     private boolean halfResolution;
+    private boolean voxelOcclusion;
+    private boolean gpuDistanceField;
+    private boolean asyncFarField;
+    private boolean farField = true;
+    private boolean surfaceCards = true;
+    private boolean sdfShadows;
     private float gpuTargetMs;
     private String worldIndex = "";
     private int streamMiB = 128;
@@ -53,6 +66,12 @@ public final class SDFGISettings {
     public SDFGISettings(SDFGISettings source) {
         enabled = source.enabled;
         halfResolution = source.halfResolution;
+        voxelOcclusion = source.voxelOcclusion;
+        gpuDistanceField = source.gpuDistanceField;
+        asyncFarField = source.asyncFarField;
+        farField = source.farField;
+        surfaceCards = source.surfaceCards;
+        sdfShadows = source.sdfShadows;
         gpuTargetMs = source.gpuTargetMs;
         worldIndex = source.worldIndex;
         streamMiB = source.streamMiB;
@@ -102,6 +121,12 @@ public final class SDFGISettings {
             throw new IllegalArgumentException("Invalid sdfgi.halfResolution");
         }
         settings.setHalfResolution(Boolean.parseBoolean(half));
+        settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion"));
+        settings.setFarField(readSwitch(project, "sdfgi.farField", true));
+        settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", true));
+        settings.setGpuDistanceField(readSwitch(project, "sdfgi.gpuDistanceField"));
+        settings.setAsyncFarField(readSwitch(project, "sdfgi.asyncFarField"));
+        settings.setSdfShadows(readSwitch(project, "sdfgi.sdfShadows"));
         settings.setGpuTargetMs(Float.parseFloat(project.getProperty("sdfgi.gpuTargetMs", "0").trim()));
         settings.setWorldIndex(project.getProperty("sdfgi.worldIndex", ""));
         settings.setStreamMiB(Integer.parseInt(project.getProperty("sdfgi.streamMiB", "128").trim()));
@@ -124,10 +149,28 @@ public final class SDFGISettings {
         return settings;
     }
 
+    private static boolean readSwitch(Properties project, String key) {
+        return readSwitch(project, key, false);
+    }
+
+    private static boolean readSwitch(Properties project, String key, boolean fallback) {
+        String value = project.getProperty(key, Boolean.toString(fallback)).trim();
+        if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
+            throw new IllegalArgumentException("Invalid " + key);
+        }
+        return Boolean.parseBoolean(value);
+    }
+
     /** Changes only the SDFGI keys, preserving unrelated project settings. */
     public void writeTo(Properties project) {
         project.setProperty("sdfgi.enabled", String.valueOf(enabled));
         project.setProperty("sdfgi.halfResolution", String.valueOf(halfResolution));
+        project.setProperty("sdfgi.voxelOcclusion", String.valueOf(voxelOcclusion));
+        project.setProperty("sdfgi.farField", String.valueOf(farField));
+        project.setProperty("sdfgi.surfaceCards", String.valueOf(surfaceCards));
+        project.setProperty("sdfgi.gpuDistanceField", String.valueOf(gpuDistanceField));
+        project.setProperty("sdfgi.asyncFarField", String.valueOf(asyncFarField));
+        project.setProperty("sdfgi.sdfShadows", String.valueOf(sdfShadows));
         project.setProperty("sdfgi.gpuTargetMs", String.valueOf(gpuTargetMs));
         project.setProperty("sdfgi.worldIndex", worldIndex);
         project.setProperty("sdfgi.streamMiB", String.valueOf(streamMiB));
@@ -153,6 +196,74 @@ public final class SDFGISettings {
     public boolean isHalfResolution() {
         return halfResolution;
     }
+
+    /** @return whether the receiver requests runtime voxel visibility */
+    public boolean isVoxelOcclusion() {
+        return voxelOcclusion;
+    }
+
+    /**
+     * Selects local mesh voxel visibility instead of distance moments. Default
+     * false. See {@link SDFGIAppState#setVoxelOcclusion} for limits and usage.
+     */
+    public void setVoxelOcclusion(boolean value) {
+        voxelOcclusion = value;
+    }
+
+    /** @return the requested gpuDistanceField switch, false by default */
+    public boolean isGpuDistanceField() {
+        return gpuDistanceField;
+    }
+
+    /** Use the GPU jump flood distance field for resident rigid mesh data. See {@link SDFGIAppState} for usage. */
+    public void setGpuDistanceField(boolean value) {
+        gpuDistanceField = value;
+    }
+
+    /** @return the requested asyncFarField switch, false by default */
+    public boolean isAsyncFarField() {
+        return asyncFarField;
+    }
+
+    /**
+     * Compose distant CPU field updates on a single worker. First use and
+     * teleports remain synchronous. See {@link SDFGIAppState} for usage.
+     */
+    public void setAsyncFarField(boolean value) {
+        asyncFarField = value;
+    }
+
+
+    /** @return whether the outer CPU cascade and its cards are requested (default true) */
+    public boolean isFarField() {
+        return farField;
+    }
+
+    /** Disable to restrict tracing and CPU composition to the two near levels. */
+    public void setFarField(boolean value) {
+        farField = value;
+    }
+
+    /** @return whether GPU near hits should use the baked surface cards (default true) */
+    public boolean isSurfaceCards() {
+        return surfaceCards;
+    }
+
+    /** With GPU near fields, false selects mesh colors and emission. CPU levels always use cards. */
+    public void setSurfaceCards(boolean value) {
+        surfaceCards = value;
+    }
+
+    /** @return the requested sdfShadows switch, false by default */
+    public boolean isSdfShadows() {
+        return sdfShadows;
+    }
+
+    /** Trace directional shadows in the local SDF on supported receivers. See {@link SDFGIAppState} for usage. */
+    public void setSdfShadows(boolean value) {
+        sdfShadows = value;
+    }
+
 
     public float getGpuTargetMs() {
         return gpuTargetMs;

@@ -20,6 +20,9 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Camera-centered, power-of-two clipmaps composed from baked model distance fields.
@@ -76,6 +79,9 @@ public final class GlobalDistanceField implements AutoCloseable {
     private final Level[] levels;
     private Map<Spatial, Instance> instances = new IdentityHashMap<>();
     private long instanceRevision;
+    private ExecutorService farWorker;
+    private CompletableFuture<FarSlab> pending;
+    private long farNanos;
     private boolean replaced;
     private int updatedVoxelCount;
     private long uploadedBytes;
@@ -156,6 +162,14 @@ public final class GlobalDistanceField implements AutoCloseable {
     }
 
     void update(Spatial root, Vector3f camera, Renderer renderer, Node proxyRoot) {
+        compose(camera, renderer, index(root, camera, proxyRoot), 0, false);
+    }
+
+    List<Instance> index(Spatial root, Vector3f camera, Node proxyRoot) {
+        return index(root, camera, proxyRoot, levels.length);
+    }
+
+    List<Instance> index(Spatial root, Vector3f camera, Node proxyRoot, int activeLevels) {
         checkOpen();
         if (!Vector3f.isValidVector(camera)) {
             throw new IllegalArgumentException("Invalid camera position");
@@ -173,7 +187,7 @@ public final class GlobalDistanceField implements AutoCloseable {
         } else {
             sceneIndex.synchronize();
         }
-        float radius = (float) Math.sqrt(3) * (resolution / 2f + 8) * levels[levels.length - 1].cell;
+        float radius = (float) Math.sqrt(3) * (resolution / 2f + 8) * levels[activeLevels - 1].cell;
         for (Spatial candidate : sceneIndex.query(camera, radius)) {
             discover(candidate, next, dirty);
         }
@@ -211,9 +225,26 @@ public final class GlobalDistanceField implements AutoCloseable {
         uploadedBytes = 0;
         uploadNanos = 0;
         indexNanos = System.nanoTime() - indexStart;
+        return dirty;
+    }
+
+    void compose(Vector3f camera, Renderer renderer, List<Instance> dirty, int gpuLevels, boolean asyncFar) {
+        compose(camera, renderer, dirty, gpuLevels, asyncFar, levels.length);
+    }
+
+    void compose(Vector3f camera, Renderer renderer, List<Instance> dirty, int gpuLevels,
+            boolean asyncFar, int activeLevels) {
         long compositionStart = System.nanoTime();
-        for (Level level : levels) {
-            updateLevel(level, camera, dirty, renderer);
+        for (int i = 0; i < activeLevels; i++) {
+            Level level = levels[i];
+            if (i < gpuLevels) {
+                level.initialized = false;
+                continue;
+            }
+            if (!asyncFar || i != levels.length - 1 || !level.circular
+                    || !updateFar(level, camera, dirty, renderer)) {
+                updateLevel(level, camera, dirty, renderer);
+            }
             if (renderer != null && !level.submitted(renderer)) {
                 long uploadStart = System.nanoTime();
                 try {
@@ -230,10 +261,143 @@ public final class GlobalDistanceField implements AutoCloseable {
         compositionNanos = System.nanoTime() - compositionStart - uploadNanos;
     }
 
+    boolean farPending() {
+        return pending != null;
+    }
+
+    long farNanos() {
+        return farNanos;
+    }
+
+    // The worker never accesses the live scene, textures, or render-thread
+    // union. Bake arrays are immutable. Instance transforms are snapshots.
+    private boolean updateFar(Level level, Vector3f eye, List<Instance> dirty, Renderer renderer) {
+        int x = (int) Math.floor(eye.x / level.cell) - resolution / 2;
+        int y = (int) Math.floor(eye.y / level.cell) - resolution / 2;
+        int z = (int) Math.floor(eye.z / level.cell) - resolution / 2;
+        boolean jump = Math.abs((long) x - level.originX) > 4 || Math.abs((long) y - level.originY) > 4
+                || Math.abs((long) z - level.originZ) > 4;
+        if (!level.initialized || !dirty.isEmpty() || jump) {
+            // Never publish work across a teleport, replacement or rigid edit.
+            if (pending != null) {
+                pending.cancel(false);
+                pending = null;
+            }
+            return false;
+        }
+        if (pending != null && pending.isDone()) {
+            FarSlab slab = pending.join();
+            pending = null;
+            if (slab.revision == instanceRevision && slab.fromX == level.originX
+                    && slab.fromY == level.originY && slab.fromZ == level.originZ) {
+                slab.publish(level, renderer);
+                farNanos = slab.elapsed;
+            }
+        }
+        if (pending == null && (x != level.originX || y != level.originY || z != level.originZ)) {
+            if (farWorker == null) {
+                farWorker = Executors.newSingleThreadExecutor(task -> {
+                    Thread thread = new Thread(task, "SDFGI far field");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+            }
+            FarSlab slab = new FarSlab(level, x, y, z);
+            pending = CompletableFuture.supplyAsync(slab::build, farWorker);
+        }
+        return true;
+    }
+
+    private final class FarSlab {
+        final long revision = instanceRevision;
+        final Instance[] snapshot = instances.values().toArray(new Instance[0]);
+        final int fromX, fromY, fromZ;
+        final int x, y, z;
+        final float cell;
+        final BitSet exposed = new BitSet();
+        float[] distances;
+        long elapsed;
+
+        FarSlab(Level level, int x, int y, int z) {
+            fromX = level.originX;
+            fromY = level.originY;
+            fromZ = level.originZ;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            cell = level.cell;
+        }
+
+        FarSlab build() {
+            long start = System.nanoTime();
+            expose(exposed, x - fromX, y - fromY, z - fromZ);
+            distances = new float[exposed.cardinality() * 2];
+            Vector3f point = new Vector3f();
+            Vector3f local = new Vector3f();
+            int cursor = 0;
+            float band = cell * 6f;
+            for (int i = exposed.nextSetBit(0); i >= 0; i = exposed.nextSetBit(i + 1)) {
+                point.set((x + i % resolution) * cell, (y + i / resolution % resolution) * cell,
+                        (z + i / (resolution * resolution)) * cell);
+                float fixed = band;
+                float combined = band;
+                for (Instance instance : snapshot) {
+                    if (instance.contains(point, band)) {
+                        float value = instance.sample(point, local);
+                        combined = Math.min(combined, value);
+                        if (!instance.dynamic) {
+                            fixed = Math.min(fixed, value);
+                        }
+                    }
+                }
+                distances[cursor++] = Math.max(-band, combined);
+                distances[cursor++] = Math.max(-band, fixed);
+            }
+            elapsed = System.nanoTime() - start;
+            return this;
+        }
+
+        void publish(Level level, Renderer renderer) {
+            level.originX = x;
+            level.originY = y;
+            level.originZ = z;
+            level.min.set(x * cell, y * cell, z * cell);
+            int cursor = 0;
+            for (int i = exposed.nextSetBit(0); i >= 0; i = exposed.nextSetBit(i + 1)) {
+                int slot = level.physical(i % resolution, i / resolution % resolution,
+                        i / (resolution * resolution), resolution);
+                level.values[slot] = distances[cursor++];
+                level.staticValues[slot] = distances[cursor++];
+                level.bytes.putFloat(slot * 4, level.values[slot]);
+            }
+            updatedVoxelCount += exposed.cardinality();
+            if (renderer == null || !level.submitted(renderer)) {
+                level.texture.getImage().setUpdateNeeded();
+                return;
+            }
+            try {
+                uploadSlab(renderer, level, 0, x, x - fromX);
+                uploadSlab(renderer, level, 1, y, y - fromY);
+                uploadSlab(renderer, level, 2, z, z - fromZ);
+            } catch (UnsupportedOperationException unsupported) {
+                level.texture.getImage().setUpdateNeeded();
+            } catch (RuntimeException failure) {
+                level.texture.getImage().setUpdateNeeded();
+                throw failure;
+            }
+        }
+    }
+
     // Borrowed on the scene thread until the next update. Keep the coarse union
     // and hit-refinement candidates on the same spatial-index snapshot.
     Iterable<Spatial> candidates() {
         return instances.keySet();
+    }
+
+    // Identity changes only on a new bake or transform, even if far chunks
+    // have entered or left the global candidate set this frame.
+    Instance snapshotOf(Spatial spatial) {
+        return instances.get(spatial);
     }
 
     long instanceRevision() {
@@ -664,6 +828,11 @@ public final class GlobalDistanceField implements AutoCloseable {
     @Override
     public void close() {
         if (!closed) {
+            if (farWorker != null) {
+                farWorker.shutdownNow();
+                farWorker = null;
+                pending = null;
+            }
             for (Level level : levels) {
                 level.texture.getImage().dispose();
             }
@@ -727,7 +896,7 @@ public final class GlobalDistanceField implements AutoCloseable {
         }
     }
 
-    private static final class Instance {
+    static final class Instance {
         final SdfVolume volume;
         final Transform transform;
         final Matrix4f inverse;

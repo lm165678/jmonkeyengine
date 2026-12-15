@@ -72,7 +72,8 @@ final class DeferredLightingPass implements DeferredPass {
         Shader shader = frame.resources.lightingShader(gpu, frame.models, probeGi != null,
                 frame.resources.resolvedProbeGi != null, rm.hasBakedShadowRecords(),
                 frame.batch.directShadowId != null, specularOcclusion,
-                probeGi != null && probeGi.environmentSpecular(), sdfGi != null, frame.batch.visualizeSdfGi);
+                probeGi != null && probeGi.environmentSpecular(), sdfGi != null, frame.batch.visualizeSdfGi,
+                sdfGi == null ? 0 : sdfGi.features());
         if (specularOcclusion) {
             uniform(shader, "GiSpecularOcclusionStrength", VarType.Float, frame.batch.giSpecularOcclusionStrength);
             uniform(shader, "GiSpecularOcclusionLuminance", VarType.Float, frame.batch.giSpecularOcclusionLuminance);
@@ -134,7 +135,7 @@ final class DeferredLightingPass implements DeferredPass {
             int giUnit = temporalUnit + (temporal ? 1 : 0);
             if (sdfGi != null) {
                 sdfGi.bind(renderer, shader, camera, frame.batch.sdfGiSky, giUnit);
-                giUnit += 3;
+                giUnit += sdfGi.units();
                 if (frame.resources.halfSdfGi != null) {
                     DeferredProbeGiPass.texture(renderer, shader, "SdfGiHalfLight", giUnit++,
                             frame.resources.halfSdfGi.getColorTexture(0));

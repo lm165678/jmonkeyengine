@@ -9,6 +9,67 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class GlobalDistanceFieldTest {
+    @Test(timeout = 10000)
+    public void asyncFarSlabsMatchSynchronousFieldAndRejectStaleSnapshots() throws InterruptedException {
+        Node root = new Node();
+        Geometry box = bakedBox();
+        box.setLocalTranslation(8, -8, 8);
+        root.attachChild(box);
+        root.updateGeometricState();
+        try (GlobalDistanceField async = new GlobalDistanceField(16, 3, 0.25f, true);
+                GlobalDistanceField reference = new GlobalDistanceField(16, 3, 0.25f, true)) {
+            Vector3f eye = new Vector3f();
+            async.compose(eye, null, async.index(root, eye, null), 2, true);
+            assertFalse(async.farPending());
+            assertThrows(IllegalStateException.class, () -> async.getDistance(0, 0, 0, 0));
+            for (Vector3f location : new Vector3f[]{new Vector3f(2, -2, 1), new Vector3f(-1, 0, -2)}) {
+                eye.set(location);
+                async.compose(eye, null, async.index(root, eye, null), 2, true);
+                assertTrue(async.farPending());
+                while (async.farPending()) {
+                    Thread.sleep(1);
+                    async.compose(eye, null, async.index(root, eye, null), 2, true);
+                }
+                reference.update(root, eye);
+                assertEquals(reference.getMin(2), async.getMin(2));
+                assertTrue(async.farNanos() > 0);
+                for (int i = 0; i < 4096; i++) {
+                    int x = i & 15;
+                    int y = i >> 4 & 15;
+                    int z = i >> 8;
+                    assertEquals(reference.getDistance(2, x, y, z), async.getDistance(2, x, y, z), 1e-5f);
+                }
+            }
+            eye.addLocal(1, 0, 0);
+            async.compose(eye, null, async.index(root, eye, null), 2, true);
+            assertTrue(async.farPending());
+            eye.set(1024, -1024, 1024);
+            box.setLocalTranslation(eye);
+            root.updateGeometricState();
+            async.compose(eye, null, async.index(root, eye, null), 2, true);
+            assertFalse(async.farPending());
+            assertEquals(-1f, async.getDistance(2, 8, 8, 8), 1e-5f);
+        }
+    }
+
+    @Test
+    public void nearOnlySkipsFarCompositionAndExcludesDistantCandidates() {
+        Node root = new Node();
+        Geometry box = bakedBox();
+        box.setLocalTranslation(45, 0, 0);
+        root.attachChild(box);
+        root.updateGeometricState();
+        try (GlobalDistanceField field = new GlobalDistanceField(64, 3, .25f, true)) {
+            Vector3f eye = Vector3f.ZERO;
+            field.compose(eye, null, field.index(root, eye, null, 2), 0, true, 2);
+            assertEquals(0, field.getInstanceCount());
+            assertThrows(IllegalStateException.class, () -> field.getDistance(2, 0, 0, 0));
+            assertFalse(field.farPending());
+            field.update(root, eye);
+            assertEquals(1, field.getInstanceCount());
+        }
+    }
+
     @Test
     public void compositionPreservesSourceSurfaceInsteadOfSubtractingSafetyMargins() {
         Node root = new Node();

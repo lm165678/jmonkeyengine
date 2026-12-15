@@ -29,6 +29,7 @@ import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
 import com.jme3.system.lwjgl.LwjglFrameTiming;
 import com.jme3.system.lwjgl.LwjglWindow;
+import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
 import com.jme3.util.BufferUtils;
 import java.awt.image.BufferedImage;
@@ -58,7 +59,13 @@ import javax.imageio.ImageIO;
  * Screen captures are only performed by --verify. Readback metrics use the
  * linear RGB8 channels. Add -PsdfgiWall=true to the sdfGiVulkanSmoke task
  * to check a lit emitter separated from a dark receiver by a thin partition.
- * The PNGs apply the SDR transfer function for viewing.
+ * Verification uses RGBA16F and converts linear values to sRGB before
+ * quantizing PNGs. The indirect-linear8 comparison simulates early rounding.
+ * Use -Psdfgi.hdr=false for the original target. Test runtime fields with
+ * {@code gradlew :jme3-examples:sdfGiVulkanSmoke -Psdfgi.width=1600 -Psdfgi.height=900
+ * -Psdfgi.gpuDistanceField=true -Psdfgi.voxelOcclusion=true -Psdfgi.cells=true}.
+ * Add -Psdfgi.surfaceCards=false -Psdfgi.farField=false -Psdfgi.unbaked=true
+ * to exercise resident mesh color and emission without any bakes.
  * The width, height, samples and warmup system properties use the sdfgi prefix.
  * Run the GL verification first to write the benchmark room. To load your own
  * baked J3O instead, set sdfgi.assets to the project asset root and sdfgi.model
@@ -71,6 +78,19 @@ import javax.imageio.ImageIO;
  * // 第二步：调整每帧追踪量。网格滚动、八面体边框、距离矩历史由状态管理。
  * state.setMaxProbesPerFrame(256);
  * state.setRaysPerProbe(64);
+ * // 可选：运行时选择近景 GPU 距离场、远景 CPU 异步合并和体素可见性。
+ * SDFGISettings original = state.getEffectiveSettings();
+ * SDFGISettings live = new SDFGISettings(original);
+ * live.setGpuDistanceField(true);
+ * live.setSurfaceCards(true);
+ * live.setFarField(true);
+ * live.setAsyncFarField(true);
+ * live.setVoxelOcclusion(true);
+ * live.setSdfShadows(true); // 接收面还要启用 Receive 或 CastAndReceive
+ * state.setSettings(live);
+ * state.setDebugMode(8); // 显示真实体素格，切换 3 查看可见性
+ * // 在后续帧恢复旧配置，所有修改均在应用线程上进行。
+ * state.setSettings(original);
  * // 第三步：只看反弹光，随后恢复正常画面。
  * state.setDebugMode(1);
  * state.setDebugMode(0);
@@ -96,6 +116,9 @@ public final class TestSdfGi extends SimpleApplication {
     private static final Path ROOM = OUTPUT.resolve("test-room.j3o");
     private final String model = System.getProperty("sdfgi.model");
     private final boolean partition = Boolean.getBoolean("sdfgi.wall");
+    private final boolean hdr = Boolean.parseBoolean(System.getProperty("sdfgi.hdr", "true"));
+    private FrameBuffer captureTarget;
+    private ByteBuffer readback;
     private final String prefix = System.getProperty("sdfgi.prefix", "");
     private final Vector3f home = new Vector3f(0, 3.2f, 9.5f);
     private final boolean verify;
@@ -126,6 +149,7 @@ public final class TestSdfGi extends SimpleApplication {
     private Node room;
     private Node panels;
     private int[] forwardCoverage;
+    private int[] initialCells;
 
     private TestSdfGi(String[] args) {
         var flags = Arrays.asList(args);
@@ -246,7 +270,7 @@ public final class TestSdfGi extends SimpleApplication {
                 BinaryExporter.getInstance().save(room, ROOM.toFile());
             }
         }
-        rootNode.attachChild(room);
+        attachRoom();
         int blocks = Integer.getInteger("sdfgi.blocks", 0);
         if (blocks > 0) {
             Geometry sample = (Geometry) room.getChild("Block");
@@ -258,6 +282,16 @@ public final class TestSdfGi extends SimpleApplication {
                         0.15f, ((i / width) + 0.5f) * 8f / width - 4f);
             }
         }
+    }
+
+    private void attachRoom() {
+        if (Boolean.getBoolean("sdfgi.unbaked")) {
+            room.depthFirstTraversal(spatial -> {
+                spatial.setUserData(com.jme3.scene.plugins.sdf.SdfVolume.USER_DATA_KEY, null);
+                spatial.setUserData(com.jme3.scene.plugins.sdf.SurfaceBakeData.USER_DATA_KEY, null);
+            });
+        }
+        rootNode.attachChild(room);
     }
 
     private void loadPartition() throws IOException {
@@ -274,7 +308,7 @@ public final class TestSdfGi extends SimpleApplication {
             Files.createDirectories(OUTPUT);
             BinaryExporter.getInstance().save(room, file.toFile());
         }
-        rootNode.attachChild(room);
+        attachRoom();
         // 第二步：用不带烘焙数据的白色接收板隔离可见性误差。
         Geometry screen = new Geometry("Receiver", new Quad(8f, 4.5f));
         Material material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
@@ -310,11 +344,21 @@ public final class TestSdfGi extends SimpleApplication {
             sun.setDirection(new Vector3f(-0.25f, -1f, 0.15f).normalizeLocal());
             sun.setColor(new ColorRGBA(5f, 5f, 5f, 1f));
         }
+        if (Boolean.getBoolean("sdfgi.sdfShadows")) {
+            room.setShadowMode(com.jme3.renderer.queue.RenderQueue.ShadowMode.Receive);
+        }
         if (!partition) {
             rootNode.addLight(sun);
         }
         if (!original && !projectOff) {
             setupGi();
+        }
+        if (verify && hdr) {
+            // 第一步：用线性浮点目标保留暗部层次，不改变游戏窗口、曝光或后处理。
+            captureTarget = new FrameBuffer(cam.getWidth(), cam.getHeight(), 1);
+            captureTarget.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.RGBA16F));
+            captureTarget.setDepthTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.Depth));
+            viewPort.setOutputFrameBuffer(captureTarget);
         }
         if (gpu) {
             queries = renderer.generateProfilingTasks(samples);
@@ -340,7 +384,7 @@ public final class TestSdfGi extends SimpleApplication {
                             gi.setEnabled(!gi.isEnabled());
                             break;
                         case "Debug":
-                            gi.setDebugMode((gi.getDebugMode() + 1) % 8);
+                            gi.setDebugMode((gi.getDebugMode() + 1) % 9);
                             break;
                         case "Freeze":
                             gi.setFrozen(!gi.isFrozen());
@@ -372,6 +416,12 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setRaysPerProbe(Integer.getInteger("sdfgi.rays", 64));
         settings.setGpuTargetMs(Float.parseFloat(System.getProperty("sdfgi.gpuTargetMs", "0")));
         settings.setHalfResolution(Boolean.getBoolean("sdfgi.half"));
+        settings.setGpuDistanceField(Boolean.getBoolean("sdfgi.gpuDistanceField"));
+        settings.setSurfaceCards(Boolean.parseBoolean(System.getProperty("sdfgi.surfaceCards", "true")));
+        settings.setFarField(Boolean.parseBoolean(System.getProperty("sdfgi.farField", "true")));
+        settings.setAsyncFarField(Boolean.getBoolean("sdfgi.asyncFarField"));
+        settings.setVoxelOcclusion(Boolean.getBoolean("sdfgi.voxelOcclusion"));
+        settings.setSdfShadows(Boolean.getBoolean("sdfgi.sdfShadows"));
         gi = stateManager.getState(SDFGIAppState.class);
         if (gi == null) {
             gi = new SDFGIAppState(rootNode, viewPort, settings);
@@ -392,6 +442,14 @@ public final class TestSdfGi extends SimpleApplication {
             switch (frame) {
                 case 4:
                     gi.setEnabled(true);
+                    break;
+                case 161:
+                    if (Boolean.getBoolean("sdfgi.cells")) {
+                        gi.setDebugMode(8);
+                    }
+                    break;
+                case 163:
+                    gi.setDebugMode(0);
                     break;
                 case 165:
                     gi.setDebugMode(1);
@@ -421,6 +479,20 @@ public final class TestSdfGi extends SimpleApplication {
                     break;
                 case 323:
                     cam.setLocation(home.clone());
+                    break;
+                case 516:
+                    if (Boolean.getBoolean("sdfgi.cells")) {
+                        gi.setDebugMode(8);
+                        cam.setLocation(home.add(0, 0, 4));
+                    }
+                    break;
+                case 518:
+                    if (Boolean.getBoolean("sdfgi.cells")) {
+                        cam.setLocation(home.clone());
+                    }
+                    break;
+                case 520:
+                    gi.setDebugMode(0);
                     break;
                 case 545:
                     if (model == null) {
@@ -543,34 +615,65 @@ public final class TestSdfGi extends SimpleApplication {
     private int[] capture(String label) {
         int width = cam.getWidth();
         int height = cam.getHeight();
-        ByteBuffer data = BufferUtils.createByteBuffer(width * height * 4);
-        renderer.readFrameBufferWithFormat(viewPort.getOutputFrameBuffer(), data, Image.Format.RGBA8);
-        BufferedImage output = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        int[] srgb = new int[256];
-        for (int c = 0; c < srgb.length; c++) {
-            double linear = c / 255.0;
-            srgb[c] = (int) Math.round(255 * (linear <= 0.0031308
-                    ? linear * 12.92 : 1.055 * Math.pow(linear, 1.0 / 2.4) - 0.055));
+        if (readback == null) {
+            readback = BufferUtils.createByteBuffer(width * height * (hdr ? 16 : 4));
         }
+        renderer.readFrameBufferWithFormat(viewPort.getOutputFrameBuffer(), readback.clear(),
+                hdr ? Image.Format.RGBA32F : Image.Format.RGBA8);
+        BufferedImage output = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        BufferedImage quantized = hdr && "indirect".equals(label)
+                ? new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB) : null;
         int[] rgb = new int[width * height * 3];
+        // 第二步：同一帧模拟线性 8 位截断，并与直接从浮点转 sRGB 的结果比较。
+        // Existing numerical acceptance checks stay in linear RGB8 for both paths.
+        int[] encoded = new int[65536];
+        for (int i = 0; i < encoded.length; i++) {
+            double x = i / 65535.0;
+            encoded[i] = (int) Math.round(255 * (x <= 0.0031308
+                    ? x * 12.92 : 1.055 * Math.pow(x, 1.0 / 2.4) - 0.055));
+        }
         for (int i = 0; i < width * height; i++) {
-            int r = data.get(4 * i) & 255;
-            int g = data.get(4 * i + 1) & 255;
-            int b = data.get(4 * i + 2) & 255;
-            rgb[i * 3] = r;
-            rgb[i * 3 + 1] = g;
-            rgb[i * 3 + 2] = b;
-            output.setRGB(i % width, height - i / width - 1, (srgb[r] << 16) | (srgb[g] << 8) | srgb[b]);
+            int display = 0;
+            int reference = 0;
+            for (int c = 0; c < 3; c++) {
+                int index = i * 4 + c;
+                float linear = hdr ? readback.getFloat(index * 4) : (readback.get(index) & 255) / 255f;
+                if (!Float.isFinite(linear)) {
+                    throw new AssertionError("Invalid HDR pixel in " + label);
+                }
+                linear = Math.max(0f, Math.min(1f, linear));
+                int code = Math.round(255f * linear);
+                rgb[i * 3 + c] = code;
+                display = (display << 8) | encoded[Math.round(65535f * linear)];
+                reference = (reference << 8) | encoded[code * 257];
+            }
+            output.setRGB(i % width, height - i / width - 1, display);
+            if (quantized != null) {
+                quantized.setRGB(i % width, height - i / width - 1, reference);
+            }
         }
         try {
             Files.createDirectories(OUTPUT);
-            ImageIO.write(output, "png", OUTPUT.resolve(prefix + (vulkan ? "vk-" : "gl-") + label + ".png").toFile());
+            String name = prefix + (vulkan ? "vk-" : "gl-") + label;
+            ImageIO.write(output, "png", OUTPUT.resolve(name + ".png").toFile());
+            if (quantized != null) {
+                ImageIO.write(quantized, "png", OUTPUT.resolve(name + "-linear8.png").toFile());
+            }
         } catch (IOException error) {
             throw new IllegalStateException(error);
         }
         System.out.println("SDFGI_IMAGE " + label + " hash=" + Arrays.hashCode(rgb)
                 + (original ? "" : " " + gi.getStatus()));
         return rgb;
+    }
+
+    @Override
+    public void destroy() {
+        if (captureTarget != null) {
+            viewPort.setOutputFrameBuffer(null);
+            captureTarget.dispose();
+        }
+        super.destroy();
     }
 
     private static double difference(int[] a, int[] b) {
@@ -628,6 +731,11 @@ public final class TestSdfGi extends SimpleApplication {
             case 164:
                 on = capture("on");
                 break;
+            case 162:
+                if (Boolean.getBoolean("sdfgi.cells")) {
+                    initialCells = capture("cells");
+                }
+                break;
             case 166:
                 indirect = capture("indirect");
                 break;
@@ -658,6 +766,12 @@ public final class TestSdfGi extends SimpleApplication {
                 if (model == null && Integer.getInteger("sdfgi.blocks", 0) == 0) {
                     checkBounce(dark);
                 }
+                break;
+            case 519:
+                if (initialCells != null && !Arrays.equals(initialCells, capture("cells-return"))) {
+                    throw new AssertionError("Voxel scroll or teleport left stale cells");
+                }
+                initialCells = null;
                 break;
             case 322:
                 capture("teleport");

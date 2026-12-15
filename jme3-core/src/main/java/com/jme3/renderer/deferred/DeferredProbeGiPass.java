@@ -36,7 +36,7 @@ final class DeferredProbeGiPass {
     void evaluateSdfGi(DeferredRenderContext frame, RenderTarget output) {
         Renderer renderer = frame.renderer;
         Camera camera = frame.camera();
-        Shader shader = frame.resources.sdfGiHalfShader();
+        Shader shader = frame.resources.sdfGiHalfShader(frame.batch.sdfGi.features());
         renderer.setFrameBuffer(output.getFrameBuffer());
         try {
             // Update RenderManager's cached extent as well as the renderer.

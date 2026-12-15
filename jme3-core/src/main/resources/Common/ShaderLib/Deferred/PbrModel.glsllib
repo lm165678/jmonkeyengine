@@ -55,6 +55,11 @@ DeferredLight getPbrLight(DeferredLightList list, int entry, vec3 worldPosition,
     light.color = colorAndType.rgb * managedShadow(texelFetch(Lights, ivec2(3, index), 0).x,
             worldPosition, normal, getReceivesShadow());
     light.direction = vector / distance;
+#ifdef SDFGI_DIRECTIONAL_SHADOWS
+    if (colorAndType.w < 0.5 && getReceivesShadow()) {
+        light.color *= sdfGiContact(worldPosition - CameraPosition, normal, light.direction);
+    }
+#endif
     light.attenuation = 1.0;
     if (positional) {
         float range = clamp(1.0 - pow(distance * positionAndRadius.w, 4.0), 0.0, 1.0);

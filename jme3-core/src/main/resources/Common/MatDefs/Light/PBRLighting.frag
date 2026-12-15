@@ -138,6 +138,11 @@ void main(){
         #endif
         lightData0.rgb *= managedShadow(shadowIndex, wpos, surface.normal, g_ShadowReceive);
         vec4 lightData1 = g_LightData[i+1];
+#ifdef SDFGI_DIRECTIONAL_SHADOWS
+        if (lightData0.w < 0.5 && g_ShadowReceive) {
+            lightData0.rgb *= sdfGiContact(wpos - g_CameraPosition, surface.normal, -lightData1.xyz);
+        }
+#endif
         vec4 lightData2 = g_LightData[i+2];    
         PBRLightingUtils_computeDirectLightContribution(
           lightData0, lightData1, lightData2,

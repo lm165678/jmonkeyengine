@@ -4,9 +4,9 @@
 #define mat3_sub mat3
 
 #import "Common/ShaderLib/Deferred/GBuffer.glsllib"
-#import "Common/ShaderLib/Deferred/LightList.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/GI/SdfGi.glsllib"
+#import "Common/ShaderLib/Deferred/LightList.glsllib"
 #import "Common/ShaderLib/Deferred/LightingModel.glsllib"
 #import "Common/ShaderLib/Deferred/PbrModel.glsllib"
 #import "Common/ShaderLib/GI/SdfGiDebug.glsllib"

@@ -1,0 +1,153 @@
+// One invocation per triangle. Rasterize on the dominant plane, checking
+// all three projections to avoid filling a sloping triangle's whole AABB.
+layout(local_size_x = 64) in;
+layout(std430) readonly buffer m_VoxelTriangles {
+    vec4 vertices[];
+};
+layout(std430) buffer m_VoxelFaces {
+    uint faces[];
+};
+#ifdef STORE_SURFACE
+layout(std430) writeonly buffer m_SurfaceRecords {
+    vec4 surfaces[];
+};
+#endif
+uniform vec4 m_VoxelGrid;
+uniform vec3 m_VoxelScroll;
+uniform int m_TriangleCount;
+
+bool overlapsEdge(vec3 a, vec3 b, vec3 c, vec3 center) {
+    vec3 e = b - a;
+    vec3 n = vec3(e.y, e.z, e.x);
+    vec3 s = vec3(e.z, e.x, e.y);
+    vec3 opposite = n * (c - a).zxy - s * (c - a).yzx;
+    vec3 test = n * (center - a).zxy - s * (center - a).yzx;
+    vec3 extent = 0.50001 * (abs(n) + abs(s));
+    return all(greaterThanEqual(test, min(vec3(0.0), opposite) - extent))
+            && all(lessThanEqual(test, max(vec3(0.0), opposite) + extent));
+}
+
+#ifdef DISTANCE_SEEDS
+// Quantize the nearest point in the intersected cell to eighths of a voxel.
+// Atomic ordering is by distance, keeping both coordinates and priority in
+// one word. This path does not write material attributes or triangle IDs.
+vec3 onEdge(vec3 a, vec3 b) {
+    vec3 e = b - a;
+    return a + e * clamp(-dot(a, e) / max(dot(e, e), 1e-20), 0.0, 1.0);
+}
+
+uint surfaceSeed(vec3 a, vec3 b, vec3 c, vec3 n) {
+    vec3 point = n * (dot(a, n) / dot(n, n));
+    if (min(dot(cross(a, b), n), min(dot(cross(b, c), n), dot(cross(c, a), n))) < 0.0) {
+        vec3 ab = onEdge(a, b);
+        vec3 bc = onEdge(b, c);
+        vec3 ca = onEdge(c, a);
+        point = dot(ab, ab) < dot(bc, bc) ? ab : bc;
+        point = dot(ca, ca) < dot(point, point) ? ca : point;
+    }
+    uvec3 code = uvec3(round(clamp(point, -0.5, 0.5) * 8.0) + 4.0);
+    uint priority = uint(65535.0 - 65534.0 * min(dot(point, point), 1.0));
+    return (priority << 12) | (code.z << 8) | (code.y << 4) | code.x;
+}
+#endif
+
+void main() {
+    int index = int(gl_GlobalInvocationID.x);
+    if (m_TriangleCount == 0) {
+        faces[index] = 0u;
+#ifdef STORE_SURFACE
+        faces[index + 262144] = 0u;
+#endif
+        return;
+    }
+    if (index >= m_TriangleCount) {
+        return;
+    }
+    vec3 a = (vertices[3 * index].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w;
+    vec3 b = (vertices[3 * index + 1].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w;
+    vec3 c = (vertices[3 * index + 2].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w;
+#if !defined(STORE_SURFACE) && !defined(DISTANCE_SEEDS)
+    // Cull the common one-axis scroll before triangle setup. Large triangles
+    // spanning retained blocks must rasterize only the newly exposed strip.
+    vec3 clipMin = max(vec3(0.0), -m_VoxelScroll);
+    vec3 clipMax = min(vec3(64.0), 64.0 - m_VoxelScroll);
+    vec3 lowVertex = min(a, min(b, c));
+    vec3 highVertex = max(a, max(b, c));
+    if (all(greaterThan(lowVertex, clipMin + 0.0002))
+            && all(lessThan(highVertex, clipMax - 0.0002))) {
+        return;
+    }
+#endif
+    vec3 normal = cross(b - a, c - a);
+    vec3 magnitude = abs(normal);
+    int z = magnitude.x > magnitude.y ? 0 : 1;
+    z = magnitude.z > magnitude[z] ? 2 : z;
+    if (magnitude[z] < 1e-10) {
+        return;
+    }
+#ifdef STORE_SURFACE
+    // Store both properties and the local plane before clipping. Surfaces are
+    // shared by both near levels, including triangles outside this level.
+    vec3 n = normalize(normal);
+    surfaces[index * 2] = vec4(n, dot(n, a) / m_VoxelGrid.w);
+    surfaces[index * 2 + 1] = vec4(vertices[3 * index].w, vertices[3 * index + 1].w,
+            vertices[3 * index + 2].w, 0.0);
+#endif
+    int x = (z + 1) % 3;
+    int y = (z + 2) % 3;
+#ifdef DISTANCE_SEEDS
+    // Keep a seed on each side of an exact half-cell boundary.
+    const float pad = 0.0001;
+#else
+    const float pad = 0.0;
+    // A coplanar grid boundary belongs to the solid side only.
+    vec3 bias = -0.0001 * sign(normal);
+    a += bias;
+    b += bias;
+    c += bias;
+#endif
+    vec3 low = max(floor(min(a, min(b, c)) - pad), vec3(0.0));
+    vec3 high = min(floor(max(a, max(b, c)) + pad), vec3(63.0));
+    if (any(greaterThan(low, high)) || (all(greaterThanEqual(low + m_VoxelScroll, vec3(0.0)))
+            && all(lessThan(high + m_VoxelScroll, vec3(64.0))))) {
+        return;
+    }
+#if !defined(STORE_SURFACE) && !defined(DISTANCE_SEEDS)
+    if (dot(sign(abs(m_VoxelScroll)), vec3(1.0)) == 1.0) {
+        low = max(low, mix(vec3(0.0), clipMax, greaterThan(m_VoxelScroll, vec3(0.0))));
+        high = min(high, mix(vec3(63.0), clipMin - 1.0, lessThan(m_VoxelScroll, vec3(0.0))));
+        if (any(greaterThan(low, high))) {
+            return;
+        }
+    }
+#endif
+    uint flag = 1u << uint(z + (normal[z] > 0.0 ? 0 : 3));
+    float extent = 0.5 * (magnitude[x] + magnitude[y]) / magnitude[z];
+    ivec3 cell;
+    for (int j = int(low[y]); j <= int(high[y]); ++j) {
+        cell[y] = j;
+        for (int i = int(low[x]); i <= int(high[x]); ++i) {
+            cell[x] = i;
+            float depth = a[z] - ((float(i) + 0.5 - a[x]) * normal[x]
+                    + (float(j) + 0.5 - a[y]) * normal[y]) / normal[z];
+            int begin = int(max(low[z], floor(depth - extent - pad)));
+            int end = int(min(high[z], floor(depth + extent + pad)));
+            for (int k = begin; k <= end; ++k) {
+                cell[z] = k;
+                vec3 center = vec3(cell) + 0.5;
+                if (overlapsEdge(a, b, c, center) && overlapsEdge(b, c, a, center)
+                        && overlapsEdge(c, a, b, center)) {
+                    int address = cell.x + 64 * cell.y + 4096 * cell.z;
+#ifdef STORE_SURFACE
+                    // One stable owner per cell, never mix channels from competing triangles.
+                    atomicMax(faces[address + (normal[z] > 0.0 ? 0 : 262144)], uint(index + 1));
+#elif defined(DISTANCE_SEEDS)
+                    atomicMax(faces[address], surfaceSeed(a - center, b - center, c - center, normal));
+#else
+                    atomicOr(faces[address], flag);
+#endif
+                }
+            }
+        }
+    }
+}

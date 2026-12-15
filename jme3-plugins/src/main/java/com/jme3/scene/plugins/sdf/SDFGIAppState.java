@@ -19,9 +19,15 @@ import java.util.Objects;
  * {@link SdfVolume} and {@link SurfaceBakeData}, and PBRLighting or Lighting
  * receivers. Both Forward and deferred views share the same probe grid.
  * Forward draws, including alpha-blended surfaces, evaluate GI at full
- * resolution. Unbaked objects may receive light but do not participate in
- * tracing. Lightmaps and existing dynamic baked probe bindings take precedence.
- * The first eight supported scene lights illuminate hits. Visibility, contact
+ * resolution. Unbaked objects receive light. To also trace resident opaque
+ * rigid meshes without bakes, select GPU near fields with surface cards off.
+ * This uses constant material colors, emission and geometric normals. CPU
+ * levels always require bakes. Missing near meshes, unsupported formats or
+ * over one million triangles revert to CPU/card tracing and moment visibility.
+ * Lightmaps and existing dynamic baked probe bindings take precedence.
+ * Up to eight punctual or directional lights and the first enabled diffuse
+ * sky illuminate hits. The sky's uncovered reflection also follows the
+ * probe hemisphere visibility. Visibility, contact
  * bias and six-card coverage are approximate. See jme3test.sdf.TestSdfGi.
  *
  * <pre>{@code
@@ -37,6 +43,17 @@ import java.util.Objects;
  * rootNode.attachChild(assetManager.loadModel("Scenes/Baked.j3o"));
  * gi.setMaxProbesPerFrame(256);
  * gi.setRaysPerProbe(64);
+ * // 可选：分别开启体素可见性、GPU 距离场、异步远场和方向光 SDF 阴影。
+ * // 同时开启时近两级由 GPU 生成，最远级用 CPU。默认全部关闭。
+ * SDFGISettings live = gi.getEffectiveSettings();
+ * live.setVoxelOcclusion(true);
+ * // 在渲染线程切换近景为 GPU 距离场，保留六向卡片和 CPU 远景。
+ * live.setGpuDistanceField(true);
+ * live.setSurfaceCards(true); // false 时 GPU 近景改用网格颜色和自发光
+ * live.setFarField(true); // false 时跳过第三级 CPU 合并和远景卡片
+ * live.setAsyncFarField(true);
+ * live.setSdfShadows(true);
+ * gi.setSettings(live);
  * // 可选：用异步 GPU 计时微调更新量，0 恢复固定预算。
  * gi.setGpuTargetMs(0.7f);
  * // 第三步：调试间接光并冻结更新，正常游戏恢复为模式 0 和 false。
@@ -117,6 +134,10 @@ public final class SDFGIAppState extends BaseAppState {
     /** Installs a copy. Layout and streaming source changes rebuild the field. */
     public void setSettings(SDFGISettings value) {
         boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
+                || value.isGpuDistanceField() != settings.isGpuDistanceField()
+                || value.isSurfaceCards() != settings.isSurfaceCards()
+                || value.isFarField() != settings.isFarField()
+                || value.isAsyncFarField() != settings.isAsyncFarField()
                 || value.getProbeCascades() != settings.getProbeCascades()
                 || !value.getWorldIndex().equals(settings.getWorldIndex())
                 || value.getStreamMiB() != settings.getStreamMiB();
@@ -173,9 +194,30 @@ public final class SDFGIAppState extends BaseAppState {
         settings.setIntensity(intensity);
     }
 
-    /** 0 normal, 1 indirect, 2 cascades, 3 visibility, 4 coverage, 5 relocation, 6 irradiance, 7 moments. */
+    /**
+     * Enable runtime voxel visibility for rigid meshes of resident SDF roots.
+     * Disabled by default. Missing
+     * mesh data or a triangle budget overflow retains the moment receiver.
+     * Switch on the render thread. Freeze holds the probe grid and lighting.
+     * <pre>{@code
+     * // 第一步：在已开启 SDFGI 的应用中取状态，开启运行时体素遮挡。
+     * SDFGIAppState gi = stateManager.getState(SDFGIAppState.class);
+     * gi.setFrozen(false);
+     * gi.setVoxelOcclusion(true);
+     * // 第二步：用模式 8 查看格子，后续帧改为 3 比较可见性。
+     * gi.setDebugMode(8);
+     * // 第三步：恢复正常画面和原有距离矩遮挡。
+     * gi.setDebugMode(0);
+     * gi.setVoxelOcclusion(false);
+     * }</pre>
+     */
+    public void setVoxelOcclusion(boolean enabled) {
+        settings.setVoxelOcclusion(enabled);
+    }
+
+    /** 0 normal, 1 indirect, 2 cascades, 3 visibility, 4 coverage, 5 relocation, 6 irradiance, 7 moments, 8 voxel cells. */
     public void setDebugMode(int mode) {
-        if (mode < 0 || mode > 7) {
+        if (mode < 0 || mode > 8) {
             throw new IllegalArgumentException("Invalid SDFGI debug mode");
         }
         debugMode = mode;

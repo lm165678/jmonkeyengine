@@ -1,0 +1,12 @@
+MaterialDef SDFGI cell visibility {
+    MaterialParameters {
+        ShaderStorageBufferObject VoxelFaces
+        Image3D VoxelAtlas
+        Vector3 VoxelScroll
+        Vector3 VoxelWrap
+        Int Level
+    }
+    Technique {
+        ComputeShader GLSL430: Common/MatDefs/SdfGi/VoxelVisibility.comp
+    }
+}

@@ -405,6 +405,12 @@ void main(){
                light.xy = vec2(1.0);
             #endif
 
+#ifdef SDFGI_DIRECTIONAL_SHADOWS
+            if (lightColor.w < 0.5 && g_ShadowReceive) {
+                vec3 sun = -transpose(mat3(g_ViewMatrix)) * lightData1.xyz;
+                lightColor.rgb *= sdfGiContact(giWorldPosition - g_CameraPosition, giSurfaceNormal, sun);
+            }
+#endif
             lightColor.rgb *= managedShadow(g_ShadowIndices[i / 3].x, giWorldPosition, giSurfaceNormal, g_ShadowReceive);
             gl_FragColor.rgb += DiffuseSum2.rgb   * lightColor.rgb * diffuseColor.rgb  * vec3(light.x) +
                                 SpecularSum2.rgb * lightColor.rgb * specularColor.rgb * vec3(light.y);

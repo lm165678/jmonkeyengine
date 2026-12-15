@@ -17,6 +17,18 @@ public class SdfGiGridTest {
         SDFGISettings source = SDFGISettings.fromProperties(p);
         assertFalse(source.isEnabled());
         assertFalse(source.isHalfResolution());
+        assertTrue(source.isFarField());
+        assertTrue(source.isSurfaceCards());
+        assertFalse(source.isAsyncFarField());
+        assertFalse(source.isGpuDistanceField());
+        assertFalse(source.isVoxelOcclusion());
+        assertFalse(source.isSdfShadows());
+        source.setFarField(false);
+        source.setSurfaceCards(false);
+        source.setAsyncFarField(true);
+        source.setGpuDistanceField(true);
+        source.setVoxelOcclusion(true);
+        source.setSdfShadows(true);
         assertEquals(1f, source.getBaseProbeSpacing(), 0f);
         source.setEnabled(true);
         source.setHalfResolution(true);
@@ -30,6 +42,18 @@ public class SdfGiGridTest {
         assertEquals(64, copy.getMaxProbesPerFrame());
         assertTrue(copy.isEnabled());
         assertTrue(copy.isHalfResolution());
+        assertFalse(copy.isFarField());
+        assertFalse(copy.isSurfaceCards());
+        assertTrue(copy.isAsyncFarField());
+        assertTrue(copy.isGpuDistanceField());
+        assertTrue(copy.isVoxelOcclusion());
+        assertTrue(copy.isSdfShadows());
+        for (String key : new String[]{"farField", "surfaceCards", "gpuDistanceField", "asyncFarField",
+                "voxelOcclusion", "sdfShadows"}) {
+            Properties invalid = new Properties(p);
+            invalid.setProperty("sdfgi." + key, "on");
+            assertThrows(IllegalArgumentException.class, () -> SDFGISettings.fromProperties(invalid));
+        }
         assertEquals(1.2f, copy.getGpuTargetMs(), 0f);
         assertEquals("GI/World.j3o", copy.getWorldIndex());
         for (String value : new String[]{"", "0", "NaN", "Infinity", "-0.5", "256"}) {

@@ -49,6 +49,12 @@ configurations {
         systemProperty 'com.jme3.BufferAllocatorImplementation', 'com.jme3.util.ReflectionAllocator'
         systemProperty 'sdfgi.half', project.findProperty('sdfgiHalf') ?: 'false'
         if (taskName == 'sdfGiSmoke' || taskName == 'sdfGiVulkanSmoke') {
+            ['gpuDistanceField', 'farField', 'surfaceCards', 'asyncFarField', 'voxelOcclusion',
+             'sdfShadows', 'cells', 'unbaked', 'hdr'].each { name ->
+                if (project.hasProperty("sdfgi.$name")) {
+                    systemProperty "sdfgi.$name", project.property("sdfgi.$name")
+                }
+            }
             systemProperty 'sdfgi.wall', project.findProperty('sdfgiWall') ?: 'false'
             systemProperty 'sdfgi.width', project.findProperty('sdfgi.width') ?: '640'
             systemProperty 'sdfgi.height', project.findProperty('sdfgi.height') ?: '360'

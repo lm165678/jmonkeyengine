@@ -1,0 +1,78 @@
+// The CPU field is truncated to six cells. Three jumps span seven cells.
+// First pass reads subcell seeds or signed-axis surface owners. Later jumps propagate packed seeds.
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+layout(std430) readonly buffer m_SourceCells {
+    uint src[];
+};
+layout(std430) writeonly buffer m_TargetCells {
+    uint dst[];
+};
+#ifdef STORE_SURFACE
+layout(std430) readonly buffer m_TriangleIds {
+    uint ids[];
+};
+layout(rgba32f) uniform writeonly image3D m_Distance;
+#else
+layout(r32f) uniform writeonly image3D m_Distance;
+#endif
+uniform float m_CellSize;
+uniform int m_Stride;
+uniform vec3 m_GridWrap;
+
+void main() {
+    ivec3 p = ivec3(gl_GlobalInvocationID);
+    int index = p.x + 64 * p.y + 4096 * p.z;
+    uint nearest = 0u;
+    int best = 49 * 64;
+    for (int z = -1; z <= 1; ++z) {
+        for (int y = -1; y <= 1; ++y) {
+            for (int x = -1; x <= 1; ++x) {
+                ivec3 q = p + ivec3(x, y, z) * m_Stride;
+                if (any(lessThan(q, ivec3(0))) || any(greaterThan(q, ivec3(63)))) {
+                    continue;
+                }
+                int addr = q.x + 64 * q.y + 4096 * q.z;
+                uint seed = src[addr];
+#ifdef STORE_SURFACE
+                if (m_Stride == 4) {
+                    seed |= ids[addr + 262144];
+                }
+#endif
+                if (seed == 0u) {
+                    continue;
+                }
+#ifdef STORE_SURFACE
+                if (m_Stride == 4) {
+                    seed = uint(addr) + 1u;
+                }
+                ivec3 delta = (((ivec3(int(seed) - 1) >> ivec3(0, 6, 12)) & ivec3(63)) - p) * 8;
+#else
+                if (m_Stride == 4) {
+                    uvec3 fine = uvec3(q) * 8u + ((uvec3(seed) >> uvec3(0, 4, 8)) & uvec3(15));
+                    seed = 1u + fine.x + (fine.y << 10) + (fine.z << 20);
+                }
+                ivec3 fine = (ivec3(int(seed) - 1) >> ivec3(0, 10, 20)) & ivec3(1023);
+                ivec3 delta = fine - (p * 8 + 4);
+#endif
+                int d = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+                if (d < best) {
+                    best = d;
+                    nearest = seed;
+                }
+            }
+        }
+    }
+    if (m_Stride == 1) {
+        float distanceCells = min(6.0, sqrt(float(best)) * 0.125);
+        vec4 result = vec4(distanceCells * m_CellSize, 0.0, 0.0, 0.0);
+#ifdef STORE_SURFACE
+        if (nearest != 0u) {
+            result.g = float(ids[nearest - 1u]);
+            result.b = float(ids[nearest - 1u + 262144u]);
+        }
+#endif
+        imageStore(m_Distance, (p + ivec3(m_GridWrap)) & ivec3(63), result);
+    } else {
+        dst[index] = nearest;
+    }
+}

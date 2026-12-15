@@ -37,6 +37,10 @@ varying vec3 SpecularSum;
 
 #ifndef VERTEX_LIGHTING
   uniform vec4 g_LightDirection;
+#ifdef SDFGI_DIRECTIONAL_SHADOWS
+  uniform vec4 g_LightColor;
+  uniform vec4 g_LightPosition;
+#endif
   //varying vec3 vPosition;
   varying vec3 vViewDir;
   varying vec4 vLightDir;
@@ -300,6 +304,11 @@ void main(){
             light.y = 1.0;
        #endif
 
+#ifdef SDFGI_DIRECTIONAL_SHADOWS
+       if (g_LightColor.w < 0.5 && g_ShadowReceive) {
+           light *= sdfGiContact(giWorldPosition - g_CameraPosition, giSurfaceNormal, -g_LightPosition.xyz);
+       }
+#endif
        gl_FragColor.rgb =  AmbientSum       * diffuseColor.rgb  +
                            (DiffuseSum.rgb * diffuseColor.rgb * vec3(light.x) +
                            SpecularSum2.rgb * specularColor.rgb * vec3(light.y))

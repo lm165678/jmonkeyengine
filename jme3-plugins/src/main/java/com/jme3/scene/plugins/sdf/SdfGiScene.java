@@ -72,8 +72,13 @@ public final class SdfGiScene implements AutoCloseable {
     private final SdfGiTable table;
     private final List<Spatial> nearby = new ArrayList<>();
     private final Vector3f anchor = new Vector3f();
+    private final Vector3f tableMin = new Vector3f();
     private final Vector4f[] grids = {new Vector4f(), new Vector4f(), new Vector4f()};
     private Renderer owner;
+    final Texture[] active = new Texture[3];
+    private boolean nearOnly;
+    private boolean meshSurface;
+    private SdfGiVoxels gpu;
     private long instanceRevision = -1;
     private long cardRevision = -1;
     private long bytes;
@@ -120,18 +125,44 @@ public final class SdfGiScene implements AutoCloseable {
      * @param proxyRoot detached stream root after update, or null
      */
     public void update(Spatial root, Vector3f camera, Renderer renderer, Node proxyRoot) {
+        update(root, camera, renderer, proxyRoot, null, null);
+    }
+
+    void update(Spatial root, Vector3f camera, Renderer renderer, Node proxyRoot,
+            SdfGiVoxels voxels, SDFGISettings options) {
         if (closed || owner != null && owner != renderer) {
             throw new IllegalStateException("Recreate the SDFGI scene for a new renderer");
         }
         owner = Objects.requireNonNull(renderer, "renderer");
-        fields.update(root, camera, renderer, proxyRoot);
-        cards.updateTrace(root, camera, renderer, fields.candidates());
-        bytes = fields.getUploadedBytes() + cards.getLastTransferBytes();
-        Vector3f outer = fields.getMin(2);
-        for (int level = 0; level < 3; level++) {
-            Vector3f min = fields.getMin(level);
-            grids[level].set(min.x, min.y, min.z, fields.getCellSize(level));
+        nearOnly = options != null && !options.isFarField();
+        int levels = nearOnly ? 2 : 3;
+        List<GlobalDistanceField.Instance> dirty = fields.index(root, camera, proxyRoot, levels);
+        gpu = voxels != null && voxels.prepare(fields, root, camera) && options.isGpuDistanceField() ? voxels : null;
+        meshSurface = gpu != null && !options.isSurfaceCards();
+        int firstCpu = gpu == null ? 0 : 2;
+        fields.compose(camera, renderer, dirty, firstCpu, options != null && options.isAsyncFarField(), levels);
+        for (int level = 0; level < levels; level++) {
+            float cell = fields.getCellSize(level);
+            if (level < firstCpu) {
+                active[level] = gpu.distance(level, cell, camera, grids[level]);
+            } else {
+                Vector3f min = fields.getMin(level);
+                grids[level].set(min.x, min.y, min.z, cell);
+                active[level] = fields.getTexture(level);
+            }
         }
+        if (nearOnly) {
+            active[2] = active[1];
+            grids[2].set(grids[1]);
+        }
+        bytes = fields.getUploadedBytes() + (voxels == null ? 0 : voxels.uploaded);
+        if (meshSurface && nearOnly) {
+            instanceRevision = fields.instanceRevision();
+            return;
+        }
+        cards.updateTrace(root, camera, renderer, fields.candidates());
+        bytes += cards.getLastTransferBytes();
+        Vector3f outer = tableMin.set(grids[2].x, grids[2].y, grids[2].z);
         boolean changed = fields.instanceRevision() != instanceRevision || !anchor.equals(outer);
         if (!changed && cards.instanceRevision() == cardRevision && cards.getUploadedCardCount() == 0
                 && cards.getEvictedCardCount() == 0 && !local.pending) {
@@ -144,7 +175,7 @@ public final class SdfGiScene implements AutoCloseable {
                     ? model.getWorldTranslation().distance(camera) : model.getWorldBound().distanceToEdge(camera)));
         }
         bytes += local.update(renderer, nearby);
-        bytes += table.rebuild(nearby, cards, local, outer, fields.getCellSize(2));
+        bytes += table.rebuild(nearby, cards, local, outer, grids[2].w);
         instanceRevision = fields.instanceRevision();
         cardRevision = cards.instanceRevision();
         anchor.set(outer);
@@ -159,8 +190,22 @@ public final class SdfGiScene implements AutoCloseable {
             throw new IllegalStateException("Update the SDFGI scene before binding");
         }
         for (int level = 0; level < 3; level++) {
-            compute.setTexture("SdfField" + level, fields.getTexture(level));
+            compute.setTexture("SdfField" + level, active[level]);
             compute.setVector4("SdfGrid" + level, grids[level]);
+        }
+        // The standalone trace material predates the configurable probe producer.
+        if (compute.getMaterialDef().getMaterialParam("NearOnly") != null) {
+            compute.setBoolean("NearOnly", nearOnly);
+            compute.setBoolean("MeshSurface", meshSurface);
+            if (meshSurface) {
+                gpu.bindSurface(compute);
+                if (nearOnly) {
+                    return;
+                }
+            } else if (compute.getParam("SdfSurfaces") != null) {
+                compute.clearParam("SdfSurfaces");
+                compute.clearParam("SurfaceOrigin");
+            }
         }
         compute.setTexture("SdfLocal", local.texture);
         compute.setTexture("SdfTable", table.texture);
@@ -171,13 +216,30 @@ public final class SdfGiScene implements AutoCloseable {
         compute.setTexture("SdfDepth", cards.getDepthTexture());
     }
 
-    /** @return nearby baked SDF roots, including broad-phase candidates */
+    /** @return nearby baked roots, or resident meshes for GPU surface hits */
     public int getInstanceCount() {
-        return fields.getInstanceCount();
+        return meshSurface ? gpu.meshCount() : fields.getInstanceCount();
     }
 
     boolean wasReplaced() {
         return fields.wasReplaced();
+    }
+
+    void prepareFrozen(SdfGiVoxels voxels, Spatial root, Vector3f eye) {
+        voxels.prepare(fields, root, eye);
+    }
+
+    boolean hasSurface() {
+        return meshSurface || cards.getResidentCardCount() > 0;
+    }
+
+    String sources() {
+        return (gpu == null ? "CPU/cards" : meshSurface ? "GPU/mesh" : "GPU/cards")
+                + (nearOnly ? " near only" : " + CPU/cards far") + (fields.farPending() ? " (pending)" : "");
+    }
+
+    Vector4f[] grids() {
+        return grids;
     }
 
     /** @return requested cards outside the currently resident set */
@@ -202,7 +264,7 @@ public final class SdfGiScene implements AutoCloseable {
 
     /** @return coarse SDF samples recomputed during the last update */
     public int getUpdatedVoxelCount() {
-        return fields.getUpdatedVoxelCount();
+        return fields.getUpdatedVoxelCount() + (gpu == null ? 0 : gpu.rebuilt * 64 * 64 * 64);
     }
 
     private void retire(Texture texture) {

@@ -81,6 +81,14 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         rebuild();
     }
 
+    // A runtime surface producer can index resident meshes without requiring a bake.
+    private Object source(Spatial spatial) {
+        if (dataKey == null) {
+            return spatial instanceof com.jme3.scene.Geometry ? spatial : null;
+        }
+        return spatial.getUserData(dataKey);
+    }
+
     private void changed(Spatial spatial, SceneChangeListener.Change change) {
         if ((change == SceneChangeListener.Change.ATTACHED || change == SceneChangeListener.Change.DETACHING)
                 && indexedChildren.containsKey(spatial.getParent())) {
@@ -136,7 +144,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         for (Spatial spatial : dirty) {
             Spatial scope = spatial;
             for (Spatial p = spatial == root ? null : spatial.getParent(); p != null; p = p.getParent()) {
-                if (p.getUserData(dataKey) != null) {
+                if (source(p) != null) {
                     scope = p;
                 }
                 if (p == root) {
@@ -215,7 +223,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
 
     private void discover(Spatial spatial) {
         visited++;
-        Object data = spatial.getUserData(dataKey);
+        Object data = source(spatial);
         if (data != null) {
             Entry entry = new Entry(spatial, data, sequence++);
             entries.put(spatial, entry);
@@ -314,7 +322,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         List<Entry> selected = new ArrayList<>();
         for (Entry entry : found) {
             Spatial spatial = entry.spatial;
-            if ((!(entry.data instanceof SurfaceBakeData) || !((SurfaceBakeData) entry.data).isInvalidated()) && spatial.getUserData(dataKey) == entry.data
+            if ((!(entry.data instanceof SurfaceBakeData) || !((SurfaceBakeData) entry.data).isInvalidated()) && source(spatial) == entry.data
                     && distance(spatial, camera) <= radius) {
                 selected.add(entry);
             }

@@ -1,0 +1,18 @@
+MaterialDef SDFGI occupied cells {
+    MaterialParameters {
+        Texture3D VoxelAtlas
+        Matrix4 Inverse
+        Vector4Array Grids
+        Vector3Array Wraps
+        Int Levels
+    }
+    Technique {
+        VertexShader GLSL330: Common/MatDefs/SdfGi/Cells.vert
+        FragmentShader GLSL330: Common/MatDefs/SdfGi/Cells.frag
+        RenderState {
+            FaceCull Off
+            DepthTest Off
+            DepthWrite Off
+        }
+    }
+}

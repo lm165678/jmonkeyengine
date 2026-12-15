@@ -76,6 +76,7 @@ public final class Technique {
     private final Integer giEnvironmentSpecularDefineId;
     private final Integer volumetricFogBlendDefineId;
     private final Integer forwardSdfGiDefineId;
+    private final Integer sdfGiFeaturesId;
 
     /**
      * Creates a new technique instance that implements the given
@@ -107,6 +108,7 @@ public final class Technique {
         this.probeGiDefineId = def.getShaderParamDefineId("GiIrradiance");
         this.giEnvironmentSpecularDefineId = def.getShaderParamDefineId("GiEnvironmentSpecular");
         this.volumetricFogBlendDefineId = def.getShaderParamDefineId("VolumetricFogBlend");
+        this.sdfGiFeaturesId = def.getShaderParamDefineId("SdfGiFeatures");
         this.forwardSdfGiDefineId = def.getShaderParamDefineId(MaterialParams.FORWARD_SDF_GI);
     }
 
@@ -128,7 +130,8 @@ public final class Technique {
     final void notifyParamChanged(String paramName, VarType type, Object value) {
         Integer defineId = def.getShaderParamDefineId(paramName);
 
-        if (defineId == null || defineId.equals(volumetricFogBlendDefineId) || defineId.equals(forwardSdfGiDefineId)) {
+        if (defineId == null || defineId.equals(volumetricFogBlendDefineId) || defineId.equals(forwardSdfGiDefineId)
+                || defineId.equals(sdfGiFeaturesId)) {
             return;
         }
 
@@ -164,7 +167,8 @@ public final class Technique {
                 continue;
             }
             Integer defineId = def.getShaderParamDefineId(override.name);
-            if (defineId != null && !defineId.equals(volumetricFogBlendDefineId) && !defineId.equals(forwardSdfGiDefineId)) {
+            if (defineId != null && !defineId.equals(volumetricFogBlendDefineId) && !defineId.equals(forwardSdfGiDefineId)
+                    && !defineId.equals(sdfGiFeaturesId)) {
                 if (def.getDefineIdType(defineId) == override.type) {
                     defineList.set(defineId, override.type, override.value);
                 }
@@ -238,6 +242,9 @@ public final class Technique {
             var field = renderManager.getForwardSdfGi();
             if (field != null && field.acceptsForward(geometry, renderManager, lights)) {
                 dynamicDefines.set(forwardSdfGiDefineId, true);
+                if (sdfGiFeaturesId != null && field.features() != 0) {
+                    dynamicDefines.set(sdfGiFeaturesId, field.features());
+                }
             }
         }
 

@@ -74,6 +74,11 @@ DeferredLight getLight(DeferredLightList list, int entry, vec3 worldPosition, ve
     light.color = colorAndType.rgb * managedShadow(texelFetch(Lights, ivec2(3, index), 0).x,
             worldPosition, normal, getReceivesShadow());
     light.direction = directionAndAttenuation.xyz;
+#ifdef SDFGI_DIRECTIONAL_SHADOWS
+    if (colorAndType.w < 0.5 && getReceivesShadow()) {
+        light.color *= sdfGiContact(worldPosition - CameraPosition, normal, light.direction);
+    }
+#endif
     light.attenuation = directionAndAttenuation.w;
     if (colorAndType.w > 1.5) {
         light.attenuation *= computeSpotFalloff(spotDirection, lightVector);

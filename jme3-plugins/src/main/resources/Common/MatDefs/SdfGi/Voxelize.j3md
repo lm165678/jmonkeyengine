@@ -1,0 +1,19 @@
+MaterialDef Runtime SDFGI voxelization {
+    MaterialParameters {
+        ShaderStorageBufferObject VoxelTriangles
+        ShaderStorageBufferObject VoxelFaces
+        ShaderStorageBufferObject SurfaceRecords
+        Vector4 VoxelGrid
+        Vector3 VoxelScroll
+        Int TriangleCount
+        Boolean StoreSurface
+        Boolean DistanceSeeds
+    }
+    Technique {
+        ComputeShader GLSL430: Common/MatDefs/SdfGi/Voxelize.comp
+        Defines {
+            STORE_SURFACE : StoreSurface
+            DISTANCE_SEEDS : DistanceSeeds
+        }
+    }
+}

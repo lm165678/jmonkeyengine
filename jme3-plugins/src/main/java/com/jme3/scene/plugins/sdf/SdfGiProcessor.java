@@ -25,6 +25,7 @@ import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
+import com.jme3.texture.Texture3D;
 import com.jme3.texture.TextureImage;
 import java.io.IOException;
 import java.nio.FloatBuffer;
@@ -48,6 +49,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private int lastCount;
     private RenderManager manager;
     private SdfGiScene scene;
+    private SdfGiVoxels voxels;
     private SdfGiStream stream;
     private String streamFailure;
     private Material compute;
@@ -64,6 +66,8 @@ final class SdfGiProcessor implements SceneProcessor {
     private float publishedGain;
     private float publishedBias;
     private boolean publishedHalf;
+    private Texture3D publishedVisibility;
+    private boolean publishedShadows;
     private String inactive = "Waiting for first frame";
 
     SdfGiProcessor(SDFGIAppState state, Spatial root, ViewPort view, AssetManager assets) {
@@ -97,10 +101,12 @@ final class SdfGiProcessor implements SceneProcessor {
         texture("ProbeMoments", 512, 1);
         texture("ProbeMeta", 64, 2);
         scene = new SdfGiScene(spacing * 0.5f, 1024);
-        if (!options.getWorldIndex().isEmpty()) {
+        boolean onlyMesh = options.isGpuDistanceField() && !options.isSurfaceCards() && !options.isFarField();
+        if (!onlyMesh && !options.getWorldIndex().isEmpty()) {
             try {
                 SdfGiWorld index = SdfGiWorld.load(assets, options.getWorldIndex());
-                stream = new SdfGiStream(assets, index, 112f * spacing, (long) options.getStreamMiB() << 20);
+                float radius = (options.isFarField() ? 112f : 56f) * spacing;
+                stream = new SdfGiStream(assets, index, radius, (long) options.getStreamMiB() << 20);
             } catch (IOException | IllegalArgumentException failure) {
                 streamFailure = "Cannot load " + options.getWorldIndex();
                 Logger.getLogger(SdfGiProcessor.class.getName()).log(Level.WARNING, streamFailure, failure);
@@ -181,7 +187,19 @@ final class SdfGiProcessor implements SceneProcessor {
             inactive = "Inactive (zero intensity)";
             return;
         }
+        boolean cells = opts.isVoxelOcclusion() || state.getDebugMode() == 8;
+        if (voxels == null && (cells || opts.isGpuDistanceField())) {
+            voxels = new SdfGiVoxels(assets, manager, opts);
+        }
+        if (!cells && !opts.isGpuDistanceField() && voxels != null) {
+            voxels.close();
+            voxels = null;
+        }
         if (state.isFrozen() && binding != null) {
+            if (cells && voxels.atlas() == null) {
+                scene.prepareFrozen(voxels, root, view.getCamera().getLocation());
+                voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
+            }
             publish(false);
             return;
         }
@@ -199,15 +217,14 @@ final class SdfGiProcessor implements SceneProcessor {
 
     private void updateField(SDFGISettings opts, Renderer renderer, int count) {
         Vector3f camera = view.getCamera().getLocation();
-        if (stream == null) {
-            scene.update(root, camera, renderer);
-        } else {
+        if (stream != null) {
             stream.update(camera);
-            scene.update(root, camera, renderer, stream.getRoot());
         }
-        if (scene.getInstanceCount() == 0 || scene.getResidentCardCount() == 0) {
+        scene.update(root, camera, renderer, stream == null ? null : stream.getRoot(), voxels, opts);
+        if (scene.getInstanceCount() == 0 || !scene.hasSurface()) {
             unpublish();
-            inactive = "Waiting for models with SDF and surface data";
+            inactive = "Waiting for SDFGI geometry and surfaces"
+                    + (voxels == null || voxels.reason.isEmpty() ? "" : " (" + voxels.reason + ")");
             grid.reset();
             return;
         }
@@ -236,6 +253,9 @@ final class SdfGiProcessor implements SceneProcessor {
             responsive = grid.origins.length * SdfGiGrid.COUNT;
         }
         boolean moved = grid.move(camera);
+        if (opts.isVoxelOcclusion() || state.getDebugMode() == 8) {
+            voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
+        }
         BufferObject buffer = moved ? scrollJobs : jobs;
         int required = (LIGHT_FLOATS + count * 4) * Float.BYTES;
         if (buffer.getDataSize() < required) {
@@ -265,7 +285,9 @@ final class SdfGiProcessor implements SceneProcessor {
 
     private void publish(boolean moved) {
         SDFGISettings opts = state.settings();
-        if (binding == null || moved || publishedMode != state.getDebugMode()
+        var visibility = opts.isVoxelOcclusion() && voxels != null ? voxels.atlas() : null;
+        if (binding == null || moved || visibility != publishedVisibility || publishedShadows != opts.isSdfShadows()
+                || publishedMode != state.getDebugMode()
                 || publishedGain != opts.getIntensity() || publishedBias != opts.getNormalBias()
                 || publishedHalf != opts.isHalfResolution()) {
             publishedMode = state.getDebugMode();
@@ -274,7 +296,10 @@ final class SdfGiProcessor implements SceneProcessor {
             publishedHalf = opts.isHalfResolution();
             binding = new SdfGiLighting((Texture2D) images[0].getTexture(), (Texture2D) images[1].getTexture(),
                     (Texture2D) images[2].getTexture(), grid.origins, opts.getBaseProbeSpacing(),
-                    publishedGain, publishedBias, publishedMode, publishedHalf);
+                    publishedGain, publishedBias, publishedMode == 8 ? 0 : publishedMode, publishedHalf);
+            publishedVisibility = visibility;
+            publishedShadows = opts.isSdfShadows();
+            binding.setSpatialFields(visibility, publishedShadows ? scene.active : null, scene.grids());
             view.setSdfGiLighting(binding);
         }
     }
@@ -284,6 +309,7 @@ final class SdfGiProcessor implements SceneProcessor {
             view.setSdfGiLighting(null);
         }
         binding = null;
+        publishedVisibility = null;
     }
 
     int lastCount() {
@@ -308,7 +334,9 @@ final class SdfGiProcessor implements SceneProcessor {
                 + " scheduled, " + scene.getInstanceCount() + " instances, " + scene.getResidentCardCount()
                 + " cards, " + scene.getMissingCardCount() + " missing, " + scene.getCandidateOverflowCount()
                 + " overflow, " + scene.getUpdatedVoxelCount() + " voxels, " + scene.getUploadedBytes()
-                + " B uploaded, " + lastCount + " probes/update"
+                + " B uploaded, " + lastCount + " probes/update, " + scene.sources()
+                + (publishedVisibility != null ? ", voxel visibility" : ", moments")
+                + (voxels == null || voxels.reason.isEmpty() ? "" : " fallback " + voxels.reason)
                 + (budget.lastMs < 0f ? "" : " GPU=" + budget.lastMs + " ms") + streaming;
     }
 
@@ -330,6 +358,10 @@ final class SdfGiProcessor implements SceneProcessor {
 
     void release() {
         unpublish();
+        if (voxels != null) {
+            voxels.close();
+            voxels = null;
+        }
         if (scene != null) {
             budget.release(manager.getRenderer());
             lastCount = 0;
@@ -375,10 +407,16 @@ final class SdfGiProcessor implements SceneProcessor {
 
     @Override
     public void postFrame(FrameBuffer out) {
+        if (state.getDebugMode() == 8 && voxels != null && binding != null) {
+            voxels.draw(view.getCamera(), state.settings().getBaseProbeSpacing());
+        }
     }
 
     @Override
     public void appendPostFramePasses(FrameGraph graph, ViewPort vp) {
+        if (state.getDebugMode() == 8) {
+            SceneProcessor.super.appendPostFramePasses(graph, vp);
+        }
     }
 
     @Override
