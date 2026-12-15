@@ -13,18 +13,18 @@ import static org.junit.Assert.*;
 
 public class SkyLightLifecycleTest {
     @Test
-    public void newSkyAndControlUseLowerIntensityWithoutChangingOtherLights() {
-        assertEquals(0.05f, SkyLight.DEFAULT_INTENSITY, 0f);
-        assertEquals(0.05f, new SkyLight().getIntensity(), 0f);
-        assertEquals(0.05f, new SkyLightControl().getLight().getIntensity(), 0f);
+    public void standaloneSkyAndControlUseUnitIntensity() {
+        assertEquals(1f, SkyLight.DEFAULT_INTENSITY, 0f);
+        assertEquals(1f, new SkyLight().getIntensity(), 0f);
+        assertEquals(1f, new SkyLightControl().getLight().getIntensity(), 0f);
         assertEquals(1f, new DirectionalLight().getIntensity(), 0f);
         assertEquals(1f, new LightProbe().getIntensity(), 0f);
     }
 
     @Test
     public void skyIntensityRoundTripPreservesNewAndHistoricalValues() throws IOException {
-        assertEquals(0.05f, roundTrip(new SkyLight()).getIntensity(), 0f);
-        for (float intensity : new float[]{0f, 0.7f, 2f, 1f}) {
+        assertEquals(1f, roundTrip(new SkyLight()).getIntensity(), 0f);
+        for (float intensity : new float[]{0f, 0.05f, 0.7f, 2f, 1f}) {
             SkyLight sky = new SkyLight();
             sky.setIntensity(intensity);
             // Unit intensity is omitted by Light.write, as in historical J3O files.

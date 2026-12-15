@@ -24,7 +24,7 @@ public class EnvironmentLightLifecycleTest {
     @Test
     public void newEnvironmentUsesExistingRendererTypeAndIndependentSources() {
         EnvironmentLight light = new EnvironmentLight();
-        assertEquals(0.05f, light.getIntensity(), 0f);
+        assertEquals(1f, light.getIntensity(), 0f);
         assertEquals(Light.Type.Sky, light.getType());
         assertEquals(EnvironmentLight.SourceMode.FollowSky, light.getSourceMode());
         assertNull(light.getEffectiveSource());
