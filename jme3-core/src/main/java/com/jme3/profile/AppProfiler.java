@@ -47,6 +47,41 @@ import com.jme3.renderer.queue.RenderQueue.Bucket;
 public interface AppProfiler {
 
     /**
+     * Whether this profiler displays non-timing measurements. The default is
+     * false so producers can skip collecting and formatting optional statistics.
+     *
+     * @return true if {@link #metric} samples are wanted
+     */
+    default boolean acceptsMetrics() {
+        return false;
+    }
+
+    /**
+     * Reports a current value on the render thread, between BeginFrame and
+     * EndFrame. This is not a timing boundary. DetailedProfiler keeps the last
+     * value per group and name in each frame. Report it again every frame while
+     * active. The default implementation ignores the sample.
+     * <pre>{@code
+     * // 第一步：在 simpleInitApp 中挂载详细面板，按 F6 切换显示。
+     * stateManager.attach(new DetailedProfilerState());
+     * // 第二步：每帧在 simpleRender(RenderManager rm) 中检查当前采集器。
+     * AppProfiler profiler = rm.getProfiler();
+     * if (profiler != null && profiler.acceptsMetrics()) {
+     *     // 第三步：按视口分组上报，停止上报后该指标自动消失。
+     *     profiler.metric("Scene/" + viewPort.getName(), "Objects",
+     *             rootNode.getQuantity(), "");
+     * }
+     * }</pre>
+     *
+     * @param group display group, including the viewport name if applicable
+     * @param name measurement name within the group
+     * @param value finite value in the given unit, with rates computed by the caller
+     * @param unit display suffix such as "%", "/s" or "MiB/s", or empty for counts
+     */
+    default void metric(String group, String name, double value, String unit) {
+    }
+
+    /**
      * Begins a nested render-thread scope. Existing profiler implementations may
      * ignore scopes. Calls must be balanced in finally, including failed passes.
      * DetailedProfiler includes scopes in its CPU/GPU timing tree.

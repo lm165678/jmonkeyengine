@@ -1,5 +1,6 @@
 package com.jme3.vt;
 
+import com.jme3.app.DetailedProfiler;
 import com.jme3.app.LegacyApplication;
 import com.jme3.app.state.ProjectAppStateProvider;
 import com.jme3.asset.DesktopAssetManager;
@@ -9,6 +10,7 @@ import com.jme3.export.binary.BinaryExporter;
 import com.jme3.material.Material;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.Caps;
+import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
@@ -22,7 +24,9 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.ServiceLoader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -97,6 +101,49 @@ class VirtualTextureAppStateTest {
     }
 
     @Test
+    void discoveryReportsOnlyActiveStepsAndRestoresTheStateLabel() {
+        var state = new VirtualTextureAppState(root);
+        app.getStateManager().attach(state);
+        try {
+            // Loading after attachment uses the coarse preview and finishes discovery on the first draw.
+            world.attachChild(load());
+            app.getStateManager().update(0.01f);
+            var manager = new RenderManager(app.getRenderer());
+            List<List<String>> steps = new ArrayList<>();
+            manager.setAppProfiler(new DetailedProfiler() {
+                @Override
+                public void appSubStep(String... names) {
+                    steps.add(List.of(names));
+                }
+            });
+
+            state.render(manager);
+            var session = state.getSession(app.getViewPort());
+            assertNotNull(session);
+            assertEquals(List.of(
+                    List.of("VirtualTextureAppState", "DiscoverModels"),
+                    List.of("VirtualTextureAppState", "FinishDiscovery"),
+                    List.of("VirtualTextureAppState")), steps);
+
+            steps.clear();
+            state.render(manager);
+            assertSame(session, state.getSession(app.getViewPort()));
+            assertTrue(steps.isEmpty());
+
+            manager.setAppProfiler(null);
+            world.detachAllChildren();
+            state.render(manager);
+            assertNull(state.getSession(app.getViewPort()));
+            world.attachChild(load());
+            state.render(manager);
+            assertNotNull(state.getSession(app.getViewPort()));
+            assertTrue(steps.isEmpty());
+        } finally {
+            app.getStateManager().cleanup();
+        }
+    }
+
+    @Test
     void hotEnableKeepsOrdinaryMaterialsAndAbandonsOldModels() throws Exception {
         Geometry first = load();
         Material original = first.getMaterial();
@@ -156,10 +203,14 @@ class VirtualTextureAppStateTest {
             app.configure();
             assertNull(app.getStateManager().getState(VirtualTextureAppState.class));
             assertEquals(256, width(load()));
-            Files.writeString(marker, "enabled=true\npoolSide=4\nuploadsPerFrame=2\n");
+            Files.writeString(marker, "enabled=true\npoolSide=4\nuploadsPerFrame=2\npoolSide.DXT5=3\n"
+                    + "budgetMiB=8\nautoGrow=true\nmaxPoolSide=7\nlodBias=0.5\n");
             app.configure();
             var state = app.getStateManager().getState(VirtualTextureAppState.class);
             assertNotNull(state);
+            var settings = ProjectPagePacks.settings(root);
+            assertEquals(VtPoolSettings.from(settings), state.getPoolSettings());
+            assertEquals(.5f, state.getLodBias());
             Geometry model = load();
             assertEquals(128, width(model));
             assertEquals(256, app.getAssetManager().loadTexture("wall.dds").getImage().getWidth());
@@ -170,7 +221,18 @@ class VirtualTextureAppStateTest {
             app.frame();
             assertEquals(1, app.getViewPort().getProcessors().size());
             assertTrue(state.getSession(app.getViewPort()).statistics().contains("assets=1 "));
+            assertTrue(state.getSession(app.getViewPort()).statistics().contains(" capacity=9 "));
+            assertThrows(IllegalStateException.class, () -> state.setPoolSide(5));
             state.setEnabled(false);
+            try (VirtualTextures preview = VirtualTextures.forProject(app.getAssetManager(), settings)) {
+                preview.discover(model, new TextureCatalog(root));
+                assertTrue(preview.statistics().contains(" capacity=9 "));
+            }
+            state.setPoolSide(5).setBudgetMiB(12).setUploadsPerFrame(3);
+            assertEquals(3, state.getPoolSettings().sideFor(Image.Format.DXT5));
+            assertTrue(state.getPoolSettings().autoGrow);
+            assertEquals(12, state.getPoolSettings().budgetMiB);
+            assertEquals(3, state.getPoolSettings().uploadsPerFrame);
             assertEquals(256, width(model));
             assertEquals(256, width(load()));
             assertTrue(app.getViewPort().getProcessors().isEmpty());

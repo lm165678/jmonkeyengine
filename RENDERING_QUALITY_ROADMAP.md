@@ -629,6 +629,10 @@ GPU synthetic four-path switching/motion/disocclusion/alpha/GUI and static-edge 
   - 验收时用两个材质分别引用 `Textures/Wall/brick.png` 和已映射的 `Textures/Wall/dds/brick.png.dds`。只对 DDS 生成一次 VT，验证两者命中相同页包，关闭 VT 后都使用 DDS，全程无需重存材质。
 - [ ] 单独评估 LightProbe 烘焙。确定离屏捕获如何预取所需纹理页、等待驻留或选择明确的低分辨率回退；检查六面捕获的清晰度与一致性、反复烘焙的稳定性和显存成本。
 - [ ] 先用现有 VT 样例验证迁移，再用大场景验证流送峰值、缺页和 LightProbe 烘焙。与现有表面卡片流送待办协调资源预算。
+- [ ] **让 VT Pages 网格和数字避开 Bloom 等后处理（2026-12-15，待优化）**。在 SDK 打开 `Scenes/TestScene8.j3o`，使用 Forward / OpenGL，开启 Bloom 并切换到 `View → VT Pages`。当前 `VT/PageOverlay` 在首个后处理滤镜之前写入场景颜色，亮线和数字会产生明显光晕。
+  - 保留场景原有的 Bloom、自动曝光、TAA 和色调映射。考虑在场景深度仍可用时，按原始渲染分辨率读取并清空页面标记，将通过深度测试的标记写入独立蒙版。后处理完成后，按最终视口尺寸合成调试图层，避免透墙和缩放错位。
+  - 评估在 FrameGraph 中增加通用的后处理后 `DebugOverlay` 阶段，保留现有 `deferSceneOverlay` 的执行顺序。没有启用后处理时可沿用现有直绘路径。
+  - 验收时对比 Bloom 开关和相机移动前后的画面。场景光效应正常变化，网格与数字应清晰、无泛光或拖影，遮挡和超分辨率下的位置应正确。切回 Lit 后无残留标记或额外调试绘制，场景和项目设置保持不变。
 
 ## 待办：Virtual Shadow Maps（VSM）（2026-11-22）
 

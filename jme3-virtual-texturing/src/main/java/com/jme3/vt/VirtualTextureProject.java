@@ -43,11 +43,8 @@ public final class VirtualTextureProject implements ProjectAppStateProvider {
                 settings.load(reader);
             }
             if (Boolean.parseBoolean(settings.getProperty(ProjectPagePacks.ENABLED, "false").trim())) {
-                int side = Integer.parseInt(settings.getProperty("poolSide", "32").trim());
-                int uploads = Integer.parseInt(settings.getProperty("uploadsPerFrame", "8").trim());
-                int memory = Integer.parseInt(settings.getProperty("budgetMiB", "256").trim());
                 boolean compute = Boolean.parseBoolean(settings.getProperty("compute", "true").trim());
-                VirtualTextureAppState state = new VirtualTextureAppState(null, side, uploads, compute, memory);
+                VirtualTextureAppState state = new VirtualTextureAppState(null, VtPoolSettings.from(settings), compute);
                 state.setSparseHits(Boolean.parseBoolean(settings.getProperty("sparseHits", "false").strip()));
                 app.getStateManager().attach(state);
             }

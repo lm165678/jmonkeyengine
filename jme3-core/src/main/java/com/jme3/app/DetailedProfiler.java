@@ -51,6 +51,7 @@ public class DetailedProfiler implements AppProfiler {
     private static final int MAX_FRAMES = 100;
     private Map<String, StatLine> data;
     private Map<String, StatLine> pool;
+    private final Map<String, Map<String, Metric>> metrics = new LinkedHashMap<>();
     private long startFrame;
     private static int currentFrame = 0;
     private String prevPath = null;
@@ -83,6 +84,7 @@ public class DetailedProfiler implements AppProfiler {
 
         if (step == AppStep.BeginFrame) {
             startFrame = System.nanoTime();
+            metrics.clear();
             curVpPath = null;
             curSpPath = "";
             lastVpStep = null;
@@ -147,6 +149,34 @@ public class DetailedProfiler implements AppProfiler {
     }
     
     
+    @Override
+    public boolean acceptsMetrics() {
+        return true;
+    }
+
+    @Override
+    public void metric(String group, String name, double value, String unit) {
+        if (data != null && !frameEnded && Double.isFinite(value)) {
+            metrics.computeIfAbsent(group, key -> new LinkedHashMap<>())
+                    .put(name, new Metric(value, unit));
+        }
+    }
+
+    // Frame-local samples never enter the timer pool or start GPU queries.
+    Map<String, Map<String, Metric>> getMetrics() {
+        return metrics;
+    }
+
+    static final class Metric {
+        final double value;
+        final String unit;
+
+        Metric(double value, String unit) {
+            this.value = value;
+            this.unit = unit;
+        }
+    }
+
     @Override
     public void appSubStep(String... additionalInfo) {
         if (data != null) {

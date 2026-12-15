@@ -64,6 +64,7 @@ public class AnimComposer extends AbstractControl {
     private boolean checkedRootMotion;
     private CharacterRig rig;
     private transient RigSolver solver;
+    private transient FootGroundQuery footGroundQuery;
     private transient Map<String, Spatial> rigBindings = new HashMap<>();
     private transient long rigRevision;
 
@@ -516,6 +517,25 @@ public class AnimComposer extends AbstractControl {
         }
     }
 
+    /**
+     * Bind a physics query on the application thread, between physics steps.
+     * AUTO falls back to scene meshes on a miss. PHYSICS releases the foot if
+     * there is no hit. Clones and saved assets do not retain the live world.
+     * Unbinding restores lookup of an inherited {@link FootGroundQuery} control.
+     * <pre>
+     * // 第一步：加载角色后找到实际的 AnimComposer，在物理步之间绑定查询器。
+     * // 以下示例使用可选的 jme3-jbullet 模块。
+     * composer.setFootGroundQuery(new BulletFootGroundQuery(physicsSpace));
+     * // 第二步：在 SDK 选择 Physics 或 Auto，播放动画时每只落地脚自动检测。
+     * // 第三步：卸载物理世界前解绑，恢复父级查询器或 Auto 场景检测。
+     * composer.setFootGroundQuery(null);
+     * </pre>
+     * @param query runtime adapter, or null to unbind
+     */
+    public void setFootGroundQuery(FootGroundQuery query) {
+        footGroundQuery = query;
+    }
+
     @Override
     public void setSpatial(Spatial owner) {
         if (owner == null) {
@@ -524,6 +544,7 @@ public class AnimComposer extends AbstractControl {
                 solver = null;
             }
             rigBindings.clear();
+            footGroundQuery = null;
         }
         super.setSpatial(owner);
     }
@@ -552,7 +573,7 @@ public class AnimComposer extends AbstractControl {
             }
             Action action = getCurrentAction();
             solver.solve(tpf, action instanceof AnimationGraphPlayer ? (AnimationGraphPlayer) action : null,
-                    rigBindings);
+                    rigBindings, footGroundQuery);
         }
     }
 
@@ -663,6 +684,7 @@ public class AnimComposer extends AbstractControl {
         super.cloneFields(cloner, original);
         checkedRootMotion = false;
         rigBindings = new HashMap<>();
+        footGroundQuery = null;
         if (solver != null) {
             solver.restoreClone(cloner);
             solver = null;

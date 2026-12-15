@@ -68,8 +68,26 @@ public final class ProjectPagePacks {
         return PagePack.build(source, pageSize(settings(root)));
     }
 
-    /** Publish the new settings last. Return the number of regenerated DDS and lightmap packs. */
+    /** Update conversion settings while keeping the project's current physical pool configuration. */
     public static synchronized int apply(Path assets, boolean enabled, int pageSize, float bias) throws IOException {
+        return apply(assets, enabled, pageSize, bias, null);
+    }
+
+    /**
+     * Publish the settings after all staged pages are ready. Changes to pool
+     * limits alone leave the page packs untouched. See {@link VtPoolSettings}
+     * for a worker-thread example and how to restore previous settings.
+     *
+     * @param assets project asset root
+     * @param enabled whether to enable VT on game startup
+     * @param pageSize interior tile size in pixels, 64, 128 or 256
+     * @param bias level-of-detail bias, -8 to 8
+     * @param pools replacement pool settings, or null to keep all existing pool keys
+     * @return the number of regenerated DDS and lightmap packs
+     * @throws IOException if the configuration or a pack could not be read or published
+     */
+    public static synchronized int apply(Path assets, boolean enabled, int pageSize, float bias, VtPoolSettings pools)
+            throws IOException {
         PageLayout.checkSize(pageSize);
         VirtualTextures.checkLodBias(bias);
         Path root = assets.toRealPath();
@@ -78,6 +96,9 @@ public final class ProjectPagePacks {
         values.setProperty(ENABLED, Boolean.toString(enabled));
         values.setProperty(PAGE_SIZE, Integer.toString(pageSize));
         values.setProperty(LOD_BIAS, Float.toString(bias));
+        if (pools != null) {
+            pools.writeTo(values);
+        }
         Path marker = root.resolve(MARKER);
         Files.createDirectories(marker.getParent());
         if (!marker.getParent().toRealPath().equals(marker.getParent())) {
