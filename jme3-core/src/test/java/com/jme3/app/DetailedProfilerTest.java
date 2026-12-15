@@ -93,8 +93,9 @@ public class DetailedProfilerTest {
         }
         state.update(1.1f);
         state.postRender();
-        state.getUiNode().updateLogicalState(0);
-        state.getUiNode().updateGeometricState();
+        // Propagate material overrides from the GUI root before laying out the attached UI.
+        app.getGuiNode().updateLogicalState(0);
+        app.getGuiNode().updateGeometricState();
         BitmapText name = findText(state, "Upload".repeat(20));
         BitmapText reading = findText(state, "1234.50 MiB/s");
         assertEquals(1, name.getLineCount());
