@@ -1,6 +1,7 @@
 package com.jme3.anim;
 
 import com.jme3.anim.CharacterRig.Constraint;
+import com.jme3.anim.CharacterRig.GroundMode;
 import com.jme3.anim.CharacterRig.Kind;
 import com.jme3.anim.CharacterRig.Space;
 import com.jme3.anim.graph.AnimationGraph;
@@ -11,10 +12,16 @@ import com.jme3.asset.plugins.FileLocator;
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.export.binary.BinaryImporter;
 import com.jme3.math.Quaternion;
+import com.jme3.math.Ray;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
 import com.jme3.scene.AssetLinkNode;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.control.AbstractControl;
+import com.jme3.scene.shape.Box;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.util.List;
@@ -320,6 +327,100 @@ class CharacterRigTest {
         near(new Vector3f(2, 0, 0), tip(copy));
     }
 
+    private void standingLeg(GroundMode mode) {
+        base.setLocalTranslation(new Vector3f(0, 2.08f, 0));
+        mid.setLocalTranslation(new Vector3f(0, -1, 0));
+        tip.setLocalTranslation(new Vector3f(0, -1, 0));
+        c.space = Space.GROUND;
+        c.groundMode = mode;
+        c.pelvisDrop = 0.3f;
+        c.rotationWeight = 1;
+    }
+
+    @Test
+    void autoIgnoresSelfFindsNestedMeshesAndReleasesAfterUnload() throws Exception {
+        standingLeg(GroundMode.AUTO);
+        actor.attachChild(new Geometry("boots", new Box(1, .35f, 1)));
+        rig.validate(actor, List.of());
+        composer.setRig(rig);
+        Node scene = new Node("world");
+        Node wrapper = new Node("characters");
+        scene.attachChild(wrapper);
+        wrapper.attachChild(actor);
+        Node region = new Node("streamed");
+        Geometry step = new Geometry("step", new Box(1, .1f, 1));
+        step.setLocalTranslation(0, .1f, 0);
+        region.attachChild(step);
+        scene.updateLogicalState(.01f);
+        near(new Vector3f(0, .08f, 0), tip(actor));
+        scene.attachChild(region);
+        scene.updateLogicalState(.01f);
+        near(new Vector3f(0, .28f, 0), tip(actor));
+        region.removeFromParent();
+        scene.updateLogicalState(.01f);
+        near(new Vector3f(0, .08f, 0), tip(actor));
+        assertNull(composer.getRigIssue());
+
+        for (GroundMode mode : GroundMode.values()) {
+            c.groundMode = mode;
+            c.source = "../step";
+            c.referenceScale = 2;
+            c.groundReferenceY = -.2f;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            new BinaryExporter().save(rig, bytes);
+            CharacterRig restored = (CharacterRig) new BinaryImporter().load(bytes.toByteArray());
+            Constraint copy = restored.constraints.get(0);
+            assertEquals(mode, copy.groundMode);
+            assertEquals("../step", copy.source);
+            assertEquals(2, copy.referenceScale);
+            assertEquals(-.2f, copy.groundReferenceY);
+        }
+    }
+
+    private static final class WorldQuery extends AbstractControl implements FootGroundQuery {
+        @Override
+        public boolean cast(Spatial owner, Ray ray, Vector3f point, Vector3f normal) {
+            point.set(ray.getOrigin()).setY(.1f);
+            normal.set(Vector3f.UNIT_Y);
+            return true;
+        }
+
+        @Override
+        protected void controlUpdate(float tpf) {
+        }
+
+        @Override
+        protected void controlRender(RenderManager manager, ViewPort view) {
+        }
+    }
+
+    @Test
+    void physicsQueryFollowsWorldAndExplicitBindingTakesPriority() {
+        standingLeg(GroundMode.AUTO);
+        Node scene = new Node("world");
+        scene.attachChild(actor);
+        scene.attachChild(new Geometry("ground", new Box(1, .2f, 1)));
+        WorldQuery query = new WorldQuery();
+        scene.addControl(query);
+        composer.setRig(rig);
+        scene.updateLogicalState(.01f);
+        near(new Vector3f(0, .18f, 0), tip(actor));
+        composer.setFootGroundQuery((owner, ray, point, normal) -> false);
+        scene.updateLogicalState(.01f);
+        near(new Vector3f(0, .28f, 0), tip(actor));
+        c.groundMode = GroundMode.PHYSICS;
+        composer.setRig(rig);
+        scene.updateLogicalState(.01f);
+        near(new Vector3f(0, .08f, 0), tip(actor));
+        composer.setFootGroundQuery(null);
+        scene.updateLogicalState(.01f);
+        near(new Vector3f(0, .18f, 0), tip(actor));
+        scene.removeControl(query);
+        scene.updateLogicalState(.01f);
+        near(new Vector3f(0, .08f, 0), tip(actor));
+        assertTrue(composer.getRigIssue().contains("setFootGroundQuery"));
+    }
+
     @Test
     void groundProbeLocksFootLowersPelvisAndReleasesOnLift() {
         Node scene = new Node("scene");
@@ -327,14 +428,10 @@ class CharacterRigTest {
         var floor = new com.jme3.scene.Geometry("floor", new com.jme3.scene.shape.Box(4, 0.1f, 4));
         floor.setLocalTranslation(0, -0.3f, 0);
         scene.attachChild(floor);
-        base.setLocalTranslation(new Vector3f(0, 2.08f, 0));
-        mid.setLocalTranslation(new Vector3f(0, -1, 0));
-        tip.setLocalTranslation(new Vector3f(0, -1, 0));
-        c.space = Space.GROUND;
+        assertEquals(GroundMode.CUSTOM_NODE, c.groundMode);
+        standingLeg(GroundMode.CUSTOM_NODE);
         c.source = "../floor";
         c.lockRadius = 0.2f;
-        c.pelvisDrop = 0.3f;
-        c.rotationWeight = 1;
         rig.validate(actor, List.of());
         composer.setRig(rig);
         scene.updateLogicalState(0.01f);

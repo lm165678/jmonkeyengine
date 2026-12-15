@@ -1,8 +1,10 @@
 package com.jme3.vt;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.profile.AppProfiler;
 import com.jme3.renderer.BufferReadback;
 import com.jme3.renderer.Caps;
+import com.jme3.renderer.Limits;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.Renderer;
 import com.jme3.texture.Image;
@@ -36,7 +38,12 @@ final class PageCache {
         private final ArrayDeque<Slot> empty = new ArrayDeque<>();
         private Slot oldest;
         private Slot newest;
-        final int side;
+        final PageLayout layout;
+        int side;
+        final int maxSide;
+        long lastPressure = -1;
+        long retryFrame;
+        int pressure;
         int roots;
         int locked;
         int outstanding;
@@ -58,17 +65,68 @@ final class PageCache {
             return outstanding < admissionLimit;
         }
 
-        Pool(PageLayout layout, ColorSpace space, int side) {
+        Pool(PageLayout layout, ColorSpace space, int side, int maxSide) {
             this.side = side;
+            this.maxSide = maxSide;
+            this.layout = layout;
             this.space = space;
-            for (int i = 0; i < side * side; i++) {
-                empty.addLast(new Slot(this, i));
-            }
+            addSlots(0, side);
             int size = side * layout.stride;
             texture = new AtlasTexture(new Image(layout.format, size, size,
                     BufferUtils.createByteBuffer(Math.multiplyExact(layout.bytes, side * side)), space));
             texture.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
             texture.setMagFilter(Texture.MagFilter.Bilinear);
+        }
+
+        private void addSlots(int previous, int next) {
+            for (int y = 0; y < next; y++) {
+                for (int x = y < previous ? previous : 0; x < next; x++) {
+                    empty.addLast(new Slot(this, x, y));
+                }
+            }
+            admissionFrame = -1;
+        }
+
+        // Count distinct pressure frames, not the number of pixels in a single
+        // feedback packet. A gap longer than one protection window resets it.
+        void miss(long frame) {
+            if (frame < retryFrame || frame == lastPressure || !empty.isEmpty()) {
+                return;
+            }
+            pressure = frame - lastPressure > PROTECTED_FRAMES ? 1 : pressure + 1;
+            lastPressure = frame;
+        }
+
+        // Keep the existing image's staging storage current only while growth is
+        // possible. Compressed atlases are addressed in rows of blocks.
+        void remember(ByteBuffer tile, Slot slot) {
+            int rows = layout.stride / layout.block;
+            int bytes = layout.bytes / rows;
+            copyRows(tile, texture.getImage().getData(0), (slot.y * rows * side + slot.x) * bytes,
+                    rows, bytes, side * bytes);
+        }
+
+        private static void copyRows(ByteBuffer source, ByteBuffer target, int offset,
+                int rows, int width, int pitch) {
+            ByteBuffer src = source.duplicate().clear();
+            ByteBuffer dst = target.duplicate().clear();
+            for (int y = 0; y < rows; y++) {
+                src.limit((y + 1) * width);
+                dst.position(offset + y * pitch);
+                dst.put(src);
+            }
+        }
+
+        void grow(Renderer renderer, int next) {
+            int rows = layout.stride / layout.block;
+            int bytes = layout.bytes / rows;
+            int size = next * layout.stride;
+            ByteBuffer data = BufferUtils.createByteBuffer(layout.bytes * next * next);
+            copyRows(texture.getImage().getData(0), data, 0, side * rows, side * bytes, next * bytes);
+            texture.replaceStorage(renderer, new Image(layout.format, size, size, data, space));
+            // Preserve all mapped X/Y pairs, including pinned roots and locks.
+            addSlots(side, next);
+            side = next;
         }
 
         // Only evictable pages are linked. A saturated pool must not scan
@@ -115,16 +173,18 @@ final class PageCache {
 
     private static final class Slot {
         final Pool pool;
-        final int index;
+        final int x;
+        final int y;
         Slot prev;
         Slot next;
         int page = -1;
         long used;
         boolean pinned;
 
-        Slot(Pool pool, int index) {
+        Slot(Pool pool, int x, int y) {
             this.pool = pool;
-            this.index = index;
+            this.x = x;
+            this.y = y;
         }
     }
 
@@ -161,7 +221,16 @@ final class PageCache {
         }
     }
 
-    private final int side;
+    private final VtPoolSettings settings;
+    private int slots;
+    private int slotLimit = Integer.MAX_VALUE;
+    int growths;
+    private long sampleTime = Long.MIN_VALUE;
+    private long sampleBytes;
+    private long sampleRequests;
+    private long sampleMisses;
+    private double missRate;
+    private double uploadRate;
     private final int budget;
     private final Map<String, Pool> pools = new HashMap<>();
     private final List<AtlasBudget.Reservation> reservations = new java.util.ArrayList<>();
@@ -211,11 +280,12 @@ final class PageCache {
     PageTable table;
 
     PageCache(int side, int budget) {
-        if (side < 2 || side > 64 || budget < 1 || budget > 128) {
-            throw new IllegalArgumentException("Invalid VT pool or upload budget");
-        }
-        this.side = side;
-        this.budget = budget;
+        this(new VtPoolSettings(side, 256, budget, false, 64, Map.of()));
+    }
+
+    PageCache(VtPoolSettings settings) {
+        this.settings = settings;
+        this.budget = settings.uploadsPerFrame;
     }
 
     Asset register(PageSource source, ColorSpace space) {
@@ -224,15 +294,17 @@ final class PageCache {
         }
         PageLayout layout = source.layout();
         String key = layout.format + "/" + space + "/" + layout.pageSize;
+        int side = settings.sideFor(layout.format);
         long size = (long) layout.bytes * side * side;
-        if (pages + layout.count > (1 << 24) || !pools.containsKey(key) && allocated + size > (256L << 20)) {
+        if (pages + layout.count > (1 << 24) || !pools.containsKey(key)
+                && (size > Integer.MAX_VALUE || allocated + size > ((long) settings.budgetMiB << 20))) {
             throw new IllegalStateException("Exceeded VT page or memory budget");
         }
         Pool pool = pools.computeIfAbsent(key, k -> {
             AtlasBudget.Reservation reservation = sharedBudget == null ? null : sharedBudget.reserve(size);
             Pool result;
             try {
-                result = new Pool(layout, space, side);
+                result = new Pool(layout, space, side, settings.autoGrow ? settings.maxPoolSide : side);
             } catch (RuntimeException | Error failure) {
                 if (reservation != null) {
                     reservation.close();
@@ -243,12 +315,14 @@ final class PageCache {
                 reservations.add(reservation);
             }
             allocated += size;
+            slots += side * side;
             return result;
         });
-        if (pool.roots >= side * side - 1) {
+        Asset asset = new Asset(source, pool, pages);
+        if (asset.root >= 0 && pool.roots >= pool.side * pool.side - 1
+                && !grow(pool, null, pool.side + 1)) {
             throw new IllegalStateException("VT pool too small for pinned pages");
         }
-        Asset asset = new Asset(source, pool, pages);
         if (asset.root < 0) {
             roots++;
         } else {
@@ -307,7 +381,16 @@ final class PageCache {
 
     void prepareTable() {
         if (pages > 0) {
-            table = new PageTable(pages, side * side * pools.size());
+            int maxRows = 16384 - ((pages + 65535) >> 16);
+            if (pages > 262144 && ((pages + 255) >> 8) > maxRows) {
+                slotLimit = maxRows;
+                if (slots > slotLimit) {
+                    throw new IllegalArgumentException("VT table exceeds capacity");
+                }
+            }
+            int capacity = settings.autoGrow ? Math.min(slotLimit,
+                    settings.maxPoolSide * settings.maxPoolSide * pools.size()) : slots;
+            table = new PageTable(pages, capacity);
         }
     }
 
@@ -331,7 +414,69 @@ final class PageCache {
     }
 
     int capacity() {
-        return side * side * pools.size();
+        return slots;
+    }
+
+    // Reserve just the delta. The old GPU store is retired before the new one
+    // is submitted. Other viewports may be preparing pools on worker threads.
+    private boolean grow(Pool pool, Renderer renderer, int target) {
+        if (pool.side >= pool.maxSide) {
+            return false;
+        }
+        int textureLimit = renderer == null ? 16384 : renderer.getLimits().getOrDefault(Limits.TextureSize, 16384);
+        int next = Math.min(Math.min(target, pool.maxSide), textureLimit / pool.layout.stride);
+        long available = ((long) settings.budgetMiB << 20) - allocated;
+        if (sharedBudget != null) {
+            available = Math.min(available, sharedBudget.remaining());
+        }
+        int previous = pool.side * pool.side;
+        while (next > pool.side) {
+            int extra = next * next - previous;
+            long delta = (long) extra * pool.layout.bytes;
+            if (extra > slotLimit - slots || delta > available
+                    || (long) next * next * pool.layout.bytes > Integer.MAX_VALUE) {
+                next--;
+                continue;
+            }
+            AtlasBudget.Reservation reservation = null;
+            if (sharedBudget != null) {
+                try {
+                    reservation = sharedBudget.reserve(delta);
+                } catch (IllegalStateException exhausted) {
+                    return false;
+                }
+            }
+            try {
+                pool.grow(renderer, next);
+            } catch (RuntimeException | Error failure) {
+                if (reservation != null) {
+                    reservation.close();
+                }
+                throw failure;
+            }
+            if (reservation != null) {
+                reservations.add(reservation);
+            }
+            allocated += delta;
+            slots += extra;
+            growths++;
+            return true;
+        }
+        return false;
+    }
+
+    private void growUnderPressure(Renderer renderer, AppProfiler profiler) {
+        for (Pool pool : pools.values()) {
+            if (pool.pressure < 3 || !pool.empty.isEmpty() || frame - pool.lastPressure > Pool.PROTECTED_FRAMES) {
+                continue;
+            }
+            pool.pressure = 0;
+            pool.retryFrame = frame + 30;
+            VirtualTextures.preFrameStep(profiler, "GrowPool");
+            if (grow(pool, renderer, pool.side + Math.max(1, pool.side / 2))) {
+                break;
+            }
+        }
     }
 
     void pin(Set<Integer> pages) {
@@ -340,7 +485,7 @@ final class PageCache {
             Asset asset = assets.floorEntry(id).getValue();
             if (id != asset.root && !locked.containsKey(id)) {
                 int count = required.merge(asset.pool, 1, Integer::sum);
-                if (asset.pool.roots + asset.pool.locked + count > side * side) {
+                if (asset.pool.roots + asset.pool.locked + count > asset.pool.side * asset.pool.side) {
                     throw new VirtualTextures.CapacityExceeded();
                 }
             }
@@ -440,6 +585,10 @@ final class PageCache {
             return;
         }
         boolean priority = id == asset.root || (!locked.isEmpty() && locked.containsKey(id));
+        if (asset.pool.side < asset.pool.maxSide && repeated && !priority
+                && !pending.containsKey(id) && !failed.contains(id)) {
+            asset.pool.miss(frame);
+        }
         Slot victim = asset.pool.victim(frame, priority);
         if (victim == null || (!priority && !asset.pool.canSchedule(frame, budget * 3))) {
             return;
@@ -515,10 +664,21 @@ final class PageCache {
         return assets.values().stream().allMatch(asset -> asset.layout.supported(caps));
     }
 
+    boolean fitsDevice(Renderer renderer) {
+        int limit = renderer.getLimits().getOrDefault(Limits.TextureSize, 16384);
+        for (Pool pool : pools.values()) {
+            if (pool.texture.getImage().getWidth() > limit) {
+                LOG.warning("VT pool exceeds device texture size " + limit + ". Reduce poolSide or pageSize.");
+                return false;
+            }
+        }
+        return true;
+    }
+
     void trackTerrain(PageSource source, float extent, int budget) {
         for (Asset asset : assets.values()) {
             if (asset.source == source) {
-                if (asset.root < 0 || budget > side * side / 2) {
+                if (asset.root < 0 || budget > asset.pool.side * asset.pool.side / 2) {
                     throw new IllegalArgumentException("Expected full mip coverage and at most half the physical pool");
                 }
                 asset.terrain = new TerrainFocus(asset.layout, extent, budget);
@@ -578,9 +738,14 @@ final class PageCache {
         }
     }
 
-    void update(RenderManager manager, AssetManager loader, Feedback feedback, com.jme3.math.Vector3f eye) {
+    void update(RenderManager manager, AssetManager loader, Feedback feedback, com.jme3.math.Vector3f eye,
+            AppProfiler profiler) {
         Renderer renderer = manager.getRenderer();
         frame++;
+        if (settings.autoGrow) {
+            growUnderPressure(renderer, profiler);
+        }
+        VirtualTextures.preFrameStep(profiler, "PageRequests");
         if (!ready()) {
             for (Asset asset : assets.values()) {
                 if (asset.root >= 0) {
@@ -597,12 +762,17 @@ final class PageCache {
             asset.terrain.select(eye);
             asset.terrain.request(asset.base, this::request);
         }
+        VirtualTextures.preFrameStep(profiler, "CollectFeedback");
         feedback.collect(feedbackRequest);
+        VirtualTextures.preFrameStep(profiler, "SchedulePages");
         for (int i = 0; i < candidateCount && !scratch.isEmpty(); i++) {
             int value = candidateIds[i];
             schedule(value < 0 ? ~value : value, candidates[i], value < 0);
         }
         candidateCount = 0;
+        if (profiler != null && !encoding.isEmpty()) {
+            VirtualTextures.preFrameStep(profiler, "ResolveReadbacks");
+        }
         while (!encoding.isEmpty() && encoding.peek().transfer.isReady()) {
             Job job = encoding.remove();
             try (BufferReadback transfer = job.transfer) {
@@ -613,6 +783,9 @@ final class PageCache {
             }
         }
         int remaining = budget;
+        if (profiler != null && !draws.isEmpty()) {
+            VirtualTextures.preFrameStep(profiler, "RenderPages");
+        }
         for (int i = 0; i < Math.min(2, budget) && !draws.isEmpty(); i++) {
             Job job = draws.remove();
             Pool pool = job.asset.pool;
@@ -624,8 +797,10 @@ final class PageCache {
                 continue;
             }
             RuntimePages source = (RuntimePages) job.asset.source;
-            job.transfer = source.render(manager, loader, job.id - job.asset.base, pool.texture,
-                    (slot.index % pool.side) * job.asset.layout.stride, (slot.index / pool.side) * job.asset.layout.stride);
+            // A direct GPU write would leave no copy for a future atlas resize.
+            job.transfer = source.render(manager, loader, job.id - job.asset.base,
+                    pool.side < pool.maxSide ? null : pool.texture,
+                    slot.x * job.asset.layout.stride, slot.y * job.asset.layout.stride);
             if (job.transfer == null) {
                 publish(job, slot);
                 pending.remove(job.id);
@@ -638,6 +813,7 @@ final class PageCache {
                 snapshots++;
             }
         }
+        VirtualTextures.preFrameStep(profiler, "UploadPages");
         for (int i = 0; i < remaining; i++) {
             Job job = ready.poll();
             if (job == null) {
@@ -655,6 +831,7 @@ final class PageCache {
             }
             scratch.add(job.buffer);
         }
+        VirtualTextures.preFrameStep(profiler, "PublishPageTable");
         table.publish(renderer);
     }
 
@@ -667,11 +844,12 @@ final class PageCache {
             noUploadSlot++;
             return;
         }
-        int x = slot.index % pool.side;
-        int y = slot.index / pool.side;
         int edge = asset.layout.stride;
         Image tile = new Image(asset.layout.format, edge, edge, job.buffer, pool.space);
-        renderer.modifyTexture(pool.texture, tile, x * edge, y * edge, 0, 0, edge, edge);
+        renderer.modifyTexture(pool.texture, tile, slot.x * edge, slot.y * edge, 0, 0, edge, edge);
+        if (pool.side < pool.maxSide) {
+            pool.remember(job.buffer, slot);
+        }
         publish(job, slot);
     }
 
@@ -679,8 +857,6 @@ final class PageCache {
         Asset asset = job.asset;
         Pool pool = asset.pool;
         boolean keep = locked.containsKey(job.id);
-        int x = slot.index % pool.side;
-        int y = slot.index / pool.side;
         if (slot.page >= 0) {
             pool.unlink(slot);
             evictions++;
@@ -704,7 +880,7 @@ final class PageCache {
             directory[job.id] = slot;
         }
         resident.put(job.id, slot);
-        table.map(job.id, x, y);
+        table.map(job.id, slot.x, slot.y);
         uploaded++;
         transferred += asset.layout.bytes;
     }
@@ -713,9 +889,43 @@ final class PageCache {
         return failed.size();
     }
 
+    void resetMetrics() {
+        sampleTime = Long.MIN_VALUE;
+        missRate = 0;
+        uploadRate = 0;
+    }
+
+    // Missing pages can recur until publication. These are cache requests
+    // (including prefetch), not an estimate of the fraction of screen pixels.
+    void reportMetrics(AppProfiler profiler, String group, long now) {
+        if (sampleTime == Long.MIN_VALUE || now - sampleTime >= 500_000_000L) {
+            if (sampleTime != Long.MIN_VALUE) {
+                long demand = requests - sampleRequests;
+                missRate = demand == 0 ? 0 : 100.0 * (misses - sampleMisses) / demand;
+                uploadRate = (transferred - sampleBytes) * (1.0e9 / (1 << 20)) / (now - sampleTime);
+            }
+            sampleTime = now;
+            sampleBytes = transferred;
+            sampleRequests = requests;
+            sampleMisses = misses;
+        }
+        profiler.metric(group, "Pool occupancy", slots == 0 ? 0 : 100.0 * resident.size() / slots, "%");
+        profiler.metric(group, "Pool memory", allocated / (double) (1 << 20), "MiB");
+        if (pools.size() > 1) {
+            for (Map.Entry<String, Pool> entry : pools.entrySet()) {
+                Pool pool = entry.getValue();
+                int count = pool.side * pool.side;
+                profiler.metric(group, entry.getKey(), 100.0 * (count - pool.empty.size()) / count, "%");
+            }
+        }
+        profiler.metric(group, "Miss rate", missRate, "%");
+        profiler.metric(group, "Evictions", evictions, "");
+        profiler.metric(group, "Page uploads", uploadRate, "MiB/s");
+    }
+
     String stats() {
         return "assets=" + assets.size() + " stacks=" + stacks.size() + " resident=" + resident.size()
-                + " pending=" + pending.size()
+                + " capacity=" + capacity() + " growths=" + growths + " pending=" + pending.size()
                 + " failed=" + failed.size()
                 + " locked=" + locked.size()
                 + " uploaded=" + uploaded + " bytes=" + transferred + " poolBytes=" + allocated

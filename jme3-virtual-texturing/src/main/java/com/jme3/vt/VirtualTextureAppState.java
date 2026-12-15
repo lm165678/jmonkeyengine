@@ -6,6 +6,7 @@ import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetKey;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.post.WorldSettings;
+import com.jme3.profile.AppProfiler;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
@@ -28,7 +29,8 @@ import java.util.logging.Logger;
  * reads VT/project.properties on the project class path before simpleInitApp.
  * With enabled=true, it installs one state unless the application supplied
  * its own. Defaults are enabled=false, poolSide=32, uploadsPerFrame=8,
- * compute=true, sparseHits=false, pageSize=128, lodBias=0 and budgetMiB=256.
+ * compute=true, sparseHits=false, pageSize=128, lodBias=0, budgetMiB=256,
+ * autoGrow=false and maxPoolSide=64. Format overrides use poolSide.&lt;format&gt;.
  * The pack header determines each disk page layout. Project pageSize also
  * determines runtime terrain page dimensions. Change it with ProjectPagePacks.
  * Set overrides before discovery or while disabled on the render thread. The budget counts physical atlas payload
@@ -70,11 +72,11 @@ import java.util.logging.Logger;
 public final class VirtualTextureAppState extends AbstractAppState {
     private static final Logger LOG = Logger.getLogger(VirtualTextureAppState.class.getName());
     private final Path directory;
-    private int side;
-    private int uploads;
+    private VtPoolSettings pools;
     private boolean compute;
     private boolean sparseHits;
     private boolean sceneOnly;
+    private boolean readSceneSettings;
 
     private int pageSize = PageLayout.TILE;
     private Float overrideBias;
@@ -122,6 +124,7 @@ public final class VirtualTextureAppState extends AbstractAppState {
     static VirtualTextureAppState forScene() {
         VirtualTextureAppState state = new VirtualTextureAppState();
         state.sceneOnly = true;
+        state.readSceneSettings = true;
         return state;
     }
 
@@ -144,15 +147,15 @@ public final class VirtualTextureAppState extends AbstractAppState {
      */
     public VirtualTextureAppState(Path directory, int poolSide, int uploadsPerFrame,
             boolean compute, int budgetMiB) {
+        this(directory, new VtPoolSettings(poolSide, budgetMiB, uploadsPerFrame, false, 64, Map.of()), compute);
+    }
+
+    /** Create a state with one atlas budget shared by its viewports. See {@link #setPoolSettings}. */
+    public VirtualTextureAppState(Path directory, VtPoolSettings pools, boolean compute) {
         super(VirtualTextureAppState.class.getName());
-        if (poolSide < 2 || poolSide > 64 || uploadsPerFrame < 1 || uploadsPerFrame > 128) {
-            throw new IllegalArgumentException("Invalid VT pool or upload budget");
-        }
         this.directory = directory;
-        this.side = poolSide;
-        this.uploads = uploadsPerFrame;
         this.compute = compute;
-        this.memory = new AtlasBudget((long) budgetMiB << 20);
+        setPoolSettings(pools);
     }
 
     private void checkConfiguration() {
@@ -163,31 +166,52 @@ public final class VirtualTextureAppState extends AbstractAppState {
         }
     }
 
-    /** Set the physical pool edge in pages, independent of page size. */
-    public VirtualTextureAppState setPoolSide(int pages) {
+    /**
+     * Replace the complete pool configuration on the application thread before
+     * attaching or while disabled. Project startup reads these values automatically.
+     * A full pool may grow after sustained misses. At the cap it reuses cold slots.
+     * <pre>{@code
+     * // 第一步：在应用线程获取自动挂接的状态并保存当前设置。
+     * var vt = stateManager.getState(VirtualTextureAppState.class);
+     * var saved = vt.getPoolSettings();
+     * // 第二步：暂停流送，在 256 MiB 内允许每个池从 16 页边长扩到 48。
+     * vt.setEnabled(false);
+     * vt.setPoolSettings(new VtPoolSettings(16, 256, 8, true, 48, Map.of()));
+     * vt.setEnabled(true);
+     * // 第三步：需要恢复时再次暂停，写回原设置。
+     * vt.setEnabled(false);
+     * vt.setPoolSettings(saved);
+     * vt.setEnabled(true);
+     * }</pre>
+     */
+    public VirtualTextureAppState setPoolSettings(VtPoolSettings settings) {
         checkConfiguration();
-        if (pages < 2 || pages > 64) {
-            throw new IllegalArgumentException("Expected 2 to 64 pages per side");
-        }
-        side = pages;
+        pools = java.util.Objects.requireNonNull(settings);
+        memory = new AtlasBudget((long) pools.budgetMiB << 20);
         return this;
+    }
+
+    /** @return immutable configured limits, independent of live occupancy */
+    public VtPoolSettings getPoolSettings() {
+        return pools;
+    }
+
+    /** Set the default physical pool edge in pages, keeping format overrides. */
+    public VirtualTextureAppState setPoolSide(int pages) {
+        return setPoolSettings(new VtPoolSettings(pages, pools.budgetMiB, pools.uploadsPerFrame,
+                pools.autoGrow, pools.maxPoolSide, pools.overrides));
     }
 
     /** Set the per-viewport upload cap, from 1 to 128. */
     public VirtualTextureAppState setUploadsPerFrame(int limit) {
-        checkConfiguration();
-        if (limit < 1 || limit > 128) {
-            throw new IllegalArgumentException("Expected 1 to 128 uploads");
-        }
-        uploads = limit;
-        return this;
+        return setPoolSettings(new VtPoolSettings(pools.poolSide, pools.budgetMiB, limit,
+                pools.autoGrow, pools.maxPoolSide, pools.overrides));
     }
 
     /** Set a positive shared atlas payload cap before creating sessions. */
     public VirtualTextureAppState setBudgetMiB(int limit) {
-        checkConfiguration();
-        memory = new AtlasBudget((long) limit << 20);
-        return this;
+        return setPoolSettings(new VtPoolSettings(pools.poolSide, limit, pools.uploadsPerFrame,
+                pools.autoGrow, pools.maxPoolSide, pools.overrides));
     }
 
     /** Request GPU feedback compaction where supported. */
@@ -247,6 +271,12 @@ public final class VirtualTextureAppState extends AbstractAppState {
         try {
             Path assets = VirtualTextureProject.assets(directory, project);
             var settings = ProjectPagePacks.settings(assets);
+            if (readSceneSettings) {
+                setPoolSettings(VtPoolSettings.from(settings));
+                compute = Boolean.parseBoolean(settings.getProperty("compute", "true").strip());
+                sparseHits = Boolean.parseBoolean(settings.getProperty("sparseHits", "false").strip());
+                readSceneSettings = false;
+            }
             pageSize = ProjectPagePacks.pageSize(settings);
             projectBias = ProjectPagePacks.lodBias(settings);
             catalog = new TextureCatalog(assets);
@@ -287,8 +317,9 @@ public final class VirtualTextureAppState extends AbstractAppState {
     @Override
     public void render(RenderManager manager) {
         if (catalog != null) {
+            AppProfiler profiler = manager.getProfiler();
             for (View view : views.values()) {
-                view.refresh();
+                view.refresh(profiler);
             }
         }
     }
@@ -351,7 +382,7 @@ public final class VirtualTextureAppState extends AbstractAppState {
             this.view = view;
         }
 
-        void refresh() {
+        void refresh(AppProfiler profiler) {
             if (!roots.equals(view.getScenes())) {
                 for (Spatial root : roots) {
                     root.removeSceneChangeListener(listener);
@@ -363,15 +394,24 @@ public final class VirtualTextureAppState extends AbstractAppState {
                 }
                 dirty = true;
             }
+            if (!dirty && preparing == null) {
+                return;
+            }
             if (dirty) {
-                updateModels();
+                if (profiler != null) {
+                    profiler.appSubStep("VirtualTextureAppState", "DiscoverModels");
+                }
+                updateModels(profiler);
             }
             if (preparing != null) {
-                finishPreparation(false);
+                finishPreparation(false, profiler);
+            }
+            if (profiler != null) {
+                profiler.appSubStep("VirtualTextureAppState");
             }
         }
 
-        private void updateModels() {
+        private void updateModels(AppProfiler profiler) {
             dirty = false;
             Set<Spatial> next = Collections.newSetFromMap(new IdentityHashMap<>());
             for (Spatial root : roots) {
@@ -398,7 +438,7 @@ public final class VirtualTextureAppState extends AbstractAppState {
                 return;
             }
             boolean immediate = policy != null && models.stream().anyMatch(policy::hasPreview);
-            preparing = new VirtualTextures(application.getAssetManager(), side, uploads, compute);
+            preparing = new VirtualTextures(application.getAssetManager(), pools, compute);
             try {
                 preparing.shareBudget(memory);
                 preparing.useSparseHits(sparseHits);
@@ -409,11 +449,14 @@ public final class VirtualTextureAppState extends AbstractAppState {
                 throw failure;
             }
             if (immediate) {
-                finishPreparation(true);
+                finishPreparation(true, profiler);
             }
         }
 
-        private void finishPreparation(boolean wait) {
+        private void finishPreparation(boolean wait, AppProfiler profiler) {
+            if (profiler != null) {
+                profiler.appSubStep("VirtualTextureAppState", "FinishDiscovery");
+            }
             VirtualTextures candidate = preparing;
             try {
                 if (!candidate.finishDiscovery(wait)) {
@@ -421,6 +464,13 @@ public final class VirtualTextureAppState extends AbstractAppState {
                 }
                 for (Spatial model : models) {
                     candidate.configureTerrain(model, pageSize);
+                }
+                if (!candidate.fitsDevice(application.getRenderer())) {
+                    if (policy != null) {
+                        models.forEach(policy::restoreModel);
+                    }
+                    releaseSessions();
+                    return;
                 }
                 if (policy != null) {
                     for (Spatial model : models) {

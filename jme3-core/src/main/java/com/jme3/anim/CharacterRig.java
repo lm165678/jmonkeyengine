@@ -42,6 +42,24 @@ public final class CharacterRig implements Savable, Cloneable {
     public enum Kind { TWO_BONE, LOOK_AT, FABRIK }
     public enum Space { MODEL, WORLD, NODE, SLOT, GROUND }
 
+    /**
+     * Surface selection for a two-bone ankle in {@link Space#GROUND}.
+     * The Foot IK wizard chooses AUTO. Older assets and hand-authored
+     * constraints that only supply a path retain CUSTOM_NODE.
+     */
+    public enum GroundMode {
+        /** Try the composer's physics query first, then scene collision on a miss. */
+        AUTO,
+        /** Only terrain surfaces, even below bridge or building meshes. */
+        TERRAIN,
+        /** Nearest walkable scene mesh or terrain outside this actor. */
+        SCENE_COLLISION,
+        /** Only the runtime query supplied by AnimComposer.setFootGroundQuery. */
+        PHYSICS,
+        /** Resolve source relative to the composer and query just that subtree. */
+        CUSTOM_NODE
+    }
+
     /** In execution order. An empty list turns off the solver. */
     public List<Constraint> constraints = new ArrayList<>();
 
@@ -53,13 +71,21 @@ public final class CharacterRig implements Savable, Cloneable {
      * Target and orientation are local to the selected space, pole is always
      * in model space unless polePath selects a node-relative offset.
      * Look-at rotates the tip's local axis. No stretch by default.
-     * GROUND casts down the world Y axis against the named ground subtree
-     * (source is a relative path). Distances are world units. The optional
+     * GROUND casts down the world Y axis. Only CUSTOM_NODE requires a source.
+     * Distances are in world units at the authored scale. The optional
      * pelvis adjustment lowers the parent of the upper leg once for both feet.
      * <pre>
-     * 第一步：选脚踝创建 Two Bone，Space 选 GROUND，指定独立地面分支。
-     * 第二步：设置脚踝到底面高度、检测距离和抬脚阈值。需要随坡旋转时提高旋转权重。
-     * 第三步：可选启用站立锁定、骨盆下降上限。切回 MODEL 或关闭 Enabled 恢复。
+     * // 第一步：在 Rig / IK 点 + Foot IK 并保存 J3O，加载后挂到地形所在场景。
+     * // 第二步：若希望穿过桥面只检测地形，在应用更新线程修改角色的约束副本。
+     * CharacterRig rig = composer.getRig();
+     * for (Constraint foot : rig.constraints) {
+     *     if (foot.space == Space.GROUND) {
+     *         foot.groundMode = GroundMode.TERRAIN;
+     *         foot.rotationWeight = 1f;
+     *         // 第三步：恢复自动检测时改用 AUTO，指定地面时用 CUSTOM_NODE 并设置 source。
+     *     }
+     * }
+     * composer.setRig(rig);
      * </pre>
      */
     public static final class Constraint implements Savable, Cloneable {
@@ -72,6 +98,7 @@ public final class CharacterRig implements Savable, Cloneable {
         public String mid = "";
         public String tip = "";
         public Space space = Space.MODEL;
+        public GroundMode groundMode = GroundMode.CUSTOM_NODE;
         public String source = "";
         public String marker = "";
         public Vector3f target = new Vector3f();
@@ -92,6 +119,10 @@ public final class CharacterRig implements Savable, Cloneable {
         public float liftThreshold = 0.1f;
         public float lockRadius;
         public float pelvisDrop;
+        /** Authored absolute skin Y scale. Zero keeps legacy distances in fixed world units. */
+        public float referenceScale;
+        /** Rest sole plane relative to the skin origin, used only for swing detection. */
+        public float groundReferenceY;
 
         @Override
         public Constraint clone() {
@@ -119,6 +150,9 @@ public final class CharacterRig implements Savable, Cloneable {
             out.write(mid, "mid", "");
             out.write(tip, "tip", "");
             out.write(space, "space", Space.MODEL);
+            out.write(groundMode, "groundMode", GroundMode.CUSTOM_NODE);
+            out.write(referenceScale, "referenceScale", 0f);
+            out.write(groundReferenceY, "groundReferenceY", 0f);
             out.write(source, "source", "");
             out.write(marker, "marker", "");
             out.write(target, "target", null);
@@ -153,6 +187,9 @@ public final class CharacterRig implements Savable, Cloneable {
             mid = in.readString("mid", "");
             tip = in.readString("tip", "");
             space = in.readEnum("space", Space.class, Space.MODEL);
+            groundMode = in.readEnum("groundMode", GroundMode.class, GroundMode.CUSTOM_NODE);
+            referenceScale = in.readFloat("referenceScale", 0f);
+            groundReferenceY = in.readFloat("groundReferenceY", 0f);
             source = in.readString("source", "");
             marker = in.readString("marker", "");
             target = (Vector3f) in.readSavable("target", new Vector3f());
@@ -280,7 +317,7 @@ public final class CharacterRig implements Savable, Cloneable {
 
     /** Resolve an attachment or runtime slot. Missing or ambiguous slots are inactive. */
     public static Spatial attachment(Spatial owner, Constraint c, Spatial binding) {
-        if (c.space == Space.NODE || c.space == Space.GROUND) {
+        if (c.space == Space.NODE || (c.space == Space.GROUND && c.groundMode == GroundMode.CUSTOM_NODE)) {
             return resolve(owner, c.source);
         }
         if (c.space != Space.SLOT || c.source.isEmpty()) {

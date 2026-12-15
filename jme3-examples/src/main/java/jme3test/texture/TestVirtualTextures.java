@@ -42,6 +42,7 @@ import java.util.Arrays;
  * Run from an examples runtime classpath:
  * <pre>{@code
  * java -Dverify=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
+ * java -Dverify=true -Ddds=road.dds -DpoolSide=2 -DautoGrow=true -DmaxPoolSide=16 -DverifyGrowth=true jme3test.texture.TestVirtualTextures
  * java -Dverify=true -DpageOverlay=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
  * java -Dverify=true -DpageOverlay=true -Dpath=TiledDeferredGPU -Dmodel=PBRLighting -Dfxaa=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
  * java -Dverify=true -Ddds=road.dds -Dmodel=Custom jme3test.texture.TestVirtualTextures
@@ -54,6 +55,11 @@ import java.util.Arrays;
  * Add -DverifyBatches=true with a 4K DDS to partition the finest level
  * across a 16x16 pool, verify coverage and check budget release in 1200 frames.
  * Set -Dcompute=false for CPU feedback, -Dmodel=PBRLighting for PBR.
+ * Add -Dprofile=true for F6 metrics. With a 4K DDS, use the growth command
+ * above to require a resize. This fixture uses 16 pages per side and 64 MiB
+ * unless overridden. It passes the same keys as VT/project.properties to
+ * VirtualTextures.forProject, including poolSide.DXT5 and uploadsPerFrame.
+ * Restart without overrides to restore the fixed pool.
  * Set -DsparseHits=true to reduce resident-page feedback from 1/8 to 1/32.
  * Use -DvtBindless=true to request resident samplers where supported.
  * Add -Dstack=true to include normal.dds and orm.dds from the same directory.
@@ -72,7 +78,8 @@ public final class TestVirtualTextures extends SimpleApplication {
     private boolean showPages = Boolean.getBoolean("pageOverlay");
     private byte[] originalFrame;
     private VirtualTextures.Region capture;
-    private final AtlasBudget memory = new AtlasBudget(64L << 20);
+    private final long memoryLimit = (long) Integer.getInteger("budgetMiB", 64) << 20;
+    private final AtlasBudget memory = new AtlasBudget(memoryLimit);
     private VirtualTextures.BakeBatch batch;
     private float coverage;
     private int sectors;
@@ -136,6 +143,10 @@ public final class TestVirtualTextures extends SimpleApplication {
 
     @Override
     public void simpleInitApp() {
+        if (Boolean.getBoolean("profile")) {
+            // 第一步：按 F6 查看每个视口的物理池使用率和流送指标。
+            stateManager.attach(new com.jme3.app.DetailedProfilerState());
+        }
         if (Boolean.getBoolean("verify")) {
             System.out.println("VT_WINDOW " + getContext().getClass().getSimpleName()
                     + " " + getContext().getType() + " " + cam.getWidth() + "x" + cam.getHeight());
@@ -188,11 +199,13 @@ public final class TestVirtualTextures extends SimpleApplication {
 
     private void toggle() {
         if (vt == null) {
-            // 第三步：启用流送，给每帧设置上传上限。
-            vt = new VirtualTextures(assetManager, 16, 8, Boolean.parseBoolean(System.getProperty("compute", "true")));
+            // 第三步：复用项目配置解析器，命令行可覆盖各格式的初始边长、预算与扩容上限。
+            var settings = new java.util.Properties(System.getProperties());
+            settings.setProperty("poolSide", System.getProperty("poolSide", "16"));
+            settings.setProperty("budgetMiB", Long.toString(memoryLimit >> 20));
+            vt = VirtualTextures.forProject(assetManager, settings);
             vt.shareBudget(memory);
             vt.setPageOverlayEnabled(showPages);
-            vt.useSparseHits(Boolean.getBoolean("sparseHits"));
             vt.useBindless(Boolean.getBoolean("vtBindless"));
             if ("Custom".equals(System.getProperty("model"))) {
                 // 自定义纹理槽使用自己的 Vector4 名称，着色器显式选择采样路径。
@@ -274,6 +287,9 @@ public final class TestVirtualTextures extends SimpleApplication {
         if (frames == (batches ? 1200 : 240)) {
             System.out.println(vt.statistics());
             boolean valid = capture == null && vt.isActive() && vt.uploadedPages() > 0 && vt.failedPages() == 0;
+            if (Boolean.getBoolean("verifyGrowth")) {
+                valid &= vt.poolGrowthCount() > 0;
+            }
             if ("Custom".equals(System.getProperty("model"))) {
                 valid &= ground.getMaterial().getParam("PageInfo") != null && vt.uploadedPages() > 1;
             }
@@ -288,7 +304,7 @@ public final class TestVirtualTextures extends SimpleApplication {
             vt.close();
             checkDepth(DepthPrePassMode.Disabled);
             stop();
-            if (memory.remaining() != (64L << 20) || batches && (batch != null || sectors < 2 || coverage != 1f)) {
+            if (memory.remaining() != memoryLimit || batches && (batch != null || sectors < 2 || coverage != 1f)) {
                 throw new AssertionError("Incomplete partitioned capture or leaked atlas reservation");
             }
             if (!valid) {

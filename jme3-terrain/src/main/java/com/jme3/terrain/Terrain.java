@@ -31,6 +31,7 @@
  */
 package com.jme3.terrain;
 
+import com.jme3.collision.TerrainSurface;
 import com.jme3.material.Material;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
@@ -46,7 +47,7 @@ import java.util.List;
  *
  * @author bowens
  */
-public interface Terrain {
+public interface Terrain extends TerrainSurface {
 
     /**
      * Get the real-world height of the terrain at the specified X-Z coordinate.

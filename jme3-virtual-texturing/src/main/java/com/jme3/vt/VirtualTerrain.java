@@ -88,7 +88,7 @@ public final class VirtualTerrain {
         return pages == null ? 0 : pages;
     }
 
-    static void bind(VirtualTextures vt, Spatial scene, Spatial terrain, int pageSize, int poolSide) {
+    static void bind(VirtualTextures vt, Spatial scene, Spatial terrain, int pageSize) {
         String slot = slot(terrain);
         String name = source(terrain);
         float extent = extent(terrain);
@@ -106,7 +106,7 @@ public final class VirtualTerrain {
             pages = vt.terrainSource(terrain, slot);
         }
         if (priority(terrain) > 0) {
-            vt.trackAdaptive(pages, extent, Math.min(priority(terrain), poolSide * poolSide / 2), resolution);
+            vt.trackAdaptive(pages, extent, priority(terrain), resolution);
         }
     }
 }

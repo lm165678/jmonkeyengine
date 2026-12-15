@@ -2,6 +2,7 @@ package com.jme3.vt;
 
 import com.jme3.asset.AssetManager;
 import com.jme3.material.Material;
+import com.jme3.profile.AppProfiler;
 import com.jme3.renderer.BufferReadback;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
@@ -110,7 +111,7 @@ final class Feedback {
         } else {
             graph.addPass("VT/Readback", context -> {
                 context.get(source);
-                capture(manager);
+                readback();
             })
                     .read(source, ResourceAccess.BUFFER_TRANSFER)
                     .sideEffect();
@@ -123,12 +124,39 @@ final class Feedback {
         }
     }
 
-    void capture(RenderManager manager) {
-        if (compact != null) {
-            // Outside the graph there is no automatic STORAGE_BUFFER barrier.
-            renderer.resourceBarrier(com.jme3.renderer.rgi.RGIBarrier.STORAGE_BUFFER);
-            reduce(manager);
+    // Only direct postFrame calls need explicit scopes. FrameGraph times its own passes.
+    void capture(RenderManager manager, AppProfiler profiler) {
+        if (profiler == null) {
+            if (compact != null) {
+                compactDirect(manager);
+            }
+            readback();
+            return;
         }
+        if (compact != null) {
+            profile(profiler, "VT/Compact", () -> compactDirect(manager));
+        }
+        profile(profiler, "VT/Readback", this::readback);
+    }
+
+    private static void profile(AppProfiler profiler, String name, Runnable work) {
+        profiler.beginScope(name);
+        try {
+            work.run();
+        } catch (RuntimeException | Error failure) {
+            profiler.endScope();
+            throw failure;
+        }
+        profiler.endScope();
+    }
+
+    private void compactDirect(RenderManager manager) {
+        // Outside the graph there is no automatic STORAGE_BUFFER barrier.
+        renderer.resourceBarrier(com.jme3.renderer.rgi.RGIBarrier.STORAGE_BUFFER);
+        reduce(manager);
+    }
+
+    private void readback() {
         renderer.memoryBarrier(0x2200);
         snapshot();
     }

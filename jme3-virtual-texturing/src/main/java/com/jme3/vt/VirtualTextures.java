@@ -8,6 +8,7 @@ import com.jme3.material.MaterialDef;
 import com.jme3.math.Vector4f;
 import com.jme3.post.SceneProcessor;
 import com.jme3.profile.AppProfiler;
+import com.jme3.profile.SpStep;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
@@ -55,6 +56,22 @@ import java.util.logging.Logger;
  * // 第三步：在后续帧边界关闭，恢复原来的材质、纹理和绑定方式。
  * viewPort.removeProcessor(vt);
  * }</pre>
+ * For render-thread timings in a SimpleApplication, attach the detailed
+ * profiler once. Expand PreFrame / VirtualTextures for page streaming and
+ * VT / Compact or Readback for feedback. Discovery steps appear under
+ * VirtualTextureAppState while a scene is changing. Background disk reads
+ * and decoder thread time are not included. GPU times require timer queries.
+ * The VT group above the timing tree shows viewport atlas occupancy, allocated
+ * payload, per-pool occupancy for multiple formats, cumulative evictions and
+ * half-second samples of misses per cache request and page payload in MiB/s.
+ * Requests include prefetch. Uploads include GPU page copies but exclude the
+ * page table and atlas migration. Disabled profilers take no timing samples.
+ * <pre>{@code
+ * // 第一步：在 simpleInitApp 中挂载一次详细分析器，VT 仍按原方式启用。
+ * stateManager.attach(new com.jme3.app.DetailedProfilerState());
+ * // 第二步：在面板的 PreFrame 下展开 VirtualTextures，观察移动时的上传和页表更新。
+ * // 第三步：按 F6 关闭或恢复计时，页面流送继续运行。
+ * }</pre>
  */
 public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneInputs,
         DepthPrePassMode.Provider, AutoCloseable {
@@ -82,6 +99,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     private final Map<Geometry, Material> lightmaps = new IdentityHashMap<>();
     private final Map<Geometry, Material> originals = new IdentityHashMap<>();
     private RenderManager manager;
+    private AppProfiler profiler;
     private Feedback feedback;
     private boolean active;
     private boolean closed;
@@ -93,7 +111,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     private int fallbackFrames;
     private boolean planned;
     private boolean bindless;
-    private final int poolSide;
+    private final VtPoolSettings poolSettings;
+    private String metricGroup;
     private final Map<PageSource, Integer> adaptiveLimits = new IdentityHashMap<>();
     private boolean sparseHits;
     private float lodBias;
@@ -166,13 +185,47 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     }
 
     public VirtualTextures(AssetManager assets, int poolSide, int uploadsPerFrame, boolean compute) {
+        this(assets, new VtPoolSettings(poolSide, 256, uploadsPerFrame, false, 64, Map.of()), compute);
+    }
+
+    /**
+     * Create an independent session using a snapshot of the physical pool limits.
+     * Configure on the construction thread, then attach and close on the render thread.
+     * See {@link #forProject} for the project-based workflow.
+     */
+    public VirtualTextures(AssetManager assets, VtPoolSettings pools, boolean compute) {
         this.assets = assets;
-        this.poolSide = poolSide;
-        this.cache = new PageCache(poolSide, uploadsPerFrame);
+        this.poolSettings = java.util.Objects.requireNonNull(pools);
+        this.cache = new PageCache(pools);
         this.compute = compute;
         for (String slot : SLOTS) {
             descriptors.put(slot, "Vt" + slot);
         }
+    }
+
+    /**
+     * Create a session with the same settings as the project loader. Explicit
+     * previews choose their own activation policy, independent of the enabled flag.
+     * Missing values use {@link VtPoolSettings} defaults, compute on, sparse hits off
+     * and zero bias. Close and recreate after changes.
+     * <pre>{@code
+     * // 第一步：在工作线程读取项目的 VT 设置。
+     * var settings = ProjectPagePacks.settings(assetRoot);
+     * // 第二步：创建独立预览，绑定资源，在渲染线程挂接视口。
+     * VirtualTextures preview = VirtualTextures.forProject(assetManager, settings);
+     * preview.discover(root, catalog);
+     * preview.attach(viewPort);
+     * // 第三步：在渲染线程关闭预览，恢复原材质。
+     * preview.close();
+     * }</pre>
+     */
+    public static VirtualTextures forProject(AssetManager assets, java.util.Properties settings) {
+        float bias = ProjectPagePacks.lodBias(settings);
+        VirtualTextures session = new VirtualTextures(assets, VtPoolSettings.from(settings),
+                Boolean.parseBoolean(settings.getProperty("compute", "true").strip()));
+        session.useSparseHits(Boolean.parseBoolean(settings.getProperty("sparseHits", "false").strip()));
+        session.setLodBias(bias);
+        return session;
     }
 
     /**
@@ -526,7 +579,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         root.depthFirstTraversal(terrain -> {
             if (VirtualTerrain.slot(terrain) != null) {
                 try {
-                    VirtualTerrain.bind(this, root, terrain, pageSize, poolSide);
+                    VirtualTerrain.bind(this, root, terrain, pageSize);
                 } catch (IllegalArgumentException | IllegalStateException failure) {
                     LOG.log(Level.WARNING, "Cannot configure virtual terrain " + terrain.getName(), failure);
                 }
@@ -554,7 +607,8 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
 
     void trackAdaptive(PageSource source, float extent, int priority, int maximum) {
         if (!adaptiveLimits.containsKey(source)) {
-            trackTerrain(source, extent, priority);
+            int side = poolSettings.sideFor(source.layout().format);
+            trackTerrain(source, extent, Math.min(priority, side * side / 2));
             adaptiveLimits.put(source, Math.min(source.layout().width, maximum));
         }
     }
@@ -855,6 +909,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         manager = rm;
         owner = viewport;
         if (cache.pages == 0 || !cache.supported(rm.getRenderer().getCaps())
+                || !fitsDevice(rm.getRenderer())
                 || !rm.getRenderer().getCaps().contains(Caps.ShaderStorageBufferObject)
                 || !rm.getRenderer().getCaps().contains(Caps.GLSL430)
                 || cache.needsCompute() && !rm.getRenderer().getCaps().contains(Caps.ComputeShader)) {
@@ -987,21 +1042,39 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         }
     }
 
+    // Use the processor path already opened by RenderManager or ForwardPipeline.
+    static void preFrameStep(AppProfiler profiler, String stage) {
+        if (profiler == null) {
+            return;
+        }
+        profiler.spStep(SpStep.ProcPreFrame, "VirtualTextures", stage);
+    }
+
     @Override
     public void preFrame(float tpf) {
         if (feedback == null || parked || capturing) {
             return;
         }
         if (!adaptiveLimits.isEmpty()) {
+            preFrameStep(profiler, "AdaptiveTerrain");
             updateAdaptive();
         }
-        cache.update(manager, assets, feedback, owner.getCamera().getLocation());
+        cache.update(manager, assets, feedback, owner.getCamera().getLocation(), profiler);
         if (fallbackFrames > 0) {
             fallbackFrames--;
-            return;
-        }
-        if (active != cache.ready()) {
+        } else if (active != cache.ready()) {
+            preFrameStep(profiler, "SwitchMaterials");
             switchMaterials(cache.ready());
+        }
+        // Close the last segment even when ordinary materials are still in use.
+        if (profiler != null) {
+            profiler.spStep(SpStep.ProcPreFrame, "VirtualTextures");
+            if (profiler.acceptsMetrics()) {
+                if (metricGroup == null) {
+                    metricGroup = "VT/" + owner.getName();
+                }
+                cache.reportMetrics(profiler, metricGroup, System.nanoTime());
+            }
         }
     }
 
@@ -1015,7 +1088,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     @Override
     public void postFrame(FrameBuffer output) {
         if (active && !capturing) {
-            feedback.capture(manager);
+            feedback.capture(manager, profiler);
         }
     }
 
@@ -1040,6 +1113,10 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
      */
     public boolean hasBindings() {
         return !originals.isEmpty();
+    }
+
+    boolean fitsDevice(com.jme3.renderer.Renderer renderer) {
+        return cache.fitsDevice(renderer);
     }
 
     // Masked or unsupported inputs still require the complete resident image.
@@ -1158,6 +1235,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         }
         switchMaterials(false);
         parked = true;
+        profiler = null;
         if (overlay != null) {
             updateOverlay(false);
         }
@@ -1407,6 +1485,11 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         return cache.uploaded;
     }
 
+    /** Successful atlas resizes since session creation. See {@link #failedPages()}. */
+    public int poolGrowthCount() {
+        return cache.growths;
+    }
+
     /**
      * Number of pages rejected by the source or checksum. Query on the
      * render thread after streaming. Rebuild stale source files and rediscover
@@ -1415,6 +1498,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
      * // 第一步：在渲染线程检查读盘错误和已注册的烘焙接收者。
      * int failed = vt.failedPages();
      * int receivers = vt.streamedLightmaps();
+     * int resizes = vt.poolGrowthCount();
      * // 第二步：结合驻留数和总上传量诊断缺页。
      * System.out.println(vt.statistics());
      * }</pre>
@@ -1432,7 +1516,9 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
      * Render-thread snapshot of cumulative streaming counters. An eviction
      * replaces an occupied slot. Deferred admissions wait for repeated demand
      * under pressure. NoUploadSlot counts completed reads without a usable
-     * destination, excluding explicitly invalidated jobs. Compare counters as
+     * destination, excluding explicitly invalidated jobs. Capacity is the
+     * current total slot count, growths counts successful atlas resizes and
+     * poolBytes is allocated atlas payload. Compare counters as
      * deltas over equal camera paths, not as per-frame rates.
      */
     public String statistics() {
@@ -1459,6 +1545,10 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
 
     @Override
     public void setProfiler(AppProfiler profiler) {
+        if (this.profiler != profiler) {
+            cache.resetMetrics();
+        }
+        this.profiler = profiler;
     }
 
     @Override
@@ -1503,6 +1593,7 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         adaptiveLimits.clear();
         active = false;
         feedback = null;
+        profiler = null;
         manager = null;
         owner = null;
     }

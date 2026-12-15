@@ -1,6 +1,7 @@
 package com.jme3.anim;
 
 import com.jme3.anim.CharacterRig.Constraint;
+import com.jme3.anim.CharacterRig.GroundMode;
 import com.jme3.anim.CharacterRig.Kind;
 import com.jme3.anim.CharacterRig.Space;
 import com.jme3.anim.graph.AnimationGraph;
@@ -13,6 +14,7 @@ import com.jme3.scene.Spatial;
 import com.jme3.util.clone.Cloner;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,6 +32,7 @@ final class RigSolver {
     private final Map<Joint, Pose> poses = new IdentityHashMap<>();
     private final Map<Joint, Chain> hips = new IdentityHashMap<>();
     private final List<Chain> feet = new ArrayList<>();
+    private boolean usesPhysics;
     private boolean applied;
     private String issue;
     private String currentIssue;
@@ -50,6 +53,7 @@ final class RigSolver {
 
     RigSolver(Spatial owner, CharacterRig rig) {
         this.owner = owner;
+        Map<String, FootPlacement> probes = new HashMap<>();
         for (Constraint c : rig.constraints) {
             try {
                 Chain chain = new Chain(owner, c);
@@ -60,6 +64,12 @@ final class RigSolver {
                 }
                 if (chain.foot != null) {
                     feet.add(chain);
+                    if (c.enabled && (c.groundMode == GroundMode.PHYSICS || c.groundMode == GroundMode.AUTO)) {
+                        usesPhysics = true;
+                    }
+                    if (c.groundMode != GroundMode.CUSTOM_NODE) {
+                        chain.foot.sharedProbe = probes.putIfAbsent(c.tip, chain.foot);
+                    }
                     if (c.pelvisDrop > 0) {
                         poses.computeIfAbsent(chain.foot.pelvis, ignored -> new Pose());
                     }
@@ -154,7 +164,8 @@ final class RigSolver {
         }
     }
 
-    void solve(float tpf, AnimationGraphPlayer player, Map<String, Spatial> bindings) {
+    void solve(float tpf, AnimationGraphPlayer player, Map<String, Spatial> bindings,
+            FootGroundQuery physics) {
         currentIssue = issue;
         for (Armature armature : armatures) {
             armature.update();
@@ -163,17 +174,24 @@ final class RigSolver {
         // Sample both feet against the same animated pose. Apply the greater of
         // their drops only once, before solving either leg or the upper body.
         if (!feet.isEmpty()) {
+            if (usesPhysics && physics == null) {
+                physics = inheritedQuery();
+            }
             hips.clear();
             for (Chain chain : feet) {
-                Spatial surface = CharacterRig.attachment(owner, chain.c, null);
                 float weight = chain.c.enabled ? chain.weight(player) : 0f;
-                if (containsActor(surface) || dependsOnLater(chain, surface)) {
-                    surface = null;
+                Spatial surface = null;
+                if (weight > 0 && chain.c.groundMode == GroundMode.CUSTOM_NODE) {
+                    surface = CharacterRig.attachment(owner, chain.c, null);
+                    if (surface == null || containsActor(surface) || dependsOnLater(chain, surface)) {
+                        report(chain, "Choose a separate ground branch");
+                        weight = 0;
+                    }
+                } else if (weight > 0 && chain.c.groundMode == GroundMode.PHYSICS && physics == null) {
+                    report(chain, "Physics ground requires AnimComposer.setFootGroundQuery");
+                    weight = 0;
                 }
-                if (chain.c.enabled && surface == null) {
-                    report(chain, "Choose a separate ground branch");
-                }
-                chain.contact = chain.foot.sample(surface, chain.tip, weight, tpf);
+                chain.contact = chain.foot.sample(surface, physics, chain.tip, weight, tpf);
                 chain.fade(chain.contact ? weight : 0f, tpf);
                 if (chain.contact) {
                     chain.drop = chain.foot.drop();
@@ -226,6 +244,18 @@ final class RigSolver {
         }
         poses.forEach((joint, pose) -> pose.after.set(joint.getLocalTransform()));
         applied = true;
+    }
+
+    // Resolve once per pose so a linked actor follows scene and physics-world changes.
+    private FootGroundQuery inheritedQuery() {
+        for (Spatial node = owner; node != null; node = node.getParent()) {
+            for (int i = 0; i < node.getNumControls(); i++) {
+                if (node.getControl(i) instanceof FootGroundQuery) {
+                    return (FootGroundQuery) node.getControl(i);
+                }
+            }
+        }
+        return null;
     }
 
     private static Joint find(Armature armature, String path) {
@@ -353,7 +383,7 @@ final class RigSolver {
                     || (c.kind == Kind.TWO_BONE && (joints.length != 3 || joints[1] != find(armature, c.mid)))) {
                 throw new IllegalArgumentException("Invalid chain from " + c.root + " to " + c.tip);
             }
-            foot = c.space == Space.GROUND ? new FootPlacement(c, skin, root) : null;
+            foot = c.space == Space.GROUND ? new FootPlacement(c, owner, skin, root) : null;
             points = new Vector3f[joints.length];
             lengths = new float[joints.length - 1];
             for (int i = 0; i < points.length; i++) {

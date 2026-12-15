@@ -1,3 +1,125 @@
+## 2026-12-15 Automatic ground placement for humanoid rigs
+
+Pair the working tree based on engine `15c188672aff` with SDK `3a1771a85960`
+plus both sets of Foot IK changes. Refresh jme3-core and jme3-terrain
+together. The optional JBullet adapter lives in jme3-jbullet. The SDK uses
+its own Minie adapter. The user owns engine export and SDK builds.
+
+- In Animation editor > Rig / IK choose **+ Foot IK**, inspect both chains,
+  choose a ground mode, save the J3O and place it near the floor. See the
+  SDK guide `docs/ANIMATION_RIG_IK.md`. The wizard sizes probes from the
+  skeleton and accounts for subsequent actor scaling. Split skins under
+  one composer get matching constraints. Only identical rays within that
+  solve share a result. Check sole height, knee direction and pivot for
+  unusual rigs. Foot placement adjusts the pose, not the actor's location.
+- Auto uses the bound FootGroundQuery or the nearest ancestor provider
+  before falling back to scene collision. Terrain restricts hits to
+  TerrainSurface. Scene Collision ignores physics. Physics requires a
+  provider and releases contact on misses. Legacy ground paths still use
+  Custom Node. Rebind explicit providers after loading or cloning.
+- Isolated JUnit on Windows passed 26 tests, including duplicated skeletons,
+  old paths, per-frame ray reuse, TerrainQuad and JBullet. A private copy
+  of TestGame's Paladin Idle.j3o with eight ankle constraints was saved,
+  reloaded and sampled on a sloping TerrainQuad under a nested parent at
+  scales 1, 0.5 and 1.8. All four skins matched. Isolated SDK AWT/OpenGL
+  checks covered authoring, undo/redo, save/reload and Minie preview.
+  No full SDK build, launch or NetBeans drag-and-drop test was performed.
+- The old TestGame Paladin had a raw height of 172.547 while the initial
+  posed height was 1.725. Only the skinning transforms contained the 0.01
+  unit conversion. Three of four raw part bounds were outside a test camera.
+  Current Windows x64 SDK ufbx imported a synthetic 172.547 cm skin with
+  matching 1.72547 m bounds before and after serialization. This cannot
+  retroactively fix an old J3O. The source FBX was unavailable.
+- At the user's request, backed up and repaired the four external TestGame
+  Paladin assets (Idle, Walk, Attach1, Paladin). Rebased bind vertices and
+  inverse bindings together, bounded each part across its clips, and replaced
+  four oversized per-skin controls per file with one disabled root Minie
+  CharacterControl. The local backup is in Projects/Backups under
+  TestGame-Paladin-20261215-174824. Transfer the assets separately from Git.
+  After write-back, the four files passed link, rig, transform and Minie
+  floor checks. Across 550 sampled poses the maximum vertex discrepancy
+  was below 0.000001 m. Foot pivot settled about 0.013 m below a flat floor
+  in the 60 Hz test. OpenGL 4.3 offscreen Idle showed all equipment with
+  normal frustum culling. The existing Idle rig still uses ../Ground.
+
+## 2026-12-15 Project VT pool limits, growth and F6 counters
+
+These working changes pair engine `dev_opt_12_15` based on `15c188672aff`
+with SDK `master` based on `3a1771a85960`. Refresh both jme3-core and
+jme3-virtual-texturing in the local engine export before the SDK build.
+The user owns those steps. No SDK build or installation was performed.
+
+Project startup and the SDK preview share VtPoolSettings. The defaults in
+`assets/VT/project.properties` are poolSide=32, budgetMiB=256,
+uploadsPerFrame=8, autoGrow=false and maxPoolSide=64. A key such as
+poolSide.DXT5=16 overrides the initial edge for that format. Color spaces
+and page sizes remain separate pools. Budget counts atlas payload across
+the state's viewports, excluding page tables, staging and driver overhead.
+Only a pageSize change rebuilds existing packs.
+
+Automatic growth handles pinned roots at registration and sustained
+pressure on full pools while rendering. Atlas migration keeps page
+coordinates and sampler identity. Growth stops at the byte, device,
+page-table or configured edge limit. Pools do not shrink until released.
+Growable runtime terrain pages use asynchronous readback to preserve a CPU
+copy. Growth can cause a frame spike. Fixed pools retain the direct GPU path.
+
+F6 shows VT per viewport above the timing tree. Occupancy is resident slots
+over current capacity. Miss rate includes prefetch and repeated requests.
+It and the page payload rate use half-second deltas. Evictions are cumulative.
+F6 off leaves null checks and existing streaming counters, with no metric
+sampling or additional GPU queries. For timing comparisons apply the P0
+Windows baseline and separate submission, GPU execution and presentation.
+
+Direct Java 11 compilation covered the changed core classes, VT and
+TestVirtualTextures. The Java 17 test suite passed 80 cases across VT,
+DetailedProfilerTest and FrameGraphTest. An isolated Windows OpenGL 4.3
+run on RTX 5060 Ti with BrickWall_dxt5.dds at 1600x900 grew from 2x2 to
+3x3 with profiling. A second run without profiling requested bindless and
+the page overlay, grew to 4x4 and restored the compared pixels exactly.
+VtPreviewBindingSmoke passed. No Vulkan or native runtime terrain growth
+check, and no frame-time benchmark. The Bloom overlay item below is open.
+
+## 2026-12-15 VT Pages overlay follow-up
+
+Pending only. The [VT checklist](RENDERING_QUALITY_ROADMAP.md#虚拟纹理vt模块重构2026-11-22)
+records Bloom affecting page borders and labels in TestScene8. Evaluate
+depth-tested marks before post-processing and a separate debug composite
+after it. The current overlay still runs before the first post filter.
+
+## 2026-12-15 VT timings in the detailed profiler
+
+Engine `dev_opt_12_15` based on `15c188672aff`, SDK `3a1771a85960` unchanged.
+Use the updated `jme3-virtual-texturing` module with the existing core profiler.
+F6 shows model discovery under VirtualTextureAppState when needed. Expand
+PreFrame / VirtualTextures for requests, feedback collection, scheduling,
+optional runtime terrain work, uploads, page table publication and material
+switches. These segments measure render-thread work and associated GPU
+commands. They exclude asynchronous worker time. Direct postFrame uses
+scopes for Compact and Readback. FrameGraph already times its own passes.
+With profiling off, VT still streams and skips the new timing calls.
+
+The offline Gradle invocation failed during generated catalog compilation.
+Direct javac compilation of the VT module with --release 11 and tests with
+--release 17 succeeded. JUnit ran 64 tests across VT, DetailedProfilerTest
+and FrameGraphTest, all passed. NullRenderer checks covered profiling off,
+warmup, park/resume, compute and non-compute feedback, query pairing and
+scope recovery after readback failure. No SDK build or physical GPU run.
+Check F6 with a streaming scene on the target GPU before comparing timings.
+
+## 2026-12-15 Detailed profiler panel width
+
+Engine `dev_opt_12_15` based on `15c188672aff`, SDK `3a1771a85960` unchanged.
+The F6 DetailedProfilerState panel now uses up to 640 px, keeps CPU/GPU
+times on the right and clips long names before the timing columns. Narrow
+views stack the summary above the list. Profiling and sampling are unchanged.
+
+Targeted Java 11 compilation and both DetailedProfilerTest cases passed.
+An isolated bitmap-font layout check covered 320, 400, 480, 640, 1600 and
+1920 px widths, resizing before the first sample, long names and 30 nested
+scopes. The name-to-time gap was at least 10 px. No SDK build or interactive
+window check. Verify F6, scrolling and selection in the next game run.
+
 ## 2026-12-15 Embedded character IK
 
 Pair engine `04c739b1ccbf` with SDK `32c3fd1fd756`. See SDK
