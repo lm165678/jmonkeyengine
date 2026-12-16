@@ -1,7 +1,21 @@
+## 2026-12-16 Fork branches and SDFGI setup
+
+Use `lm165678/jmonkeyengine` branch `dev_feature_opt_sdfgi` together with
+`lm165678/jmesdk` branch `master`. The engine's `master` predates the shared
+voxelization API. The compatible implementation revisions are `56e349b36065`
+and `ee9646fa9b8f`. Refresh the SDK engine export on the other machine with
+`build-local-engine-sdk.bat` when the user builds the SDK.
+
+Both repositories have a recommended baked-scene preset in `docs/SDFGI.md`.
+All ten properties matched in the two guides. Both Java snippets compiled
+against the engine. An isolated check parsed the preset, toggled sharing,
+and restored the initial settings. This documentation pass did not rerun
+GPU tests or build the SDK.
+
 ## 2026-12-16 Rolling SDFGI fields and stable probe diagnostics
 
 Local pair is engine `56e349b36065` on `dev_feature_opt_sdfgi` and SDK
-`ee9646fa9b8f` on `master`. No push, VulkanDrv changes or SDK builds.
+`ee9646fa9b8f` on `master`. No VulkanDrv changes or SDK builds.
 The user owns SDK re-export and build. Existing local SDK binaries predate
 the new settings API.
 

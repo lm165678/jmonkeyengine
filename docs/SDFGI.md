@@ -9,7 +9,58 @@
 3. 在 3DViewer 选 Lit，使用 Forward 或延迟渲染，通过 **Visualize → SDFGI** 对照预览、冻结和重置。选 **Use project settings** 恢复项目值。已应用的静态光照图、动态物体的烘焙探针会优先工作。单独检查 SDFGI 时可暂停 Apply baked GI。
 4. 保留服务文件 `META-INF/services/com.jme3.app.state.ProjectAppStateProvider`。合并 JAR 时要合并所有服务提供者，包括 VT。SimpleApplication 通过项目配置在 `simpleInitApp()` 前自动挂载一个 SDFGIAppState。未开启时没有自动创建的状态。
 
-除第一项外，下例均为默认值。
+## 已烘焙场景的推荐起点
+
+在 SDK 的 **项目属性 → Render → SDFGI** 应用下列配置，或更新资产目录
+`Render/project.properties` 中的同名键。保留文件中的其他设置。以下示例适合已有
+模型 SDF 和六向表面卡片的桌面场景。项目默认关闭 SDFGI。
+
+```properties
+sdfgi.enabled=true
+sdfgi.gpuDistanceField=true
+sdfgi.surfaceCards=true
+sdfgi.farField=true
+sdfgi.asyncFarField=true
+sdfgi.voxelOcclusion=true
+sdfgi.sharedVoxelization=false
+sdfgi.baseProbeSpacing=1.0
+sdfgi.raysPerProbe=64
+sdfgi.maxProbesPerFrame=256
+```
+
+- **Probe spacing** 是最近一级探针在世界空间的间距。三级间距依次为 1、2、4。
+  用 **Coverage** 确认目标在覆盖范围内。每帧最多更新 256 个探针，每个探针发射 64 条射线。
+- **Near surface cards** 仅控制 GPU 近景的表面来源。没有烘焙数据时，可将
+  `surfaceCards`、`farField` 和 `asyncFarField` 三个选项关闭，使用常驻刚性网格。
+  远景需要烘焙的 SDF 和卡片。
+- **Shared voxelization** 需要 **GPU near field** 和 **Voxel visibility** 同时开启。
+  近景卡片开关独立。共享模式多用约 4 MiB，在 TestSDFGI2 跨八格的测试中独立生成更快，
+  建议先关闭共享，按相同相机路线比较两种设置。
+
+### 在 Java 中切换共享体素化
+
+导入 `com.jme3.scene.plugins.sdf.SDFGIAppState`，将下面的方法放入
+`SimpleApplication` 子类。在应用线程上分别调用 `setSharedVoxels(true)`
+和 `setSharedVoxels(false)`。从其他线程调用时用 `Application.enqueue`。
+
+```java
+private void setSharedVoxels(boolean enabled) {
+    // 第一步：获取通过项目配置自动挂载的状态。
+    SDFGIAppState gi = stateManager.getState(SDFGIAppState.class);
+    if (gi == null) {
+        return;
+    }
+    // 第二步：按需切换，保留其他参数。下次视口更新会重建生效的网格。
+    gi.setSharedVoxelization(enabled);
+}
+```
+
+切换后等待探针重新收敛再比较。前置条件未满足时仅记录选择。若要撤销所有临时参数，
+调用 `gi.clearOverrides()` 恢复创建状态时的配置，包含启用标志。上述调用不改写项目文件。
+
+## 完整配置及默认值
+
+下例仅将 `sdfgi.enabled` 从默认的 `false` 改为 `true`。与上面的推荐配置二选一。
 
 ```properties
 sdfgi.enabled=true
