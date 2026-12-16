@@ -1,3 +1,75 @@
+## 2026-12-17 SDFGI camera motion, thin walls and interleaved probe history
+
+Local implementation pair: engine `dev_feature_opt_sdfgi` at `e5136f9a68ff`
+and SDK `master` at `b00c46ba7d2d`. Not pushed. No vulkanDrv, J3O or user
+asset changes. SDK builds belong to the user. Refresh engine classes and
+resources together, including Update.j3md and the shaders. The SDK now groups
+scene controls under WorldSetting and frames the Post processing sections.
+
+- The independent GPU path uses 4 to 8 cells per probe interval at level zero.
+  Each subsequent pitch doubles, including the CPU far level. At spacing 2
+  this gives 0.25, 0.5 and 1. Compact axes can retain a seven-cell halo
+  as the camera moves. The middle field encloses the fine grid. Single-model
+  card lookup reuse is bounded by the table's coverage and residency.
+- Voxel visibility propagates from eight corners in shared memory on changed
+  blocks. Solid surfaces receive from facing air only. The receiver rejects
+  back-side probes, uses same-side diffuse for unreliable visibility and
+  borrows a coarser level for incomplete coverage. No extra per-corner reads
+  were added. Directional distance moments favor nearby blockers.
+- With positive hysteresis the producer interleaves directions across two
+  visits, integrates nine SH coefficients, filters the diffuse bands and
+  outputs the existing atlas. Extra history is 3.56 MiB per cascade. Zero
+  hysteresis disables pairing. Two cold sweeps cover every cascade before
+  switching to the normal schedule. See docs/SDFGI.md for use and defaults.
+  The local Godot reference identifies itself as 4.1.0 dev. Our bounded pair
+  and exponential history differ from its longer running sum. Coarser data
+  is borrowed during evaluation rather than copied to the fine history.
+
+Verification
+
+- 42 targeted core and plugin tests passed, including grid scheduling, nested
+  scroll bounds, cached record reuse, scene overrides, streaming and moments.
+  The Vulkan TestSDFGI.j3o replay with spacing 2, 16 rays, raw output and
+  wallCheck=948,270,112,295 returned to an identical settled frame. Each of
+  three moving camera runs sampled 55,684 projected wall points. No black
+  samples in that region. See docs/SDFGI.md for measured residuals.
+- At the matching push48 pose in the user's spacing 1, 64-ray voxel image,
+  lower cube side luma median over 1,902 pixels changed from 54.87 to 75.01.
+  The upper side median is 75.01. The 1600x900 reference matched the user's
+  capture pixel for pixel. The ignored build/sdfgi-scroll/SDFGI-motion.html
+  compares that experimental build with the current one. It is local only.
+- Independent OpenGL and Vulkan TestSdfGi verification passed for both
+  visibility modes (restore=0). Vulkan partition dark/bright red ratios
+  were 0.31% voxel and 0% moments on the standard case. With spacing 2
+  and 16 rays they were 0% and 0.11%. These checks do not exclude other leaks.
+- With saved filters the TestSDFGI room returned with mean absolute drift
+  3.17 sRGB8 codes. With AutoExposure disabled in memory on the same camera
+  route, drift was zero. In TestSDFGI2 Forward, saved-filter return drift
+  was 2.45 codes. Without AutoExposure it fell to 0.056 but the frame was
+  extremely dark, so this is not a matched-brightness comparison. With all
+  filters bypassed, Forward lit return drift was 0.289 codes (maximum 6).
+  No exposure or post-processing settings were changed on disk.
+- Compared engine 9bfcbaf4d (previous implementation cf94eaa6c0df) and
+  this change on the moving TestSDFGI2 Vulkan TiledDeferredGPU benchmark.
+  RTX 5080, 1600x900, spacing 1, 256 probes, 64 rays, independent near
+  fields, surface cards, async far and voxel visibility. ABBA processes
+  for each measurement, 300 warmup and 600 sampled frames per stage,
+  off/on/on/off. Means of the four enabled stage summaries per build:
+  offscreen GPU median 1.497 -> 1.528 ms, GPU P95 2.116 -> 2.116 ms and
+  GPU P99 2.493 -> 2.633 ms. In the separate window test, submit 1.201
+  -> 1.195 ms, loop FPS 630.0 -> 638.0 and frame P99 3.462 -> 2.848 ms.
+  Window rates ranged 614-648 and 633-646 FPS. P0 presentation cost is
+  included in the window loop and was not isolated from desktop composition.
+
+Remaining limits
+
+- The smaller outer grid trades range for near detail. At spacing 2 its
+  width is about 64 units. Probe origins outside the field and rays which
+  leave it are unknown. Check Coverage on open maps and streaming transitions.
+  Thin features and oblique contacts can still show gradients. Lights that
+  change every visit invalidate the pair repeatedly. No cross-engine visual
+  parity or stable frame-rate guarantee. No SDK or Godot runtime was timed.
+
 ## 2026-12-16 SDFGI close surfaces, visibility changes and scene overrides
 
 Local implementation pair: engine `dev_feature_opt_sdfgi` at `cf94eaa6c0df`
