@@ -1,3 +1,46 @@
+## 2026-12-16 SDFGI close surfaces, visibility changes and scene overrides
+
+Local implementation pair: engine `dev_feature_opt_sdfgi` at `cf94eaa6c0df`
+and SDK `master` at `4ddc7a98c211`. These commits have not been pushed.
+The user owns SDK builds. Refresh the engine export with the matching
+revision when building the SDK. No vulkanDrv or project assets changed.
+
+- The independent near GPU field keeps 64 cubed cells, with 4 to 8 cells
+  per probe spacing. The middle, far, CPU and shared layouts are unchanged.
+  Receiver weights use the surface normal and relocated probe positions.
+  The update shader reuses front-facing hits for a limited local diffuse
+  return. This approximation can increase color bleed. It adds no second
+  trace. The local Godot reference is 4.1.0 dev, not a release benchmark.
+- With compatible grids, switching from voxels to distance moments now
+  retains voxel visibility while the scheduled probes rebuild distances.
+  Debug mode 7 exposes the incomplete data. Spacing and layout changes
+  still require new history. Moving grids retain configured hysteresis,
+  then converge faster when stationary.
+- Active WorldSettings store sparse sdfgi.* overrides. Unset keys inherit
+  the project. Overrides on a scene can opt in even if the project is off.
+  See docs/SDFGI.md for the lifecycle, examples and sdfGiSceneReplay task.
+- All 39 targeted engine tests passed. Standalone OpenGL and Vulkan smoke
+  checks passed, including CPU, moments and shared voxel configurations.
+  Replayed TestSDFGI and TestSDFGI2 near, far and in both directions. The
+  separate Gradle Vulkan replay of TestSDFGI2 completed with seven captures.
+  In the matching-layout visibility toggle test the first frame was
+  unchanged instead of going black. A stationary sweep took 48 frames at
+  256 probes per frame. The Vulkan partition dark/bright red ratios were
+  0.21% (voxels) and 2.13% (moments).
+- RTX 5080, Vulkan Forward 1600x900, TestSDFGI2, voxel visibility, spacing
+  1, cards on, sharing off, 64 rays and 256 probes per frame. Compared with
+  befa97b6f, black pixels fell from 11.67% to 0.11% near and 12.64% to
+  0.29% far. This metric is exposure-sensitive. Offscreen CPU submission
+  0.913 to 0.901 ms, GPU median 1.576 to 1.629 ms, separate window loop
+  619.34 to 602.98 FPS. Windows presentation remains a separate P0 task.
+  Results and command are in docs/SDFGI.md. Local captures and timings are
+  under build/sdfgi-scroll and build/sdfgi-replay. No SDK or Godot FPS run.
+- Remaining work: compare exposure and probe response on fast travel.
+  Fixed-step replay midpoint sRGB8 MAE was 17.32, settled return 0.20.
+  Check direct lighting and shadow bias separately for the white upper seam
+  in TestSDFGI, absent in indirect-only. Recheck the new panel in the
+  user's SDK build. Independent SDK tests are recorded in the SDK handoff.
+
 ## 2026-12-16 Fork branches and SDFGI setup
 
 Use `lm165678/jmonkeyengine` branch `dev_feature_opt_sdfgi` together with
