@@ -22,6 +22,7 @@ uniform int m_LightVersion;
 
 shared vec4 rayDepth[128];
 shared vec4 rayFlux[128];
+shared vec4 reflectedFlux[128];
 shared vec4 probeOffset;
 shared float radianceHistory;
 
@@ -182,9 +183,13 @@ void main() {
         rayDepth[i] = vec4(dir, hit.status == SDFGI_UNKNOWN ? -1.0 : d);
 #endif
         vec3 flux = vec3(0.0);
+        vec4 reflected = vec4(0.0, 0.0, 0.0, -1.0);
         if (!fill && hit.status == SDFGI_HIT && dot(hit.normal, dir) < 0.0) {
             flux = outgoingRadiance(hit, origin + dir * hit.distance, i, rotation);
+            float reflectance = clamp(dot(hit.diffuse, vec3(0.33333333)), 0.0, 1.0);
+            reflected = vec4(max(flux - hit.emission, vec3(0.0)), reflectance);
         }
+        reflectedFlux[i] = reflected;
         rayFlux[i] = vec4(flux, hit.status == SDFGI_MISS ? 1.0 : 0.0);
     }
     barrier();
@@ -192,6 +197,8 @@ void main() {
     vec2 uv = (vec2(mirrorOct(within - 1)) + 0.5) / 3.0 - 1.0;
     vec3 normal = giOctDecode(uv);
     vec4 sum = vec4(0.0);
+    vec4 indirect = vec4(0.0);
+    float surfaces = 0.0;
     float total = 0.0;
 #ifndef VOXEL_IRRADIANCE
     vec2 moments = vec2(0.0);
@@ -206,6 +213,10 @@ void main() {
         ++known;
         float cosine = max(0.0, dot(rayDepth[i].xyz, normal));
         sum += rayFlux[i] * cosine;
+        if (reflectedFlux[i].a >= 0.0) {
+            indirect += reflectedFlux[i];
+            surfaces += 1.0;
+        }
         total += cosine;
 #ifndef VOXEL_IRRADIANCE
         float w = cosine * cosine;
@@ -240,6 +251,10 @@ void main() {
     if (!fill) {
         // RGB stores irradiance / pi. Alpha records direct sky visibility.
         vec4 radiance = sum / max(total, 1e-6);
+        // Approximate a diffuse return from the same probe's visible surfaces.
+        // Only front hits reflect it. Neither emission nor sky is re-injected.
+        float bounce = (1.0 - radiance.a) * indirect.a / max(surfaces, 1.0);
+        radiance.rgb += indirect.rgb * (min(0.5, bounce) / float(m_Rays));
         if (radianceHistory > 0.0) {
             radiance = mix(radiance, imageLoad(m_ProbeIrradiance, pixel), radianceHistory);
         }

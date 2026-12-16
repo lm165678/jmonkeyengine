@@ -57,6 +57,7 @@ final class SdfGiTable {
     private int cachedPage;
     private int cachedCount;
     private boolean contained;
+    private boolean fineGrid;
     private float cellSize;
     private final ByteBuffer pixels = BufferUtils.createByteBuffer(WIDTH * HEIGHT * 16);
     private final FloatBuffer data = pixels.asFloatBuffer();
@@ -73,12 +74,22 @@ final class SdfGiTable {
         texture.setWrap(Texture.WrapMode.EdgeClamp);
     }
 
+    boolean usesFineGrid() {
+        return fineGrid;
+    }
+
     long rebuild(List<Spatial> ordered, SurfaceAttributeAtlas cards, SdfGiLocalPool local,
             Vector3f anchor, float cell) {
+        return rebuild(ordered, cards, local, anchor, cell, false);
+    }
+
+    long rebuild(List<Spatial> ordered, SurfaceAttributeAtlas cards, SdfGiLocalPool local,
+            Vector3f anchor, float cell, boolean fine) {
         // A single large asset may stream hundreds of faces in groups of
         // four. Re-register only geometries that gained a face. Any change
         // to placement, pages or an existing residency token starts afresh.
-        boolean append = canAppend(ordered, cards, local, anchor, cell);
+        boolean append = fineGrid == fine && canAppend(ordered, cards, local, anchor, cell);
+        fineGrid = fine;
         if (append && cachedCount == cards.getResidentCardCount()) {
             return 0;
         }
@@ -184,11 +195,11 @@ final class SdfGiTable {
                     }
                 }
                 int record = recordIndex(address);
-                // Compact geometry already occupies at most a fraction of a
-                // voxel. Avoid extra work for small repeated instances.
+                // The fine grid needs face masks even on small models to
+                // offset wider candidate bounds at the middle transition.
                 boolean large = Math.max(bounds.getXExtent(), Math.max(bounds.getYExtent(),
                         bounds.getZExtent())) > cell * 0.25f;
-                sources[record] = layout != null && large ? surfaces.getAttributes() : null;
+                sources[record] = layout != null && (large || fineGrid) ? surfaces.getAttributes() : null;
                 firstCards[record] = g * 6;
                 if (!register(bounds, cell, address)) {
                     continue;
@@ -332,7 +343,9 @@ final class SdfGiTable {
         float low = Math.min(x, Math.min(y, z));
         float high = Math.max(x, Math.max(y, z)) + size;
         int scroll = cachedModel != null ? SCROLL_CELLS : 0;
-        float pad = low >= 25 + scroll && high <= 39 - scroll ? .25f
+        // A denser first field can fall back to the middle grid even in
+        // central bricks. Retain the middle grid's candidate tolerance.
+        float pad = !fineGrid && low >= 25 + scroll && high <= 39 - scroll ? .25f
                 : low >= 17 + scroll && high <= 47 - scroll ? .5f : 1f;
         int address = entry & 65535;
         int b = (address + 34) * 4;

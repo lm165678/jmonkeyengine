@@ -6,8 +6,32 @@
 
 1. 在 SDK 模型转换时同时烘焙 **Bake SDF** 和 **Bake surface attributes**，将生成的 J3O 放入场景。刚体可复用同一烘焙根并更新根变换。修改网格、内部子节点布局或材质后要重新烘焙。
 2. Java SE 项目属性中进入 **Render → SDFGI**，勾选 **Enable SDFGI** 并应用。游戏下次启动读取资产根目录的 `Render/project.properties`。也可在原文件中加入下列键，保留原有其他渲染设置。
-3. 在 3DViewer 选 Lit，使用 Forward 或延迟渲染，通过 **Visualize → SDFGI** 对照预览、冻结和重置。选 **Use project settings** 恢复项目值。已应用的静态光照图、动态物体的烘焙探针会优先工作。单独检查 SDFGI 时可暂停 Apply baked GI。
-4. 保留服务文件 `META-INF/services/com.jme3.app.state.ProjectAppStateProvider`。合并 JAR 时要合并所有服务提供者，包括 VT。SimpleApplication 通过项目配置在 `simpleInitApp()` 前自动挂载一个 SDFGIAppState。未开启时没有自动创建的状态。
+3. 在 3DViewer 选 Lit，使用 Forward 或延迟渲染，通过 **Visualize → SDFGI** 对照预览、冻结和重置。选 **Use scene / project settings** 恢复项目与场景合并后的设置。已应用的静态光照图、动态物体的烘焙探针会优先工作。单独检查 SDFGI 时可暂停 Apply baked GI。
+4. 保留服务文件 `META-INF/services/com.jme3.app.state.ProjectAppStateProvider`。合并 JAR 时要合并所有服务提供者，包括 VT。项目启用时，SimpleApplication 在 `simpleInitApp()` 前挂载 SDFGIAppState。仅场景启用时，选中该 WorldSettings 后才会挂载，卸载场景后移除。
+
+### 每个场景独立设置
+
+在 SceneComposer 的 **World Settings / SDFGI** 中，勾选 **Probe spacing** 左侧的覆盖框，输入间距，点击 **Apply** 后用 **Ctrl+S** 保存 J3O。未勾选项保持继承项目。再次取消勾选并应用可恢复单项继承，**Inherit all** 恢复全部继承。项目文件和链接模型保持原值。间距或有效体素布局改变会重建探针，等待 Coverage 收敛后比较。
+
+直接使用 Java 时，在应用线程或 `Application.enqueue` 中执行。以下代码使用已加载场景根节点上的 `com.jme3.post.WorldSettings`。挂载多个场景时，主视口采用场景服务选出的活动 WorldSettings。禁用或移除后，重新选择有效配置。手动创建的独立视口可调用 `SDFGISettings.withOverrides` 自行合并。
+
+```java
+// 第一步：加载场景，按需创建世界设置。
+Spatial scene = assetManager.loadModel("Scenes/Room.j3o");
+WorldSettings world = scene.getControl(WorldSettings.class);
+if (world == null) {
+    world = new WorldSettings();
+    scene.addControl(world);
+}
+// 第二步：只为该场景打开 SDFGI 并设置间距。
+java.util.Properties local = world.getSdfGiOverrides();
+local.setProperty("sdfgi.enabled", "true");
+local.setProperty("sdfgi.baseProbeSpacing", "1.0");
+world.setSdfGiOverrides(local);
+// 第三步：挂载场景。若 J3O 已保存覆盖值，直接加载并挂载即可。
+rootNode.attachChild(scene);
+// 可选：调用 world.setSdfGiOverrides(null) 恢复项目默认值。
+```
 
 ## 已烘焙场景的推荐起点
 
@@ -56,7 +80,7 @@ private void setSharedVoxels(boolean enabled) {
 ```
 
 切换后等待探针重新收敛再比较。前置条件未满足时仅记录选择。若要撤销所有临时参数，
-调用 `gi.clearOverrides()` 恢复创建状态时的配置，包含启用标志。上述调用不改写项目文件。
+调用 `gi.clearOverrides()` 恢复当前场景与项目合并后的配置，手动创建的状态恢复创建时的配置。上述调用不改写项目文件。
 
 ## 完整配置及默认值
 
@@ -140,9 +164,11 @@ viewPort.setRenderPath(previous);
 - 距离梯度用于重定位。两个 RGBA16F 图集保存 E/π、天空可见性、距离一二阶矩、量化前方差和光源版本。6×6 八面体有效区域带 1 像素镜像边框。光源变化跳过旧光照融合。新卡片或局部 SDF 页到达后，继续显示现有结果。上传结束后优先刷新已有槽，先处理新进入的薄层，保留至少一半配额用于常规轮转。每个槽在下一次按预算更新时替换旧数据，避免持续混入缺页时计算的辐照度和距离矩。场景完全更换、传送、手动重置时清理失效槽位。普通刚体变换按更新预算逐渐收敛。
 - 内置 Lighting 和 PBRLighting 共享八邻居插值，级联根据相机的连续位置在相邻网格共同覆盖的范围内混合，避免滚动时整格切换。保留原有直接光、镜面和烘焙优先级。延迟路径中 Lighting 需要逐像素光照。半分辨率用深度和法线引导重建，不兼容的采样点回退全分辨率。半分辨率需 18 个纹理单元，混合烘焙探针时全分辨率需 23 个，半分辨率需 25 个。多天空批次只接管首个适用天空。
 - Forward 和延迟视口的透明队列按片元自身位置全分辨率查询，首个光照批次叠加一次间接光。使用三张纹理，采样器预算不足时保留原材质光照。仅接收 SDFGI 的 Forward 绘制跳过整段材质回放，以免复用旧网格。无光照材质和未接入的自定义着色器不自动采样。透明层重叠会增加片元成本。
-- Coverage 显示有效探针覆盖。Visibility 显示按三线性权重混合的方向可见性。最终光照还使用朝向平方，距离矩方案用可见性四次方，体素方案直接使用可见性，按总权重归一化并限制极小权重的增益。距重定位后探针不足半格时平滑减弱朝向偏好，避免穿过探针中心时方向翻转。距离矩查询仍用真实方向和距离，未给被遮挡的探针添加保底光。
+- Coverage 显示有效探针覆盖。Visibility 显示按三线性权重混合的方向可见性。朝向权重从未偏移的表面计算，距离矩查询仍用带法线偏移的采样点。朝向下限 0.005，距重定位后探针不足半格时平滑衰减。体素遮挡直接使用可见性，距离矩采用可见性八次方抑制薄墙漏光。完全遮挡的探针仍为零权重。
+- 独立 GPU 最近一级使用 64³ 距离场，每个探针间距对应 4 至 8 格，格长取 0.25 世界单位并限制在基础间距的 1/8 至 1/4 之间。中远级、共享体素化和 CPU 网格尺寸保持原值。滚动或上传后，移动中保留配置的历史权重，停下后在最慢一级的轮转预算内把历史权重上限降至 0.125。
+- 在相同网格布局下从体素遮挡切回距离矩，分帧补齐距离矩之前继续使用有效的体素可见性。冻结时只补缺失的距离矩。模式 7 可直接观察未完成的距离矩。
 - `gpuTargetMs` 为可选的更新软目标，异步查询，每四帧至多一次，已有计时器工作时避免嵌套。零或不支持查询时使用固定预算。它不限制全屏接收、CPU 合成、流送或呈现。调低探针数会减慢收敛，无法消除全屏接收成本。
-- 无符号距离、薄墙、低分辨率网格、六向卡片盲区和透明孔洞会影响遮挡。卡片模式缺卡的已知命中仍遮挡，但没有反弹颜色。默认路径下未烘焙刚体或骨骼变形不提供精确动态遮挡。范围不含多跳反弹、屏幕空间 GI 或 SDF 镜面反射。
+- 无符号距离、薄墙、低分辨率网格、六向卡片盲区和透明孔洞会影响遮挡。卡片模式缺卡的已知命中仍遮挡，但没有反弹颜色。默认路径下未烘焙刚体或骨骼变形不提供精确动态遮挡。范围不含多跳射线追踪、屏幕空间 GI 或 SDF 镜面反射。
 
 ## 近景、远景和遮挡的独立开关
 
@@ -211,6 +237,25 @@ index.save(assets.resolve("GI/City-v1.j3o"));
 
 交互示例 G 开关，V 切换调试模式，F 冻结，L 切灯，P 切换 Forward 和 TiledDeferredGPU，T 显示或隐藏两块 50% 透明面板。基准默认使用 TiledDeferredGPU 和离屏 GPU 时间戳，添加 `'-Psdfgi.forward=true'` 测 Forward，添加 `-PsdfgiWindow=true` 测窗口，默认不开全屏。另有 `sdfgi.move`、`sdfgi.samples`、`sdfgi.warmup` 和 OpenGL 窗口的 `sdfgi.phases` 属性。要测项目资产，传入 `sdfgi.assets` 和 `sdfgi.model` 并提供资产所需的运行库。示例的外部模型机位按中庭尺度布置。外部场景的 `--verify` 在内存中临时绕过后处理，隔离曝光历史对体素图的影响。计时阶段保留原有后处理且不截图。读回比较使用线性 RGB8，预览 PNG 转到 sRGB。
 
+### 实际场景往返回放
+
+在仓库根执行下列命令，替换项目资产目录和场景路径。示例 `jme3test.sdf.TestSdfGiSceneReplay` 使用固定时间步，默认在近景稳定 192 帧，向远景移动 96 帧，停留 192 帧后原路返回。场景文件保持原值。每次回放在 `build/sdfgi-replay` 下新建目录保存七张截图。读回会阻塞渲染，计时请使用上面的基准。
+
+```powershell
+./gradlew.bat :jme3-examples:sdfGiSceneReplay '-Psdfgi.assets=E:/MyWorks/JmonkeyProjects/TestGame/assets' '-Psdfgi.model=Scenes/TestSDFGI2.j3o' '-Psdfgi.vulkan=true' '-Psdfgi.forward=true' '-Psdfgi.gpuDistanceField=true' '-Psdfgi.voxelOcclusion=true' '-Psdfgi.spacing=1'
+```
+
+使用 Minie 保存的场景还需将匹配的 Minie、Heart、sim-math 和平台 JAR 按系统类路径分隔符拼接为 `-Psdfgi.minieClasspath`。可通过 `-Psdfgi.nativeLibrary` 预加载对应的 Bullet 本地库，通过 `-Psdfgi.nativeDir` 指向已解压的 LWJGL 目录。其他场景用 `-Psdfgi.near=x,y,z`、`-Psdfgi.far=x,y,z`、`-Psdfgi.dir=x,y,z` 指定机位和方向。
+
+### 2026-12-16 独立 GPU 近景与遮挡切换复测
+
+使用同一份 TestSDFGI2 场景和机位对照 `befa97b6f`。RTX 5080，Vulkan Forward，1600×900，三级探针，每帧 256 个探针，每探针 64 条射线，表面卡片与体素可见性开启，共享体素化关闭。下方为独立引擎测试，SDK 和 Godot 均未参与计时。
+
+- 间距 1 的近景与远景纯黑像素占比分别从 11.67% 和 12.64% 降至 0.11% 和 0.29%。往返途中采样的八个画面从 7.64%–12.64% 降至 0.05%–0.69%。间距 2 的近景从 8.49% 降至 0.09%。这个指标受曝光和场景内容影响，只用于定位本场景大块全黑区域。
+- 原地关闭体素可见性，首帧由全黑变为与切换前完全一致。第 48 帧完成距离矩切换，两种遮挡估计仍有差别。薄墙暗侧与亮侧的线性红通道之比为 0.21%（体素）和 2.13%（距离矩）。
+- 离屏计时预热 300 帧，按关闭、开启、开启、关闭各测 600 帧。两段开启的 GPU 中位数均值从 1.576 增至 1.629 ms，P95 从 1.756 增至 1.821 ms，CPU 提交从 0.913 变为 0.901 ms。单独窗口测试的循环帧率从 619.34 变为 602.98 FPS。未单独测量桌面合成或物理显示时间。
+- 快速移动仍有亮度滞后。固定时间步回放中，往返中点的 sRGB8 平均绝对差为 17.32，回到近景稳定后与起点相差 0.20。TestSDFGI 彩墙顶边在 Lit 视图仍有亮缝，单独显示间接光时消失。下方为更早版本的历史记录。
+
 ## 2026-12-16 探针稳定性与增量更新验收
 
 - OpenGL 和 Vulkan 各做 84 帧逐格核对。四种卡片与共享开关组合分别与同机位独立全量重建比较，每帧覆盖两级共 524,288 个距离格和三级共 862,488 个含边框的可见性格。包含负坐标、跨轴移动、远距离跳转、几何变换和恢复。未发现差异。单轴移动八格的新增距离格计数单独断言。
@@ -263,7 +308,7 @@ index.save(assets.resolve("GI/City-v1.j3o"));
 
 独立对照固定为 GPU 近景、六向卡片、异步 CPU 远景和距离矩，以开启两段 GPU 中位数的均值比较。旧的六格近景射线加一格过渡为 0.767 ms。只改成两格过渡为 0.776 ms。只加长近景为 0.825 ms。两项一起为 0.830 ms，复测 0.833 ms。过渡加宽的耗时接近跨进程波动。新射线长度为各级间距的六倍与基础间距的十二倍两者取大，距离矩仍截断在本级六格。近两级可命中同一面远墙。最后一级的覆盖淡出仍为一格。
 
-本地 Godot 的 `shaders/environment/gi.glsl` 在两个间距内做相邻级平滑混合。`sdfgi_integrate.glsl` 将射线起点按方向偏移，追踪到当前级边界后继续下一层。`sdfgi_direct_light.glsl` 的动态处理阶段还会采样探针做间接光反馈，环境默认反馈系数 0.5。jME 仍为单次反弹。彩墙房间中的黑斑有多种成因，增大曝光不能补回提前截断的亮度精度或缺失的表面。
+本地 Godot 的 `shaders/environment/gi.glsl` 在两个间距内做相邻级平滑混合。`sdfgi_integrate.glsl` 将射线起点按方向偏移，追踪到当前级边界后继续下一层。`sdfgi_direct_light.glsl` 的动态处理阶段还会采样探针做间接光反馈，环境默认反馈系数 0.5。jME 复用本探针已有命中，扣除自发光后估算局部漫反射回光，按平均反射率和未见天空的比例限制其系数，上限 0.5。每条射线仍只执行一次主追踪，不额外采样相邻探针历史。这种低频近似可能增强彩墙附近的染色。
 
 验证脚本默认用 RGBA16F 目标，读回浮点后再编码 sRGB。数值断言仍用线性 RGB8。彩墙对照图 `indirect-linear8.png` 和 `indirect.png` 来自同一帧。早期量化对照在地板选区仅 23 个红通道值，浮点路径有 74 个。未使用自动曝光或色调映射。游戏和 SDK 默认输出目标未改。
 

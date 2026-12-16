@@ -55,7 +55,6 @@ final class SdfGiProcessor implements SceneProcessor {
     private String streamFailure;
     private Material momentUpdate;
     private Material voxelUpdate;
-    private int frozenCursor;
     private BufferObject jobs;
     private BufferObject scrollJobs;
     private SdfGiGrid grid;
@@ -64,6 +63,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private int lightHash;
     private int lightVersion;
     private int responsive;
+    private final Vector3f lastEye = new Vector3f();
     private SdfGiProbeOverlay overlay;
     private int publishedMode;
     private float publishedGain;
@@ -120,7 +120,6 @@ final class SdfGiProcessor implements SceneProcessor {
         texture(512, 0);
         texture(512, 1);
         texture(64, 2);
-        frozenCursor = levels * SdfGiGrid.COUNT;
         scene = new SdfGiScene(spacing * 0.5f, 1024);
         boolean onlyMesh = options.isGpuDistanceField() && !options.isSurfaceCards() && !options.isFarField();
         if (!onlyMesh && !options.getWorldIndex().isEmpty()) {
@@ -207,7 +206,10 @@ final class SdfGiProcessor implements SceneProcessor {
             inactive = "Inactive (zero intensity)";
             return;
         }
-        boolean cells = opts.isVoxelOcclusion() || state.getDebugMode() == 8;
+        // Keep the last valid receiver while the moment producer catches
+        // up. Even during a switch its visibility must follow grid scrolls.
+        boolean cells = opts.isVoxelOcclusion() || state.getDebugMode() == 8
+                || (binding != null && voxels != null && grid.needsMoments() && voxels.atlas() != null);
         if (voxels == null && (cells || opts.isGpuDistanceField())) {
             voxels = new SdfGiVoxels(assets, manager, opts);
         }
@@ -220,7 +222,7 @@ final class SdfGiProcessor implements SceneProcessor {
                 scene.prepareFrozen(voxels, root, view.getCamera().getLocation());
                 voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
             }
-            if (visibility() == null && frozenCursor < grid.origins.length * SdfGiGrid.COUNT) {
+            if (!useVoxelProducer() && grid.needsMoments()) {
                 // A frozen field has no scheduled probes. Reconstruct only
                 // missing distances, leaving radiance and relocation intact.
                 Renderer renderer = manager.getRenderer();
@@ -240,13 +242,13 @@ final class SdfGiProcessor implements SceneProcessor {
         Renderer renderer = manager.getRenderer();
         int count = budget.begin(renderer, opts);
         try {
-            updateField(opts, renderer, count);
+            updateField(opts, renderer, count, cells);
         } finally {
             budget.end(renderer);
         }
     }
 
-    private void updateField(SDFGISettings opts, Renderer renderer, int count) {
+    private void updateField(SDFGISettings opts, Renderer renderer, int count, boolean cells) {
         Vector3f camera = view.getCamera().getLocation();
         if (stream != null) {
             stream.update(camera);
@@ -283,26 +285,34 @@ final class SdfGiProcessor implements SceneProcessor {
             lightVersion = (lightVersion + 1) & 1023;
             lightHash = signature;
         }
-        if (scene.getUpdatedVoxelCount() != 0 || scene.getUploadedBytes() != 0) {
-            responsive = grid.origins.length * SdfGiGrid.COUNT;
-        }
         boolean moved = grid.move(camera);
-        if (opts.isVoxelOcclusion() || state.getDebugMode() == 8) {
+        if (moved || scene.getUpdatedVoxelCount() != 0 || scene.getUploadedBytes() != 0) {
+            // Budget one pass of the slowest cascade (4:2:1 at three levels).
+            responsive = ((1 << grid.origins.length) - 1) * SdfGiGrid.COUNT;
+        }
+        if (cells) {
             voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
         }
         dispatchProbes(opts, renderer, count, moved, false);
         publish(moved);
     }
 
-    private Texture3D visibility() {
-        if (!state.settings().isVoxelOcclusion() || state.getDebugMode() == 7 || voxels == null) {
+    private boolean useVoxelProducer() {
+        return state.settings().isVoxelOcclusion() && state.getDebugMode() != 7
+                && voxels != null && voxels.atlas() != null;
+    }
+
+    private Texture3D receiverVisibility() {
+        // The moment diagnostic explicitly shows the partial reconstruction.
+        if (state.getDebugMode() == 7 || voxels == null) {
             return null;
         }
-        return voxels.atlas();
+        return state.settings().isVoxelOcclusion() || grid.needsMoments()
+                ? voxels.atlas() : null;
     }
 
     private void dispatchProbes(SDFGISettings opts, Renderer renderer, int count, boolean moved, boolean frozen) {
-        boolean voxel = visibility() != null;
+        boolean voxel = useVoxelProducer();
         Material compute = updateMaterial(voxel);
         BufferObject buffer = moved ? scrollJobs : jobs;
         int required = (LIGHT_FLOATS + count * 4) * Float.BYTES;
@@ -313,13 +323,9 @@ final class SdfGiProcessor implements SceneProcessor {
         destination.put(lightData);
         int groups;
         if (frozen) {
-            groups = prepareFrozen(destination, grid.origins, opts.getBaseProbeSpacing(), frozenCursor, count);
-            frozenCursor += groups;
+            groups = grid.prepareFrozen(destination, count);
         } else {
-            if (voxel || (moved && frozenCursor < grid.origins.length * SdfGiGrid.COUNT)) {
-                frozenCursor = 0;
-            }
-            groups = grid.prepare(destination, count);
+            groups = grid.prepare(destination, count, voxel);
         }
         buffer.setUpdateNeeded();
         scene.bind(compute);
@@ -328,9 +334,16 @@ final class SdfGiProcessor implements SceneProcessor {
         compute.setInt("MaxSteps", opts.getMaxTraceSteps());
         compute.setInt("Lights", lightCount);
         compute.setInt("LightVersion", lightVersion);
-        compute.setFloat("History", responsive > 0 ? Math.min(0.25f, opts.getHysteresis()) : opts.getHysteresis());
+        // A newly snapped distance field changes hit confidence. Keep the
+        // configured history in motion, then converge when the eye stops.
+        Vector3f eye = view.getCamera().getLocation();
+        boolean settling = responsive > 0 && lastEye.equals(eye);
+        compute.setFloat("History", settling ? Math.min(0.125f, opts.getHysteresis()) : opts.getHysteresis());
         if (!frozen) {
-            responsive = Math.max(0, responsive - count);
+            lastEye.set(eye);
+            if (settling) {
+                responsive = Math.max(0, responsive - count);
+            }
             images[0].setUpdateNeeded();
         }
         if (!voxel) {
@@ -342,27 +355,9 @@ final class SdfGiProcessor implements SceneProcessor {
         lastCount = frozen ? groups : count;
     }
 
-    // One bounded sweep of the existing grid. Bit 16 asks the shader to skip
-    // invalid slots and up-to-date moments without advancing the live queue.
-    static int prepareFrozen(FloatBuffer queue, Vector3f[] origins, float spacing, int first, int count) {
-        int end = Math.min(first + count, origins.length * SdfGiGrid.COUNT);
-        for (int i = first; i < end; i++) {
-            int level = i / SdfGiGrid.COUNT;
-            int cell = (i * 1583 + SdfGiGrid.slot(8, 8, 8)) & (SdfGiGrid.COUNT - 1);
-            float step = spacing * (1 << level);
-            Vector3f min = origins[level];
-            int x = Math.round(min.x / step) + (cell & 15);
-            int y = Math.round(min.y / step) + ((cell >> 4) & 15);
-            int z = Math.round(min.z / step) + (cell >> 8);
-            int slot = level * SdfGiGrid.COUNT + SdfGiGrid.slot(x, y, z);
-            queue.put(x * step).put(y * step).put(z * step).put(65536 + slot);
-        }
-        return end - first;
-    }
-
     private void publish(boolean moved) {
         SDFGISettings opts = state.settings();
-        Texture3D visibility = visibility();
+        Texture3D visibility = receiverVisibility();
         if (binding == null || moved || visibility != publishedVisibility || publishedShadows != opts.isSdfShadows()
                 || publishedMode != state.getDebugMode()
                 || publishedGain != opts.getIntensity() || publishedBias != opts.getNormalBias()

@@ -8,12 +8,24 @@ import com.jme3.renderer.Renderer;
 import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Spatial;
 import java.util.Objects;
+import java.util.Properties;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
- * Camera-centered, single-bounce software-traced dynamic diffuse lighting.
+ * Camera-centered software-traced dynamic diffuse lighting. One trace per
+ * ray supplies direct hits and a bounded, low-frequency estimate of diffuse
+ * return. It uses the same probe's lit surfaces without tracing a second ray.
  * Put jme3-plugins and its service provider on the runtime classpath. Set
  * {@code sdfgi.enabled=true} in Render/project.properties to attach this state
- * before simpleInitApp. Missing settings keep the old rendering path.
+ * before simpleInitApp. Scene-specific properties saved with
+ * {@link com.jme3.post.WorldSettings#setSdfGiOverrides(Properties)} take
+ * precedence while that world is active. When a scene alone opts in, the
+ * automatic state initializes on the update after selection and detaches
+ * on unload. Manually disabling this temporary state keeps it accessible
+ * until the scene opts out or is unloaded. A later scene can opt in again.
+ * Without either opt-in the original rendering path is retained.
+ * Explicitly constructed states do not follow the application's world.
  *
  * <p>Use a desktop compute-capable viewport, rigid models carrying matching
  * {@link SdfVolume} and {@link SurfaceBakeData}, and PBRLighting or Lighting
@@ -73,6 +85,8 @@ public final class SDFGIAppState extends BaseAppState {
     private final Spatial root;
     private final ViewPort view;
     private final SDFGISettings defaults;
+    private SDFGISettings sceneDefaults;
+    private boolean manuallyDisabled;
     private SDFGISettings settings;
     private SdfGiProcessor processor;
     private String inactive = "Disabled";
@@ -160,9 +174,45 @@ public final class SDFGIAppState extends BaseAppState {
         return settings;
     }
 
-    /** Restores the constructor snapshot, including its enabled flag. */
+    /** Restores the active scene's settings or the constructor snapshot for manual states. */
     public void clearOverrides() {
-        setSettings(defaults);
+        manuallyDisabled = false;
+        setSettings(sceneDefaults == null ? defaults : sceneDefaults);
+    }
+
+    // Keep an explicitly paused state reachable for as long as it is requested.
+    boolean needsAutomaticState() {
+        return defaults.isEnabled() || (sceneDefaults != null && sceneDefaults.isEnabled());
+    }
+
+    void applySceneOverrides(Properties overrides) {
+        boolean inherit = overrides == null || overrides.isEmpty();
+        if (inherit && sceneDefaults == null) {
+            return;
+        }
+        // A game may have disabled the state while an enabled world was active.
+        // Retain that choice even across worlds that also request the off state.
+        if (isEnabled() || (sceneDefaults == null ? defaults : sceneDefaults).isEnabled()) {
+            manuallyDisabled = !isEnabled();
+        }
+        sceneDefaults = null;
+        if (!inherit) {
+            try {
+                sceneDefaults = defaults.withOverrides(overrides);
+            } catch (IllegalArgumentException ex) {
+                Logger.getLogger(SDFGIAppState.class.getName()).log(Level.WARNING,
+                        "Invalid scene SDFGI overrides. Restoring project settings.", ex);
+            }
+        }
+        SDFGISettings next = sceneDefaults == null ? defaults : sceneDefaults;
+        if (!needsAutomaticState()) {
+            // End the scene-only lifetime before the provider detaches this state.
+            manuallyDisabled = false;
+        } else if (manuallyDisabled) {
+            next = new SDFGISettings(next);
+            next.setEnabled(false);
+        }
+        setSettings(next);
     }
 
     /** Changes the per-frame workgroup budget without reallocating history. */
@@ -200,6 +250,9 @@ public final class SDFGIAppState extends BaseAppState {
      * Disabled by default. Missing
      * mesh data or a triangle budget overflow retains the moment receiver.
      * Switch on the render thread. Freeze holds the probe grid and lighting.
+     * When returning to moments without a layout change, the last voxel
+     * receiver remains active until the normal update budget has covered
+     * the live probes. Debug mode 7 shows the partial moment data directly.
      * <pre>{@code
      * // 第一步：在已开启 SDFGI 的应用中取状态，开启运行时体素遮挡。
      * SDFGIAppState gi = stateManager.getState(SDFGIAppState.class);

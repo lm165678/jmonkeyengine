@@ -1,0 +1,202 @@
+package com.jme3.scene.plugins.sdf;
+
+import com.jme3.app.SimpleApplication;
+import com.jme3.app.state.AppState;
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.asset.plugins.FileLocator;
+import com.jme3.export.binary.BinaryExporter;
+import com.jme3.export.binary.BinaryImporter;
+import com.jme3.post.WorldSettings;
+import com.jme3.renderer.Camera;
+import com.jme3.renderer.ViewPort;
+import com.jme3.scene.Node;
+import com.jme3.system.NullRenderer;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Properties;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import static org.junit.Assert.*;
+
+public class SdfGiWorldSettingsTest {
+    @Rule
+    public final TemporaryFolder project = new TemporaryFolder();
+
+    private static final class Game extends SimpleApplication {
+        Game(String directory) {
+            super(new AppState[0]);
+            assetManager = new DesktopAssetManager();
+            assetManager.registerLocator(directory, FileLocator.class);
+            viewPort = new ViewPort("Main", new Camera(4, 4));
+            renderer = new NullRenderer();
+            renderer.initialize();
+        }
+
+        @Override
+        public void simpleInitApp() {
+        }
+
+        SDFGIAppState step() {
+            stateManager.update(1f / 60f);
+            return stateManager.getState(SDFGIAppState.class);
+        }
+    }
+
+    private static Properties local(String spacing) {
+        Properties values = new Properties();
+        values.setProperty("sdfgi.baseProbeSpacing", spacing);
+        return values;
+    }
+
+    private static Node savedScene(Properties values) throws IOException {
+        Node scene = new Node("Saved");
+        WorldSettings world = new WorldSettings();
+        world.setSdfGiOverrides(values);
+        scene.addControl(world);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        new BinaryExporter().save(scene, bytes);
+        return (Node) new BinaryImporter().load(bytes.toByteArray());
+    }
+
+    @Test
+    public void onlyExplicitKeysSurviveRoundTripAndCloning() throws IOException {
+        Properties values = local("0.5");
+        values.setProperty("sdfgi.worldIndex", "GI/Room.j3o");
+        Node scene = savedScene(values);
+        WorldSettings world = scene.getControl(WorldSettings.class);
+        assertEquals(values, world.getSdfGiOverrides());
+        long version = world.getSdfGiOverridesVersion();
+        long postRevision = world.getRevision();
+        world.setSdfGiOverrides(values);
+        assertEquals(version, world.getSdfGiOverridesVersion());
+        values.clear();
+        world.getSdfGiOverrides().clear();
+        assertEquals(2, world.getSdfGiOverrides().size());
+        WorldSettings cloned = scene.clone().getControl(WorldSettings.class);
+        world.setSdfGiOverrides(null);
+        assertEquals(2, cloned.getSdfGiOverrides().size());
+        assertTrue(world.getSdfGiOverrides().isEmpty());
+        assertEquals(version + 1, world.getSdfGiOverridesVersion());
+        assertEquals(postRevision, world.getRevision());
+        assertTrue(savedScene(null).getControl(WorldSettings.class).getSdfGiOverrides().isEmpty());
+        values.setProperty("depthPrePass", "Auto");
+        assertThrows(IllegalArgumentException.class, () -> world.setSdfGiOverrides(values));
+        SDFGISettings baseline = new SDFGISettings();
+        assertThrows(IllegalArgumentException.class, () -> baseline.withOverrides(local("NaN")));
+        assertEquals(1f, baseline.getBaseProbeSpacing(), 0f);
+    }
+
+    @Test
+    public void activeWorldSwitchesWithoutAccumulatingOverridesOrResettingEachFrame() throws IOException {
+        Files.writeString(project.newFolder("Render").toPath().resolve("project.properties"),
+                "sdfgi.enabled=true\nsdfgi.baseProbeSpacing=3\nsdfgi.raysPerProbe=24\n");
+        Game game = new Game(project.getRoot().getPath());
+        Node room = savedScene(local("0.5"));
+        game.getRootNode().attachChild(room);
+        new SDFGIProject().configure(game);
+        SDFGIAppState state = game.step();
+        SDFGISettings active = state.settings();
+        assertEquals(0.5f, active.getBaseProbeSpacing(), 0f);
+        assertEquals(24, active.getRaysPerProbe());
+        WorldSettings world = room.getControl(WorldSettings.class);
+        world.setSdfGiOverrides(local("0.5"));
+        assertSame(active, game.step().settings());
+        world.setSdfGiOverrides(local("0.25"));
+        assertEquals(0.25f, game.step().settings().getBaseProbeSpacing(), 0f);
+        state.setRaysPerProbe(64);
+        assertEquals(64, game.step().settings().getRaysPerProbe());
+        state.clearOverrides();
+        assertEquals(24, state.settings().getRaysPerProbe());
+        assertEquals(0.25f, state.settings().getBaseProbeSpacing(), 0f);
+        Properties disabled = local("2");
+        disabled.setProperty("sdfgi.enabled", "false");
+        world.setSdfGiOverrides(disabled);
+        assertFalse(game.step().isEnabled());
+        assertTrue(game.getViewPort().getProcessors().isEmpty());
+        world.setSdfGiOverrides(null);
+        assertTrue(game.step().isEnabled());
+        assertEquals(3f, state.settings().getBaseProbeSpacing(), 0f);
+        world.setSdfGiOverrides(local("0.25"));
+        assertEquals(0.25f, game.step().settings().getBaseProbeSpacing(), 0f);
+
+        Properties wide = local("4");
+        wide.setProperty("sdfgi.raysPerProbe", "32");
+        Node hall = savedScene(wide);
+        hall.getControl(WorldSettings.class).setPriority(10);
+        game.getRootNode().attachChild(hall);
+        assertEquals(4f, game.step().settings().getBaseProbeSpacing(), 0f);
+        assertEquals(32, state.settings().getRaysPerProbe());
+        hall.removeFromParent();
+        assertEquals(0.25f, game.step().settings().getBaseProbeSpacing(), 0f);
+        assertEquals(24, state.settings().getRaysPerProbe());
+        world.setEnabled(false);
+        assertEquals(3f, game.step().settings().getBaseProbeSpacing(), 0f);
+        world.setEnabled(true);
+        assertEquals(0.25f, game.step().settings().getBaseProbeSpacing(), 0f);
+        game.getSceneServices().setEnabled(false);
+        assertEquals(3f, state.settings().getBaseProbeSpacing(), 0f);
+        game.getSceneServices().setEnabled(true);
+        assertEquals(0.25f, game.step().settings().getBaseProbeSpacing(), 0f);
+        room.removeFromParent();
+        assertEquals(3f, game.step().settings().getBaseProbeSpacing(), 0f);
+        state.setEnabled(false);
+        game.getRootNode().attachChild(hall);
+        assertFalse(game.step().isEnabled());
+        assertTrue(game.getViewPort().getProcessors().isEmpty());
+        game.getStateManager().cleanup();
+    }
+
+    @Test
+    public void manualDisableOfSceneOnlyStateExpiresOnUnload() throws IOException {
+        Game game = new Game(project.getRoot().getPath());
+        new SDFGIProject().configure(game);
+        Properties values = local("0.5");
+        values.setProperty("sdfgi.enabled", "true");
+        Node room = savedScene(values);
+        game.getRootNode().attachChild(room);
+        SDFGIAppState state = game.step();
+        assertTrue(game.step().isEnabled());
+        state.setEnabled(false);
+
+        values.setProperty("sdfgi.baseProbeSpacing", "1");
+        room.getControl(WorldSettings.class).setSdfGiOverrides(values);
+        assertSame(state, game.step());
+        assertFalse(state.isEnabled());
+        assertTrue(game.getViewPort().getProcessors().isEmpty());
+        room.removeFromParent();
+        assertNull(game.step());
+
+        values.setProperty("sdfgi.baseProbeSpacing", "4");
+        game.getRootNode().attachChild(savedScene(values));
+        assertTrue(game.step().isEnabled());
+        assertEquals(4f, game.step().settings().getBaseProbeSpacing(), 0f);
+        assertEquals(1, game.getViewPort().getProcessors().size());
+        game.getStateManager().cleanup();
+    }
+
+    @Test
+    public void sceneCanOptInWithoutProjectAndReleaseItsProcessorOnUnload() throws IOException {
+        Game game = new Game(project.getRoot().getPath());
+        new SDFGIProject().configure(game);
+        assertNull(game.step());
+        Properties values = local("2");
+        values.setProperty("sdfgi.enabled", "true");
+        Node scene = savedScene(values);
+        game.getRootNode().attachChild(scene);
+        assertTrue(game.step().isEnabled());
+        assertEquals(2f, game.step().settings().getBaseProbeSpacing(), 0f);
+        assertEquals(1, game.getViewPort().getProcessors().size());
+        scene.removeFromParent();
+        assertNull(game.step());
+        assertTrue(game.getViewPort().getProcessors().isEmpty());
+        SDFGIAppState manual = new SDFGIAppState(game.getRootNode(), game.getViewPort(), new SDFGISettings());
+        game.getStateManager().attach(manual);
+        game.getRootNode().attachChild(scene);
+        assertSame(manual, game.step());
+        assertFalse(manual.isEnabled());
+        assertEquals(1f, manual.settings().getBaseProbeSpacing(), 0f);
+        game.getStateManager().cleanup();
+    }
+}

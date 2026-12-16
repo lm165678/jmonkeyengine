@@ -128,14 +128,14 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         float trilinear = giTrilinearWeight(alpha, vec3(offset));
         valid += trilinear;
         vec3 delta = alpha - vec3(offset) - metadata.xyz;
-        float distanceToProbe = length(delta);
-        vec3 direction = delta / max(0.00001, distanceToProbe);
         vec2 center = (vec2(tile) * 8.0 + 4.0) * atlasScale;
 #ifdef SDFGI_VOXEL_VISIBILITY
         ivec3 parity = slot & ivec3(1);
         int channel = parity.x + 2 * parity.y;
         float probability = parity.z == 0 ? lo[channel] : hi[channel];
 #else
+        float distanceToProbe = length(delta);
+        vec3 direction = delta / max(0.00001, distanceToProbe);
         vec2 momentsUv = center + giOctEncode(direction) * (3.0 * atlasScale);
         // Interpolate within-direction variance directly. Mixing first and
         // second moments across a silhouette adds a spurious between-lobe
@@ -148,17 +148,21 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         visibility += trilinear * probability;
         // A normalized direction flips across a relocated probe. Fade the
         // directional preference inside half a cell instead of forming a pole.
-        float facing = clamp(0.5 - 0.5 * dot(delta, normal) / max(distanceToProbe, 0.5), 0.0, 1.0);
-        float weight = trilinear * facing * facing * probability;
+        vec3 toProbe = normal * m_SdfGiBias - delta;
+        float invLength = inversesqrt(max(dot(toProbe, toProbe), 0.25));
+        float facing = max(0.005, dot(toProbe, normal) * invLength);
 #ifndef SDFGI_VOXEL_VISIBILITY
         // Suppress low confidence tails at thin, oblique boundaries.
-        weight *= probability * probability * probability;
+        float squared = probability * probability;
+        float fourth = squared * squared;
+        probability = fourth * fourth;
 #endif
+        float weight = trilinear * facing * probability;
         vec4 irradiance = textureLod(m_SdfGiIrradiance, center + normalUv, 0.0);
 #ifdef SDFGI_VOXEL_VISIBILITY
         if (coarse) {
             float side = smoothstep(0.0, 0.25, -dot(delta, normal));
-            sameSide += vec4(irradiance.rgb, 1.0) * (trilinear * side * facing * facing);
+            sameSide += vec4(irradiance.rgb, 1.0) * (trilinear * side * facing);
         }
 #endif
         sum += irradiance * weight;

@@ -18,12 +18,27 @@ configurations {
 }
 
 ['sdfGiDemo', 'sdfGiSmoke', 'sdfGiVulkanSmoke', 'sdfGiTerrainSmoke', 'sdfGiTerrainVulkanSmoke',
-        'sdfGiClipmap', 'sdfGiVulkanClipmap', 'sdfGiBenchmark'].each { taskName ->
+        'sdfGiClipmap', 'sdfGiVulkanClipmap', 'sdfGiBenchmark', 'sdfGiSceneReplay'].each { taskName ->
     tasks.register(taskName, JavaExec) {
         group = taskName == 'sdfGiDemo' ? 'application' : 'verification'
         dependsOn classes
         classpath = sourceSets.main.runtimeClasspath
-        if (taskName.contains('Clipmap')) {
+        def replay = taskName == 'sdfGiSceneReplay'
+        if (replay) {
+            mainClass = 'jme3test.sdf.TestSdfGiSceneReplay'
+            jvmArgs '--add-opens=java.base/java.nio=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED'
+            // Replay models serialized with Minie without loading jbullet classes first.
+            if (project.hasProperty('sdfgi.minieClasspath')) {
+                def minie = rootProject.files(project.property('sdfgi.minieClasspath').split(File.pathSeparator))
+                classpath = minie + classpath.filter { !it.name.startsWith('jme3-jbullet') }
+            }
+            if (project.hasProperty('sdfgi.nativeDir')) {
+                def natives = rootProject.file(project.property('sdfgi.nativeDir'))
+                systemProperty 'com.jme3.ExtractNativeLibraries', 'false'
+                systemProperty 'com.jme3.NativeLibraryExtractionFolder', natives.absolutePath
+                systemProperty 'org.lwjgl.librarypath', natives.absolutePath
+            }
+        } else if (taskName.contains('Clipmap')) {
             mainClass = 'com.jme3.scene.plugins.sdf.TestSdfGiClipmap'
         } else {
             mainClass = taskName.contains('Terrain') ? 'jme3test.sdf.TestSdfGiTerrain' : 'jme3test.sdf.TestSdfGi'
@@ -36,11 +51,12 @@ configurations {
                 dependsOn 'sdfGiSmoke'
             }
             args '--bench', project.findProperty('sdfgiWindow') == 'true' ? '--window' : '--gpu'
-        } else if (taskName != 'sdfGiDemo') {
+        } else if (taskName != 'sdfGiDemo' && !replay) {
             args '--verify'
         }
-        if (taskName.contains('Vulkan') || (benchmark && project.findProperty('sdfgiBackend') == 'Vulkan')) {
-            if (!benchmark) {
+        if (taskName.contains('Vulkan') || (benchmark && project.findProperty('sdfgiBackend') == 'Vulkan')
+                || (replay && project.findProperty('sdfgi.vulkan') == 'true')) {
+            if (!benchmark && !replay) {
                 dependsOn taskName.replace('Vulkan', '')
             }
             dependsOn ':jme3-vulkan:classes'
@@ -63,7 +79,7 @@ configurations {
             systemProperty 'sdfgi.width', project.findProperty('sdfgi.width') ?: '640'
             systemProperty 'sdfgi.height', project.findProperty('sdfgi.height') ?: '360'
         }
-        if (benchmark || taskName.contains('Clipmap')) {
+        if (benchmark || replay || taskName.contains('Clipmap')) {
             systemProperties project.properties.findAll { key, value -> key.startsWith('sdfgi.') }
         }
     }

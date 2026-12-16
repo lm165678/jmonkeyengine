@@ -103,7 +103,28 @@ public class SdfGiMomentUpdateTest {
             state.setVoxelOcclusion(false);
             processor.postQueue(null);
             assertFalse(renderer.voxel);
+            assertEquals(1, view.getSdfGiLighting().features());
+            assertEquals(3072, renderer.lastGroups);
+            state.setFrozen(true);
+            processor.postQueue(null);
+            assertEquals(1024, renderer.lastGroups);
             assertEquals(0, view.getSdfGiLighting().features());
+            int afterSwitch = renderer.updates;
+            processor.postQueue(null);
+            assertEquals(afterSwitch, renderer.updates);
+
+            state.setFrozen(false);
+            state.setVoxelOcclusion(true);
+            processor.postQueue(null);
+            state.setFrozen(true);
+            state.setVoxelOcclusion(false);
+            processor.postQueue(null);
+            assertFalse(renderer.voxel);
+            assertEquals(1, view.getSdfGiLighting().features());
+            assertEquals(3072, renderer.lastGroups);
+            processor.postQueue(null);
+            assertEquals(0, view.getSdfGiLighting().features());
+            assertEquals(1024, renderer.lastGroups);
         } finally {
             processor.cleanup();
         }
@@ -115,12 +136,19 @@ public class SdfGiMomentUpdateTest {
         SdfGiGrid grid = new SdfGiGrid(3, 0.75f);
         grid.move(new Vector3f(-8192f, 1f, -0.5f));
         int size = 3 * SdfGiGrid.COUNT;
+        FloatBuffer warmup = FloatBuffer.allocate(size * 4);
+        for (int i = 0; i < 8; i++) {
+            warmup.clear();
+            grid.prepare(warmup, 4096, true);
+        }
+        assertEquals(size, grid.size());
         int count = 149;
         FloatBuffer jobs = FloatBuffer.allocate(count * 4);
         BitSet visited = new BitSet(size);
         for (int first = 0; first < size; first += count) {
             jobs.clear();
-            int written = SdfGiProcessor.prepareFrozen(jobs, grid.origins, 0.75f, first, count);
+            assertTrue(grid.needsMoments());
+            int written = grid.prepareFrozen(jobs, count);
             assertEquals(Math.min(size - first, count), written);
             jobs.flip();
             for (int i = first; i < first + written; i++) {
@@ -139,5 +167,57 @@ public class SdfGiMomentUpdateTest {
             }
         }
         assertEquals(size, visited.cardinality());
+        assertFalse(grid.needsMoments());
+    }
+
+    @Test
+    public void frozenSwitchOnlyVisitsResidentSlotsUntilLiveReset() {
+        SdfGiGrid grid = new SdfGiGrid(1, 1f);
+        grid.move(Vector3f.ZERO);
+        FloatBuffer jobs = FloatBuffer.allocate(4 * SdfGiGrid.COUNT);
+        grid.prepare(jobs, 19, true);
+        grid.reset();
+        jobs.clear();
+        assertEquals(19, grid.prepareFrozen(jobs, 64));
+        assertFalse(grid.needsMoments());
+        assertEquals(19, grid.size());
+        assertTrue(grid.move(Vector3f.ZERO));
+        assertEquals(0, grid.size());
+    }
+
+    @Test
+    public void liveSwitchFollowsPhysicalSlotsAcrossScrollAndReversal() {
+        SdfGiGrid grid = new SdfGiGrid(1, 1f);
+        grid.move(Vector3f.ZERO);
+        FloatBuffer jobs = FloatBuffer.allocate(4 * SdfGiGrid.COUNT);
+        grid.prepare(jobs, SdfGiGrid.COUNT, true);
+        jobs.clear();
+        grid.prepare(jobs, 256);
+        assertTrue(grid.needsMoments());
+        jobs.clear();
+        grid.prepare(jobs, 256, true);
+        BitSet visited = new BitSet();
+        // Sixteen full batches and one extra batch for the new X slice.
+        for (int frame = 0; frame < 17; frame++) {
+            if (frame == 2) {
+                grid.move(new Vector3f(-1, 0, 0));
+            }
+            jobs.clear();
+            int groups = grid.prepare(jobs, 256);
+            BitSet writers = new BitSet();
+            for (int i = 0; i < groups; i++) {
+                int flags = (int) jobs.get(i * 4 + 3);
+                int slot = flags & 4095;
+                assertFalse(writers.get(slot));
+                writers.set(slot);
+                assertEquals(i >= 256, flags >= SdfGiGrid.CLEAR);
+                visited.set(slot);
+            }
+            if (!grid.needsMoments()) {
+                break;
+            }
+        }
+        assertFalse(grid.needsMoments());
+        assertEquals(SdfGiGrid.COUNT, visited.cardinality());
     }
 }

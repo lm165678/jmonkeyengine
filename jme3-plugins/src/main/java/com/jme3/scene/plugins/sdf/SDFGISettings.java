@@ -112,6 +112,38 @@ public final class SDFGISettings {
         return new SDFGISettings();
     }
 
+    /**
+     * Resolves the explicit keys in a scene against this project snapshot.
+     * Other entries retain their current values. The same validation rules
+     * apply as when reading the project. Neither input is modified.
+     * SimpleApplication performs this merge automatically for the active world.
+     * For a manually managed viewport, apply a new snapshot on the application
+     * thread when the world or its override version changes.
+     * <pre>{@code
+     * // 第一步：单独保存项目默认值，多个场景之间不要累积覆盖。
+     * SDFGISettings project = SDFGISettings.load(assetManager);
+     * // 第二步：独立预览使用当前场景参数，缺项继承项目。
+     * WorldSettings world = scene.getControl(WorldSettings.class);
+     * preview.setSettings(project.withOverrides(world == null ? null : world.getSdfGiOverrides()));
+     * // 第三步：卸载场景后恢复项目设置。
+     * preview.setSettings(project);
+     * }</pre>
+     *
+     * @param overrides scene properties, null or empty to inherit all values
+     * @return a validated, independent copy
+     * @throws IllegalArgumentException if a known setting is invalid
+     * @see com.jme3.post.WorldSettings#setSdfGiOverrides(Properties)
+     */
+    public SDFGISettings withOverrides(Properties overrides) {
+        if (overrides == null || overrides.isEmpty()) {
+            return new SDFGISettings(this);
+        }
+        Properties merged = new Properties();
+        writeTo(merged);
+        merged.putAll(overrides);
+        return fromProperties(merged);
+    }
+
     /** Parses a complete snapshot. Invalid values throw before applying any changes. */
     public static SDFGISettings fromProperties(Properties project) {
         SDFGISettings settings = new SDFGISettings();
@@ -242,7 +274,13 @@ public final class SDFGISettings {
         return gpuDistanceField;
     }
 
-    /** Use the GPU jump flood distance field for resident rigid mesh data. See {@link SDFGIAppState} for usage. */
+    /**
+     * Use GPU jump flooding for resident rigid mesh data. Disabled by default.
+     * The independent closest grid targets 0.25 world units per voxel, clamped
+     * to four through eight voxels per base probe spacing. The middle grid
+     * retains its original extent. Shared voxelization keeps the two-to-one
+     * visibility layout. See {@link SDFGIAppState} for switching and fallback.
+     */
     public void setGpuDistanceField(boolean value) {
         gpuDistanceField = value;
     }
@@ -406,7 +444,12 @@ public final class SDFGISettings {
         return hysteresis;
     }
 
-    /** Sets the weight of valid previous lighting during a stable update. Default 0.9. */
+    /**
+     * Sets the weight of valid previous lighting. Default 0.9. After a grid
+     * scroll or field upload, a stationary camera caps this weight at 0.125
+     * for the slowest cascade's update budget. Moving views keep the chosen
+     * value. New slots and changed lights still discard invalid history.
+     */
     public void setHysteresis(float value) {
         if (!Float.isFinite(value) || value < 0f || value > 0.99f) {
             throw new IllegalArgumentException("sdfgi.hysteresis must be in [0, 0.99]");

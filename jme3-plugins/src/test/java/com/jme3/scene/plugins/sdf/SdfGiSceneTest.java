@@ -22,6 +22,21 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SdfGiSceneTest {
+    @Test
+    public void independentNearFieldAddsDetailWithoutShrinkingOuterGrids() {
+        for (float spacing : new float[]{0.5f, 1f, 1.5f, 2f, 4f}) {
+            float near = spacing * 0.5f;
+            float pitch = SdfGiScene.gpuCellSize(0, near, false);
+            assertTrue(pitch >= spacing / 8f && pitch <= spacing / 4f);
+            if (spacing >= 1f && spacing <= 2f) {
+                assertEquals(0.25f, pitch, 0f);
+            }
+            assertEquals(near, SdfGiScene.gpuCellSize(0, near, true), 0f);
+            assertEquals(spacing, SdfGiScene.gpuCellSize(1, spacing, false), 0f);
+            assertEquals(spacing, SdfGiScene.gpuCellSize(1, spacing, true), 0f);
+        }
+    }
+
     // Simulate renderer-owned imports. Never assign a GL id or clear the GL flag.
     private static final class Imports {
         final List<Float> red = new ArrayList<>();
@@ -305,6 +320,9 @@ public class SdfGiSceneTest {
             anchor.x += 2;
             assertTrue(table.rebuild(ordered, atlas, local, anchor, 2) > 0);
             assertEquals(Vector3f.ZERO, table.offset);
+            assertTrue(table.rebuild(ordered, atlas, local, anchor, 2, true) > 0);
+            assertEquals(0, table.rebuild(ordered, atlas, local, anchor, 2, true));
+            assertTrue(table.rebuild(ordered, atlas, local, anchor, 2) > 0);
             model.setLocalTranslation(anchor.x, 0, 0);
             model.updateGeometricState();
             assertTrue(table.rebuild(ordered, atlas, local, anchor, 2) > 0);

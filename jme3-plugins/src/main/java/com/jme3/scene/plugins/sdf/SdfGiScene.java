@@ -145,7 +145,8 @@ public final class SdfGiScene implements AutoCloseable {
         for (int level = 0; level < levels; level++) {
             float cell = fields.getCellSize(level);
             if (level < firstCpu) {
-                active[level] = gpu.distance(level, cell, camera, grids[level]);
+                float pitch = gpuCellSize(level, cell, options.useSharedVoxelization());
+                active[level] = gpu.distance(level, pitch, camera, grids[level]);
             } else {
                 Vector3f min = fields.getMin(level);
                 grids[level].set(min.x, min.y, min.z, cell);
@@ -165,7 +166,9 @@ public final class SdfGiScene implements AutoCloseable {
         cards.updateTrace(root, camera, renderer, fields.candidates());
         bytes += cards.getLastTransferBytes();
         Vector3f outer = tableMin.set(grids[2].x, grids[2].y, grids[2].z);
-        boolean changed = fields.instanceRevision() != instanceRevision || !anchor.equals(outer);
+        boolean fine = gpu != null && !options.useSharedVoxelization();
+        boolean changed = fields.instanceRevision() != instanceRevision || !anchor.equals(outer)
+                || table.usesFineGrid() != fine;
         if (!changed && cards.instanceRevision() == cardRevision && cards.getUploadedCardCount() == 0
                 && cards.getEvictedCardCount() == 0 && !local.pending) {
             return;
@@ -179,10 +182,20 @@ public final class SdfGiScene implements AutoCloseable {
         long localBytes = local.update(renderer, nearby);
         newSurfaceData = localBytes != 0 || cards.getUploadedCardCount() != 0 || cards.getEvictedCardCount() != 0;
         bytes += localBytes;
-        bytes += table.rebuild(nearby, cards, local, outer, grids[2].w);
+        bytes += table.rebuild(nearby, cards, local, outer, grids[2].w, fine);
         instanceRevision = fields.instanceRevision();
         cardRevision = cards.instanceRevision();
         anchor.set(outer);
+    }
+
+    // Keep at least four and at most eight samples per near probe interval.
+    // Aim for quarter-unit detail when widening indoor grids. The second grid
+    // still provides the original reach, even without the CPU far field.
+    static float gpuCellSize(int level, float cell, boolean shared) {
+        if (shared || level != 0) {
+            return cell;
+        }
+        return Math.max(cell * 0.25f, Math.min(0.25f, cell * 0.5f));
     }
 
     /**

@@ -38,6 +38,8 @@ final class SdfGiGrid {
     private final BitSet written = new BitSet();
     private final BitSet invalidate = new BitSet();
     private final BitSet entering = new BitSet();
+    private final BitSet missingMoments = new BitSet();
+    private boolean voxelUpdates;
     private final float spacing;
     private int priority;
     private boolean started;
@@ -56,11 +58,10 @@ final class SdfGiGrid {
     }
 
     void reset() {
+        // A frozen view still displays the old grid. Defer invalidation
+        // until move() replaces the slots on the next live update.
         started = false;
         loadingPages = false;
-        live.clear();
-        staleHistory.clear();
-        entering.clear();
     }
 
     // Keep the last complete image visible. Each slot replaces a provisional
@@ -73,6 +74,10 @@ final class SdfGiGrid {
     /** Returns true when the grid has moved. Invalidated tiles cannot contribute even for one frame. */
     boolean move(Vector3f camera) {
         boolean moved = false;
+        if (!started) {
+            missingMoments.clear();
+            voxelUpdates = false;
+        }
         for (int level = 0; level < origins.length; level++) {
             float step = spacing * (1 << level);
             int[] min = minimum[level];
@@ -122,7 +127,26 @@ final class SdfGiGrid {
         return (x & 15) | ((y & 15) << 4) | ((z & 15) << 8);
     }
 
-    private int scheduleSlots(FloatBuffer queue, BitSet slots, int budget) {
+    boolean needsMoments() {
+        return voxelUpdates || !missingMoments.isEmpty();
+    }
+
+    // Snapshot once when leaving voxel updates, not on every probe write. A
+    // scrolling grid retains physical slots, but drops those leaving the view.
+    private void beginMomentSweep() {
+        if (voxelUpdates) {
+            missingMoments.clear();
+            missingMoments.or(live);
+            voxelUpdates = false;
+        }
+    }
+
+    int prepareFrozen(FloatBuffer queue, int budget) {
+        beginMomentSweep();
+        return scheduleSlots(queue, missingMoments, budget, true);
+    }
+
+    private int scheduleSlots(FloatBuffer queue, BitSet slots, int budget, boolean frozen) {
         int scheduled = 0;
         // Old physical indices map to the new logical window even after repeated shifts.
         for (int index = slots.nextSetBit(0); index >= 0 && scheduled < budget;
@@ -132,22 +156,43 @@ final class SdfGiGrid {
             int x = min[0] + ((index - min[0]) & 15);
             int y = min[1] + (((index >> 4) - min[1]) & 15);
             int z = min[2] + (((index >> 8) - min[2]) & 15);
-            write(queue, index, level, x, y, z);
+            if (frozen) {
+                // Bit 16 only fills absent distance tiles. Do not consume
+                // provisional radiance or change the live update order.
+                float step = spacing * (1 << level);
+                queue.put(x * step).put(y * step).put(z * step).put(65536 + index);
+                slots.clear(index);
+            } else {
+                write(queue, index, level, x, y, z);
+            }
             scheduled++;
         }
         return scheduled;
     }
 
     int prepare(FloatBuffer queue, int budget) {
+        return prepare(queue, budget, false);
+    }
+
+    int prepare(FloatBuffer queue, int budget, boolean voxel) {
         written.clear();
         // Fill exposed strips first. Once page uploads settle, use remaining
         // priority slots for provisional hits, including the slow outer level.
         int incomingBudget = budget / 2;
-        int scheduled = scheduleSlots(queue, entering, incomingBudget);
+        int scheduled = scheduleSlots(queue, entering, incomingBudget, false);
         if (!loadingPages && scheduled < incomingBudget && !staleHistory.isEmpty()) {
-            scheduled += scheduleSlots(queue, staleHistory, incomingBudget - scheduled);
+            scheduled += scheduleSlots(queue, staleHistory, incomingBudget - scheduled, false);
         }
         loadingPages = false;
+        if (voxel) {
+            voxelUpdates = true;
+        } else if (needsMoments()) {
+            beginMomentSweep();
+            missingMoments.and(live);
+            missingMoments.andNot(written);
+            scheduled += scheduleSlots(queue, missingMoments, budget - scheduled, false);
+            missingMoments.andNot(written);
+        }
         while (scheduled < budget) {
             int level = PRIORITY[priority];
             priority = (priority + 1) % PRIORITY.length;

@@ -13,6 +13,7 @@ import com.jme3.renderer.Limits;
 import com.jme3.scene.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 
 /**
  * Automatic runtime services for the SimpleApplication world root. Loading an
@@ -73,6 +74,8 @@ public final class SceneServicesState extends AbstractAppState {
     private Start activeStart;
     private boolean startCameraEnabled = true;
     private WorldSettings activeWorld;
+    private Consumer<Properties> sdfGiOverrideHandler;
+    private long sdfGiVersion = -1;
     private final com.jme3.post.WorldSettingsRuntime worldSettings = new com.jme3.post.WorldSettingsRuntime();
     private boolean directionalLightmapsActive;
     private DisplayOutput displayOutput = DisplayOutput.Application;
@@ -108,11 +111,37 @@ public final class SceneServicesState extends AbstractAppState {
         return gi;
     }
 
+    /**
+     * Startup hook for the optional SDFGI project provider. Register on the
+     * application thread before the first scene update. The handler receives
+     * a copy only when the winning world or its SDFGI settings change. A null
+     * or empty argument restores project settings. Games normally use
+     * {@link WorldSettings#setSdfGiOverrides(Properties)} instead.
+     *
+     * @param handler consumer for the main viewport, null for no provider
+     */
+    public void setSdfGiOverrideHandler(Consumer<Properties> handler) {
+        sdfGiOverrideHandler = handler;
+        sdfGiVersion = -1;
+    }
+
+    private void syncSdfGi(WorldSettings world) {
+        if (sdfGiOverrideHandler == null) {
+            return;
+        }
+        long version = world != null && world.isEnabled() ? world.getSdfGiOverridesVersion() : -1;
+        if (world != activeWorld || version != sdfGiVersion) {
+            sdfGiVersion = version;
+            sdfGiOverrideHandler.accept(version == -1 ? null : world.getSdfGiOverrides());
+        }
+    }
+
     @Override
     public void update(float tpf) {
         catalog.refresh(app.getRootNode());
         physics.update(app, catalog.controls);
         WorldSettings selected = selectWorld();
+        syncSdfGi(selected);
         if (selected != activeWorld) {
             activeWorld = selected;
             if (selected != null && selected.getEditorOptions().containsKey(WorldSettings.GAME_VIRTUAL_TEXTURES)) {
@@ -352,6 +381,8 @@ public final class SceneServicesState extends AbstractAppState {
     @Override
     public void setEnabled(boolean enabled) {
         if (!enabled) {
+            syncSdfGi(null);
+            activeWorld = null;
             if (app != null) {
                 app.getViewPort().setGiSpecularOcclusionEnabled(false);
             app.getViewPort().setTerrainDetailSettings(null, 1f, 0f);
@@ -372,6 +403,8 @@ public final class SceneServicesState extends AbstractAppState {
 
     @Override
     public void cleanup() {
+        syncSdfGi(null);
+        activeWorld = null;
         if (app != null) {
             app.getViewPort().setGiSpecularOcclusionEnabled(false);
             app.getViewPort().setTerrainDetailSettings(null, 1f, 0f);

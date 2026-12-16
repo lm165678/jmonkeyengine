@@ -97,6 +97,8 @@ public final class WorldSettings extends AbstractControl {
     private SdrOutput sdrOutput = SdrOutput.APPLICATION;
     private byte[] postProcessing = new byte[0];
     private Map<String, Double> options = new LinkedHashMap<>();
+    private Properties sdfGiOverrides = new Properties();
+    private transient long sdfGiOverridesVersion;
     private int priority;
     private long revision;
     private DisplayOutput displayOutput = DisplayOutput.Sdr;
@@ -526,6 +528,64 @@ public final class WorldSettings extends AbstractControl {
     }
 
     /**
+     * Replaces the scene's SDFGI overrides. Only explicitly set string entries
+     * with the {@code sdfgi.} prefix are saved. Unspecified keys inherit the
+     * project. The optional jme3-plugins module validates the combined settings
+     * on activation. Invalid settings fall back to the project as a unit.
+     * SimpleApplication selects the highest-priority WorldSettings for its main
+     * viewport. Apply edits on the application thread between frames.
+     * <pre>{@code
+     * // 第一步：在场景根节点上找到或创建 WorldSettings。
+     * WorldSettings world = scene.getControl(WorldSettings.class);
+     * if (world == null) {
+     *     world = new WorldSettings();
+     *     scene.addControl(world);
+     * }
+     * // 第二步：只覆盖本场景的开关与探针间距，其余参数继承项目设置。
+     * Properties local = world.getSdfGiOverrides();
+     * local.setProperty("sdfgi.enabled", "true");
+     * local.setProperty("sdfgi.baseProbeSpacing", "0.5");
+     * world.setSdfGiOverrides(local);
+     * // 第三步：保存 J3O。游戏加载并挂载后自动应用，移除后恢复。
+     * BinaryExporter.getInstance().save(scene, new File("assets/Scenes/Room.j3o"));
+     * rootNode.attachChild(assetManager.loadModel("Scenes/Room.j3o"));
+     * // 可选：清空覆盖并重新保存，恢复整个场景继承项目设置。
+     * world.setSdfGiOverrides(null);
+     * }</pre>
+     *
+     * @param overrides scene values, null or empty to inherit all project settings
+     */
+    public void setSdfGiOverrides(Properties overrides) {
+        Properties copy = new Properties();
+        if (overrides != null) {
+            for (Map.Entry<Object, Object> entry : overrides.entrySet()) {
+                if (!(entry.getKey() instanceof String) || !entry.getKey().toString().startsWith("sdfgi.")
+                        || !(entry.getValue() instanceof String)) {
+                    throw new IllegalArgumentException("Expected sdfgi.* string properties");
+                }
+                copy.put(entry.getKey(), entry.getValue());
+            }
+        }
+        if (!copy.equals(sdfGiOverrides)) {
+            sdfGiOverrides = copy;
+            sdfGiOverridesVersion++;
+        }
+    }
+
+    /** @return an independent copy of the scene overrides, empty for legacy scenes */
+    public Properties getSdfGiOverrides() {
+        return (Properties) sdfGiOverrides.clone();
+    }
+
+    /**
+     * @return the local change counter for SDFGI only. Compare alongside world
+     * identity. Editing SDFGI does not invalidate post-processing history.
+     */
+    public long getSdfGiOverridesVersion() {
+        return sdfGiOverridesVersion;
+    }
+
+    /**
      * Selects display output independently of the scene's post-processing filters.
      * New settings default to SDR; older files without an output field follow
      * AppSettings. HDR requires a supported standalone LWJGL3 OpenGL or
@@ -668,6 +728,7 @@ public final class WorldSettings extends AbstractControl {
         super.cloneFields(cloner, original);
         postProcessing = postProcessing.clone();
         options = new LinkedHashMap<>(options);
+        sdfGiOverrides = getSdfGiOverrides();
         volumetricFogColor = cloner.clone(volumetricFogColor);
     }
 
@@ -726,6 +787,15 @@ public final class WorldSettings extends AbstractControl {
         OutputCapsule capsule = exporter.getCapsule(this);
         capsule.write(postProcessing, "postProcessing", new byte[0]);
         capsule.write(priority, "priority", 0);
+        if (!sdfGiOverrides.isEmpty()) {
+            String[] pairs = new String[2 * sdfGiOverrides.size()];
+            int offset = 0;
+            for (String key : new TreeSet<>(sdfGiOverrides.stringPropertyNames())) {
+                pairs[offset++] = key;
+                pairs[offset++] = sdfGiOverrides.getProperty(key);
+            }
+            capsule.write(pairs, "sdfGiOverrides", null);
+        }
         capsule.write(displayOutput, "displayOutput", DisplayOutput.Application);
         capsule.write(gpuLodThresholds, "gpuLodThresholds", null);
         capsule.write(giStreaming.preloadDistance, "giPreloadDistance", GiStreaming.DEFAULTS.preloadDistance);
@@ -797,6 +867,17 @@ public final class WorldSettings extends AbstractControl {
         }
         postProcessing = capsule.readByteArray("postProcessing", new byte[0]);
         priority = capsule.readInt("priority", 0);
+        String[] pairs = capsule.readStringArray("sdfGiOverrides", new String[0]);
+        if (pairs.length % 2 != 0) {
+            throw new IOException("Incomplete SDFGI scene overrides");
+        }
+        sdfGiOverrides = new Properties();
+        for (int i = 0; i < pairs.length; i += 2) {
+            if (pairs[i] == null || !pairs[i].startsWith("sdfgi.") || pairs[i + 1] == null) {
+                throw new IOException("Invalid SDFGI scene override");
+            }
+            sdfGiOverrides.setProperty(pairs[i], pairs[i + 1]);
+        }
         displayOutput = capsule.readEnum("displayOutput", DisplayOutput.class, DisplayOutput.Application);
         gpuLodThresholds = capsule.readFloatArray("gpuLodThresholds", new float[0]);
         try {
