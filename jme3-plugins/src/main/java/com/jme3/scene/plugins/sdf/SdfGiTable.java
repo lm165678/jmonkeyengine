@@ -231,7 +231,7 @@ final class SdfGiTable {
         }
         offset.set(anchor).subtractLocal(origin);
         float shift = Math.max(Math.abs(offset.x), Math.max(Math.abs(offset.y), Math.abs(offset.z)));
-        if (shift > SCROLL_CELLS * cell || (!contained && shift != 0)) {
+        if (shift > scrollCells() * cell || (!contained && shift != 0)) {
             return false;
         }
         for (int i = 0; i < cachedBake.getLayout().getCardCount(); i++) {
@@ -240,6 +240,12 @@ final class SdfGiTable {
             }
         }
         return true;
+    }
+
+    // Independent fields can reduce the outer pitch by up to 4x. Allow
+    // the same world-space travel before rebuilding a contained model.
+    private int scrollCells() {
+        return fineGrid ? 4 * SCROLL_CELLS : SCROLL_CELLS;
     }
 
     // Clip geometry independently, even when a single model spans many rooms.
@@ -342,11 +348,13 @@ final class SdfGiTable {
     private boolean insert(int base, int entry, float x, float y, float z, float size, int depth) {
         float low = Math.min(x, Math.min(y, z));
         float high = Math.max(x, Math.max(y, z)) + size;
-        int scroll = cachedModel != null ? SCROLL_CELLS : 0;
-        // A denser first field can fall back to the middle grid even in
-        // central bricks. Retain the middle grid's candidate tolerance.
+        int scroll = cachedModel != null ? scrollCells() : 0;
+        // The middle GPU grid can shift by half an alignment slab plus
+        // one containment slab (six outer cells). Only reduce padding
+        // where that grid is guaranteed to remain available.
+        int inset = (fineGrid ? 23 : 17) + scroll;
         float pad = !fineGrid && low >= 25 + scroll && high <= 39 - scroll ? .25f
-                : low >= 17 + scroll && high <= 47 - scroll ? .5f : 1f;
+                : low >= inset && high <= 64 - inset ? .5f : 1f;
         int address = entry & 65535;
         int b = (address + 34) * 4;
         if (data.get(b) > x + size + pad || data.get(b + 4) < x - pad

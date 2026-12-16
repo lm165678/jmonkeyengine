@@ -42,6 +42,7 @@ final class SdfGiGrid {
     private boolean voxelUpdates;
     private final float spacing;
     private int priority;
+    private int warming;
     private boolean started;
     private boolean loadingPages;
 
@@ -96,6 +97,7 @@ final class SdfGiGrid {
                 entering.clear(first, first + COUNT);
                 invalidate.set(first, first + COUNT);
                 initial[level] = 0;
+                warming = 2 * COUNT * origins.length;
                 initialMinimum[level][0] = x;
                 initialMinimum[level][1] = y;
                 initialMinimum[level][2] = z;
@@ -194,19 +196,26 @@ final class SdfGiGrid {
             missingMoments.andNot(written);
         }
         while (scheduled < budget) {
-            int level = PRIORITY[priority];
-            priority = (priority + 1) % PRIORITY.length;
+            int level;
+            if (warming > 0) {
+                // Give every cascade two visits before favoring the near grid.
+                // The two interleaved ray sets then form a complete sphere.
+                level = --warming % origins.length;
+            } else {
+                level = PRIORITY[priority];
+                priority = (priority + 1) % PRIORITY.length;
+            }
             if (level >= origins.length) {
                 continue;
             }
             int cell;
             int[] min = minimum[level];
             int[] anchor = min;
-            if (initial[level] < COUNT) {
+            if (initial[level] < 2 * COUNT) {
                 // Keep the cold traversal tied to physical slots. Moving its logical
                 // center mid-sweep would skip part of the old, still-empty interior.
                 anchor = initialMinimum[level];
-                cell = CENTER_FIRST[initial[level]++];
+                cell = CENTER_FIRST[initial[level]++ % COUNT];
             } else {
                 // Odd stride distributes consecutive updates over distinct parts of the volume.
                 cell = cursor[level];

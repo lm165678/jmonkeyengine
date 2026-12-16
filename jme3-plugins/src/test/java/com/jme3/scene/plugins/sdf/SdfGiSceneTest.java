@@ -23,17 +23,42 @@ import static org.junit.Assert.*;
 
 public class SdfGiSceneTest {
     @Test
-    public void independentNearFieldAddsDetailWithoutShrinkingOuterGrids() {
+    public void independentVoxelizationKeepsFourToEightCellsPerProbeInterval() {
         for (float spacing : new float[]{0.5f, 1f, 1.5f, 2f, 4f}) {
-            float near = spacing * 0.5f;
-            float pitch = SdfGiScene.gpuCellSize(0, near, false);
+            float pitch = SdfGiScene.sceneCellSize(spacing, true);
             assertTrue(pitch >= spacing / 8f && pitch <= spacing / 4f);
             if (spacing >= 1f && spacing <= 2f) {
                 assertEquals(0.25f, pitch, 0f);
             }
-            assertEquals(near, SdfGiScene.gpuCellSize(0, near, true), 0f);
-            assertEquals(spacing, SdfGiScene.gpuCellSize(1, spacing, false), 0f);
-            assertEquals(spacing, SdfGiScene.gpuCellSize(1, spacing, true), 0f);
+            assertEquals(spacing * 0.5f, SdfGiScene.sceneCellSize(spacing, false), 0f);
+        }
+    }
+
+    @Test
+    public void compactSurfacesKeepTheirHaloAndNestedScrollWindows() {
+        assertEquals(-11f, SdfGiVoxels.fittedOrigin(-12f, 0.25f, -2.8f, 2.8f), 0f);
+        assertEquals(-20f, SdfGiVoxels.fittedOrigin(8f, 1f, -108f, -30f), 0f);
+        for (int eye = -96; eye <= 96; eye++) {
+            float fine = SdfGiVoxels.fittedOrigin(eye, 1f, -10f, 10f);
+            float middle = SdfGiVoxels.enclosingOrigin(eye, 2f, fine);
+            float outer = ((float) Math.floor(eye / 4f) - 32f) * 4f;
+            assertTrue(middle <= fine && fine + 63f <= middle + 126f);
+            assertTrue(outer <= middle && middle + 126f <= outer + 252f);
+            assertTrue(middle < eye && eye < middle + 126f);
+            assertEquals(0f, (fine + 28f) % 8f, 0f);
+            assertEquals(0f, (middle + 56f) % 16f, 0f);
+        }
+    }
+
+    @Test
+    public void independentGridPitchDoublesThroughTheCpuFarField() {
+        Node root = new Node();
+        root.updateGeometricState();
+        try (SdfGiScene scene = new SdfGiScene(SdfGiScene.sceneCellSize(2f, true), 64)) {
+            scene.update(root, Vector3f.ZERO, new Imports().renderer());
+            assertEquals(0.25f, scene.grids()[0].w, 0f);
+            assertEquals(0.5f, scene.grids()[1].w, 0f);
+            assertEquals(1f, scene.grids()[2].w, 0f);
         }
     }
 
@@ -322,6 +347,12 @@ public class SdfGiSceneTest {
             assertEquals(Vector3f.ZERO, table.offset);
             assertTrue(table.rebuild(ordered, atlas, local, anchor, 2, true) > 0);
             assertEquals(0, table.rebuild(ordered, atlas, local, anchor, 2, true));
+            anchor.x += 16;
+            assertEquals(0, table.rebuild(ordered, atlas, local, anchor, 2, true));
+            assertEquals(new Vector3f(16, 0, 0), table.offset);
+            anchor.x += 2;
+            assertTrue(table.rebuild(ordered, atlas, local, anchor, 2, true) > 0);
+            assertEquals(Vector3f.ZERO, table.offset);
             assertTrue(table.rebuild(ordered, atlas, local, anchor, 2) > 0);
             model.setLocalTranslation(anchor.x, 0, 0);
             model.updateGeometricState();

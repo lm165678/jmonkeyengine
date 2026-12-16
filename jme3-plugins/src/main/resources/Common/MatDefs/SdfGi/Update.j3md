@@ -19,6 +19,7 @@ MaterialDef SDFGI probe update {
         Vector4 SdfGrid1
         Vector4 SdfGrid2
         ShaderStorageBufferObject SdfJobs
+        ShaderStorageBufferObject ProbeHistory
         Image2D ProbeIrradiance
         Image2D ProbeMoments
         Image2D ProbeMeta

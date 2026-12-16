@@ -52,6 +52,10 @@ import javax.imageio.ImageIO;
  * Default settle/travel counts are 192/96 frames.
  * Each run writes a fresh directory under build/sdfgi-replay. Drift is measured
  * in sRGB8 codes at identical poses. Readbacks make this unsuitable for timing.
+ * Optionally use -Psdfgi.wallCheck=x,y,width,height on a continuous, lit,
+ * untextured wall at the near pose (top-left pixel coordinates). Both settled
+ * captures must have a median row minimum above black and a median largest
+ * horizontal step of at most 16 luma codes. Omit the option for general scenes.
  * <pre>{@code
  * // 第一步：启动前注册项目的 assets，自动读取 Render/project.properties。
  * // 第二步：加载 J3O，仅在内存中开启 SDFGI，未指定的参数继承场景和项目。
@@ -62,6 +66,8 @@ import javax.imageio.ImageIO;
  * // 第三步：应用线程挂载场景，按相同路线往返，比较中点与返回原位的画面。
  * rootNode.attachChild(scene);
  * // 第四步：结束时自动释放视口，重新启动并省略间距参数可恢复原间距。
+ * // 可选：在起点截图中选一块不含物体轮廓的受光平墙，检查往返后的黑块和竖带。
+ * // 例如 1600×900 截图中用 -Psdfgi.wallCheck=948,270,112,295 指定矩形。
  * }</pre>
  */
 public final class TestSdfGiSceneReplay extends SimpleApplication {
@@ -271,11 +277,50 @@ public final class TestSdfGiSceneReplay extends SimpleApplication {
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
+        String wall = System.getProperty("sdfgi.wallCheck");
+        if (wall != null && ("near".equals(name) || "return".equals(name))) {
+            checkWall(name, image, wall);
+        }
         if (reference != null) {
             System.out.printf(Locale.ROOT, "SDFGI_DRIFT %s frame=%d changed=%d mae=%.6f max=%d%n",
                     name, frame, changed, total / (3.0 * rgb.length), max);
         }
         return rgb;
+    }
+
+    // Row medians ignore isolated hot pixels while retaining a vertical seam.
+    private static void checkWall(String name, BufferedImage image, String region) {
+        int[] box = Arrays.stream(region.split(",", -1)).mapToInt(Integer::parseInt).toArray();
+        if (box.length != 4 || box[0] < 0 || box[1] < 0 || box[2] < 2 || box[3] < 1
+                || box[0] > image.getWidth() - box[2] || box[1] > image.getHeight() - box[3]) {
+            throw new IllegalArgumentException("Expected wallCheck=x,y,width,height inside the capture");
+        }
+        double[] minima = new double[box[3]];
+        double[] steps = new double[box[3]];
+        for (int row = 0; row < box[3]; row++) {
+            minima[row] = 255.0;
+            double previous = 0.0;
+            for (int x = 0; x < box[2]; x++) {
+                int rgb = image.getRGB(box[0] + x, box[1] + row);
+                double luma = 0.2126 * ((rgb >> 16) & 255) + 0.7152 * ((rgb >> 8) & 255)
+                        + 0.0722 * (rgb & 255);
+                minima[row] = Math.min(minima[row], luma);
+                if (x != 0) {
+                    steps[row] = Math.max(steps[row], Math.abs(luma - previous));
+                }
+                previous = luma;
+            }
+        }
+        Arrays.sort(minima);
+        Arrays.sort(steps);
+        int low = (box[3] - 1) / 2;
+        int high = box[3] / 2;
+        double min = (minima[low] + minima[high]) * 0.5;
+        double step = (steps[low] + steps[high]) * 0.5;
+        System.out.printf(Locale.ROOT, "SDFGI_WALL %s region=%s min=%.3f step=%.3f%n", name, region, min, step);
+        if (min < 1.0 || step > 16.0) {
+            throw new AssertionError("Black band or sharp lighting step on the selected wall");
+        }
     }
 
     @Override

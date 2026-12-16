@@ -277,8 +277,9 @@ public final class SDFGISettings {
     /**
      * Use GPU jump flooding for resident rigid mesh data. Disabled by default.
      * The independent closest grid targets 0.25 world units per voxel, clamped
-     * to four through eight voxels per base probe spacing. The middle grid
-     * retains its original extent. Shared voxelization keeps the two-to-one
+     * to four through eight voxels per base probe spacing. Both the middle
+     * and optional outer cells double in size at each step. This trades
+     * far coverage for near detail. Shared voxelization keeps the two-to-one
      * visibility layout. See {@link SDFGIAppState} for switching and fallback.
      */
     public void setGpuDistanceField(boolean value) {
@@ -420,7 +421,10 @@ public final class SDFGISettings {
         return raysPerProbe;
     }
 
-    /** Sets the spherical samples per scheduled probe. Default 64. */
+    /**
+     * Sets the spherical samples per scheduled probe visit. Default 64.
+     * A change starts fresh pairs as probes update within the frame budget.
+     */
     public void setRaysPerProbe(int value) {
         if (value < 8 || value > 128) {
             throw new IllegalArgumentException("sdfgi.raysPerProbe must be in [8, 128]");
@@ -445,7 +449,10 @@ public final class SDFGISettings {
     }
 
     /**
-     * Sets the weight of valid previous lighting. Default 0.9. After a grid
+     * Sets the weight of valid previous lighting. Default 0.9. A positive
+     * value combines successive complementary ray sets before smoothing the
+     * nine spherical harmonic coefficients. Zero selects a fixed ray set
+     * on each visit and disables history. After a grid
      * scroll or field upload, a stationary camera caps this weight at 0.125
      * for the slowest cascade's update budget. Moving views keep the chosen
      * value. New slots and changed lights still discard invalid history.

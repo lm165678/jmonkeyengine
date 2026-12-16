@@ -22,8 +22,11 @@ import java.util.Objects;
  * distributed across camera-relative bricks with three levels of adaptive
  * subdivision, a shared limit of 1280 splits and eight candidates per ordinary
  * leaf. A further 64 KiB holds up to 682 dense leaves of 24 candidates each.
- * Overlapping geometry beyond those limits can still lose coverage. The CPU still composes
- * the global fields. A scroll updates newly exposed slabs. Large teleports,
+ * Overlapping geometry beyond those limits can still lose coverage. The public
+ * update methods compose all fields on the CPU. The probe processor chooses a
+ * finer base cell for independent GPU voxelization. Each successive field doubles
+ * the pitch, including the optional CPU far field. CPU fallback within that scene
+ * keeps the same grid spacing. A scroll updates newly exposed slabs. Large teleports,
  * bulk dirtiness and devices lacking volume uploads can transfer whole levels.
  *
  * <p>Use rigid, validated SdfVolume and SurfaceBakeData roots. Unbaked models
@@ -138,6 +141,7 @@ public final class SdfGiScene implements AutoCloseable {
         nearOnly = options != null && !options.isFarField();
         int levels = nearOnly ? 2 : 3;
         List<GlobalDistanceField.Instance> dirty = fields.index(root, camera, proxyRoot, levels);
+        SdfGiVoxels previousGpu = gpu;
         gpu = voxels != null && voxels.prepare(fields, root, camera) && options.isGpuDistanceField() ? voxels : null;
         meshSurface = gpu != null && !options.isSurfaceCards();
         int firstCpu = gpu == null ? 0 : 2;
@@ -145,8 +149,7 @@ public final class SdfGiScene implements AutoCloseable {
         for (int level = 0; level < levels; level++) {
             float cell = fields.getCellSize(level);
             if (level < firstCpu) {
-                float pitch = gpuCellSize(level, cell, options.useSharedVoxelization());
-                active[level] = gpu.distance(level, pitch, camera, grids[level]);
+                active[level] = gpu.distance(level, cell, camera, grids[level]);
             } else {
                 Vector3f min = fields.getMin(level);
                 grids[level].set(min.x, min.y, min.z, cell);
@@ -158,7 +161,7 @@ public final class SdfGiScene implements AutoCloseable {
             grids[2].set(grids[1]);
         }
         bytes = fields.getUploadedBytes() + (voxels == null ? 0 : voxels.uploaded);
-        newSurfaceData = false;
+        newSurfaceData = previousGpu != gpu || (gpu != null && gpu.uploaded != 0);
         if (meshSurface && nearOnly) {
             instanceRevision = fields.instanceRevision();
             return;
@@ -180,7 +183,7 @@ public final class SdfGiScene implements AutoCloseable {
                     ? model.getWorldTranslation().distance(camera) : model.getWorldBound().distanceToEdge(camera)));
         }
         long localBytes = local.update(renderer, nearby);
-        newSurfaceData = localBytes != 0 || cards.getUploadedCardCount() != 0 || cards.getEvictedCardCount() != 0;
+        newSurfaceData |= localBytes != 0 || cards.getUploadedCardCount() != 0 || cards.getEvictedCardCount() != 0;
         bytes += localBytes;
         bytes += table.rebuild(nearby, cards, local, outer, grids[2].w, fine);
         instanceRevision = fields.instanceRevision();
@@ -188,14 +191,13 @@ public final class SdfGiScene implements AutoCloseable {
         anchor.set(outer);
     }
 
-    // Keep at least four and at most eight samples per near probe interval.
-    // Aim for quarter-unit detail when widening indoor grids. The second grid
-    // still provides the original reach, even without the CPU far field.
-    static float gpuCellSize(int level, float cell, boolean shared) {
-        if (shared || level != 0) {
-            return cell;
+    // Choose the pitch before indexing meshes so frozen snapshots, rolling
+    // GPU fields and the CPU far field agree on the coverage of each level.
+    static float sceneCellSize(float spacing, boolean independent) {
+        if (!independent) {
+            return spacing * 0.5f;
         }
-        return Math.max(cell * 0.25f, Math.min(0.25f, cell * 0.5f));
+        return Math.max(spacing * 0.125f, Math.min(0.25f, spacing * 0.25f));
     }
 
     /**

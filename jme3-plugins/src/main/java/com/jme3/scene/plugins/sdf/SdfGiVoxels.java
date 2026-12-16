@@ -52,6 +52,9 @@ final class SdfGiVoxels implements AutoCloseable {
     private final BufferObject[] seeds = new BufferObject[2];
     private final SdfGiTriangleBlocks blocks;
     private final boolean shared;
+    private final float probeSpacing;
+    private final Vector3f boundsMin = new Vector3f();
+    private final Vector3f boundsMax = new Vector3f();
     private boolean planesReady;
     int rasterCells;
     private final TextureImage[] distances = new TextureImage[2];
@@ -79,6 +82,7 @@ final class SdfGiVoxels implements AutoCloseable {
         history = new Vector3f[options.getProbeCascades()];
         attributes = options.isGpuDistanceField() && !options.isSurfaceCards();
         shared = options.useSharedVoxelization();
+        probeSpacing = options.getBaseProbeSpacing();
         blocks = new SdfGiTriangleBlocks(assets, manager);
         raster = new Material(assets, PATH + "Voxelize.j3md");
         faces.initializeEmpty(attributes ? 2 * BYTES : BYTES);
@@ -197,8 +201,19 @@ final class SdfGiVoxels implements AutoCloseable {
             triangles.initializeEmpty(bytes);
         }
         FloatBuffer destination = triangles.getData().asFloatBuffer();
+        boundsMin.set(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY);
+        boundsMax.set(Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY);
+        Vector3f corner = new Vector3f();
         for (Geometry geometry : meshes) {
             copyMesh(geometry, destination);
+            if (geometry.getWorldBound() instanceof BoundingBox) {
+                BoundingBox box = (BoundingBox) geometry.getWorldBound();
+                boundsMin.minLocal(box.getMin(corner));
+                boundsMax.maxLocal(box.getMax(corner));
+            } else {
+                boundsMin.set(Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY);
+                boundsMax.set(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY);
+            }
         }
         triangles.setUpdateNeeded();
         blocks.update(triangles, count);
@@ -240,7 +255,7 @@ final class SdfGiVoxels implements AutoCloseable {
         rasterCells = 0;
         Iterable<Spatial> sources;
         if (attributes) {
-            float cell = fields.getCellSize(1);
+            float cell = Math.max(probeSpacing, fields.getCellSize(1));
             if (meshIndex == null) {
                 meshIndex = new SurfaceSceneIndex(root, 16 * cell, null);
             } else {
@@ -262,7 +277,7 @@ final class SdfGiVoxels implements AutoCloseable {
         } else {
             // Keep meshless streamed proxies in the far CPU field. Only a
             // proxy overlapping the rolling near window needs CPU fallback.
-            float cell = fields.getCellSize(1);
+            float cell = Math.max(probeSpacing, fields.getCellSize(1));
             boolean stable = revision == fields.instanceRevision();
             if (stable && center.distanceSquared(eye) < 64 * cell * cell) {
                 return count > 0;
@@ -326,6 +341,33 @@ final class SdfGiVoxels implements AutoCloseable {
         return ((float) Math.floor(eye / (cell * 8)) * 8 - 28) * cell;
     }
 
+    // Keep an enclosed set of surfaces on one lattice when the camera backs
+    // away. Leave the seven-cell jump-flood halo clear at both ends.
+    static float fittedOrigin(float eye, float cell, float low, float high) {
+        float origin = aligned(eye, cell);
+        float slab = 8f * cell;
+        float first = (float) Math.ceil((high / cell - (63 - 7) + 28) / 8f) * slab - 28f * cell;
+        float last = (float) Math.floor((low / cell - 7 + 28) / 8f) * slab - 28f * cell;
+        if (first > last) {
+            return origin;
+        }
+        float target = Math.max(first, Math.min(last, origin));
+        return Math.max(origin - 4f * slab, Math.min(origin + 4f * slab, target));
+    }
+
+    // A fitted fine window spans 32 middle cells. At the maximum offset
+    // one additional scroll slab suffices to keep it inside the middle grid.
+    static float enclosingOrigin(float eye, float cell, float fine) {
+        float origin = aligned(eye, cell);
+        if (fine < origin) {
+            return origin - 8f * cell;
+        }
+        if (fine > origin + 32f * cell) {
+            return origin + 8f * cell;
+        }
+        return origin;
+    }
+
     private static Vector3f wrap(Vector3f origin, float cell) {
         return new Vector3f(Math.round(origin.x / cell) & 63,
                 Math.round(origin.y / cell) & 63, Math.round(origin.z / cell) & 63);
@@ -335,6 +377,15 @@ final class SdfGiVoxels implements AutoCloseable {
         float x = aligned(eye.x, cell);
         float y = aligned(eye.y, cell);
         float z = aligned(eye.z, cell);
+        if (!shared && level == 0) {
+            x = fittedOrigin(eye.x, cell, boundsMin.x, boundsMax.x);
+            y = fittedOrigin(eye.y, cell, boundsMin.y, boundsMax.y);
+            z = fittedOrigin(eye.z, cell, boundsMin.z, boundsMax.z);
+        } else if (!shared) {
+            x = enclosingOrigin(eye.x, cell, minima[0].x);
+            y = enclosingOrigin(eye.y, cell, minima[0].y);
+            z = enclosingOrigin(eye.z, cell, minima[0].z);
+        }
         grid.set(x, y, z, cell);
         Vector3f previous = minima[level];
         if (previous != null && previous.x == x && previous.y == y && previous.z == z) {

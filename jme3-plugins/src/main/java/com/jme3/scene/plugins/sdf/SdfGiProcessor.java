@@ -57,6 +57,9 @@ final class SdfGiProcessor implements SceneProcessor {
     private Material voxelUpdate;
     private BufferObject jobs;
     private BufferObject scrollJobs;
+    private BufferObject probeHistory;
+    private int historyRays;
+    private int historySteps;
     private SdfGiGrid grid;
     private SdfGiLighting binding;
     private int lightCount;
@@ -120,7 +123,12 @@ final class SdfGiProcessor implements SceneProcessor {
         texture(512, 0);
         texture(512, 1);
         texture(64, 2);
-        scene = new SdfGiScene(spacing * 0.5f, 1024);
+        boolean independent = options.isGpuDistanceField() && !options.useSharedVoxelization();
+        scene = new SdfGiScene(SdfGiScene.sceneCellSize(spacing, independent), 1024);
+        // Update.comp stores a header, two sets of ten SH/bounce records,
+        // and 36 unique directional moment sums per slot. No gutters.
+        probeHistory = new BufferObject();
+        probeHistory.initializeEmpty(levels * SdfGiGrid.COUNT * 57 * 4 * Float.BYTES);
         boolean onlyMesh = options.isGpuDistanceField() && !options.isSurfaceCards() && !options.isFarField();
         if (!onlyMesh && !options.getWorldIndex().isEmpty()) {
             try {
@@ -283,6 +291,9 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         if (signature != lightHash) {
             lightVersion = (lightVersion + 1) & 1023;
+            if (lightVersion == 0) {
+                grid.discardProvisionalHistory();
+            }
             lightHash = signature;
         }
         boolean moved = grid.move(camera);
@@ -314,6 +325,14 @@ final class SdfGiProcessor implements SceneProcessor {
     private void dispatchProbes(SDFGISettings opts, Renderer renderer, int count, boolean moved, boolean frozen) {
         boolean voxel = useVoxelProducer();
         Material compute = updateMaterial(voxel);
+        // Never pair samples collected with incompatible quadrature.
+        int rays = opts.getHysteresis() > 0f ? opts.getRaysPerProbe() : -opts.getRaysPerProbe();
+        if (!frozen && (historyRays != rays || historySteps != opts.getMaxTraceSteps())) {
+            grid.discardProvisionalHistory();
+            historyRays = rays;
+            historySteps = opts.getMaxTraceSteps();
+        }
+        compute.setShaderStorageBufferObject("ProbeHistory", probeHistory);
         BufferObject buffer = moved ? scrollJobs : jobs;
         int required = (LIGHT_FLOATS + count * 4) * Float.BYTES;
         if (buffer.getDataSize() < required) {
@@ -351,7 +370,8 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         images[2].setUpdateNeeded();
         compute.dispatchCompute(manager, groups, 1, 1);
-        renderer.resourceBarrier(RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE);
+        renderer.resourceBarrier(RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE
+                | RGIBarrier.STORAGE_BUFFER);
         lastCount = frozen ? groups : count;
     }
 
@@ -459,6 +479,9 @@ final class SdfGiProcessor implements SceneProcessor {
             }
             dispose(jobs);
             dispose(scrollJobs);
+            dispose(probeHistory);
+            probeHistory = null;
+            historyRays = 0;
             jobs = null;
             scrollJobs = null;
             momentUpdate = null;

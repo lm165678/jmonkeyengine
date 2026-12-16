@@ -8,6 +8,7 @@ layout(rgba16f) uniform image2D m_ProbeIrradiance;
 #ifndef VOXEL_IRRADIANCE
 layout(rgba16f) uniform image2D m_ProbeMoments;
 shared float momentHistory;
+shared bool pairMoments;
 #endif
 layout(rgba16f) uniform image2D m_ProbeMeta;
 layout(std430) readonly buffer m_SdfJobs {
@@ -25,6 +26,55 @@ shared vec4 rayFlux[128];
 shared vec4 reflectedFlux[128];
 shared vec4 probeOffset;
 shared float radianceHistory;
+
+// Per physical slot: header (phase, known rays, surfaces, signed light stamp),
+// ten raw + ten filtered records (9 SH coefficients and diffuse return),
+// then 6x6 directional distance sums. Only the update pass accesses it.
+layout(std430) buffer m_ProbeHistory {
+    vec4 probeHistory[];
+};
+shared vec4 lastBatch;
+shared vec4 coefficients[10];
+shared int phase;
+shared int known;
+#ifndef VOXEL_IRRADIANCE
+shared vec2 distances[36];
+#endif
+
+// Real SH polynomials. Reconstruction folds both normalization factors
+// into the weights, so constant incident lighting reconstructs as itself.
+float basis(int k, vec3 v) {
+    if (k == 0) {
+        return 1.0;
+    }
+    if (k <= 3) {
+        return v[k - 1];
+    }
+    vec4 terms = vec4(v.x * v.y, v.y * v.z, v.z * v.x, v.x * v.x - v.y * v.y);
+    return k == 8 ? 3.0 * v.z * v.z - 1.0 : terms[k - 4];
+}
+
+// The cosine convolution multiplies the l=0,1,2 bands by 1, 2/3, 1/4.
+// Store E/pi in the existing octahedral atlas, not per-pixel SH data.
+vec4 diffuseSH(vec3 n) {
+    vec4 result = coefficients[0];
+    result += 2.0 * (coefficients[1] * n.x + coefficients[2] * n.y + coefficients[3] * n.z);
+    result += 3.75 * (coefficients[4] * (n.x * n.y) + coefficients[5] * (n.y * n.z)
+            + coefficients[6] * (n.z * n.x));
+    result += 0.9375 * coefficients[7] * (n.x * n.x - n.y * n.y);
+    result += 0.3125 * coefficients[8] * (3.0 * n.z * n.z - 1.0);
+    result.a = clamp(result.a, 0.0, 1.0);
+    vec4 indirect = coefficients[9];
+    result.rgb = max(result.rgb, vec3(0.0)) + indirect.rgb * min(0.5, (1.0 - result.a) * indirect.a);
+    return result;
+}
+
+vec3 rayDirection(int index, int count, float rotation) {
+    float y = 1.0 - (float(index) + 0.5) * 2.0 / float(count);
+    float angle = 2.39996323 * float(index) + rotation;
+    float radius = sqrt(max(1.0 - y * y, 0.0));
+    return vec3(cos(angle) * radius, y, sin(angle) * radius);
+}
 
 // This pass shades sparse hits directly. Even identical models receive different
 // light at different world positions. Light vectors point from surface to light.
@@ -134,138 +184,180 @@ void main() {
     // Frozen probes may need a missing distance tile for the moment view.
     bool fill = (flags & 65536) != 0;
 #endif
+    int start = slot * 57;
     if (lane == 0) {
+        lastBatch = vec4(0.0);
+        radianceHistory = 0.0;
+#ifndef VOXEL_IRRADIANCE
+        momentHistory = 0.0;
+        pairMoments = false;
+#endif
         if (fill) {
             probeOffset = imageLoad(m_ProbeMeta, tile);
         } else {
             probeOffset = vec4(relocate(job.xyz, spacing), 1.0);
-            radianceHistory = 0.0;
-#ifndef VOXEL_IRRADIANCE
-            momentHistory = 0.0;
-#endif
-            if ((flags & 16384) == 0) {
+            if ((flags & 16384) == 0 && m_History > 0.0) {
                 vec4 old = imageLoad(m_ProbeMeta, tile);
-                if (old.w > 0.0 && distance(old.xyz, probeOffset.xyz) < 0.025) {
-                    if (((int(old.w) - 1) & 1023) == m_LightVersion) {
-                        radianceHistory = m_History;
-                    }
+                vec4 header = probeHistory[start];
+                // A sparse first half may not be publishable yet. It must
+                // still advance the phase and participate in the next pair.
+                if (abs(header.w) == float(m_LightVersion + 1)
+                        && distance(old.xyz, probeOffset.xyz) < 0.025) {
+                    lastBatch = header;
+                    radianceHistory = m_History;
 #ifndef VOXEL_IRRADIANCE
-                    if (old.w <= 1024.0) {
-                        momentHistory = m_History;
+                    if (old.w > 0.0 && old.w <= 1024.0) {
+                        float state = probeHistory[start + 21].w;
+                        pairMoments = state > 0.0;
+                        momentHistory = state == 2.0 ? m_History : 0.0;
                     }
 #endif
                 }
             }
         }
+        phase = radianceHistory > 0.0 ? 1 - int(lastBatch.x) : 0;
     }
     barrier();
     if (fill && probeOffset.w <= 1024.0) {
         return;
     }
     vec3 origin = job.xyz + probeOffset.xyz * spacing;
-    // The slot is a world-space modulo address. Refreshing a stationary
-    // probe or scrolling another slice must not change its quadrature.
     float rotation = fract(float(slot) * 0.61803399) * 6.283185307;
-    // Adjacent near and middle cascades must see the same distant emitters.
-    // Keep moments local, but let radiance cross the six-probe boundary.
-    float limit = max(6.0 * spacing, 12.0 * m_BaseSpacing);
+    // Keep the requested ray range inside the useful radius of a compact
+    // field. Leaving the actual volume still yields UNKNOWN, never sky.
+    float limit = min(max(6.0 * spacing, 12.0 * m_BaseSpacing), 24.0 * m_SdfGrid2.w);
+    // Interleave on successive visits, never on frame parity. A stationary
+    // pair spans exactly the same sphere even under irregular scheduling.
+    bool reuse = radianceHistory > 0.0;
+    int stride = m_History > 0.0 && !fill ? 2 : 1;
     for (int i = lane; i < m_Rays; i += 64) {
-        float y = 1.0 - (float(i) + 0.5) * 2.0 / float(m_Rays);
-        float angle = 2.39996323 * float(i) + rotation;
-        float radius = sqrt(max(1.0 - y * y, 0.0));
-        vec3 dir = vec3(cos(angle) * radius, y, sin(angle) * radius);
+        int index = stride * i + phase;
+        vec3 dir = rayDirection(index, stride * m_Rays, rotation);
         SdfGiHit hit = sdfGiTrace(origin, dir, limit, m_MaxSteps);
-        // Unknown rays cannot contribute to either estimator.
-#ifdef VOXEL_IRRADIANCE
-        rayDepth[i] = vec4(dir, hit.status == SDFGI_UNKNOWN ? -1.0 : 0.0);
-#else
-        float d = hit.status == SDFGI_MISS ? 6.0 : clamp(hit.distance / spacing, 0.0, 6.0);
-        rayDepth[i] = vec4(dir, hit.status == SDFGI_UNKNOWN ? -1.0 : d);
-#endif
         vec3 flux = vec3(0.0);
         vec4 reflected = vec4(0.0, 0.0, 0.0, -1.0);
         if (!fill && hit.status == SDFGI_HIT && dot(hit.normal, dir) < 0.0) {
-            flux = outgoingRadiance(hit, origin + dir * hit.distance, i, rotation);
+            flux = outgoingRadiance(hit, origin + dir * hit.distance, index, rotation);
             float reflectance = clamp(dot(hit.diffuse, vec3(0.33333333)), 0.0, 1.0);
             reflected = vec4(max(flux - hit.emission, vec3(0.0)), reflectance);
         }
+#ifdef VOXEL_IRRADIANCE
+        float d = 0.0;
+#else
+        float d = hit.status == SDFGI_MISS ? 6.0 : clamp(hit.distance / spacing, 0.0, 6.0);
+#endif
+        rayDepth[i] = vec4(dir, hit.status == SDFGI_UNKNOWN ? -1.0 : d);
         reflectedFlux[i] = reflected;
         rayFlux[i] = vec4(flux, hit.status == SDFGI_MISS ? 1.0 : 0.0);
     }
     barrier();
-    ivec2 within = ivec2(lane & 7, lane >> 3);
-    vec2 uv = (vec2(mirrorOct(within - 1)) + 0.5) / 3.0 - 1.0;
-    vec3 normal = giOctDecode(uv);
-    vec4 sum = vec4(0.0);
-    vec4 indirect = vec4(0.0);
-    float surfaces = 0.0;
-    float total = 0.0;
-#ifndef VOXEL_IRRADIANCE
-    vec2 moments = vec2(0.0);
-    float concentration = 0.0;
-#endif
-    int known = 0;
-    for (int i = 0; i < m_Rays; ++i) {
-        float d = rayDepth[i].w;
-        if (d < 0.0) {
-            continue;
+    int sampleCount = reuse ? 2 * m_Rays : m_Rays;
+    if (lane < 10) {
+        vec4 sum = vec4(0.0);
+        float valid = 0.0;
+        float surfaces = 0.0;
+        for (int i = 0; i < m_Rays; ++i) {
+            if (rayDepth[i].w < 0.0) {
+                continue;
+            }
+            valid += 1.0;
+            if (lane == 9) {
+                if (reflectedFlux[i].w >= 0.0) {
+                    sum += reflectedFlux[i];
+                    surfaces += 1.0;
+                }
+            } else {
+                sum += rayFlux[i] * basis(lane, rayDepth[i].xyz);
+            }
         }
-        ++known;
-        float cosine = max(0.0, dot(rayDepth[i].xyz, normal));
-        sum += rayFlux[i] * cosine;
-        if (reflectedFlux[i].a >= 0.0) {
-            indirect += reflectedFlux[i];
-            surfaces += 1.0;
+        if (lane == 9) {
+            known = int(valid + lastBatch.y);
+            if (!fill) {
+                float stamp = 1.0 + float(m_LightVersion);
+                bool complete = reuse && known * 2 >= sampleCount;
+                probeHistory[start] = vec4(float(phase), valid, surfaces, complete ? stamp : -stamp);
+            }
         }
-        total += cosine;
-#ifndef VOXEL_IRRADIANCE
-        float w = cosine * cosine;
-        w *= w;
-        w *= w;
-        w *= w;
-        // Keep the visibility lobe narrower than the irradiance hemisphere.
-        // A broad kernel mixes far misses into the depth of a nearby wall.
-        w *= w;
-        moments += vec2(d, d * d) * w;
-        concentration += w;
-#endif
+        if (!fill) {
+            int raw = start + 1 + lane;
+            vec4 pair = sum;
+            if (reuse) {
+                pair += probeHistory[raw];
+            }
+            probeHistory[raw] = sum;
+            if (lane == 9) {
+                pair.rgb /= float(sampleCount);
+                pair.a /= max(1.0, surfaces + lastBatch.z);
+            } else {
+                pair /= max(1.0, valid + lastBatch.y);
+            }
+            // Replace the initial partial estimate with the first complete
+            // pair before applying the user's temporal smoothing.
+            if (lastBatch.w > 0.0) {
+                pair = mix(pair, probeHistory[raw + 10], radianceHistory);
+            }
+            probeHistory[raw + 10] = pair;
+            coefficients[lane] = pair;
+        }
     }
+    ivec2 within = ivec2(lane & 7, lane >> 3);
+    ivec2 texel = mirrorOct(within - 1);
+    vec3 normal = giOctDecode((vec2(texel) + 0.5) / 3.0 - 1.0);
+#ifndef VOXEL_IRRADIANCE
+    // Combine the two unnormalized lobes. Averaging normalized depths
+    // would give an almost empty direction the weight of a direct hit.
+    if (all(equal(texel, within - 1))) {
+        int id = texel.x + 6 * texel.y;
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < m_Rays; ++i) {
+            float d = rayDepth[i].w;
+            if (d < 0.0) {
+                continue;
+            }
+            float cosine = max(0.0, dot(rayDepth[i].xyz, normal));
+            float w = cosine * cosine;
+            w *= w;
+            w *= w;
+            w *= w;
+            float distance2 = max(d * d, 0.16);
+            w /= distance2 * distance2;
+            sum += vec3(d, d * d, 1.0) * w;
+        }
+        int address = start + 21 + id;
+        vec3 pair = sum;
+        // A frozen reconstruction is a complete, non-interleaved sphere.
+        // Mark it ineligible as a half when live updates resume.
+        float state = fill ? 0.0 : 1.0;
+        if (pairMoments) {
+            pair += probeHistory[address].xyz;
+            state = 2.0;
+        }
+        probeHistory[address] = vec4(sum, state);
+        distances[id] = pair.xy / max(pair.z, 1e-10);
+    }
+#endif
+    barrier();
     ivec2 pixel = tile * 8 + within;
     if (lane == 0) {
-        // Binary16 represents all integers up to 2048 exactly. Zero is
-        // invalid, 1..1024 carry the light version and bit 10 (before the
-        // +1 bias) marks irradiance without a matching distance tile.
+        // Bit 10 (before bias) denotes a missing distance tile.
         float stamp = 1.0 + float(m_LightVersion);
 #ifdef VOXEL_IRRADIANCE
         stamp += 1024.0;
 #endif
         if (fill) {
-            // Sparse or unknown hits must not invalidate frozen irradiance
-            // or turn an incomplete reconstruction into a valid distance.
-            stamp = known * 2 >= m_Rays ? probeOffset.w - 1024.0 : probeOffset.w;
-        } else if (known * 2 < m_Rays) {
+            stamp = known * 2 >= sampleCount ? probeOffset.w - 1024.0 : probeOffset.w;
+        } else if (known * 2 < sampleCount) {
             stamp = 0.0;
         }
         imageStore(m_ProbeMeta, tile, vec4(probeOffset.xyz, stamp));
     }
     if (!fill) {
-        // RGB stores irradiance / pi. Alpha records direct sky visibility.
-        vec4 radiance = sum / max(total, 1e-6);
-        // Approximate a diffuse return from the same probe's visible surfaces.
-        // Only front hits reflect it. Neither emission nor sky is re-injected.
-        float bounce = (1.0 - radiance.a) * indirect.a / max(surfaces, 1.0);
-        radiance.rgb += indirect.rgb * (min(0.5, bounce) / float(m_Rays));
-        if (radianceHistory > 0.0) {
-            radiance = mix(radiance, imageLoad(m_ProbeIrradiance, pixel), radianceHistory);
-        }
-        imageStore(m_ProbeIrradiance, pixel, clamp(radiance, 0.0, 65504.0));
+        imageStore(m_ProbeIrradiance, pixel, clamp(diffuseSH(normal), 0.0, 65504.0));
     }
 #ifndef VOXEL_IRRADIANCE
-    moments /= max(concentration, 1e-10);
-    if (!fill && momentHistory > 0.0) {
+    vec2 moments = distances[texel.x + 6 * texel.y];
+    if (momentHistory > 0.0) {
         vec2 previous = imageLoad(m_ProbeMoments, pixel).rg;
-        // A static ray set reproduces the unrounded moments. Feeding binary16
-        // rounding back into E[d*d] - E[d]^2 changes visibility on each visit.
         vec2 precisionLimit = max(moments * (1.0 / 1024.0), vec2(6e-8));
         if (any(greaterThan(abs(moments - previous), precisionLimit))) {
             moments = mix(moments, previous, momentHistory);

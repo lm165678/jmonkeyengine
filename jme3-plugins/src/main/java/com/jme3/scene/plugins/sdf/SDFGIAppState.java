@@ -40,7 +40,9 @@ import java.util.logging.Logger;
  * Up to eight punctual or directional lights and the first enabled diffuse
  * sky illuminate hits. The sky's uncovered reflection also follows the
  * probe hemisphere visibility. Visibility, contact
- * bias and six-card coverage are approximate. See jme3test.sdf.TestSdfGi.
+ * bias and six-card coverage are approximate. Each probe cascade needs
+ * another 3.56 MiB of update history. The receiver reads the prefiltered
+ * irradiance atlas. See jme3test.sdf.TestSdfGi.
  *
  * <pre>{@code
  * // 第一步：在 simpleInitApp 中获取自动挂载的状态，或手动绑定本视口。
@@ -61,6 +63,10 @@ import java.util.logging.Logger;
  * live.setVoxelOcclusion(true);
  * // 在渲染线程切换近景为 GPU 距离场，保留六向卡片和 CPU 远景。
  * live.setGpuDistanceField(true);
+ * // 独立网格的格长逐级翻倍。用模式 4 检查远处覆盖，越界射线保持未知。
+ * live.setSharedVoxelization(false);
+ * // 每次更新仍发射 64 条射线。相邻两次更新交错采样，融合后过滤漫反射。
+ * live.setHysteresis(0.9f); // 设为 0 停止交错和历史融合
  * live.setSurfaceCards(true); // false 时 GPU 近景改用网格颜色和自发光
  * live.setFarField(true); // false 时跳过第三级 CPU 合并和远景卡片
  * live.setAsyncFarField(true);
@@ -235,7 +241,7 @@ public final class SDFGIAppState extends BaseAppState {
         return processor == null ? -1f : processor.lastUpdateMs();
     }
 
-    /** Changes the samples per workgroup without reallocating history. */
+    /** Changes the samples per workgroup. Each updated slot starts a new pair. */
     public void setRaysPerProbe(int rays) {
         settings.setRaysPerProbe(rays);
     }
@@ -247,8 +253,12 @@ public final class SDFGIAppState extends BaseAppState {
 
     /**
      * Enable runtime voxel visibility for rigid meshes of resident SDF roots.
-     * Disabled by default. Missing
-     * mesh data or a triangle budget overflow retains the moment receiver.
+     * Disabled by default. Changed 4x4x4 blocks propagate visibility from
+     * their corners through air. Solid cells receive from their facing side
+     * only. The receiver still reads two filtered visibility texels per
+     * cascade. Missing mesh data or a triangle budget overflow retains the
+     * moment receiver. Both paths use a same-side diffuse estimate when
+     * visibility is unreliable. Check thin walls at the chosen spacing.
      * Switch on the render thread. Freeze holds the probe grid and lighting.
      * When returning to moments without a layout change, the last voxel
      * receiver remains active until the normal update budget has covered

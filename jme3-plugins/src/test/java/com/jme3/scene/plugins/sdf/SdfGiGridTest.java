@@ -113,6 +113,24 @@ public class SdfGiGridTest {
     }
 
     @Test
+    public void stationaryGridPairsEverySlotWithinTwoSweeps() {
+        SdfGiGrid grid = new SdfGiGrid(3, 0.5f);
+        grid.move(Vector3f.ZERO);
+        for (int pass = 0; pass < 2; pass++) {
+            BitSet seen = new BitSet();
+            for (int frame = 0; frame < 48; frame++) {
+                verify(grid, 256);
+                for (int job = 0; job < 256; job++) {
+                    int flags = (int) data.get(job * 4 + 3);
+                    assertEquals(pass == 0, (flags & SdfGiGrid.FRESH) != 0);
+                    seen.set(flags & (SdfGiGrid.FRESH - 1));
+                }
+            }
+            assertEquals(3 * SdfGiGrid.COUNT, seen.cardinality());
+        }
+    }
+
+    @Test
     public void oneWriterPerSlotEvenDuringNegativeScrollAndTeleport() {
         SdfGiGrid grid = new SdfGiGrid(3, 0.5f);
         assertTrue(grid.move(Vector3f.ZERO));
