@@ -1,8 +1,7 @@
 ## 2026-12-18 SDFGI grids, scheduling and textured near surfaces
 
-The engine commit containing this entry builds on 3982246ef958. Pair it
-with the SDK change adding GPU distance surface (albedo) on top of
-113a40f79940. Use matching core, plugin and shader resources. The user
+Pair engine 4a17c365a28d on dev_feature_opt_sdfgi with SDK 08c901f9de5c
+on master. Use matching core, plugin and shader resources. The user
 builds the SDK. No Vulkan driver files or project assets changed here.
 
 - Use SDFGISettings or Render → SDFGI and scene overrides. GPU near fields
