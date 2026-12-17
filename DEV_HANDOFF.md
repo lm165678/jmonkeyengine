@@ -1,3 +1,17 @@
+## 2026-12-17 GPU Scene CullAndCompact optimization plan
+
+[Profiling boundaries, optimization experiments and regression commands](docs/GPU_SCENE_CULL_AND_COMPACT.md)
+were documented against engine `58a07da633d8`. This is planning only. No runtime
+changes or new benchmark results. The compatible implementation pair remains
+engine `e5136f9a68ff` and SDK `b00c46ba7d2d`.
+
+- Measure each preparation round before changing the algorithm. Basic culling,
+  LOD selection and visible instance packing share a dispatch. Indirect command
+  compaction is optional and separate.
+- Compare full-batch Hi-Z retesting with candidate ID reuse. Check visibility
+  after disocclusion, instance history and fallback paths. Use the Windows P0
+  baseline to separate CPU submission, GPU rendering and presentation.
+
 ## 2026-12-17 SDFGI camera motion, thin walls and interleaved probe history
 
 Local implementation pair: engine `dev_feature_opt_sdfgi` at `e5136f9a68ff`
