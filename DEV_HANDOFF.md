@@ -1,7 +1,8 @@
 ## 2026-12-17 SDFGI GPU mesh tracing, moving cameras and relighting
 
-Based on engine `dev_feature_opt_sdfgi` at `58a07da633d8` and SDK `master`
-at `337e7f18ffce`. Use the paired changes, including materials and shaders.
+Local implementation pair: engine `dev_feature_opt_sdfgi` at `2bd4ae88fdc8`
+and SDK `master` at `113a40f79940`. Use matching materials and shaders.
+Comparison baseline was engine `58a07da633d8` and SDK `337e7f18ffce`.
 The user builds the SDK. No vulkanDrv, saved scenes or user asset edits.
 
 - Set Min cell size and GPU grid size at Project Properties → Render → SDFGI
