@@ -357,7 +357,11 @@ import static org.lwjgl.vulkan.VK10.*;
  * Synchronous readback still drains outstanding submissions. Buffer updates
  * record ordered transfers; small aligned updates copy their source into command
  * storage, while other ranges use retained staging. GPU-written bytes outside
- * the updated range are preserved.
+ * the updated range are preserved. Vertex, index and storage buffers prefer
+ * coherent mapped device memory. Outside a render pass they can fall back to
+ * device-local storage with a transfer before using mapped system memory.
+ * Initial bulk transfers retire with their command prefix and do not occupy
+ * the cache used for recurring updates. No application changes are required.
  * Texture uploads retain staging storage until GPU completion without waiting
  * during creation. Completed staging buffers are persistently mapped and reused
  * within a separate 512-allocation / 16 MiB native-memory cache. Compatible 2D/3D
@@ -766,6 +770,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
     private static final class Buffer extends Handle implements RGIBuffer, VulkanParameterPool.Allocation {
         VulkanBufferContents contents;
         boolean staging;
+        boolean requiresTransfer;
         long mapped;
         long allocationBytes;
         long buffer;
@@ -3113,17 +3118,12 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
             for (int i = 0; i < flags.length; i++) {
                 flags[i] = memory.memoryTypes(i).propertyFlags();
             }
-            int required = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-            int gpuReads = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
-                    | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
-                    | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
-            int preferred = (usage & gpuReads) == 0 ? 0 : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
             int compatible = requirements.memoryTypeBits();
             VkMemoryAllocateInfo allocate = VkMemoryAllocateInfo.calloc(stack)
                     .sType(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO).allocationSize(requirements.size());
             int status = VK_ERROR_OUT_OF_DEVICE_MEMORY;
             while (compatible != 0) {
-                int type = VulkanMemoryTypes.select(compatible, flags, required, preferred);
+                int type = VulkanMemoryTypes.selectBuffer(compatible, flags, usage, target == null);
                 if (type < 0) {
                     break;
                 }
@@ -3137,6 +3137,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
             }
             check(status, "vkAllocateMemory(buffer)");
             result.memory = value.get(0);
+            result.requiresTransfer = !VulkanMemoryTypes.canWriteDirectly(flags[allocate.memoryTypeIndex()]);
             result.allocationBytes = requirements.size();
             check(vkBindBufferMemory(device, result.buffer, result.memory, 0), "vkBindBufferMemory");
             return result;
@@ -3224,15 +3225,40 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         }
         Buffer buffer = allocateBuffer(descriptor.byteSize,
                 usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        buffer.usage = descriptor.usage;
+        return initializeBuffer(buffer, data, false);
+    }
+
+    private Buffer initializeBuffer(Buffer buffer, ByteBuffer data, boolean cacheContents) {
+        track(buffer);
         try {
-            buffer.usage = descriptor.usage;
-            if (data != null) {
-                write(buffer, 0, data);
+            if (cacheContents && buffer.size <= BUFFER_CONTENT_LIMIT
+                    && bufferContentBytes <= BUFFER_CONTENT_BUDGET - buffer.size) {
+                buffer.contents = new VulkanBufferContents(buffer.size);
+                bufferContentBytes += buffer.size;
             }
-            track(buffer);
+            if (data == null || !data.hasRemaining()) {
+                return buffer;
+            }
+            if (buffer.requiresTransfer) {
+                outsidePass();
+                updateBuffer(buffer, 0, data, true);
+            } else {
+                write(buffer, 0, data);
+                if (buffer.contents != null) {
+                    buffer.contents.remember(0, data);
+                }
+            }
             return buffer;
         } catch (RuntimeException | Error failure) {
-            freeBuffer(buffer);
+            if (buffer.requiresTransfer) {
+                // A transfer may already reference the destination.
+                releaseTemporary(buffer, failure);
+            } else {
+                // A failed host write can be discarded even inside a render pass.
+                resources.remove(buffer);
+                freeBuffer(buffer);
+            }
             throw failure;
         }
     }
@@ -3258,19 +3284,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                 | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT
                 | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
                 | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        try {
-            write(buffer, 0, data);
-            if (capacity <= BUFFER_CONTENT_LIMIT && bufferContentBytes <= BUFFER_CONTENT_BUDGET - capacity) {
-                buffer.contents = new VulkanBufferContents(capacity);
-                bufferContentBytes += capacity;
-                buffer.contents.remember(0, data);
-            }
-            track(buffer);
-            return buffer;
-        } catch (RuntimeException | Error failure) {
-            freeBuffer(buffer);
-            throw failure;
-        }
+        return initializeBuffer(buffer, data, true);
     }
 
     /** A no-op CPU upload need not end the adapter's current render pass. */
@@ -3368,6 +3382,14 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         if (!destination.hasRemaining()) {
             return;
         }
+        if (buffer.requiresTransfer) {
+            try (com.jme3.renderer.BufferReadback snapshot =
+                    requestBufferReadback(() -> buffer, offset, destination.remaining())) {
+                RGIWaitResourceCommands();
+                snapshot.read(destination);
+            }
+            return;
+        }
         try (MemoryStack stack = deviceStack.push()) {
             record();
             VkBufferMemoryBarrier.Buffer barrier = VkBufferMemoryBarrier.calloc(1, stack);
@@ -3396,6 +3418,10 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                 || offset > buffer.size - (long) data.remaining()) {
             throw new IllegalArgumentException("Buffer update exceeds allocation or is not direct");
         }
+        updateBuffer(buffer, offset, data, false);
+    }
+
+    private void updateBuffer(Buffer buffer, long offset, ByteBuffer data, boolean initialUpload) {
         int size = data.remaining();
         if (size == 0) {
             return;
@@ -3420,7 +3446,8 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                 // Vulkan copies the source into command storage during recording.
                 vkCmdUpdateBuffer(commands, buffer.buffer, offset, data);
             } else {
-                upload = uploadBuffer(size);
+                // Keep one-time bulk uploads from filling the pool used for recurring updates.
+                upload = initialUpload ? allocateBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) : uploadBuffer(size);
                 track(upload);
                 write(upload, 0, data);
                 VkBufferCopy.Buffer region = VkBufferCopy.calloc(1, stack);

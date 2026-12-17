@@ -1,3 +1,38 @@
+## 2026-12-17 Vulkan buffer placement fix for TestScene5
+
+The engine commit containing this entry supersedes the isolated prototype
+below. SDK compatibility baseline `113a40f79940`. No SDK build, launch or
+asset changes. Existing applications use this policy automatically.
+
+- Vertex, index, storage and indirect transfer destinations try coherent
+  mapped local memory, other device-local memory, then coherent system
+  memory. Only allow staged initialization outside a render pass. Direct
+  parameter, upload and readback allocations remain mappable. Use existing
+  update and snapshot commands for unmapped buffers and retire one-shot
+  bulk uploads outside the recurring staging cache. No changes to draw
+  recording, parallel workers, prepared draws, shaders or quality settings.
+- Independent Windows P0 measurements on RTX 5080, Java 25. Existing engine
+  jars reporting `6fb7f1b` versus the same jars with only the two Vulkan
+  classes rebuilt. TestScene5, GI off, Vulkan Auto, 1600x900 windowed,
+  VSync off, 620 warmup and 720 sampled frames. Same +X camera as below.
+  Final forest throughput 62.24 to 348.40 FPS and Start 77.09 to 382.34.
+  Forest submission wall median 14.77 to 2.25 ms including backpressure,
+  platform gap 0.67 to 0.46 ms including presentation. Separate GPU timing
+  runs gave 16.46 to 1.27 ms. Do not sum overlapping intervals. Earlier
+  patched forest runs ranged from 256.52 to 340.97 FPS. No 400 FPS claim.
+  The Start captures matched exactly. Forest differed by one code value
+  on 19 of 1,440,000 pixels against the first baseline. An unmodified
+  repeat matched the patched RGBA exactly. See local results in
+  `build/scene5-diagnosis-1217/validation.csv`.
+- Eight independent 16 MiB Vulkan round trips exercised actual staged
+  vertex, index, storage and legacy buffers, including partial updates,
+  sync reads and retained snapshots through deletion. TestRGIMaterialCompute
+  passed OpenGL/Vulkan comparison. The Vulkan suite passed 257 tests using
+  the committed plugin sources isolated under build. A concurrent local
+  SdfGiAlbedo.java switch expression prevented the ordinary Java 11 Gradle
+  build. Leave unrelated plugin work intact and rerun the normal build
+  when it is compatible. This test does not measure SDK memory lifetime.
+
 ## 2026-12-17 TestScene5 Vulkan memory pressure diagnosis
 
 The independent Java 25 benchmark used the existing SDK engine jars reporting

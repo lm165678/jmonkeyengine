@@ -318,11 +318,14 @@ target override/restoration. Also run with `-Drgi.context.gpuScene=false` for th
 ordinary InstancedNode route; its12 frames are exact too. No FPS acceptance yet.
 The full TestScene6 application benchmark currently fails image and performance
 acceptance; see DEV_HANDOFF.md for retained captures and measured diagnostics.
-GPU-consumed mapped buffers now prefer compatible device-local coherent memory;
-staging/readback storage does not require that preference. If that memory type is
-absent or its allocation reports device-memory exhaustion, another compatible
-host-visible coherent type is tried. This does not yet provide device-only buffer
-storage on discrete devices lacking a sufficiently large host-visible local heap.
+Vertex, index, storage and indirect buffers prefer coherent, host-visible
+device-local memory. When that type is absent or exhausted, transfer destinations
+created outside a render pass try other device-local memory before mapped system
+memory. Initial uploads use ordered transfers and release bulk staging after GPU
+completion, keeping the recurring update pool available. Synchronous reads from
+these buffers use the existing snapshot path. Creation inside a render pass
+retains the mapped path to preserve recording. Parameter arenas and transfer
+buffers also require coherent host access. The policy is automatic.
 Scene6 short diagnostics reduced GPU elapsed median from7.55ms to0.49ms without
 changing pixels, but serial throughput310FPS still fails the OpenGL gate.
 Managed shadows now select the existing indirect caster route by actual GPU Scene
