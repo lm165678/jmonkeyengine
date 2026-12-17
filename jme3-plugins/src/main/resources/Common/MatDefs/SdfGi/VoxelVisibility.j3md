@@ -4,11 +4,17 @@ MaterialDef SDFGI cell visibility {
         Image3D VoxelAtlas
         Vector3 VoxelScroll
         Vector3 VoxelWrap
+        Boolean LargeGrid
+        Boolean HalfVisibility
         Int Level
         Int FaceOffset
         Vector3 FineWrap
     }
     Technique {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/VoxelVisibility.comp
+        Defines {
+            LARGE_GRID : LargeGrid
+            HALF_VISIBILITY : HalfVisibility
+        }
     }
 }

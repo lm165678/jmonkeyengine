@@ -14,7 +14,7 @@ final class SdfGiGrid {
     static final int COUNT = SIDE * SIDE * SIDE;
     static final int FRESH = 16384;
     static final int CLEAR = 32768;
-    private static final int[] PRIORITY = {0, 1, 0, 2, 0, 1, 0};
+    private static final int[] PRIORITY = {0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0};
     private static final int STRIDE = 1583;
     private static final Integer[] CENTER_FIRST = new Integer[COUNT];
 
@@ -54,7 +54,17 @@ final class SdfGiGrid {
     private boolean started;
     private boolean loadingPages;
 
+    private final float yScale;
+    private final boolean uniformCycle;
+    private int nextSlot;
+
     SdfGiGrid(int levels, float spacing) {
+        this(levels, spacing, 1f, false);
+    }
+
+    SdfGiGrid(int levels, float spacing, float yScale, boolean uniformCycle) {
+        this.yScale = yScale;
+        this.uniformCycle = uniformCycle;
         this.spacing = spacing;
         minimum = new int[levels][3];
         initialMinimum = new int[levels][3];
@@ -102,7 +112,7 @@ final class SdfGiGrid {
             float step = spacing * (1 << level);
             int[] min = minimum[level];
             int x = (int) Math.floor(camera.x / step) - 8;
-            int y = (int) Math.floor(camera.y / step) - 8;
+            int y = (int) Math.floor(camera.y / (step * yScale)) - 8;
             int z = (int) Math.floor(camera.z / step) - 8;
             if (started && x == min[0] && y == min[1] && z == min[2]) {
                 continue;
@@ -139,7 +149,7 @@ final class SdfGiGrid {
             min[0] = x;
             min[1] = y;
             min[2] = z;
-            origins[level].set(x * step, y * step, z * step);
+            origins[level].set(x * step, y * step * yScale, z * step);
         }
         started = true;
         return moved;
@@ -182,7 +192,7 @@ final class SdfGiGrid {
                 // Bit 16 only fills absent distance tiles. Do not consume
                 // provisional radiance or change the live update order.
                 float step = spacing * (1 << level);
-                queue.put(x * step).put(y * step).put(z * step).put(65536 + index);
+                queue.put(x * step).put(y * step * yScale).put(z * step).put(65536 + index);
                 slots.clear(index);
             } else {
                 write(queue, index, level, x, y, z);
@@ -204,7 +214,7 @@ final class SdfGiGrid {
         written.clear();
         // Fill exposed strips first. Once page uploads settle, use remaining
         // priority slots for provisional hits, including the slow outer level.
-        int incomingBudget = budget / 2;
+        int incomingBudget = uniformCycle ? 0 : budget / 2;
         int scheduled = scheduleSlots(queue, entering, incomingBudget, false);
         if (!loadingPages && scheduled < incomingBudget && !staleHistory.isEmpty()) {
             scheduled += scheduleSlots(queue, staleHistory, incomingBudget - scheduled, false);
@@ -221,11 +231,26 @@ final class SdfGiGrid {
         }
         // Keep at least a quarter of the regular update budget circulating
         // behind the camera. Entering strips and missing moments still win.
-        if (camera != null) {
+        if (!uniformCycle && camera != null) {
             scheduled += relight(queue, budget * 3 / 4 - scheduled, camera, bounds);
         }
         while (scheduled < budget) {
             int level;
+            if (uniformCycle) {
+                // Walk physical slots so camera movement cannot restart the sweep.
+                int index = nextSlot;
+                nextSlot = (nextSlot + STRIDE) % (COUNT * origins.length);
+                if (!written.get(index)) {
+                    level = index / COUNT;
+                    int[] lower = minimum[level];
+                    int x = lower[0] + ((index - lower[0]) & 15);
+                    int y = lower[1] + (((index >> 4) - lower[1]) & 15);
+                    int z = lower[2] + (((index >> 8) - lower[2]) & 15);
+                    write(queue, index, level, x, y, z);
+                    scheduled++;
+                }
+                continue;
+            }
             if (warming > 0) {
                 // Give every cascade two visits before favoring the near grid.
                 // The two interleaved ray sets then form a complete sphere.
@@ -297,7 +322,7 @@ final class SdfGiGrid {
                 continue;
             }
             float step = spacing * (1 << level);
-            probe.set(x * step, y * step, z * step);
+            probe.set(x * step, y * step * yScale, z * step);
             if (mayContribute(camera, bounds, step)) {
                 write(queue, index, level, x, y, z);
                 scheduled++;
@@ -309,13 +334,13 @@ final class SdfGiGrid {
     private boolean mayContribute(Camera camera, BoundingVolume bounds, float step) {
         // One trilinear cell in each direction plus up to half a cell of
         // receiver bias. Do not mutate the camera's culling plane state.
-        if (bounds != null && bounds.distanceToEdge(probe) > (Math.sqrt(3) + 0.5) * step) {
+        if (bounds != null && bounds.distanceToEdge(probe) > (Math.sqrt(2 + yScale * yScale) + 0.5) * step) {
             return false;
         }
         for (int i = 0; i < 6; i++) {
             Plane plane = camera.getWorldPlane(i);
             Vector3f n = plane.getNormal();
-            float extent = Math.abs(n.x) + Math.abs(n.y) + Math.abs(n.z) + 0.5f;
+            float extent = Math.abs(n.x) + yScale * Math.abs(n.y) + Math.abs(n.z) + 0.5f;
             if (plane.pseudoDistance(probe) < -extent * step) {
                 return false;
             }
@@ -326,7 +351,7 @@ final class SdfGiGrid {
     private void write(FloatBuffer queue, int index, int level, int x, int y, int z) {
         float step = spacing * (1 << level);
         boolean fresh = !live.get(index) || staleHistory.get(index);
-        queue.put(x * step).put(y * step).put(z * step).put(index + (fresh ? FRESH : 0));
+        queue.put(x * step).put(y * step * yScale).put(z * step).put(index + (fresh ? FRESH : 0));
         staleHistory.clear(index);
         written.set(index);
         live.set(index);

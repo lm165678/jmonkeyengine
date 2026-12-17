@@ -1,10 +1,11 @@
 in vec3 inPosition;
 in float inTexCoord2;
 uniform sampler2D m_SdfGiMetadata;
-uniform vec4 m_Grids[3];
-uniform vec3 m_Wraps[3];
+uniform vec4 m_Grids[4];
+uniform vec3 m_Wraps[4];
 uniform mat4 m_RelativeViewProjection;
 uniform mat4 m_Inverse;
+uniform float m_YScale;
 uniform int m_SdfGiProbeMode;
 out vec4 nearPoint;
 out vec4 farPoint;
@@ -20,7 +21,7 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     if (level > 0) {
         vec4 finer = m_Grids[level - 1];
-        vec3 local = (grid.xyz - finer.xyz) * finer.w + vec3(cell) * 2.0;
+        vec3 local = (grid.xyz - finer.xyz) * finer.w / vec3(1.0, m_YScale, 1.0) + vec3(cell) * 2.0;
         if (all(greaterThanEqual(local, vec3(0.0))) && all(lessThanEqual(local, vec3(15.0)))) {
             return;
         }
@@ -33,7 +34,7 @@ void main() {
         return;
     }
     probeTile = vec3(tile, level);
-    probeGrid = vec4(grid.xyz + vec3(cell) / grid.w, grid.w);
+    probeGrid = vec4(grid.xyz + vec3(cell) * vec3(1.0, m_YScale, 1.0) / grid.w, grid.w);
 
     // Include both ends of a relocation marker. Project its enclosing sphere
     // conservatively, allowing W to vary across the sphere at oblique angles.

@@ -80,6 +80,7 @@ uniform vec3 m_SdfGiWraps[8];
 uniform int m_SdfGiCount;
 uniform float m_SdfGiIntensity;
 uniform float m_SdfGiBias;
+uniform vec3 m_SdfGiLayout; // Y pitch, reciprocal pitch, visibility enabled
 uniform int m_SdfGiDebug;
 float sdfGiSkyWeight = 1.0;
 #ifdef DEFERRED_SDF_GI
@@ -106,11 +107,13 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     valid = 0.0;
     visibility = 0.0;
 #ifdef SDFGI_VOXEL_VISIBILITY
-    vec3 address = mod((gridPosition + m_SdfGiWraps[level]) * 4.0, 64.0)
-            + vec3(1.0, 1.0, float(1 + 66 * level));
-    vec3 scale = 1.0 / vec3(198.0, 66.0, float(66 * m_SdfGiCount));
+    vec3 dimensions = vec3(textureSize(m_SdfGiVoxels, 0));
+    float side = dimensions.y - 2.0;
+    vec3 address = mod((gridPosition + m_SdfGiWraps[level]) * (side / 16.0), side)
+            + vec3(1.0, 1.0, 1.0 + dimensions.y * float(level));
+    vec3 scale = 1.0 / dimensions;
     vec4 lo = textureLod(m_SdfGiVoxels, address * scale, 0.0);
-    vec4 hi = textureLod(m_SdfGiVoxels, (address + vec3(66.0, 0.0, 0.0)) * scale, 0.0);
+    vec4 hi = textureLod(m_SdfGiVoxels, (address + vec3(dimensions.y, 0.0, 0.0)) * scale, 0.0);
 #endif
     for (int corner = 0; corner < 8; ++corner) {
         ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & ivec3(1);
@@ -130,7 +133,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         }
         float trilinear = giTrilinearWeight(alpha, vec3(offset));
         valid += trilinear;
-        vec3 delta = alpha - vec3(offset) - metadata.xyz;
+        vec3 delta = (alpha - vec3(offset)) * vec3(1.0, m_SdfGiLayout.x, 1.0) - metadata.xyz;
         vec2 center = (vec2(tile) * 8.0 + 4.0) * atlasScale;
 #ifdef SDFGI_VOXEL_VISIBILITY
         ivec3 parity = slot & ivec3(1);
@@ -148,6 +151,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                 ? giVisibilityFromVariance(moments.xz, distanceToProbe)
                 : giVisibility(moments.xy, distanceToProbe, 0.0);
 #endif
+        probability = mix(1.0, probability, m_SdfGiLayout.z);
         visibility += trilinear * probability;
         // Classify the relocated probe against the real surface plane. The
         // bias moves the interpolation and visibility lookup, not this plane.
@@ -212,11 +216,12 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
     vec3 cascadeColor = vec3(0.0);
     for (int level = 0; level < m_SdfGiCount; ++level) {
         vec4 grid = m_SdfGiGrids[level];
-        vec3 local = (position - grid.xyz) * grid.w + normal * m_SdfGiBias;
+        vec3 scaleY = vec3(1.0, m_SdfGiLayout.y, 1.0);
+        vec3 local = ((position - grid.xyz) * grid.w + normal * m_SdfGiBias) * scaleY;
         // The origin moves in whole cells. Blend with the continuous center
         // position inside the intersection of successive 16-probe grids.
         // For origin=floor(eye)-8 that common interval is [-8, 6].
-        vec3 margin = 7.0 - abs((position - m_SdfGiCascadeOffset) * grid.w + normal * m_SdfGiBias + 1.0);
+        vec3 margin = 7.0 - abs(((position - m_SdfGiCascadeOffset) * grid.w + normal * m_SdfGiBias) * scaleY + 1.0);
         margin = min(margin, min(local, 15.0 - local));
         float edge = min(min(margin.x, margin.y), margin.z);
         if (edge <= 0.0) {

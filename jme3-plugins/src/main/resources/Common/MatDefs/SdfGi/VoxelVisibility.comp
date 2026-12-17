@@ -1,6 +1,21 @@
 // A group spans a single probe interval. Propagate visibility from each
 // corner when the block changes, before hardware filtering in the receiver.
+#ifdef LARGE_GRID
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
+const int blockSize = 8;
+#else
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+const int blockSize = 4;
+#endif
+#ifdef HALF_VISIBILITY
+const int side = 4;
+#else
+const int side = blockSize;
+#endif
+const int size = 16 * blockSize;
+const int pitch = size + 2;
+const int area = side * side;
+const int volume = area * side;
 layout(std430) readonly buffer m_VoxelFaces {
     uint faces[];
 };
@@ -10,26 +25,27 @@ uniform vec3 m_VoxelWrap;
 uniform int m_Level;
 uniform int m_FaceOffset;
 uniform vec3 m_FineWrap;
-shared uint solids[64];
+shared uint solids[volume];
 shared uint occupied;
-shared float paths[8 * 64];
+shared float paths[8 * volume];
 
-// Each corner has its own 4^3 field in shared memory. Enumerate cells in
+// Each corner has its own field in shared memory. Enumerate cells in
 // order of Manhattan distance so all predecessors belong to the last wave.
-// Reflecting the three two-bit coordinates maps any corner to the origin.
+// Reflecting the three coordinates maps any corner to the origin.
 void propagate() {
     int lane = int(gl_LocalInvocationIndex);
-    int corner = lane / 8;
-    int flip = (corner & 1) * 3 + (corner & 2) * 6 + (corner & 4) * 12;
-    int x = lane & 3;
-    for (int wave = 0; wave <= 9; ++wave) {
-        for (int y = (lane >> 2) & 1; y < 4; y += 2) {
+    const int rows = min(side, blockSize * blockSize * blockSize / (8 * side));
+    int corner = lane / (side * rows);
+    int flip = (side - 1) * ((corner & 1) + ((corner >> 1) & 1) * side + (corner >> 2) * area);
+    int x = lane % side;
+    for (int wave = 0; wave <= 3 * (side - 1); ++wave) {
+        for (int y = (lane / side) % rows; corner < 8 && y < side; y += rows) {
             int z = wave - x - y;
-            if (z < 0 || z > 3) {
+            if (z < 0 || z >= side) {
                 continue;
             }
-            int cell = (x + 4 * y + 16 * z) ^ flip;
-            int base = 64 * corner;
+            int cell = (x + side * y + area * z) ^ flip;
+            int base = volume * corner;
             float value = 0.0;
             if (solids[cell] == 0u) {
                 float sum = 0.0;
@@ -39,11 +55,11 @@ void propagate() {
                     count += 1.0;
                 }
                 if (y != 0) {
-                    sum += paths[base + cell + ((corner & 2) != 0 ? 4 : -4)];
+                    sum += paths[base + cell + ((corner & 2) != 0 ? side : -side)];
                     count += 1.0;
                 }
                 if (z != 0) {
-                    sum += paths[base + cell + ((corner & 4) != 0 ? 16 : -16)];
+                    sum += paths[base + cell + ((corner & 4) != 0 ? area : -area)];
                     count += 1.0;
                 }
                 value = wave == 0 ? 1.0 : sum / count;
@@ -57,12 +73,18 @@ void propagate() {
 // Solids can receive from the side they face, but cannot transmit through
 // the wall. Only read the finished air field, never another biased surface.
 float receiverVisibility(int corner, uint face) {
-    int index = corner * 64 + int(gl_LocalInvocationIndex);
-    if (face == 0u) {
+    ivec3 cell = ivec3(gl_LocalInvocationID) / (blockSize / side);
+    int index = corner * volume + cell.x + side * cell.y + area * cell.z;
+    if (face == 0u && solids[index % volume] == 0u) {
         return paths[index];
     }
-    ivec3 cell = ivec3(gl_LocalInvocationID);
-    ivec3 target = ((ivec3(corner) >> ivec3(0, 1, 2)) & ivec3(1)) * 3;
+#ifdef HALF_VISIBILITY
+    // Empty children of mixed blocks can receive from the exposed faces.
+    if (face == 0u) {
+        face = solids[index % volume];
+    }
+#endif
+    ivec3 target = ((ivec3(corner) >> ivec3(0, 1, 2)) & ivec3(1)) * (side - 1);
     ivec3 delta = target - cell;
     float sum = 0.0;
     float count = 0.0;
@@ -74,7 +96,7 @@ float receiverVisibility(int corner, uint face) {
         if (stepDir != 0) {
             count += float(abs(delta[axis]));
             if ((face & (1u << bit)) != 0u) {
-                sum += float(abs(delta[axis])) * paths[index + stepDir * (1 << (2 * axis))];
+                sum += float(abs(delta[axis])) * paths[index + stepDir * ivec3(1, side, area)[axis]];
             }
         }
     }
@@ -86,8 +108,8 @@ float receiverVisibility(int corner, uint face) {
 
 void main() {
     ivec3 block = ivec3(gl_WorkGroupID);
-    vec3 previous = vec3(block * 4) + m_VoxelScroll;
-    if (all(greaterThanEqual(previous, vec3(0.0))) && all(lessThan(previous, vec3(64.0)))) {
+    vec3 previous = vec3(block * blockSize) + m_VoxelScroll;
+    if (all(greaterThanEqual(previous, vec3(0.0))) && all(lessThan(previous, vec3(size)))) {
         return;
     }
     ivec3 p = ivec3(gl_GlobalInvocationID);
@@ -99,24 +121,36 @@ void main() {
         int shift = 6 * ((fine.x & 1) + 2 * (fine.y & 1));
         face = (faces[m_FaceOffset + address * 2 + (fine.z & 1)] >> shift) & 63u;
     } else {
-        face = faces[p.x + 64 * p.y + 4096 * p.z];
+        face = faces[p.x + size * (p.y + size * p.z)];
     }
     if (gl_LocalInvocationIndex == 0u) {
         occupied = 0u;
     }
+#ifdef HALF_VISIBILITY
+    if (gl_LocalInvocationIndex < uint(volume)) {
+        solids[gl_LocalInvocationIndex] = 0u;
+    }
+#endif
     barrier();
+#ifdef HALF_VISIBILITY
+    ivec3 q = ivec3(gl_LocalInvocationID) >> 1;
+    if (face != 0u) {
+        atomicOr(solids[q.x + side * q.y + area * q.z], face);
+    }
+#else
     solids[gl_LocalInvocationIndex] = face;
+#endif
     if (face != 0u) {
         atomicOr(occupied, face);
     }
     barrier();
-    ivec3 physical = (p + ivec3(m_VoxelWrap)) & ivec3(63);
+    ivec3 physical = (p + ivec3(m_VoxelWrap)) & ivec3(size - 1);
     vec4 lo = vec4(1.0);
     vec4 hi = vec4(1.0);
     if (occupied != 0u) {
         propagate();
         // Keep the channel of a shared corner stable across adjacent blocks.
-        ivec3 parity = (physical >> 2) & ivec3(1);
+        ivec3 parity = (physical / blockSize) & ivec3(1);
         int start = parity.x + 2 * parity.y + 4 * parity.z;
         for (int i = 0; i < 4; ++i) {
             lo[i] = receiverVisibility(start ^ i, face);
@@ -125,15 +159,15 @@ void main() {
     }
     // The third slab carries the exact six-bit occupancy for the cell view.
     // Repeat the boundary texels for hardware trilinear filtering on all axes.
-    ivec3 base = physical + ivec3(1, 1, 1 + m_Level * 66);
-    imageStore(m_VoxelAtlas, base + ivec3(132, 0, 0), vec4(float(face) / 255.0));
-    ivec3 repeatOffset = 64 * (ivec3(equal(physical, ivec3(0))) - ivec3(equal(physical, ivec3(63))));
+    ivec3 base = physical + ivec3(1, 1, 1 + m_Level * pitch);
+    imageStore(m_VoxelAtlas, base + ivec3(2 * pitch, 0, 0), vec4(float(face) / 255.0));
+    ivec3 repeatOffset = size * (ivec3(equal(physical, ivec3(0))) - ivec3(equal(physical, ivec3(size - 1))));
     for (int z = 0; z <= int(repeatOffset.z != 0); ++z) {
         for (int y = 0; y <= int(repeatOffset.y != 0); ++y) {
             for (int x = 0; x <= int(repeatOffset.x != 0); ++x) {
                 ivec3 address = base + ivec3(x, y, z) * repeatOffset;
                 imageStore(m_VoxelAtlas, address, lo);
-                imageStore(m_VoxelAtlas, address + ivec3(66, 0, 0), hi);
+                imageStore(m_VoxelAtlas, address + ivec3(pitch, 0, 0), hi);
             }
         }
     }

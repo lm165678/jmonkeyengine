@@ -1,4 +1,4 @@
-// Flatten two distance fields and three 66^3 padded visibility levels
+// Flatten two distance fields and three variable-size padded visibility levels
 // into a diagnostic target. No filtering, interpolation or tonemap.
 uniform sampler3D m_LiveField0;
 uniform sampler3D m_LiveField1;
@@ -53,19 +53,20 @@ void main() {
         return;
     }
     index -= 2 * count;
-    if (index >= 3 * 66 * 66 * 66) {
+    int pitch = textureSize(m_FullAtlas, 0).y;
+    if (index >= 3 * pitch * pitch * pitch) {
         outColor = vec4(0.0);
         return;
     }
-    ivec3 cell = ivec3(index % 66, (index / 66) % 66, index / (66 * 66));
+    ivec3 cell = ivec3(index % pitch, (index / pitch) % pitch, index / (pitch * pitch));
     float lo = visibilityError(cell);
-    float hi = visibilityError(cell + ivec3(66, 0, 0));
+    float hi = visibilityError(cell + ivec3(pitch, 0, 0));
     // Occupancy uses exact texel fetches and has no initialized gutter.
-    ivec3 local = ivec3(cell.xy, cell.z % 66);
+    ivec3 local = ivec3(cell.xy, cell.z % pitch);
     float mask = 0.0;
     float error = 0.0;
-    if (all(greaterThan(local, ivec3(0))) && all(lessThan(local, ivec3(65)))) {
-        cell.x += 132;
+    if (all(greaterThan(local, ivec3(0))) && all(lessThan(local, ivec3(pitch - 1)))) {
+        cell.x += 2 * pitch;
         mask = texelFetch(m_FullAtlas, cell, 0).r;
         error = abs(texelFetch(m_LiveAtlas, cell, 0).r - mask);
     }

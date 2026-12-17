@@ -51,7 +51,7 @@ final class SdfGiProbeOverlay implements AutoCloseable {
         geometry.updateGeometricState();
     }
 
-    void draw(RenderManager manager, Camera camera, Vector3f[] origins, float baseSpacing,
+    void draw(RenderManager manager, Camera camera, Vector3f[] origins, float baseSpacing, float yScale,
             TextureImage[] images, int mode) {
         renderer = manager.getRenderer();
         Vector3f eye = camera.getLocation();
@@ -59,7 +59,7 @@ final class SdfGiProbeOverlay implements AutoCloseable {
             Vector3f origin = origins[i];
             double spacing = Math.scalb((double) baseSpacing, i);
             grids[i].set(origin.x - eye.x, origin.y - eye.y, origin.z - eye.z, (float) (1.0 / spacing));
-            wraps[i].set(Math.round(origin.x / spacing) & 15, Math.round(origin.y / spacing) & 15,
+            wraps[i].set(Math.round(origin.x / spacing) & 15, Math.round(origin.y / (spacing * yScale)) & 15,
                     Math.round(origin.z / spacing) & 15);
         }
         rotation.set(camera.getViewMatrix());
@@ -69,6 +69,7 @@ final class SdfGiProbeOverlay implements AutoCloseable {
         Material material = geometry.getMaterial();
         material.setMatrix4("RelativeViewProjection", transform);
         material.setMatrix4("Inverse", inverse);
+        material.setFloat("YScale", yScale);
         material.setParam("Grids", VarType.Vector4Array, grids);
         material.setParam("Wraps", VarType.Vector3Array, wraps);
         material.setTexture("SdfGiIrradiance", images[0].getTexture());

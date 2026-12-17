@@ -2,16 +2,22 @@ MaterialDef Local jump flood field {
     MaterialParameters {
         ShaderStorageBufferObject SourceCells
         ShaderStorageBufferObject TargetCells
+        Image3D CoarseSource
+        Image3D CoarseTarget
         Image3D Distance
         Float CellSize
         Boolean StoreSurface
         Boolean SharedCells
         Boolean LargeGrid
+        Boolean HalfJump
+        ShaderStorageBufferObject RawSeeds
         ShaderStorageBufferObject TriangleIds
         Image3D SeedOwners
         ShaderStorageBufferObject SurfaceRecords
         Vector3 FieldOffset
         Int Stride
+        Int FirstStride
+        Float Propagation
         Vector3 GridWrap
         Vector3 RetainedBegin
         Vector3 RetainedEnd
@@ -22,6 +28,7 @@ MaterialDef Local jump flood field {
             STORE_SURFACE : StoreSurface
             SHARED_CELLS : SharedCells
             LARGE_GRID : LargeGrid
+            HALF_JUMP : HalfJump
         }
     }
 }

@@ -211,7 +211,8 @@ vec3 sdfGiRgb(float encoded) {
     return vec3((ivec3(int(encoded)) >> ivec3(0, 8, 16)) & ivec3(255)) / 255.0;
 }
 
-void sdfGiMeshHit(vec3 p, vec3 direction, float cell, inout SdfGiHit hit, out float planeOffset) {
+void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
+        inout SdfGiHit hit, out float planeOffset) {
     bool first = cell == m_SdfGrid0.w;
     vec4 level = first ? m_SdfGrid0 : m_SdfGrid1;
     vec3 grid = (p - (level.xyz - m_SdfGrid2.xyz)) / cell;
@@ -219,7 +220,7 @@ void sdfGiMeshHit(vec3 p, vec3 direction, float cell, inout SdfGiHit hit, out fl
     ivec3 slot = (ivec3(round(grid)) + ivec3(round(level.xyz / cell))) & mask;
     ivec2 owners = ivec2(first ? texelFetch(m_SdfField0, slot, 0).gb : texelFetch(m_SdfField1, slot, 0).gb);
     planeOffset = 0.0;
-    float best = cell * 0.78;
+    float best = cell * tolerance;
     for (int i = 0; i < 2; i++) {
         if (owners[i] == 0) {
             continue;
@@ -256,7 +257,7 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
     bool blocked = false;
 #ifdef MESH_SURFACE
     if (cell <= m_SdfGrid1.w) {
-        sdfGiMeshHit(p, direction, cell, hit, planeOffset);
+        sdfGiMeshOwner(p, direction, cell, 0.78, hit, planeOffset);
     }
 #endif
 #ifdef SDFGI_HAS_CARDS

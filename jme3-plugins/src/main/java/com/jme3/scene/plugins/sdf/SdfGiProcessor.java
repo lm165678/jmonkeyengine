@@ -119,7 +119,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private void allocate(SDFGISettings options) {
         int levels = options.getProbeCascades();
         float spacing = options.getBaseProbeSpacing();
-        grid = new SdfGiGrid(levels, spacing);
+        grid = new SdfGiGrid(levels, spacing, options.getYScale(), options.getUpdateFrames() > 0);
         texture(512, 0);
         texture(512, 1);
         texture(64, 2);
@@ -147,7 +147,7 @@ final class SdfGiProcessor implements SceneProcessor {
 
     private void collect(Light light) {
         EnvironmentLight sky = light instanceof EnvironmentLight ? (EnvironmentLight) light : null;
-        if (sky != null && sky.isEnabled() && sky.isReady()
+        if (state.settings().isReadSkyLight() && sky != null && sky.isEnabled() && sky.isReady()
                 && sky.isDiffuseEnabled() && sky.getIntensity() > 0f && lightData[SKY_START + 3] == 0f
                 && sky.getShCoeffs() != null && sky.getShCoeffs().length == 9) {
             for (int i = 0; i < 9; i++) {
@@ -331,7 +331,8 @@ final class SdfGiProcessor implements SceneProcessor {
         boolean voxel = useVoxelProducer();
         Material compute = updateMaterial(voxel);
         // Never pair samples collected with incompatible quadrature.
-        int rays = opts.getHysteresis() > 0f ? opts.getRaysPerProbe() : -opts.getRaysPerProbe();
+        boolean accumulate = opts.getHysteresis() > 0f || opts.getConvergenceFrames() != 0;
+        int rays = accumulate ? opts.getRaysPerProbe() : -opts.getRaysPerProbe();
         if (!frozen && (historyRays != rays || historySteps != opts.getMaxTraceSteps())) {
             grid.discardProvisionalHistory();
             historyRays = rays;
@@ -362,7 +363,16 @@ final class SdfGiProcessor implements SceneProcessor {
         // configured history in motion, then converge when the eye stops.
         Vector3f eye = view.getCamera().getLocation();
         boolean settling = responsive > 0 && lastEye.equals(eye);
-        compute.setFloat("History", settling ? Math.min(0.125f, opts.getHysteresis()) : opts.getHysteresis());
+        float history = settling ? Math.min(0.125f, opts.getHysteresis()) : opts.getHysteresis();
+        if (opts.getConvergenceFrames() != 0) {
+            float interval = (float) (SdfGiGrid.COUNT * grid.origins.length) / Math.max(1, count);
+            history = (float) Math.pow(0.05, interval / opts.getConvergenceFrames());
+        }
+        compute.setFloat("History", history);
+        compute.setFloat("ProbeBias", opts.getProbeBias());
+        compute.setInt("BounceCount", opts.getBounceCount());
+        compute.setFloat("BounceFeedback", opts.getBounceFeedback());
+        compute.setBoolean("MultiBounce", opts.getBounceCount() > 1 && opts.getBounceFeedback() > 0f);
         if (!frozen) {
             lastEye.set(eye);
             if (settling) {
@@ -394,6 +404,7 @@ final class SdfGiProcessor implements SceneProcessor {
             binding = new SdfGiLighting((Texture2D) images[0].getTexture(), (Texture2D) images[1].getTexture(),
                     (Texture2D) images[2].getTexture(), grid.origins, opts.getBaseProbeSpacing(),
                     publishedGain, publishedBias, publishedMode >= 8 ? 0 : publishedMode, publishedHalf);
+            binding.setProbeLayout(opts.getYScale(), opts.isUseOcclusion());
             publishedVisibility = visibility;
             publishedShadows = opts.isSdfShadows();
             binding.setSpatialFields(visibility, publishedShadows ? scene.active : null, scene.grids());
@@ -449,7 +460,9 @@ final class SdfGiProcessor implements SceneProcessor {
                 + " cards, " + scene.getMissingCardCount() + " missing, " + scene.getCandidateOverflowCount()
                 + " overflow, " + scene.getUpdatedVoxelCount() + " voxels, " + scene.getUploadedBytes()
                 + " B uploaded, " + lastCount + " probes/update, " + scene.sources()
-                + (publishedVisibility != null ? ", voxel visibility" : ", moments")
+                + (publishedVisibility != null ? ", voxel visibility " + state.settings().getVisibilityGridSize()
+                        + "^3" : ", moments")
+                + (state.settings().isUseOcclusion() ? "" : ", weighting off")
                 + (voxels == null || voxels.reason.isEmpty() ? "" : " fallback " + voxels.reason)
                 + (budget.lastMs < 0f ? "" : " GPU=" + budget.lastMs + " ms") + streaming;
     }
@@ -531,6 +544,10 @@ final class SdfGiProcessor implements SceneProcessor {
     public void postFrame(FrameBuffer out) {
         int mode = state.getDebugMode();
         if (mode >= 9 && scene != null && scene.hasGpuDistance()) {
+            if (mode == 9 && state.distanceDebugMaterial() != null) {
+                voxels.drawSurface(view.getCamera(), state.distanceDebugMaterial(), scene);
+                return;
+            }
             voxels.draw(view.getCamera(), mode, scene.grids());
             return;
         }
@@ -544,7 +561,7 @@ final class SdfGiProcessor implements SceneProcessor {
                 overlay = new SdfGiProbeOverlay(assets, grid.origins.length);
             }
             overlay.draw(manager, view.getCamera(), grid.origins, state.settings().getBaseProbeSpacing(),
-                    images, mode);
+                    state.settings().getYScale(), images, mode);
         }
     }
 

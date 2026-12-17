@@ -16,6 +16,10 @@ layout(std430) readonly buffer m_SdfJobs {
 };
 uniform float m_BaseSpacing;
 uniform float m_History;
+uniform float m_ProbeBias;
+uniform float m_BounceFeedback;
+uniform int m_BounceCount;
+shared float rayBias;
 uniform int m_Rays;
 uniform int m_MaxSteps;
 uniform int m_Lights;
@@ -66,7 +70,8 @@ vec4 diffuseSH(vec3 n) {
     result += 0.3125 * coefficients[8] * (3.0 * n.z * n.z - 1.0);
     result.a = clamp(result.a, 0.0, 1.0);
     vec4 indirect = coefficients[9];
-    result.rgb = max(result.rgb, vec3(0.0)) + indirect.rgb * min(0.5, (1.0 - result.a) * indirect.a);
+    result.rgb = max(result.rgb, vec3(0.0)) + indirect.rgb
+            * (m_BounceCount == 0 ? m_BounceFeedback : 0.0) * min(0.5, (1.0 - result.a) * indirect.a);
     return result;
 }
 
@@ -223,6 +228,12 @@ void main() {
                 }
             }
         }
+        rayBias = 0.0;
+        if (m_ProbeBias > 0.0) {
+            float pitch;
+            sdfGiField(job.xyz + probeOffset.xyz * spacing - m_SdfGrid2.xyz, pitch);
+            rayBias = pitch * m_ProbeBias;
+        }
         phase = radianceHistory + relightHistory > 0.0 ? 1 - int(lastBatch.x) : 0;
     }
     barrier();
@@ -246,11 +257,36 @@ void main() {
     for (int i = lane; i < m_Rays; i += 64) {
         int index = stride * i + phase;
         vec3 dir = rayDirection(index, stride * m_Rays, rotation);
-        SdfGiHit hit = sdfGiTrace(origin, dir, limit, m_MaxSteps);
+        SdfGiHit hit = sdfGiTrace(origin + dir * rayBias, dir, max(0.0, limit - rayBias), m_MaxSteps);
+        hit.distance += rayBias;
         vec3 flux = vec3(0.0);
         vec4 reflected = vec4(0.0, 0.0, 0.0, -1.0);
         if (!fill && hit.status == SDFGI_HIT && dot(hit.normal, dir) < 0.0) {
-            flux = outgoingRadiance(hit, origin + dir * hit.distance, index, rotation);
+            vec3 point = origin + dir * hit.distance;
+            flux = outgoingRadiance(hit, point, index, rotation);
+#ifdef MULTI_BOUNCE
+            // A cosine-weighted continuation per hit. Keep the primary hit
+            // intact for distance moments and the sky visibility estimator.
+            SdfGiHit surface = hit;
+            vec3 throughput = vec3(1.0);
+            for (int bounce = 1; bounce < m_BounceCount; ++bounce) {
+                throughput *= surface.diffuse * m_BounceFeedback;
+                int sampleIndex = (index * 37 + bounce * 13) % (stride * m_Rays);
+                vec3 next = surface.normal + rayDirection(sampleIndex, stride * m_Rays,
+                        rotation + float(bounce) * 2.39996323);
+                if (dot(next, next) < 1e-8 || max(max(throughput.r, throughput.g), throughput.b) < 0.001) {
+                    break;
+                }
+                next = normalize(next);
+                point += surface.normal * max(0.08 * m_BaseSpacing, rayBias);
+                surface = sdfGiTrace(point, next, limit, m_MaxSteps);
+                if (surface.status != SDFGI_HIT || dot(surface.normal, next) >= 0.0) {
+                    break;
+                }
+                point += next * surface.distance;
+                flux += throughput * outgoingRadiance(surface, point, sampleIndex, rotation);
+            }
+#endif
             float reflectance = clamp(dot(hit.diffuse, vec3(0.33333333)), 0.0, 1.0);
             reflected = vec4(max(flux - hit.emission, vec3(0.0)), reflectance);
         }

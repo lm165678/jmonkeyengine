@@ -15,7 +15,7 @@ final class SdfGiBudget {
     float lastMs = -1f;
 
     int begin(Renderer renderer, SDFGISettings settings) {
-        int maximum = settings.getMaxProbesPerFrame();
+        int maximum = settings.updateBudget();
         if (settings.getGpuTargetMs() == 0f || !renderer.getCaps().contains(Caps.GpuTimerQuery)) {
             release(renderer);
             return maximum;

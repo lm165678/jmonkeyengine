@@ -24,6 +24,10 @@ MaterialDef SDFGI probe update {
         Image2D ProbeMoments
         Image2D ProbeMeta
         Float BaseSpacing
+        Float ProbeBias
+        Boolean MultiBounce
+        Int BounceCount
+        Float BounceFeedback
         Float History
         Int Rays
         Int MaxSteps
@@ -33,6 +37,7 @@ MaterialDef SDFGI probe update {
     Technique {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/Update.comp
         Defines {
+            MULTI_BOUNCE : MultiBounce
             NEAR_ONLY : NearOnly
             MESH_SURFACE : MeshSurface
             VOXEL_IRRADIANCE : VoxelIrradiance

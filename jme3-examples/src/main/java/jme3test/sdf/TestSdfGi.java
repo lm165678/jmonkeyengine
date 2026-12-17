@@ -77,6 +77,13 @@ import javax.imageio.ImageIO;
  * {@code gradlew :jme3-examples:sdfGiVulkanClipmap} for full-volume comparisons.
  * Add -Psdfgi.surfaceCards=false -Psdfgi.farField=false -Psdfgi.unbaked=true
  * to exercise resident mesh color and emission without any bakes.
+ * Set -Psdfgi.visibilityGridSize=128 -Psdfgi.halfVisibility=true to resolve
+ * a fine occupancy mask after coarse visibility propagation. Set
+ * -Psdfgi.propagationCells=0 for full GPU distance propagation (default 6).
+ * // 第一步：用 GPU 近场开启示例，调试贴图材质时关掉 surfaceCards。
+ * // 第二步：指定 visibilityGridSize=128，打开 halfVisibility 比较遮挡。
+ * // 第三步：调节 updateFrames 与 convergenceFrames，设回 0 使用旧预算。
+ * Add -Psdfgi.halfJumpFlood=true to try 64-cubed propagation with 128-cubed output.
  * With independent GPU fields, add -Psdfgi.gpuGridSize=128 -Psdfgi.minCellSize=0.125
  * to double the near resolution at the default one-unit probe spacing
  * while retaining the default span. Omit both to restore automatic 64-cubed fields.
@@ -111,6 +118,15 @@ import javax.imageio.ImageIO;
  * // 独立网格可选 128 格，每格 0.125 个世界单位。旧配置默认 64 格，格长 0 表示自动。
  * live.setSharedVoxelization(false);
  * live.setGpuGridSize(128);
+ * // 可选：先在 64³ 传播再精化到 128³。设回 false 恢复原来的全尺寸传播。
+ * live.setHalfJumpFlood(true);
+ * live.setPropagationCells(0); // 全网格传递最近表面的位置，恢复 6 可限制滚动开销
+ * live.setVisibilityGridSize(128);
+ * live.setHalfVisibility(true);
+ * live.setUpdateFrames(16); // 每 16 帧更新一轮，0 恢复手动配额
+ * live.setConvergenceFrames(30); // 0 恢复历史权重
+ * live.setBounceCount(2); // 额外追踪一次漫反射，设回 0 使用低成本估计
+ * live.setBounceFeedback(0.33f);
  * live.setMinCellSize(0.125f);
  * live.setSurfaceCards(false);
  * state.setSettings(live);
@@ -448,6 +464,18 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setEnabled(!verify && !bench);
         settings.setBaseProbeSpacing(Float.parseFloat(System.getProperty("sdfgi.spacing", "1.0")));
         settings.setGpuGridSize(Integer.getInteger("sdfgi.gpuGridSize", 64));
+        settings.setHalfJumpFlood(Boolean.getBoolean("sdfgi.halfJumpFlood"));
+        settings.setVisibilityGridSize(Integer.getInteger("sdfgi.visibilityGridSize", 64));
+        settings.setHalfVisibility(Boolean.parseBoolean(System.getProperty("sdfgi.halfVisibility", "false")));
+        settings.setPropagationCells(Integer.getInteger("sdfgi.propagationCells", 6));
+        settings.setUseOcclusion(Boolean.parseBoolean(System.getProperty("sdfgi.useOcclusion", "true")));
+        settings.setReadSkyLight(Boolean.parseBoolean(System.getProperty("sdfgi.readSkyLight", "true")));
+        settings.setBounceCount(Integer.getInteger("sdfgi.bounceCount", 0));
+        settings.setBounceFeedback(Float.parseFloat(System.getProperty("sdfgi.bounceFeedback", "1")));
+        settings.setProbeBias(Float.parseFloat(System.getProperty("sdfgi.probeBias", "0")));
+        settings.setYScale(Float.parseFloat(System.getProperty("sdfgi.yScale", "1")));
+        settings.setUpdateFrames(Integer.getInteger("sdfgi.updateFrames", 0));
+        settings.setConvergenceFrames(Integer.getInteger("sdfgi.convergenceFrames", 0));
         settings.setMinCellSize(Float.parseFloat(System.getProperty("sdfgi.minCellSize", "0")));
         settings.setProbeCascades(Integer.getInteger("sdfgi.cascades", settings.getProbeCascades()));
         settings.setMaxProbesPerFrame(Integer.getInteger("sdfgi.probes", 256));

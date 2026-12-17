@@ -70,7 +70,10 @@ configurations {
         systemProperty 'sdfgi.half', project.findProperty('sdfgiHalf') ?: 'false'
         if (taskName == 'sdfGiSmoke' || taskName == 'sdfGiVulkanSmoke') {
             ['gpuDistanceField', 'farField', 'surfaceCards', 'asyncFarField', 'voxelOcclusion',
-             'sdfShadows', 'cells', 'unbaked', 'hdr', 'sharedVoxelization', 'minCellSize', 'gpuGridSize'].each { name ->
+             'sdfShadows', 'cells', 'unbaked', 'hdr', 'sharedVoxelization', 'minCellSize', 'gpuGridSize',
+             'halfJumpFlood', 'propagationCells', 'visibilityGridSize', 'halfVisibility',
+             'readSkyLight', 'useOcclusion', 'probeBias', 'bounceCount', 'bounceFeedback',
+             'yScale', 'updateFrames', 'convergenceFrames'].each { name ->
                 if (project.hasProperty("sdfgi.$name")) {
                     systemProperty "sdfgi.$name", project.property("sdfgi.$name")
                 }

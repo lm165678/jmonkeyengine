@@ -2,6 +2,7 @@ package com.jme3.scene.plugins.sdf;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.material.Material;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.Limits;
 import com.jme3.renderer.Renderer;
@@ -33,7 +34,10 @@ import java.util.logging.Logger;
  * Forward draws, including alpha-blended surfaces, evaluate GI at full
  * resolution. Unbaked objects receive light. To also trace resident opaque
  * rigid meshes without bakes, select GPU near fields with surface cards off.
- * This uses constant material colors, emission and geometric normals. CPU
+ * This stores one UV0 sample per triangle, tinted by the material's diffuse
+ * and emissive factors, with geometric normals. CPU-readable BC1/2/3 and
+ * ImageRaster formats are sampled at snapshot time. Missing UVs or unsupported
+ * textures retain constant factors. Large triangles can lose detail. CPU
  * levels always require bakes. Missing near meshes, unsupported formats or
  * over one million triangles revert to CPU/card tracing and moment visibility.
  * Lightmaps and existing dynamic baked probe bindings take precedence.
@@ -97,6 +101,7 @@ public final class SDFGIAppState extends BaseAppState {
     private SdfGiProcessor processor;
     private String inactive = "Disabled";
     private int debugMode;
+    private Material distanceDebugMaterial;
     private boolean frozen;
 
     public SDFGIAppState(Spatial root, ViewPort view, SDFGISettings settings) {
@@ -156,6 +161,13 @@ public final class SDFGIAppState extends BaseAppState {
         boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
                 || value.effectiveMinCellSize() != settings.effectiveMinCellSize()
                 || value.effectiveGpuGridSize() != settings.effectiveGpuGridSize()
+                || value.getVisibilityGridSize() != settings.getVisibilityGridSize()
+                || value.isHalfVisibility() != settings.isHalfVisibility()
+                || value.getPropagationCells() != settings.getPropagationCells()
+                || value.isUseOcclusion() != settings.isUseOcclusion()
+                || value.getYScale() != settings.getYScale()
+                || value.getUpdateFrames() != settings.getUpdateFrames()
+                || value.useHalfJumpFlood() != settings.useHalfJumpFlood()
                 || value.isGpuDistanceField() != settings.isGpuDistanceField()
                 || value.isSurfaceCards() != settings.isSurfaceCards()
                 || value.useSharedVoxelization() != settings.useSharedVoxelization()
@@ -255,7 +267,8 @@ public final class SDFGIAppState extends BaseAppState {
 
     /**
      * Enable runtime voxel visibility for rigid meshes of resident SDF roots.
-     * Disabled by default. Changed 4x4x4 blocks propagate visibility from
+     * Disabled by default. Changed blocks (4 or 8 cells per axis, depending
+     * on the configured visibility resolution) propagate visibility from
      * their corners through air. Solid cells receive from their facing side
      * only. The receiver still reads two filtered visibility texels per
      * cascade. Missing mesh data or a triangle budget overflow retains the
@@ -288,7 +301,8 @@ public final class SDFGIAppState extends BaseAppState {
     /**
      * Shares near-field triangle processing between distance and visibility
      * generation with either near surface source. Off by default. With GPU
-     * distances or voxel occlusion disabled the request is retained without
+     * distances or voxel occlusion disabled, non-unit Y scale or 128-cubed
+     * visibility, the request is retained without
      * changing the active path.
      * Switching the active layout rebuilds the field on the next view update.
      * Call between frames on the application thread.
@@ -354,6 +368,32 @@ public final class SDFGIAppState extends BaseAppState {
 
     public int getDebugMode() {
         return debugMode;
+    }
+
+    /**
+     * Override the mode 9 fullscreen material for a viewer. The scene binds
+     * its current trace resources plus Inverse (rotation and projection only)
+     * and Eye (world position). Only used while GPU distance mode is active.
+     * Set on the render thread before a frame. Pass null to release the viewer
+     * material and restore the built-in cells. Do not share across viewports.
+     * <pre>{@code
+     * // 第一步：在 SDK 预览中加载调试材质，使用已有的 GPU 近场。
+     * Material preview = new Material(assetManager,
+     *         "com/jme3/gde/core/scene/processors/sdf/NearSurface.j3md");
+     * gi.setDistanceDebugMaterial(preview);
+     * gi.setDebugMode(9);
+     * // 第二步：退出预览时解除引用，恢复正常渲染。
+     * gi.setDistanceDebugMaterial(null);
+     * gi.setDebugMode(0);
+     * }</pre>
+     * @param material viewer-owned material, or null for the default
+     */
+    public void setDistanceDebugMaterial(Material material) {
+        distanceDebugMaterial = material;
+    }
+
+    Material distanceDebugMaterial() {
+        return distanceDebugMaterial;
     }
 
     /** Pauses updates, retaining the current grid and its original world position. */

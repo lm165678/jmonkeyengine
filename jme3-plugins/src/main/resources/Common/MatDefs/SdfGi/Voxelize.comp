@@ -21,6 +21,7 @@ layout(std430) writeonly buffer m_SurfaceRecords {
 };
 #endif
 uniform vec4 m_VoxelGrid;
+uniform float m_YMultiplier;
 uniform vec3 m_VoxelScroll;
 uniform vec3 m_SeedWrap;
 
@@ -154,19 +155,20 @@ void main() {
     if (index >= m_TriangleCount) {
         return;
     }
+    vec3 scale = vec3(1.0, m_YMultiplier, 1.0) * m_VoxelGrid.w;
 #ifndef WRITE_PLANES
     // Reject a whole spatial block before fetching its 192 positions.
     int block = int(gl_WorkGroupID.x) * 2;
-    vec3 blockLow = (bounds[block].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w - 0.0003;
-    vec3 blockHigh = (bounds[block + 1].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w + 0.0003;
+    vec3 blockLow = (bounds[block].xyz - m_VoxelGrid.xyz) * scale - 0.0003;
+    vec3 blockHigh = (bounds[block + 1].xyz - m_VoxelGrid.xyz) * scale + 0.0003;
     if (any(lessThan(blockHigh, vec3(0.0))) || any(greaterThanEqual(blockLow, vec3(gridSize)))
             || retained(blockLow, blockHigh)) {
         return;
     }
 #endif
-    vec3 a = (vertices[3 * index].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w;
-    vec3 b = (vertices[3 * index + 1].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w;
-    vec3 c = (vertices[3 * index + 2].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w;
+    vec3 a = (vertices[3 * index].xyz - m_VoxelGrid.xyz) * scale;
+    vec3 b = (vertices[3 * index + 1].xyz - m_VoxelGrid.xyz) * scale;
+    vec3 c = (vertices[3 * index + 2].xyz - m_VoxelGrid.xyz) * scale;
     // Cull the common one-axis scroll before triangle setup. Large triangles
     // spanning retained blocks must rasterize only the newly exposed strip.
     vec3 clipMin = max(vec3(0.0), -m_VoxelScroll);

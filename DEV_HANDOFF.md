@@ -1,3 +1,56 @@
+## 2026-12-18 SDFGI grids, scheduling and textured near surfaces
+
+The engine commit containing this entry builds on 3982246ef958. Pair it
+with the SDK change adding GPU distance surface (albedo) on top of
+113a40f79940. Use matching core, plugin and shader resources. The user
+builds the SDK. No Vulkan driver files or project assets changed here.
+
+- Use SDFGISettings or Render → SDFGI and scene overrides. GPU near fields
+  and visibility independently select 64 or 128 per axis. The defaults are
+  64 with direct propagation. For an independent 128 field halfJumpFlood
+  reduces surface seeds, propagates through two R32UI 64-cubed images and
+  resolves fine children back to the original grid. propagationCells is
+  6 by default, 2 through 222 or 0 for a full GPU flood. CPU storage stays
+  truncated. halfVisibility separately approximates 128 visibility with
+  coarse propagation and a fine facing mask. Shared voxelization requires
+  64 visibility and unit Y scale. Y scale changes probes and visibility,
+  while distance samples retain cubic spacing.
+- Select 1–4 probe cascades. The two coverage setters match spacing and
+  independent cell pitch to the nominal radius or outer width. There are
+  still two GPU distance levels and optional CPU far coverage. Bounce
+  count 0 retains the inexpensive diffuse estimate. 1–4 select traced
+  hits, limited by feedback and throughput. Update frames 1–16 request a
+  sweep subject to GPU throttling. Convergence frames select a target
+  history decay. Both default to 0 for the existing budget and hysteresis.
+- With surface cards off, the mesh snapshot takes one UV0 color per
+  triangle from CPU-readable albedo and emission maps. Includes BC1/2/3,
+  sRGB decoding and emissive alpha power. Missing maps, unsupported data
+  and large triangles can lose detail. The SDK's filtered view only
+  overrides mode 9 while selected. Ordinary GI retains its own hit lookup.
+- Validated targeted engine classes and both examples with javac --release
+  11, and 49 independent JUnit tests. TestSdfGiClipmap matched complete
+  rebuilds on OpenGL and Vulkan for 84 default frames per API, plus 42
+  frames for each 128 case (64 visibility and short half jumps, 128
+  visibility with full-range direct or coarse propagation). These compare
+  rolling to full rebuild within a mode, not accuracy across modes.
+- Vulkan TestSDFGI2 near-view10 shows fabric and stone. The 103 inspected
+  geometries have no EmissiveMap and black Emissive. A synthetic RGBA8
+  emission map passed the separate OpenGL and Vulkan AWT tests. The
+  filtered near-view9 changed while near-lit and near-view10 hashes stayed
+  equal. TestSDFGI motion tracked 12 points for 64 frames each way. Maximum
+  consecutive indirect luminance difference was 0.00002034 in both 128
+  visibility modes. This sample excludes blind spots and does not prove
+  visual equivalence to Godot or cover every moving light or thin wall.
+- TestSdfGiClipmap profileScroll, Vulkan, 528 triangles and 400 GPU samples
+  for one 128 mesh level with visibility off. Direct vs image-backed half
+  propagation medians were 1.135 vs 0.531 ms full-range and 0.428 vs
+  0.385 ms at 6 cells. Earlier half propagation with transient buffers
+  was unstable (19.744 ms full-range in a repeat). Memory placement and
+  cache attribution remain unverified. Separate visibility acceleration
+  changed 1.407 to 1.403 ms in the combined test. Keep it optional. These
+  are GPU pass timings only. Retain the roadmap P0 presentation baseline.
+  Next compare motion and frame-time tails on larger moving scenes.
+
 ## 2026-12-17 Vulkan buffer placement fix for TestScene5
 
 The engine commit containing this entry supersedes the isolated prototype

@@ -11,6 +11,7 @@ MaterialDef SDFGI occupied cells {
         Vector3 SurfaceOrigin
         Int Mode
         Texture3D VoxelAtlas
+        Float YMultiplier
         Matrix4 Inverse
         Vector4Array Grids
         Vector3Array Wraps

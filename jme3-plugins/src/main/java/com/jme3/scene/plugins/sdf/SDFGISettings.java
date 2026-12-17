@@ -32,6 +32,25 @@ import java.util.logging.Logger;
  * settings.setSharedVoxelization(false);
  * settings.setMinCellSize(0.25f);
  * settings.setGpuGridSize(128);
+ * // 可选：先在 64³ 传播，再按原始 128³ 表面精化。传 false 恢复全分辨率传播。
+ * settings.setHalfJumpFlood(true);
+ * // 可选：独立设置遮挡，128³ 精细格保留方向，64³ 负责传播。
+ * settings.setUseOcclusion(true);
+ * settings.setVisibilityGridSize(128);
+ * settings.setHalfVisibility(true);
+ * settings.setPropagationCells(0); // 0 全网格，默认限制为 6 格
+ * // 按末级宽度匹配探针间距与首级距离格长。最后单改格长可独立调整精度。
+ * settings.setProbeCascades(4);
+ * settings.setMaxDistance(204.8f);
+ * settings.setYScale(0.75f);
+ * settings.setProbeBias(0.25f);
+ * settings.setNormalBias(0.2f);
+ * settings.setReadSkyLight(true);
+ * settings.setBounceCount(2);
+ * settings.setBounceFeedback(0.33f);
+ * settings.setUpdateFrames(16); // 0 恢复每帧探针配额
+ * settings.setConvergenceFrames(30); // 0 恢复历史权重
+ * // 运行时通过应用线程调用 state.setSettings(settings)，布局变化会重建。
  * // 设回 0 和 64 恢复默认。启用共享体素化时保留设置并使用共享布局。
  * settings.setSdfShadows(false);
  * // 第二步：保留原有渲染配置，写入 sdfgi.enabled、sdfgi.baseProbeSpacing 等键。
@@ -60,6 +79,18 @@ public final class SDFGISettings {
     private float baseProbeSpacing = 1f;
     private float minCellSize;
     private int gpuGridSize = 64;
+    private boolean halfJumpFlood;
+    private int visibilityGridSize = 64;
+    private boolean halfVisibility;
+    private int propagationCells = 6;
+    private boolean useOcclusion = true;
+    private boolean readSkyLight = true;
+    private int bounceCount = 0;
+    private float bounceFeedback = 1f;
+    private float probeBias = 0f;
+    private float yScale = 1f;
+    private int updateFrames = 0;
+    private int convergenceFrames = 0;
     private int probeCascades = 3;
     private int maxProbesPerFrame = 256;
     private int raysPerProbe = 64;
@@ -87,6 +118,18 @@ public final class SDFGISettings {
         baseProbeSpacing = source.baseProbeSpacing;
         minCellSize = source.minCellSize;
         gpuGridSize = source.gpuGridSize;
+        halfJumpFlood = source.halfJumpFlood;
+        visibilityGridSize = source.visibilityGridSize;
+        halfVisibility = source.halfVisibility;
+        propagationCells = source.propagationCells;
+        useOcclusion = source.useOcclusion;
+        readSkyLight = source.readSkyLight;
+        bounceCount = source.bounceCount;
+        bounceFeedback = source.bounceFeedback;
+        probeBias = source.probeBias;
+        yScale = source.yScale;
+        updateFrames = source.updateFrames;
+        convergenceFrames = source.convergenceFrames;
         probeCascades = source.probeCascades;
         maxProbesPerFrame = source.maxProbesPerFrame;
         raysPerProbe = source.raysPerProbe;
@@ -180,6 +223,26 @@ public final class SDFGISettings {
                 "sdfgi.minCellSize", String.valueOf(settings.minCellSize)).trim()));
         settings.setGpuGridSize(Integer.parseInt(project.getProperty(
                 "sdfgi.gpuGridSize", String.valueOf(settings.gpuGridSize)).trim()));
+        settings.setHalfJumpFlood(readSwitch(project, "sdfgi.halfJumpFlood"));
+        settings.setVisibilityGridSize(Integer.parseInt(project.getProperty(
+                "sdfgi.visibilityGridSize", String.valueOf(settings.visibilityGridSize)).trim()));
+        settings.setHalfVisibility(readSwitch(project, "sdfgi.halfVisibility", false));
+        settings.setPropagationCells(Integer.parseInt(project.getProperty(
+                "sdfgi.propagationCells", String.valueOf(settings.propagationCells)).trim()));
+        settings.setUseOcclusion(readSwitch(project, "sdfgi.useOcclusion", true));
+        settings.setReadSkyLight(readSwitch(project, "sdfgi.readSkyLight", true));
+        settings.setBounceCount(Integer.parseInt(project.getProperty(
+                "sdfgi.bounceCount", String.valueOf(settings.bounceCount)).trim()));
+        settings.setBounceFeedback(Float.parseFloat(project.getProperty(
+                "sdfgi.bounceFeedback", String.valueOf(settings.bounceFeedback)).trim()));
+        settings.setProbeBias(Float.parseFloat(project.getProperty(
+                "sdfgi.probeBias", String.valueOf(settings.probeBias)).trim()));
+        settings.setYScale(Float.parseFloat(project.getProperty(
+                "sdfgi.yScale", String.valueOf(settings.yScale)).trim()));
+        settings.setUpdateFrames(Integer.parseInt(project.getProperty(
+                "sdfgi.updateFrames", String.valueOf(settings.updateFrames)).trim()));
+        settings.setConvergenceFrames(Integer.parseInt(project.getProperty(
+                "sdfgi.convergenceFrames", String.valueOf(settings.convergenceFrames)).trim()));
         settings.setProbeCascades(Integer.parseInt(project.getProperty(
                 "sdfgi.probeCascades", String.valueOf(settings.probeCascades)).trim()));
         settings.setMaxProbesPerFrame(Integer.parseInt(project.getProperty(
@@ -226,6 +289,18 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.baseProbeSpacing", String.valueOf(baseProbeSpacing));
         project.setProperty("sdfgi.minCellSize", String.valueOf(minCellSize));
         project.setProperty("sdfgi.gpuGridSize", String.valueOf(gpuGridSize));
+        project.setProperty("sdfgi.halfJumpFlood", String.valueOf(halfJumpFlood));
+        project.setProperty("sdfgi.visibilityGridSize", String.valueOf(visibilityGridSize));
+        project.setProperty("sdfgi.halfVisibility", String.valueOf(halfVisibility));
+        project.setProperty("sdfgi.propagationCells", String.valueOf(propagationCells));
+        project.setProperty("sdfgi.useOcclusion", String.valueOf(useOcclusion));
+        project.setProperty("sdfgi.readSkyLight", String.valueOf(readSkyLight));
+        project.setProperty("sdfgi.bounceCount", String.valueOf(bounceCount));
+        project.setProperty("sdfgi.bounceFeedback", String.valueOf(bounceFeedback));
+        project.setProperty("sdfgi.probeBias", String.valueOf(probeBias));
+        project.setProperty("sdfgi.yScale", String.valueOf(yScale));
+        project.setProperty("sdfgi.updateFrames", String.valueOf(updateFrames));
+        project.setProperty("sdfgi.convergenceFrames", String.valueOf(convergenceFrames));
         project.setProperty("sdfgi.probeCascades", String.valueOf(probeCascades));
         project.setProperty("sdfgi.maxProbesPerFrame", String.valueOf(maxProbesPerFrame));
         project.setProperty("sdfgi.raysPerProbe", String.valueOf(raysPerProbe));
@@ -268,7 +343,8 @@ public final class SDFGISettings {
 
     /**
      * Requests shared voxelization of near distances and visibility. Defaults
-     * to false. Only applies with GPU near fields and voxel occlusion enabled.
+     * to false. Requires GPU near fields, voxel occlusion, a 64-cubed
+     * visibility grid and a vertical scale of one.
      * The choice of surface cards or mesh materials remains independent.
      * See {@link SDFGIAppState#setSharedVoxelization(boolean)} for live switching.
      *
@@ -279,7 +355,7 @@ public final class SDFGISettings {
     }
 
     boolean useSharedVoxelization() {
-        return sharedVoxelization && gpuDistanceField && voxelOcclusion;
+        return sharedVoxelization && gpuDistanceField && voxelOcclusion && visibilityGridSize == 64 && yScale == 1f;
     }
 
     /** @return the requested gpuDistanceField switch, false by default */
@@ -329,7 +405,11 @@ public final class SDFGISettings {
         return surfaceCards;
     }
 
-    /** With GPU near fields, false selects mesh colors and emission. CPU levels always use cards. */
+    /**
+     * With GPU near fields, false selects low-frequency triangle colors and
+     * emission from CPU-readable UV0 textures and material multipliers.
+     * CPU levels always use cards. See {@link SDFGIAppState} for fallbacks.
+     */
     public void setSurfaceCards(boolean value) {
         surfaceCards = value;
     }
@@ -460,14 +540,232 @@ public final class SDFGISettings {
         return gpuDistanceField && !useSharedVoxelization() ? gpuGridSize : 64;
     }
 
+    /** @return the requested half-size jump flood setting, including when inactive */
+    public boolean isHalfJumpFlood() {
+        return halfJumpFlood;
+    }
+
+    /**
+     * Propagate nearby seeds on a 64-cubed lattice before refining the independent
+     * 128-cubed GPU fields. This can change the nearest seed at edges. Voxelization,
+     * world coverage, visibility and the final distance textures retain their sizes.
+     * CPU, shared and 64-cubed fields ignore the request. The default is false.
+     * Apply the settings between frames to rebuild the fields after a switch.
+     * @param enabled true for coarse propagation, false for full-size jumps
+     */
+    public void setHalfJumpFlood(boolean enabled) {
+        halfJumpFlood = enabled;
+    }
+
+    boolean useHalfJumpFlood() {
+        return halfJumpFlood && effectiveGpuGridSize() == 128;
+    }
+
+    /** @return visibility grid size (default 64) */
+    public int getVisibilityGridSize() {
+        return visibilityGridSize;
+    }
+
+    /**
+     * Visibility cells per axis. 128 uses eight cells per probe interval and independent voxelization.
+     * @param value requested visibility grid size
+     */
+    public void setVisibilityGridSize(int value) {
+        if (value != 64 && value != 128) {
+            throw new IllegalArgumentException("Invalid sdfgi.visibilityGridSize value " + value);
+        }
+        visibilityGridSize = value;
+    }
+
+    /** @return 64 → 128 visibility (default false) */
+    public boolean isHalfVisibility() {
+        return halfVisibility;
+    }
+
+    /**
+     * Propagate visibility at 64 then resolve 128 with the fine surface mask.
+     * @param value requested 64 → 128 visibility
+     */
+    public void setHalfVisibility(boolean value) {
+        halfVisibility = value;
+    }
+
+    /** @return propagation cells (default 6) */
+    public int getPropagationCells() {
+        return propagationCells;
+    }
+
+    /**
+     * GPU distance limit in cells (2–222). 0 covers the full grid. Larger values increase scroll work.
+     * @param value requested propagation cells
+     */
+    public void setPropagationCells(int value) {
+        if (value != 0 && (value < 2 || value > 222)) {
+            throw new IllegalArgumentException("Invalid sdfgi.propagationCells value " + value);
+        }
+        propagationCells = value;
+    }
+
+    /** @return use occlusion (default true) */
+    public boolean isUseOcclusion() {
+        return useOcclusion;
+    }
+
+    /**
+     * Apply visibility weights to GI. Voxel visibility selects voxels or distance moments.
+     * @param value requested use occlusion
+     */
+    public void setUseOcclusion(boolean value) {
+        useOcclusion = value;
+    }
+
+    /** @return read sky light (default true) */
+    public boolean isReadSkyLight() {
+        return readSkyLight;
+    }
+
+    /**
+     * Include environment diffuse illumination at ray hits.
+     * @param value requested read sky light
+     */
+    public void setReadSkyLight(boolean value) {
+        readSkyLight = value;
+    }
+
+    /** @return bounces (default 0) */
+    public int getBounceCount() {
+        return bounceCount;
+    }
+
+    /**
+     * 0 keeps the low-cost diffuse return estimate. 1–4 trace that many diffuse hits per ray.
+     * @param value requested bounces
+     */
+    public void setBounceCount(int value) {
+        if (value < 0 || value > 4) {
+            throw new IllegalArgumentException("Invalid sdfgi.bounceCount value " + value);
+        }
+        bounceCount = value;
+    }
+
+    /** @return bounce feedback (default 1f) */
+    public float getBounceFeedback() {
+        return bounceFeedback;
+    }
+
+    /**
+     * 0–1 fraction of indirect return. 0 removes secondary bounces.
+     * @param value requested bounce feedback
+     */
+    public void setBounceFeedback(float value) {
+        if (!Float.isFinite(value) || value < 0f || value > 1f) {
+            throw new IllegalArgumentException("Invalid sdfgi.bounceFeedback value " + value);
+        }
+        bounceFeedback = value;
+    }
+
+    /** @return probe bias (default 0f) */
+    public float getProbeBias() {
+        return probeBias;
+    }
+
+    /**
+     * Advance ray origins by 0–4 distance cells. Excessive bias can cross thin walls.
+     * @param value requested probe bias
+     */
+    public void setProbeBias(float value) {
+        if (!Float.isFinite(value) || value < 0f || value > 4f) {
+            throw new IllegalArgumentException("Invalid sdfgi.probeBias value " + value);
+        }
+        probeBias = value;
+    }
+
+    /** @return y scale (default 1f) */
+    public float getYScale() {
+        return yScale;
+    }
+
+    /**
+     * Vertical coverage of probes and visibility relative to X and Z, 0.25–2. Distance voxels stay cubic.
+     * @param value requested y scale
+     */
+    public void setYScale(float value) {
+        if (!Float.isFinite(value) || value < 0.25f || value > 2f) {
+            throw new IllegalArgumentException("Invalid sdfgi.yScale value " + value);
+        }
+        yScale = value;
+    }
+
+    /** @return light update frames (default 0) */
+    public int getUpdateFrames() {
+        return updateFrames;
+    }
+
+    /**
+     * 0 uses Probes per frame. 1–16 sets a full probe cycle in frames. GPU target can throttle it.
+     * @param value requested light update frames
+     */
+    public void setUpdateFrames(int value) {
+        if (value < 0 || value > 16) {
+            throw new IllegalArgumentException("Invalid sdfgi.updateFrames value " + value);
+        }
+        updateFrames = value;
+    }
+
+    /** @return convergence frames (default 0) */
+    public int getConvergenceFrames() {
+        return convergenceFrames;
+    }
+
+    /**
+     * 0 uses Hysteresis. 1–120 sets the time for history to decay to 5%, measured in rendering frames.
+     * @param value requested convergence frames
+     */
+    public void setConvergenceFrames(int value) {
+        if (value < 0 || value > 120) {
+            throw new IllegalArgumentException("Invalid sdfgi.convergenceFrames value " + value);
+        }
+        convergenceFrames = value;
+    }
+
+    /** @return nominal horizontal radius of the first probe cascade */
+    public float getCascade0Distance() {
+        return 8f * baseProbeSpacing;
+    }
+
+    /** @return nominal full horizontal width of the final probe cascade */
+    public float getMaxDistance() {
+        return Math.scalb(getCascade0Distance(), probeCascades);
+    }
+
+    /** Sets first probe radius and matches the first distance field to it. */
+    public void setCascade0Distance(float radius) {
+        float pitch = 2f * radius / effectiveGpuGridSize();
+        if (pitch < 0.015625f || pitch > 64f) {
+            throw new IllegalArgumentException("Distance outside cell size limits");
+        }
+        setBaseProbeSpacing(radius / 8f);
+        setMinCellSize(pitch);
+    }
+
+    /** Sets nominal outer width using the current cascade count and grid size. */
+    public void setMaxDistance(float width) {
+        setCascade0Distance(Math.scalb(width, -probeCascades));
+    }
+
+    int updateBudget() {
+        int total = probeCascades * SdfGiGrid.COUNT;
+        return updateFrames == 0 ? maxProbesPerFrame : (total + updateFrames - 1) / updateFrames;
+    }
+
     public int getProbeCascades() {
         return probeCascades;
     }
 
     /** Sets the number of camera-centered levels. Default 3. */
     public void setProbeCascades(int value) {
-        if (value < 1 || value > 3) {
-            throw new IllegalArgumentException("sdfgi.probeCascades must be in [1, 3]");
+        if (value < 1 || value > 4) {
+            throw new IllegalArgumentException("sdfgi.probeCascades must be in [1, 4]");
         }
         probeCascades = value;
     }

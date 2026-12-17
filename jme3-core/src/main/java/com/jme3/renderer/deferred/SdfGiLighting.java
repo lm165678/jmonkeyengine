@@ -98,6 +98,7 @@ public final class SdfGiLighting {
     private final Matrix4f inverse = new Matrix4f();
     private final float intensity;
     private final float normalBias;
+    private final Vector3f probeLayout = new Vector3f(1f, 1f, 1f);
     private final int debugMode;
     private final boolean halfResolution;
     private Texture3D visibility;
@@ -105,6 +106,29 @@ public final class SdfGiLighting {
     private Vector4f[] distanceGrids;
     private final Vector4f[] shadowGrids = {new Vector4f(), new Vector4f(), new Vector4f()};
     private final Vector3f[] shadowWraps = {new Vector3f(), new Vector3f(), new Vector3f()};
+
+    /**
+     * Configures vertical spacing and visibility weighting before publishing
+     * this binding on the render thread. Defaults are cubic and occluded.
+     * <pre>{@code
+     * // 第一步：发布到视口前调整探针垂直间距并使用遮挡
+     * lighting.setProbeLayout(0.75f, true);
+     * viewPort.setSdfGiLighting(lighting);
+     * // 第二步：移除绑定，恢复常规光照
+     * viewPort.setSdfGiLighting(null);
+     * }</pre>
+     * @param yScale vertical to horizontal spacing ratio
+     * @param occlusion whether to weight probes by visibility
+     */
+    public void setProbeLayout(float yScale, boolean occlusion) {
+        if (!(yScale > 0f) || !Float.isFinite(yScale)) {
+            throw new IllegalArgumentException("Invalid probe scale");
+        }
+        probeLayout.set(yScale, 1f / yScale, occlusion ? 1f : 0f);
+        for (int i = 0; i < cascadeCount; i++) {
+            wraps[i].y = Math.round(origins[i].y * relativeGrids[i].w / yScale) & 15;
+        }
+    }
 
     /**
      * Optional render-thread bindings borrowed until unpublication. Each null disables
@@ -392,6 +416,7 @@ public final class SdfGiLighting {
         uniform(shader, "SdfGiWraps", VarType.Vector3Array, wraps);
         uniform(shader, "SdfGiCount", VarType.Int, cascadeCount);
         uniform(shader, "SdfGiIntensity", VarType.Float, intensity);
+        uniform(shader, "SdfGiLayout", VarType.Vector3, probeLayout);
         uniform(shader, "SdfGiBias", VarType.Float, normalBias);
         uniform(shader, "SdfGiDebug", VarType.Int, debugMode >= 5 ? 0 : debugMode);
         DeferredProbeGiPass.texture(renderer, shader, "SdfGiIrradiance", unit, irradiance);

@@ -7,10 +7,11 @@ uniform sampler3D m_SdfField0;
 uniform sampler3D m_SdfField1;
 #else
 uniform sampler3D m_VoxelAtlas;
+uniform float m_YMultiplier;
 #endif
 uniform mat4 m_Inverse;
-uniform vec4 m_Grids[3];
-uniform vec3 m_Wraps[3];
+uniform vec4 m_Grids[4];
+uniform vec3 m_Wraps[4];
 uniform int m_Levels;
 in vec2 ndc;
 out vec4 outColor;
@@ -23,7 +24,12 @@ vec3 meshColor(int level, ivec3 cell, vec3 ray) {
     vec3 p = (field.xyz - m_SdfGrid2.xyz) + vec3(cell) * field.w;
     SdfGiHit hit = SdfGiHit(SDFGI_UNKNOWN, 0.0, vec3(0.0), vec3(0.0), vec3(0.0));
     float offset;
-    sdfGiMeshHit(p, ray, field.w, hit, offset);
+    // The surface band reaches sqrt(3)/2 cells. Debugging a lattice point
+    // must accept its actual owner even outside the narrower trace tolerance.
+    sdfGiMeshOwner(p, ray, field.w, 0.867, hit, offset);
+    if (hit.status != SDFGI_HIT) {
+        sdfGiMeshOwner(p, vec3(0.0), field.w, 0.867, hit, offset);
+    }
     if (hit.status != SDFGI_HIT) {
         return vec3(1.0, 0.0, 1.0);
     }
@@ -43,6 +49,10 @@ void main() {
     vec4 midPoint = m_Inverse * vec4(ndc, 0.0, 1.0);
     vec3 eye = nearPoint.xyz / nearPoint.w;
     vec3 ray = normalize(midPoint.xyz / midPoint.w - eye);
+#ifndef GPU_DISTANCE
+    eye.y *= m_YMultiplier;
+    ray.y *= m_YMultiplier;
+#endif
     ray = mix(ray, vec3(1e-7), lessThan(abs(ray), vec3(1e-7)));
     vec3 stride = abs(1.0 / ray);
     ivec3 stepDir = ivec3(sign(ray));
@@ -51,7 +61,7 @@ void main() {
 #ifdef GPU_DISTANCE
     int side = textureSize(m_SdfField0, 0).x;
 #else
-    int side = 64;
+    int side = textureSize(m_VoxelAtlas, 0).y - 2;
 #endif
     for (int level = 0; level < m_Levels; ++level) {
         vec4 grid = m_Grids[level];
@@ -80,7 +90,7 @@ void main() {
                     : texelFetch(m_SdfField1, address, 0).r) * grid.w;
             bool occupied = distanceCells <= 0.866026;
 #else
-            address += ivec3(133, 1, 1 + 66 * level);
+            address += ivec3(1 + 2 * (side + 2), 1, 1 + (side + 2) * level);
             bool occupied = texelFetch(m_VoxelAtlas, address, 0).r > 0.0;
 #endif
             if (!covered && occupied) {

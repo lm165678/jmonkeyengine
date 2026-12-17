@@ -42,6 +42,8 @@ import java.util.Arrays;
  * The default 64-cell run includes shared and independent voxelization.
  * Add {@code -Psdfgi.gpuGridSize=128} to compare the two independent layouts
  * at full resolution. The diagnostic enlarges its readback target for this run.
+ * With 128, pass {@code -Psdfgi.halfJumpFlood=true} to test rolling versus
+ * rebuilding the accelerated field, or time it with the same profile controls.
  *
  * <p>For a separate GPU timestamp run, pass {@code -Psdfgi.profileScroll=true}
  * to the same Gradle task. Requires GPU timestamps. Measures just one eight-cell
@@ -67,7 +69,9 @@ public final class TestSdfGiClipmap extends SimpleApplication {
     private static final int WIDTH = 1600;
     private static final int SIDE = Integer.getInteger("sdfgi.gpuGridSize", 64) == 128 ? 128 : 64;
     private static final int DISTANCE_CELLS = SIDE * SIDE * SIDE;
-    private static final int VISIBILITY_CELLS = 66 * 66 * 66;
+    private static final int VISIBILITY_SIDE = Integer.getInteger("sdfgi.visibilityGridSize", 64);
+    private static final int PITCH = VISIBILITY_SIDE + 2;
+    private static final int VISIBILITY_CELLS = PITCH * PITCH * PITCH;
     private static final int LEVELS = 3;
     private static final int TOTAL = 2 * DISTANCE_CELLS + LEVELS * VISIBILITY_CELLS;
     private static final int HEIGHT = Math.max(900, (TOTAL + WIDTH - 1) / WIDTH);
@@ -169,6 +173,10 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         SDFGISettings options = new SDFGISettings();
         options.setGpuDistanceField(true);
         options.setGpuGridSize(SIDE);
+        options.setHalfJumpFlood(Boolean.getBoolean("sdfgi.halfJumpFlood"));
+        options.setVisibilityGridSize(VISIBILITY_SIDE);
+        options.setHalfVisibility(Boolean.getBoolean("sdfgi.halfVisibility"));
+        options.setPropagationCells(Integer.getInteger("sdfgi.propagationCells", 6));
         options.setProbeCascades(1);
         options.setSurfaceCards(Boolean.parseBoolean(System.getProperty("sdfgi.surfaceCards", "true")));
         options.setVoxelOcclusion(includeVisibility);
@@ -259,6 +267,10 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         SDFGISettings options = new SDFGISettings();
         options.setGpuDistanceField(true);
         options.setGpuGridSize(SIDE);
+        options.setHalfJumpFlood(Boolean.getBoolean("sdfgi.halfJumpFlood"));
+        options.setVisibilityGridSize(VISIBILITY_SIDE);
+        options.setHalfVisibility(Boolean.getBoolean("sdfgi.halfVisibility"));
+        options.setPropagationCells(Integer.getInteger("sdfgi.propagationCells", 6));
         options.setSurfaceCards((variant & 2) == 0);
         options.setVoxelOcclusion(true);
         options.setSharedVoxelization(shared);
@@ -396,7 +408,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
                 if (difference != 0f) {
                     int channel = visible < 0 ? c : 3 + c;
                     if (first[channel] == null) {
-                        int size = visible < 0 ? SIDE : 66;
+                        int size = visible < 0 ? SIDE : PITCH;
                         int address = visible < 0 ? i : visible;
                         first[channel] = (visible < 0 ? level : level - 2) + "/"
                                 + address % size + "/" + (address / size) % size + "/" + (address / size / size) % size;

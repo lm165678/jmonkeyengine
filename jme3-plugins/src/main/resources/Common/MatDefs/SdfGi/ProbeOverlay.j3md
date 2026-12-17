@@ -3,6 +3,7 @@ MaterialDef Forward SDFGI probe overlay {
         Matrix4 RelativeViewProjection
         Matrix4 Inverse
         Vector4Array Grids
+        Float YScale
         Vector3Array Wraps
         Texture2D SdfGiMetadata
         Texture2D SdfGiIrradiance

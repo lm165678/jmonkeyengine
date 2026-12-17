@@ -11,6 +11,7 @@ MaterialDef Runtime SDFGI voxelization {
         Image3D SeedOwners
         ShaderStorageBufferObject SurfaceRecords
         Vector4 VoxelGrid
+        Float YMultiplier
         Vector3 VoxelScroll
         Int TriangleCount
         Boolean StoreSurface

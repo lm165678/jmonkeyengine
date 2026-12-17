@@ -1,12 +1,17 @@
-// The CPU field is truncated to six cells. Three jumps span seven cells.
+// The configurable GPU truncation radius is independent of CPU clipmap storage.
 // First pass reads subcell seeds or signed-axis surface owners. Later jumps propagate packed seeds.
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+#ifdef HALF_JUMP
+layout(r32ui) uniform readonly uimage3D m_CoarseSource;
+layout(r32ui) uniform writeonly uimage3D m_CoarseTarget;
+#else
 layout(std430) readonly buffer m_SourceCells {
     uint src[];
 };
 layout(std430) writeonly buffer m_TargetCells {
     uint dst[];
 };
+#endif
 #ifdef STORE_SURFACE
 #ifndef SHARED_CELLS
 layout(r32ui) uniform readonly uimage3D m_SeedOwners;
@@ -25,6 +30,8 @@ layout(r32f) uniform writeonly image3D m_Distance;
 #endif
 uniform float m_CellSize;
 uniform int m_Stride;
+uniform int m_FirstStride;
+uniform float m_Propagation;
 uniform vec3 m_GridWrap;
 uniform vec3 m_RetainedBegin;
 uniform vec3 m_RetainedEnd;
@@ -36,7 +43,11 @@ const int gridBits = 6;
 #endif
 const int gridSize = 1 << gridBits;
 const int cellCount = gridSize * gridSize * gridSize;
-const int groups = gridSize / 4;
+#if defined(HALF_JUMP) && !defined(STORE_SURFACE)
+layout(std430) readonly buffer m_RawSeeds {
+    uint rawSeeds[];
+};
+#endif
 
 #ifdef STORE_SURFACE
 uvec2 owners(ivec3 cell) {
@@ -58,7 +69,7 @@ ivec3 seedPosition(uint seed) {
 // Limit the correction to the owner voxel, including at a triangle edge.
 float surfaceDistance(uint owner, vec3 center, vec3 offset) {
     if (owner == 0u) {
-        return 6.0 * m_CellSize;
+        return m_Propagation * m_CellSize;
     }
     vec4 plane = surfaces[2u * (owner - 1u)];
     vec3 subcell = plane.xyz * (plane.w - dot(plane.xyz, center));
@@ -77,7 +88,7 @@ ivec3 ringCell(ivec3 cell) {
 
 // Skip the fully retained interior. The X strips are full height/depth,
 // the Y strips cover the remaining X interval, and Z covers its rectangle.
-ivec3 jumpCell() {
+ivec3 jumpCell(int groups) {
     if (gl_NumWorkGroups.y != 1u) {
         return ivec3(gl_GlobalInvocationID);
     }
@@ -103,17 +114,137 @@ ivec3 jumpCell() {
     return block * 4 + ivec3(gl_LocalInvocationID);
 }
 
-void main() {
-    ivec3 p = jumpCell();
+#ifdef HALF_JUMP
+// Store a representative fine coordinate and all eight occupancy bits.
+// The two 64^3 storage images are transient. Keep the 128^3 source intact.
+const int halfSize = gridSize / 2;
+
+ivec3 corner(int i) {
+    return (ivec3(i) >> ivec3(0, 1, 2)) & ivec3(1);
+}
+
+ivec3 representative(uint packedSeed) {
+    return (ivec3(packedSeed) >> ivec3(0, gridBits, gridBits * 2)) & ivec3(gridSize - 1);
+}
+
+uint reduceBlock(ivec3 p) {
+    uint mask = 0u;
+    for (int i = 0; i < 8; ++i) {
+        ivec3 slot = ringCell(p * 2 + corner(i));
 #ifdef STORE_SURFACE
-    uint nearest = 0u;
+        uvec2 pair = owners(slot);
+        bool valid = (pair.x | pair.y) != 0u;
 #else
-    // At 128 cells the last eighth-cell endpoint is 1024, which overflows
-    // a 10-bit absolute coordinate. All jumps together travel <= 60 eighths.
-    // Pack relative offsets in three biased bytes, reserving zero for empty.
-    ivec3 nearest = ivec3(-64);
+        bool valid = rawSeeds[linearIndex(slot)] != 0u;
 #endif
-    int best = 49 * 64;
+        if (valid) {
+            mask |= 1u << i;
+        }
+    }
+    if (mask == 0u) {
+        return 0u;
+    }
+    // Alternate tie choices in world space so scrolling preserves the phase.
+    int start = (p.x & 1) | ((p.y & 1) << 1) | ((p.z & 1) << 2);
+    int index = (findLSB((mask | (mask << 8)) >> start) + start) & 7;
+    return (mask << 24) | uint(linearIndex(2 * p + corner(index)));
+}
+
+uint halfFlood(ivec3 p) {
+    uint nearest = imageLoad(m_CoarseSource, p).r;
+    if (nearest != 0u && all(equal(representative(nearest) >> 1, p))) {
+        return nearest;
+    }
+    int best = 1000000;
+    for (int z = -1; z <= 1; ++z) {
+        for (int y = -1; y <= 1; ++y) {
+            for (int x = -1; x <= 1; ++x) {
+                ivec3 q = p + ivec3(x, y, z) * (m_Stride / 2);
+                if (any(lessThan(q, ivec3(0))) || any(greaterThanEqual(q, ivec3(halfSize)))) {
+                    continue;
+                }
+                uint candidate = imageLoad(m_CoarseSource, q).r;
+                if (candidate == 0u) {
+                    continue;
+                }
+                ivec3 delta = 2 * representative(candidate) - (4 * p + 1);
+                int d = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+                if (d < best) {
+                    best = d;
+                    nearest = candidate;
+                }
+            }
+        }
+    }
+    return nearest;
+}
+
+// Fuse upsampling and the final one-cell jump. The 3^3 fine neighborhood
+// maps to just 2^3 half-resolution cells. Check their actual children when
+// the closest possible point in a block can improve the current result.
+uint fineSeed(ivec3 p, out int best) {
+    best = int(m_Propagation + 1.0) * int(m_Propagation + 1.0) * 64;
+    uint nearest = 0u;
+    uint previous = 0u;
+    ivec3 base = p >> 1;
+    ivec3 stepDir = 2 * (p & ivec3(1)) - 1;
+    for (int i = 0; i < 8; ++i) {
+        ivec3 q = clamp(base + stepDir * corner(i), ivec3(0), ivec3(halfSize - 1));
+        uint candidate = imageLoad(m_CoarseSource, q).r;
+        if (candidate == 0u || candidate == previous) {
+            continue;
+        }
+        previous = candidate;
+        ivec3 block = representative(candidate) & ivec3(-2);
+        ivec3 bound = abs(8 * (p - block) - 4);
+#ifdef STORE_SURFACE
+        bound -= 4;
+#else
+        bound = max(bound - 8, ivec3(0));
+#endif
+        if (bound.x * bound.x + bound.y * bound.y + bound.z * bound.z >= best) {
+            continue;
+        }
+        uint mask = candidate >> 24;
+        while (mask != 0u) {
+            int bit = findLSB(mask);
+            mask &= mask - 1u;
+            ivec3 fine = block + corner(bit);
+            ivec3 delta = (fine - p) * 8;
+#ifndef STORE_SURFACE
+            uint raw = rawSeeds[linearIndex(ringCell(fine))];
+            delta += ((ivec3(raw) >> ivec3(0, 4, 8)) & ivec3(15)) - 4;
+#endif
+            int d = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+            if (d < best) {
+                best = d;
+                nearest = uint(linearIndex(fine)) + 1u;
+            }
+        }
+    }
+    return nearest;
+}
+#endif
+
+void main() {
+#ifdef HALF_JUMP
+    if (m_Stride > 1) {
+        ivec3 halfCell = jumpCell(halfSize / 4);
+        uint seed = m_Stride == 2 * m_FirstStride ? reduceBlock(halfCell) : halfFlood(halfCell);
+        imageStore(m_CoarseTarget, halfCell, uvec4(seed));
+        return;
+    }
+    ivec3 p = jumpCell(gridSize / 4);
+    int best;
+    uint nearest = fineSeed(p, best);
+#else
+    ivec3 p = jumpCell(gridSize / 4);
+#ifndef STORE_SURFACE
+    // Base 1025 includes both endpoints of the 128-cell grid at 1/8 pitch.
+    // Absolute positions survive a full-width flood. Zero is reserved for empty.
+#endif
+    uint nearest = 0u;
+    int best = int(m_Propagation + 1.0) * int(m_Propagation + 1.0) * 64;
     for (int z = -1; z <= 1; ++z) {
         for (int y = -1; y <= 1; ++y) {
             for (int x = -1; x <= 1; ++x) {
@@ -123,46 +254,45 @@ void main() {
                 }
 #ifdef STORE_SURFACE
                 uint seed;
-                if (m_Stride == 4) {
+                if (m_Stride == m_FirstStride) {
                     uvec2 pair = owners(ringCell(q));
                     seed = pair.x | pair.y;
                 } else {
                     seed = src[linearIndex(q)];
                 }
 #else
-                uint seed = src[linearIndex(m_Stride == 4 ? ringCell(q) : q)];
+                uint seed = src[linearIndex(m_Stride == m_FirstStride ? ringCell(q) : q)];
 #endif
                 if (seed == 0u) {
                     continue;
                 }
 #ifdef STORE_SURFACE
-                if (m_Stride == 4) {
+                if (m_Stride == m_FirstStride) {
                     seed = uint(linearIndex(q)) + 1u;
                 }
                 ivec3 delta = (seedPosition(seed) - p) * 8;
 #else
                 ivec3 delta;
-                if (m_Stride == 4) {
-                    delta = ((ivec3(seed) >> ivec3(0, 4, 8)) & ivec3(15)) - 4;
+                if (m_Stride == m_FirstStride) {
+                    ivec3 point = q * 8 + ((ivec3(seed) >> ivec3(0, 4, 8)) & ivec3(15));
+                    seed = uint(point.x + 1025 * (point.y + 1025 * point.z)) + 1u;
+                    delta = point - 4 - p * 8;
                 } else {
-                    delta = ((ivec3(seed) >> ivec3(0, 8, 16)) & ivec3(255)) - 64;
+                    int code = int(seed - 1u);
+                    delta = ivec3(code % 1025, (code / 1025) % 1025, code / 1050625) - 4 - p * 8;
                 }
-                delta += (q - p) * 8;
 #endif
                 int d = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
                 if (d < best) {
                     best = d;
-#ifdef STORE_SURFACE
                     nearest = seed;
-#else
-                    nearest = delta;
-#endif
                 }
             }
         }
     }
+#endif
     if (m_Stride == 1) {
-        float distanceCells = min(6.0, sqrt(float(best)) * 0.125);
+        float distanceCells = min(m_Propagation, sqrt(float(best)) * 0.125);
         vec4 result = vec4(distanceCells * m_CellSize, 0.0, 0.0, 0.0);
 #ifdef STORE_SURFACE
         if (nearest != 0u) {
@@ -174,16 +304,14 @@ void main() {
             vec3 offset = vec3(p - seedCell) * m_CellSize;
             result.r = min(surfaceDistance(positive, center, offset),
                     surfaceDistance(negative, center, offset));
+            result.r = min(result.r, m_Propagation * m_CellSize);
             result.gb = vec2(positive, negative);
         }
 #endif
         imageStore(m_Distance, ringCell(p), result);
+#ifndef HALF_JUMP
     } else {
-#ifdef STORE_SURFACE
         dst[linearIndex(p)] = nearest;
-#else
-        uvec3 code = uvec3(nearest + 64);
-        dst[linearIndex(p)] = code.x | (code.y << 8) | (code.z << 16);
 #endif
     }
 }
