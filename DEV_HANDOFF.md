@@ -1,3 +1,57 @@
+## 2026-12-17 SDFGI GPU mesh tracing, moving cameras and relighting
+
+Based on engine `dev_feature_opt_sdfgi` at `58a07da633d8` and SDK `master`
+at `337e7f18ffce`. Use the paired changes, including materials and shaders.
+The user builds the SDK. No vulkanDrv, saved scenes or user asset edits.
+
+- Set Min cell size and GPU grid size at Project Properties → Render → SDFGI
+  or override in WorldSetting → SDFGI. Defaults are 0 (auto) and 64.
+  For TestSDFGI try spacing 1, 128 and 0.125 with GPU near field and Voxel
+  visibility enabled, Near surface cards and Shared voxelization disabled.
+  Apply and save only intentional scene overrides. No rebake for these knobs.
+  Two independent GPU levels may use 128³. CPU and shared layouts stay 64³.
+  The visibility lattice remains separate. Mesh distance working storage
+  grows from about 14 to 112 MiB. See docs/SDFGI.md for fallbacks.
+- Occupied cell centers previously swallowed probes close to real floors.
+  Refine the last distance jump against the two candidate triangle planes,
+  bounded to their source cells. Anchor the planes to the mesh snapshot for
+  exact scroll/rebuild agreement. Keep independent owner pairs in R32UI
+  images. CopyOwners is for the comparison test only. SDK diagnostic modes
+  9–12 expose near distance cells and mesh albedo, world normals and emission.
+- Bound tracking of compact scenes to retain fine coverage. Carry the actual
+  center through cascade blending. Stabilize low visibility weights with
+  same-side diffuse support. No extra per-pixel probe taps or trace rays.
+  The local Godot source identifies itself as 4.1.0 dev. Its 128³ cascades,
+  17³ probes and integration history differ from our 16³ probe layout.
+- Avoid voxel rebuilds on sky-only and equivalent mesh updates. Light changes
+  favor visible opaque bounds while leaving ongoing work a share of the
+  existing update budget. Advance the interleaved rays, keep limited filtered
+  history for the first new visit and replace it with a fresh pair.
+
+Verification on this machine with Java 25
+
+- 46 focused JUnit tests passed. TestSdfGiClipmap matched complete rebuilds
+  on OpenGL and Vulkan, 84 frames each at 64³ and 42 each at 128³.
+  TestSdfGi restored both APIs at 128³. Partition bright/dark 114.19/0.95.
+  Independent SDK field and AWT preview checks passed. No SDK build or launch.
+- Forward Vulkan, TestSDFGI.j3o, 800×450, spacing 1, 256 probes × 64 rays,
+  moving 128 frames. Maximum consecutive linear indirect luminance change
+  on the lower cube at (-1.704, 1.58, 1.45) was 0.006535 before, 0.000198
+  at 64³ and 0.000094 at 128³. For a 1.8 rad turn in 48 frames the last
+  post-stop indirect image change over 0.01 mean absolute 8-bit levels
+  moved from frame 44 to 5 on both sizes. This is a fixed camera test.
+- Offscreen Vulkan TestSdfGi moving six-instance run at 1600×900, second
+  enabled stage, 480 samples. GPU median/p95 in ms was 0.1699/0.1909 before,
+  0.1697/0.1913 at 64³ and 0.1760/0.2046 at 128³. Submission medians were
+  0.1968, 0.1964 and 0.2515 ms respectively. P0 Windows presentation and
+  interactive SDK FPS remain unmeasured. Profile large scrolling scenes separately.
+- Local comparison page in build/sdfgi-scroll/SDFGI-Dec17.html. TestScene2
+  replay temporarily disabled baked lightmaps in memory because some sidecar
+  files were unavailable. Recheck with the full asset set. At spacing 2 some
+  dark blocks remain. Isolate direct shadows before tuning GI further. The
+  floor seam and green wall shadow steps respond to directional shadow map
+  range, resolution and bias. No scene shadow defaults changed.
+
 ## 2026-12-17 SDFGI camera motion, thin walls and interleaved probe history
 
 Local implementation pair: engine `dev_feature_opt_sdfgi` at `e5136f9a68ff`

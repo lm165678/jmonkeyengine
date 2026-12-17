@@ -38,33 +38,34 @@ struct SdfGiHit {
 
 // The grids contain samples at their endpoints. Do not extrapolate the
 // outermost field. A step budget or a coverage failure is not a sky ray.
-bool sdfGiInside(vec3 grid) {
-    return all(greaterThanEqual(grid, vec3(0.0))) && all(lessThanEqual(grid, vec3(63.0)));
+bool sdfGiInside(vec3 grid, float side) {
+    return all(greaterThanEqual(grid, vec3(0.0))) && all(lessThanEqual(grid, vec3(side - 1.0)));
 }
 
-// Physical texture addresses are world lattice coordinates modulo 64.
+// Both GPU levels have the same size. CPU rings always have 64 cells per axis.
 // Repeat filtering interpolates seamlessly across the internal ring boundary.
-vec3 sdfGiRing(vec3 grid, vec4 level) {
-    vec3 offset = mod(round(level.xyz / level.w), 64.0);
-    return (grid + offset + 0.5) / 64.0;
+vec3 sdfGiRing(vec3 grid, vec4 level, float side) {
+    vec3 offset = mod(round(level.xyz / level.w), side);
+    return (grid + offset + 0.5) / side;
 }
 
 float sdfGiField(vec3 p, out float cell) {
+    float side = float(textureSize(m_SdfField0, 0).x);
     vec3 grid = (p - (m_SdfGrid0.xyz - m_SdfGrid2.xyz)) / m_SdfGrid0.w;
-    if (sdfGiInside(grid)) {
+    if (sdfGiInside(grid, side)) {
         cell = m_SdfGrid0.w;
-        return textureLod(m_SdfField0, sdfGiRing(grid, m_SdfGrid0), 0.0).r;
+        return textureLod(m_SdfField0, sdfGiRing(grid, m_SdfGrid0, side), 0.0).r;
     }
     grid = (p - (m_SdfGrid1.xyz - m_SdfGrid2.xyz)) / m_SdfGrid1.w;
-    if (sdfGiInside(grid)) {
+    if (sdfGiInside(grid, side)) {
         cell = m_SdfGrid1.w;
-        return textureLod(m_SdfField1, sdfGiRing(grid, m_SdfGrid1), 0.0).r;
+        return textureLod(m_SdfField1, sdfGiRing(grid, m_SdfGrid1, side), 0.0).r;
     }
 #ifndef NEAR_ONLY
     grid = p / m_SdfGrid2.w;
-    if (sdfGiInside(grid)) {
+    if (sdfGiInside(grid, 64.0)) {
         cell = m_SdfGrid2.w;
-        return textureLod(m_SdfField2, sdfGiRing(grid, m_SdfGrid2), 0.0).r;
+        return textureLod(m_SdfField2, sdfGiRing(grid, m_SdfGrid2, 64.0), 0.0).r;
     }
 #endif
     cell = 0.0;
@@ -214,7 +215,8 @@ void sdfGiMeshHit(vec3 p, vec3 direction, float cell, inout SdfGiHit hit, out fl
     bool first = cell == m_SdfGrid0.w;
     vec4 level = first ? m_SdfGrid0 : m_SdfGrid1;
     vec3 grid = (p - (level.xyz - m_SdfGrid2.xyz)) / cell;
-    ivec3 slot = (ivec3(round(grid)) + ivec3(round(level.xyz / cell))) & ivec3(63);
+    ivec3 mask = textureSize(m_SdfField0, 0) - 1;
+    ivec3 slot = (ivec3(round(grid)) + ivec3(round(level.xyz / cell))) & mask;
     ivec2 owners = ivec2(first ? texelFetch(m_SdfField0, slot, 0).gb : texelFetch(m_SdfField1, slot, 0).gb);
     planeOffset = 0.0;
     float best = cell * 0.78;
@@ -265,7 +267,11 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
         // Only the card table is allowed to retain a nearby previous origin.
         // Global distance lookups, shadows and radiance still use the current grid.
         p += m_SdfTableOffset;
-        vec3 grid = p / m_SdfGrid2.w;
+        float tableCell = m_SdfGrid2.w;
+#ifdef NEAR_ONLY
+        tableCell *= float(textureSize(m_SdfField1, 0).x) / 64.0;
+#endif
+        vec3 grid = p / tableCell;
         if (any(lessThan(grid, vec3(0.0))) || any(greaterThanEqual(grid, vec3(64.0)))) {
             if (coarse <= 0.55 * cell) {
                 hit.status = SDFGI_BLOCKED;
@@ -275,7 +281,7 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
         vec4 candidates;
         int capacity;
         int start = sdfGiBucket(grid, candidates, capacity);
-        float pad = cell / m_SdfGrid2.w;
+        float pad = cell / tableCell;
         float bestError = 1e20;
         int lastModel = -1;
         float tolerance = 0.78 * cell;
@@ -369,7 +375,12 @@ SdfGiHit sdfGiTrace(vec3 origin, vec3 direction, float maxDistance, int maxSteps
         hit.distance += advance;
         if (hit.distance >= maxDistance) {
             hit.distance = maxDistance;
-            if (sdfGiInside((start + hit.distance * direction) / m_SdfGrid2.w)) {
+#ifdef NEAR_ONLY
+            float outerSide = float(textureSize(m_SdfField1, 0).x);
+#else
+            float outerSide = 64.0;
+#endif
+            if (sdfGiInside((start + hit.distance * direction) / m_SdfGrid2.w, outerSide)) {
                 hit.status = SDFGI_MISS;
             }
             return hit;

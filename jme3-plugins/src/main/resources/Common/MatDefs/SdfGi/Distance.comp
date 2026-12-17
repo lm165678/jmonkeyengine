@@ -8,9 +8,17 @@ layout(std430) writeonly buffer m_TargetCells {
     uint dst[];
 };
 #ifdef STORE_SURFACE
+#ifndef SHARED_CELLS
+layout(r32ui) uniform readonly uimage3D m_SeedOwners;
+#else
 layout(std430) readonly buffer m_TriangleIds {
     uint ids[];
 };
+#endif
+layout(std430) readonly buffer m_SurfaceRecords {
+    vec4 surfaces[];
+};
+uniform vec3 m_FieldOffset;
 layout(rgba32f) uniform writeonly image3D m_Distance;
 #else
 layout(r32f) uniform writeonly image3D m_Distance;
@@ -21,9 +29,50 @@ uniform vec3 m_GridWrap;
 uniform vec3 m_RetainedBegin;
 uniform vec3 m_RetainedEnd;
 
-int ringAddress(ivec3 cell) {
-    ivec3 slot = (cell + ivec3(m_GridWrap)) & ivec3(63);
-    return slot.x + 64 * slot.y + 4096 * slot.z;
+#ifdef LARGE_GRID
+const int gridBits = 7;
+#else
+const int gridBits = 6;
+#endif
+const int gridSize = 1 << gridBits;
+const int cellCount = gridSize * gridSize * gridSize;
+const int groups = gridSize / 4;
+
+#ifdef STORE_SURFACE
+uvec2 owners(ivec3 cell) {
+#ifndef SHARED_CELLS
+    return uvec2(imageLoad(m_SeedOwners, cell).r,
+            imageLoad(m_SeedOwners, cell + ivec3(0, 0, gridSize)).r);
+#else
+    int index = cell.x + gridSize * (cell.y + gridSize * cell.z);
+    return uvec2(ids[index], ids[index + cellCount]);
+#endif
+}
+
+ivec3 seedPosition(uint seed) {
+    return (ivec3(int(seed) - 1) >> ivec3(0, gridBits, gridBits * 2)) & ivec3(gridSize - 1);
+}
+
+// Refine only the final jump. Snapping a plane to the occupied cell center
+// can leave a relocated probe inside the zero-distance band of its own floor.
+// Limit the correction to the owner voxel, including at a triangle edge.
+float surfaceDistance(uint owner, vec3 center, vec3 offset) {
+    if (owner == 0u) {
+        return 6.0 * m_CellSize;
+    }
+    vec4 plane = surfaces[2u * (owner - 1u)];
+    vec3 subcell = plane.xyz * (plane.w - dot(plane.xyz, center));
+    vec3 halfCell = vec3(0.5 * m_CellSize);
+    return length(offset - clamp(subcell, -halfCell, halfCell));
+}
+#endif
+
+int linearIndex(ivec3 cell) {
+    return cell.x + gridSize * (cell.y + gridSize * cell.z);
+}
+
+ivec3 ringCell(ivec3 cell) {
+    return (cell + ivec3(m_GridWrap)) & ivec3(gridSize - 1);
 }
 
 // Skip the fully retained interior. The X strips are full height/depth,
@@ -35,16 +84,16 @@ ivec3 jumpCell() {
     ivec3 begin = ivec3(m_RetainedBegin);
     ivec3 size = ivec3(m_RetainedEnd) - begin;
     int group = int(gl_WorkGroupID.x);
-    int nx = (16 - size.x) * 256;
-    int ny = (16 - size.y) * size.x * 16;
+    int nx = (groups - size.x) * groups * groups;
+    int ny = (groups - size.y) * size.x * groups;
     ivec3 block;
     if (group < nx) {
-        int x = group >> 8;
-        block = ivec3(x < begin.x ? x : x + size.x, group & 15, (group >> 4) & 15);
+        int x = group / (groups * groups);
+        block = ivec3(x < begin.x ? x : x + size.x, group % groups, (group / groups) % groups);
     } else if (group < nx + ny) {
         group -= nx;
-        int y = (group >> 4) / size.x;
-        block = ivec3(begin.x + (group >> 4) % size.x, y < begin.y ? y : y + size.y, group & 15);
+        int y = (group / groups) / size.x;
+        block = ivec3(begin.x + (group / groups) % size.x, y < begin.y ? y : y + size.y, group % groups);
     } else {
         group -= nx + ny;
         int z = group / (size.x * size.y);
@@ -56,44 +105,58 @@ ivec3 jumpCell() {
 
 void main() {
     ivec3 p = jumpCell();
-    int index = p.x + 64 * p.y + 4096 * p.z;
+#ifdef STORE_SURFACE
     uint nearest = 0u;
+#else
+    // At 128 cells the last eighth-cell endpoint is 1024, which overflows
+    // a 10-bit absolute coordinate. All jumps together travel <= 60 eighths.
+    // Pack relative offsets in three biased bytes, reserving zero for empty.
+    ivec3 nearest = ivec3(-64);
+#endif
     int best = 49 * 64;
     for (int z = -1; z <= 1; ++z) {
         for (int y = -1; y <= 1; ++y) {
             for (int x = -1; x <= 1; ++x) {
                 ivec3 q = p + ivec3(x, y, z) * m_Stride;
-                if (any(lessThan(q, ivec3(0))) || any(greaterThan(q, ivec3(63)))) {
+                if (any(lessThan(q, ivec3(0))) || any(greaterThanEqual(q, ivec3(gridSize)))) {
                     continue;
                 }
-                int addr = q.x + 64 * q.y + 4096 * q.z;
-                int source = m_Stride == 4 ? ringAddress(q) : addr;
-                uint seed = src[source];
 #ifdef STORE_SURFACE
+                uint seed;
                 if (m_Stride == 4) {
-                    seed |= ids[source + 262144];
+                    uvec2 pair = owners(ringCell(q));
+                    seed = pair.x | pair.y;
+                } else {
+                    seed = src[linearIndex(q)];
                 }
+#else
+                uint seed = src[linearIndex(m_Stride == 4 ? ringCell(q) : q)];
 #endif
                 if (seed == 0u) {
                     continue;
                 }
 #ifdef STORE_SURFACE
                 if (m_Stride == 4) {
-                    seed = uint(addr) + 1u;
+                    seed = uint(linearIndex(q)) + 1u;
                 }
-                ivec3 delta = (((ivec3(int(seed) - 1) >> ivec3(0, 6, 12)) & ivec3(63)) - p) * 8;
+                ivec3 delta = (seedPosition(seed) - p) * 8;
 #else
+                ivec3 delta;
                 if (m_Stride == 4) {
-                    uvec3 fine = uvec3(q) * 8u + ((uvec3(seed) >> uvec3(0, 4, 8)) & uvec3(15));
-                    seed = 1u + fine.x + (fine.y << 10) + (fine.z << 20);
+                    delta = ((ivec3(seed) >> ivec3(0, 4, 8)) & ivec3(15)) - 4;
+                } else {
+                    delta = ((ivec3(seed) >> ivec3(0, 8, 16)) & ivec3(255)) - 64;
                 }
-                ivec3 fine = (ivec3(int(seed) - 1) >> ivec3(0, 10, 20)) & ivec3(1023);
-                ivec3 delta = fine - (p * 8 + 4);
+                delta += (q - p) * 8;
 #endif
                 int d = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
                 if (d < best) {
                     best = d;
+#ifdef STORE_SURFACE
                     nearest = seed;
+#else
+                    nearest = delta;
+#endif
                 }
             }
         }
@@ -103,13 +166,24 @@ void main() {
         vec4 result = vec4(distanceCells * m_CellSize, 0.0, 0.0, 0.0);
 #ifdef STORE_SURFACE
         if (nearest != 0u) {
-            int source = ringAddress((ivec3(int(nearest) - 1) >> ivec3(0, 6, 12)) & ivec3(63));
-            result.g = float(ids[source]);
-            result.b = float(ids[source + 262144]);
+            ivec3 seedCell = seedPosition(nearest);
+            uvec2 pair = owners(ringCell(seedCell));
+            uint positive = pair.x;
+            uint negative = pair.y;
+            vec3 center = m_FieldOffset + vec3(seedCell) * m_CellSize;
+            vec3 offset = vec3(p - seedCell) * m_CellSize;
+            result.r = min(surfaceDistance(positive, center, offset),
+                    surfaceDistance(negative, center, offset));
+            result.gb = vec2(positive, negative);
         }
 #endif
-        imageStore(m_Distance, (p + ivec3(m_GridWrap)) & ivec3(63), result);
+        imageStore(m_Distance, ringCell(p), result);
     } else {
-        dst[index] = nearest;
+#ifdef STORE_SURFACE
+        dst[linearIndex(p)] = nearest;
+#else
+        uvec3 code = uvec3(nearest + 64);
+        dst[linearIndex(p)] = code.x | (code.y << 8) | (code.z << 16);
+#endif
     }
 }

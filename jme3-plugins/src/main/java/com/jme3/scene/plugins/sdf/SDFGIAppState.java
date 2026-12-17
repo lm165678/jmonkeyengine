@@ -154,6 +154,8 @@ public final class SDFGIAppState extends BaseAppState {
     /** Installs a copy. Layout and streaming source changes rebuild the field. */
     public void setSettings(SDFGISettings value) {
         boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
+                || value.effectiveMinCellSize() != settings.effectiveMinCellSize()
+                || value.effectiveGpuGridSize() != settings.effectiveGpuGridSize()
                 || value.isGpuDistanceField() != settings.isGpuDistanceField()
                 || value.isSurfaceCards() != settings.isSurfaceCards()
                 || value.useSharedVoxelization() != settings.useSharedVoxelization()
@@ -315,9 +317,36 @@ public final class SDFGIAppState extends BaseAppState {
         }
     }
 
-    /** 0 normal, 1 indirect, 2 cascades, 3 visibility, 4 coverage, 5 relocation, 6 irradiance, 7 moments, 8 voxel cells. */
+    /**
+     * Select a diagnostic between frames on the application thread.
+     * Modes 0 through 7 show normal lighting (default), indirect, cascades,
+     * visibility, coverage, relocation, irradiance and moments. Mode 8 shows
+     * occupancy for visibility, even when using distance moments.
+     * Mode 9 shows the two GPU distance grids (cyan then amber), whitening
+     * samples as their distance increases up to half a cell diagonal.
+     * Modes 10 through 12 show the mesh albedo, encoded world normal and
+     * compressed emission in the same surface band. Magenta marks unresolved
+     * owners. Unavailable GPU diagnostics leave lighting visible and report
+     * the required settings in the status.
+     * <pre>{@code
+     * // 第一步：记录当前配置，选择近景 GPU 距离场和网格表面数据。
+     * SDFGIAppState gi = stateManager.getState(SDFGIAppState.class);
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings live = new SDFGISettings(saved);
+     * live.setGpuDistanceField(true);
+     * live.setSurfaceCards(false);
+     * gi.setSettings(live);
+     * // 第二步：查看距离场，后续帧分别用 10、11、12 检查颜色、法线和自发光。
+     * gi.setDebugMode(9);
+     * // 第三步：检查结束后在应用线程恢复正常画面和原配置。
+     * gi.setDebugMode(0);
+     * gi.setSettings(saved);
+     * }</pre>
+     *
+     * @param mode diagnostic index from 0 to 12
+     */
     public void setDebugMode(int mode) {
-        if (mode < 0 || mode > 8) {
+        if (mode < 0 || mode > 12) {
             throw new IllegalArgumentException("Invalid SDFGI debug mode");
         }
         debugMode = mode;

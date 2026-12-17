@@ -5,7 +5,12 @@ MaterialDef Local jump flood field {
         Image3D Distance
         Float CellSize
         Boolean StoreSurface
+        Boolean SharedCells
+        Boolean LargeGrid
         ShaderStorageBufferObject TriangleIds
+        Image3D SeedOwners
+        ShaderStorageBufferObject SurfaceRecords
+        Vector3 FieldOffset
         Int Stride
         Vector3 GridWrap
         Vector3 RetainedBegin
@@ -15,6 +20,8 @@ MaterialDef Local jump flood field {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/Distance.comp
         Defines {
             STORE_SURFACE : StoreSurface
+            SHARED_CELLS : SharedCells
+            LARGE_GRID : LargeGrid
         }
     }
 }

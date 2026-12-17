@@ -8,6 +8,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.RenderPath;
+import com.jme3.renderer.rgi.RGIBarrier;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Spatial;
@@ -15,6 +16,8 @@ import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.mesh.IndexBuffer;
 import com.jme3.scene.shape.Box;
 import com.jme3.scene.shape.Quad;
+import com.jme3.shader.VarType;
+import com.jme3.shader.bufferobject.BufferObject;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
 import com.jme3.texture.FrameBuffer;
@@ -27,7 +30,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 
 /**
- * Offscreen 1600x900 regression for the rolling SDFGI distance and visibility
+ * Offscreen regression for the rolling SDFGI distance and visibility
  * fields. Run {@code gradlew :jme3-examples:sdfGiClipmap :jme3-examples:sdfGiVulkanClipmap}
  * or start this class with no arguments for OpenGL 4.3 or {@code --vulkan}
  * for Vulkan. Requires compute, SSBOs and an RGBA32F color target. No input,
@@ -36,6 +39,9 @@ import java.util.Arrays;
  * <p>Each camera position gets an independent, non-shared full reconstruction.
  * The diagnostic reads the complete volumes, including unobserved edges and
  * the visibility filtering gutters. Card mode checks distance seeds before surface lookup.
+ * The default 64-cell run includes shared and independent voxelization.
+ * Add {@code -Psdfgi.gpuGridSize=128} to compare the two independent layouts
+ * at full resolution. The diagnostic enlarges its readback target for this run.
  *
  * <p>For a separate GPU timestamp run, pass {@code -Psdfgi.profileScroll=true}
  * to the same Gradle task. Requires GPU timestamps. Measures just one eight-cell
@@ -59,11 +65,12 @@ import java.util.Arrays;
  */
 public final class TestSdfGiClipmap extends SimpleApplication {
     private static final int WIDTH = 1600;
-    private static final int HEIGHT = 900;
-    private static final int DISTANCE_CELLS = 64 * 64 * 64;
+    private static final int SIDE = Integer.getInteger("sdfgi.gpuGridSize", 64) == 128 ? 128 : 64;
+    private static final int DISTANCE_CELLS = SIDE * SIDE * SIDE;
     private static final int VISIBILITY_CELLS = 66 * 66 * 66;
     private static final int LEVELS = 3;
     private static final int TOTAL = 2 * DISTANCE_CELLS + LEVELS * VISIBILITY_CELLS;
+    private static final int HEIGHT = Math.max(900, (TOTAL + WIDTH - 1) / WIDTH);
     private static final Vector3f[] ROUTE = {
         // Stationary, then negative and positive unit scrolls across zero.
         new Vector3f(0.25f, 0.25f, 0.25f),
@@ -98,6 +105,8 @@ public final class TestSdfGiClipmap extends SimpleApplication {
     private Geometry fixture;
     private Geometry quad;
     private SdfGiVoxels live;
+    private Material copyOwners;
+    private final BufferObject[] ownerCopies = new BufferObject[4];
     private int variant;
     private int step;
     private int failures;
@@ -159,6 +168,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         }
         SDFGISettings options = new SDFGISettings();
         options.setGpuDistanceField(true);
+        options.setGpuGridSize(SIDE);
         options.setProbeCascades(1);
         options.setSurfaceCards(Boolean.parseBoolean(System.getProperty("sdfgi.surfaceCards", "true")));
         options.setVoxelOcclusion(includeVisibility);
@@ -248,6 +258,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
     private SdfGiVoxels create(boolean shared) {
         SDFGISettings options = new SDFGISettings();
         options.setGpuDistanceField(true);
+        options.setGpuGridSize(SIDE);
         options.setSurfaceCards((variant & 2) == 0);
         options.setVoxelOcclusion(true);
         options.setSharedVoxelization(shared);
@@ -262,7 +273,25 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         for (int level = 0; level < 2; level++) {
             material.setTexture(prefix + "Field" + level,
                     source.distance(level, fields.getCellSize(level), eye, new Vector4f()));
-            material.setShaderStorageBufferObject(prefix + "Seeds" + level, source.seeds(level));
+            BufferObject seeds = source.seeds(level);
+            if (source.seedOwners(level) != null) {
+                // The comparison fragment shader reads storage buffers.
+                // Keep this diagnostic copy out of the rendering path.
+                int slot = level + (source == live ? 0 : 2);
+                if (ownerCopies[slot] == null) {
+                    ownerCopies[slot] = new BufferObject();
+                    ownerCopies[slot].initializeEmpty(2 * DISTANCE_CELLS * Integer.BYTES);
+                }
+                if (copyOwners == null) {
+                    copyOwners = new Material(assetManager, "MatDefs/SdfGi/CopyOwners.j3md");
+                }
+                seeds = ownerCopies[slot];
+                copyOwners.setParam("Owners", VarType.Image3D, source.seedOwners(level));
+                copyOwners.setShaderStorageBufferObject("SeedCopy", seeds);
+                copyOwners.dispatchCompute(renderManager, SIDE / 4, SIDE / 4, SIDE / 2);
+                renderer.resourceBarrier(RGIBarrier.STORAGE_BUFFER);
+            }
+            material.setShaderStorageBufferObject(prefix + "Seeds" + level, seeds);
         }
         source.updateVisibility(grid.origins, 1f);
         material.setTexture(prefix + "Atlas", source.atlas());
@@ -296,10 +325,11 @@ public final class TestSdfGiClipmap extends SimpleApplication {
             if (reference.rasterCells != 2 * DISTANCE_CELLS) {
                 throw new AssertionError("Missing full reconstruction");
             }
+            int overlap = SIDE - 8;
             if ((step == 1 && live.rasterCells != 0)
-                    || ((step == 2 || step == 3) && live.rasterCells != 2 * 8 * 64 * 64)
-                    || ((step == 4 || step == 5) && live.rasterCells != 2 * (DISTANCE_CELLS - 56 * 56 * 56))
-                    || (step == 9 && live.rasterCells != (16 + 8) * 64 * 64)
+                    || ((step == 2 || step == 3) && live.rasterCells != 2 * 8 * SIDE * SIDE)
+                    || ((step == 4 || step == 5) && live.rasterCells != 2 * (DISTANCE_CELLS - overlap * overlap * overlap))
+                    || (step == 9 && live.rasterCells != (16 + 8) * SIDE * SIDE)
                     || (step >= ROUTE.length - 2 && live.rasterCells != 2 * DISTANCE_CELLS)) {
                 throw new AssertionError("Unexpected distance update at step " + step + ": " + live.rasterCells);
             }
@@ -312,15 +342,23 @@ public final class TestSdfGiClipmap extends SimpleApplication {
             System.out.println("SDFGI_CLIPMAP_CASE cards=" + ((variant & 2) == 0)
                     + " shared=" + shared + " frames=" + step + " totalFailures=" + failures);
             step = 0;
-            variant++;
+            variant += SIDE == 128 ? 2 : 1;
         }
         if (variant == 4) {
+            for (BufferObject copy : ownerCopies) {
+                if (copy != null) {
+                    if (copy.getId() < 0) {
+                        renderer.deleteBuffer(copy);
+                    }
+                    copy.dispose();
+                }
+            }
             fields.close();
             renderer.deleteFrameBuffer(target);
             if (failures != 0) {
                 throw new AssertionError("SDFGI clipmap: " + failures + " differing frames");
             }
-            System.out.println("SDFGI_CLIPMAP_PASS frames=" + (variant * ROUTE.length)
+            System.out.println("SDFGI_CLIPMAP_PASS frames=" + ((SIDE == 128 ? 2 : 4) * ROUTE.length)
                     + " distanceCellsPerFrame=" + 2 * DISTANCE_CELLS
                     + " visibilityCellsPerFrame=" + LEVELS * VISIBILITY_CELLS);
             stop();
@@ -358,7 +396,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
                 if (difference != 0f) {
                     int channel = visible < 0 ? c : 3 + c;
                     if (first[channel] == null) {
-                        int size = visible < 0 ? 64 : 66;
+                        int size = visible < 0 ? SIDE : 66;
                         int address = visible < 0 ? i : visible;
                         first[channel] = (visible < 0 ? level : level - 2) + "/"
                                 + address % size + "/" + (address / size) % size + "/" + (address / size / size) % size;

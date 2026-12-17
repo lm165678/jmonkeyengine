@@ -1,0 +1,9 @@
+MaterialDef SDFGI clipmap seed comparison {
+    MaterialParameters {
+        Image3D Owners
+        ShaderStorageBufferObject SeedCopy
+    }
+    Technique {
+        ComputeShader GLSL430: MatDefs/SdfGi/CopyOwners.comp
+    }
+}

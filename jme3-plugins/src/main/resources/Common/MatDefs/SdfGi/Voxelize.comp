@@ -4,13 +4,18 @@ layout(local_size_x = 64) in;
 layout(std430) readonly buffer m_VoxelTriangles {
     vec4 vertices[];
 };
+#if defined(STORE_SURFACE) && !defined(SHARED_CELLS)
+layout(r32ui) uniform uimage3D m_SeedOwners;
+#else
 layout(std430) buffer m_VoxelFaces {
     uint faces[];
 };
+#endif
 layout(std430) readonly buffer m_TriangleBounds {
     vec4 bounds[];
 };
 #ifdef WRITE_PLANES
+uniform vec3 m_PlaneOrigin;
 layout(std430) writeonly buffer m_SurfaceRecords {
     vec4 surfaces[];
 };
@@ -19,21 +24,29 @@ uniform vec4 m_VoxelGrid;
 uniform vec3 m_VoxelScroll;
 uniform vec3 m_SeedWrap;
 
+#ifdef LARGE_GRID
+const int gridBits = 7;
+#else
+const int gridBits = 6;
+#endif
+const int gridSize = 1 << gridBits;
+const int cellCount = gridSize * gridSize * gridSize;
+
 bool retained(vec3 low, vec3 high) {
     return all(greaterThanEqual(low + m_VoxelScroll, vec3(0.0)))
-            && all(lessThan(high + m_VoxelScroll, vec3(64.0)));
+            && all(lessThan(high + m_VoxelScroll, vec3(gridSize)));
 }
 
 int ringIndex(ivec3 cell) {
-    ivec3 slot = (cell + ivec3(m_SeedWrap)) & ivec3(63);
-    return slot.x + 64 * slot.y + 4096 * slot.z;
+    ivec3 slot = (cell + ivec3(m_SeedWrap)) & ivec3(gridSize - 1);
+    return slot.x + gridSize * (slot.y + gridSize * slot.z);
 }
 
 #ifdef SHARED_CELLS
 #ifdef STORE_SURFACE
-const int faceOffset = 524288;
+const int faceOffset = cellCount * 2;
 #else
-const int faceOffset = 262144;
+const int faceOffset = cellCount;
 #endif
 
 bool overlapsEdge(vec3 a, vec3 b, vec3 c, vec3 center);
@@ -117,10 +130,15 @@ uint surfaceSeed(vec3 a, vec3 b, vec3 c, vec3 n) {
 void main() {
     int index = int(gl_GlobalInvocationID.x);
     if (m_TriangleCount == 0) {
-        ivec3 cell = (ivec3(index) >> ivec3(0, 6, 12)) & ivec3(63);
+        ivec3 cell = (ivec3(index) >> ivec3(0, gridBits, gridBits * 2)) & ivec3(gridSize - 1);
         if (retained(vec3(cell), vec3(cell))) {
             return;
         }
+#if defined(STORE_SURFACE) && !defined(SHARED_CELLS)
+        ivec3 slot = (cell + ivec3(m_SeedWrap)) & ivec3(gridSize - 1);
+        imageStore(m_SeedOwners, slot, uvec4(0u));
+        imageStore(m_SeedOwners, slot + ivec3(0, 0, gridSize), uvec4(0u));
+#else
         int address = ringIndex(cell);
         faces[address] = 0u;
 #ifdef SHARED_CELLS
@@ -128,7 +146,8 @@ void main() {
         faces[faceOffset + address * 2 + 1] = 0u;
 #endif
 #ifdef STORE_SURFACE
-        faces[address + 262144] = 0u;
+        faces[address + cellCount] = 0u;
+#endif
 #endif
         return;
     }
@@ -140,7 +159,7 @@ void main() {
     int block = int(gl_WorkGroupID.x) * 2;
     vec3 blockLow = (bounds[block].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w - 0.0003;
     vec3 blockHigh = (bounds[block + 1].xyz - m_VoxelGrid.xyz) * m_VoxelGrid.w + 0.0003;
-    if (any(lessThan(blockHigh, vec3(0.0))) || any(greaterThanEqual(blockLow, vec3(64.0)))
+    if (any(lessThan(blockHigh, vec3(0.0))) || any(greaterThanEqual(blockLow, vec3(gridSize)))
             || retained(blockLow, blockHigh)) {
         return;
     }
@@ -151,7 +170,7 @@ void main() {
     // Cull the common one-axis scroll before triangle setup. Large triangles
     // spanning retained blocks must rasterize only the newly exposed strip.
     vec3 clipMin = max(vec3(0.0), -m_VoxelScroll);
-    vec3 clipMax = min(vec3(64.0), 64.0 - m_VoxelScroll);
+    vec3 clipMax = min(vec3(gridSize), vec3(gridSize) - m_VoxelScroll);
     vec3 lowVertex = min(a, min(b, c));
     vec3 highVertex = max(a, max(b, c));
 #ifndef WRITE_PLANES
@@ -170,8 +189,9 @@ void main() {
 #ifdef WRITE_PLANES
     // Store both properties and the local plane before clipping. Surfaces are
     // shared by both near levels, including triangles outside this level.
-    vec3 n = normalize(normal);
-    surfaces[index * 2] = vec4(n, dot(n, a) / m_VoxelGrid.w);
+    vec3 vertex = vertices[3 * index].xyz;
+    vec3 n = normalize(cross(vertices[3 * index + 1].xyz - vertex, vertices[3 * index + 2].xyz - vertex));
+    surfaces[index * 2] = vec4(n, dot(n, vertex - m_PlaneOrigin));
     surfaces[index * 2 + 1] = vec4(vertices[3 * index].w, vertices[3 * index + 1].w,
             vertices[3 * index + 2].w, 0.0);
 #endif
@@ -198,14 +218,14 @@ void main() {
     c += bias;
 #endif
     vec3 low = max(floor(min(a, min(b, c)) - pad), vec3(0.0));
-    vec3 high = min(floor(max(a, max(b, c)) + pad), vec3(63.0));
+    vec3 high = min(floor(max(a, max(b, c)) + pad), vec3(gridSize - 1));
     if (any(greaterThan(low, high)) || retained(low, high)) {
         return;
     }
     bool singleAxis = dot(sign(abs(m_VoxelScroll)), vec3(1.0)) == 1.0;
     if (singleAxis) {
         low = max(low, mix(vec3(0.0), clipMax, greaterThan(m_VoxelScroll, vec3(0.0))));
-        high = min(high, mix(vec3(63.0), clipMin - 1.0, lessThan(m_VoxelScroll, vec3(0.0))));
+        high = min(high, mix(vec3(gridSize - 1), clipMin - 1.0, lessThan(m_VoxelScroll, vec3(0.0))));
         if (any(greaterThan(low, high))) {
             return;
         }
@@ -242,7 +262,13 @@ void main() {
                         && overlapsEdge(c, a, b, center)) {
 #ifdef STORE_SURFACE
                     // One stable owner per cell, never mix channels from competing triangles.
-                    atomicMax(faces[address + (normal[z] > 0.0 ? 0 : 262144)], uint(index + 1));
+#ifndef SHARED_CELLS
+                    ivec3 slot = (cell + ivec3(m_SeedWrap)) & ivec3(gridSize - 1);
+                    slot.z += normal[z] > 0.0 ? 0 : gridSize;
+                    imageAtomicMax(m_SeedOwners, slot, uint(index + 1));
+#else
+                    atomicMax(faces[address + (normal[z] > 0.0 ? 0 : cellCount)], uint(index + 1));
+#endif
 #elif defined(DISTANCE_SEEDS)
                     atomicMax(faces[address], surfaceSeed(a - center, b - center, c - center, normal));
 #else

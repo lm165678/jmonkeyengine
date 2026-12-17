@@ -91,6 +91,9 @@ public final class SdfGiLighting {
     private final Vector3f[] origins;
     private final Vector4f[] relativeGrids = new Vector4f[MAX_CASCADES];
     private final Vector3f[] wraps = new Vector3f[MAX_CASCADES];
+    private final Vector3f cascadeCenter = new Vector3f();
+    private final Vector3f cascadeOffset = new Vector3f();
+    private boolean useCenter;
     private final Matrix4f relativeView = new Matrix4f();
     private final Matrix4f inverse = new Matrix4f();
     private final float intensity;
@@ -106,7 +109,8 @@ public final class SdfGiLighting {
     /**
      * Optional render-thread bindings borrowed until unpublication. Each null disables
      * that feature. Call before ViewPort.setSdfGiLighting. The producer owns the
-     * circular 64-cubed textures and updates their world minima and spacing in place.
+     * circular distance textures (64 or 128 per axis) and updates their world
+     * minima and spacing in place.
      * The visibility volume packs eight filtered corner channels plus cell masks.
      * Only the distance sphere view requires a switch to the moments atlas.
      * <pre>{@code
@@ -124,6 +128,25 @@ public final class SdfGiLighting {
         this.visibility = debugMode == 7 ? null : visibility;
         this.distance = fields;
         this.distanceGrids = grids;
+    }
+
+    /**
+     * Copies the continuous world point used to scroll the probe grid. Update
+     * it on the render thread before drawing, even between whole-cell scrolls.
+     * A null center restores camera tracking, the default for manual bindings.
+     * <pre>{@code
+     * // 第一步：用生成探针网格时的连续中心计算级联过渡。
+     * binding.setCascadeCenter(probeCenter);
+     * // 第二步：恢复以相机为中心的级联过渡。
+     * binding.setCascadeCenter(null);
+     * }</pre>
+     * @param center tracking point in world units, or null to follow the eye
+     */
+    public void setCascadeCenter(Vector3f center) {
+        useCenter = center != null;
+        if (useCenter) {
+            cascadeCenter.set(center);
+        }
     }
 
     /** Internal shader variant mask. Zero keeps the default three-sampler receiver. */
@@ -360,6 +383,12 @@ public final class SdfGiLighting {
             relativeGrids[i].set(point.x - eye.x, point.y - eye.y, point.z - eye.z, relativeGrids[i].w);
         }
         uniform(shader, "SdfGiGrids", VarType.Vector4Array, relativeGrids);
+        if (useCenter) {
+            cascadeCenter.subtract(eye, cascadeOffset);
+        } else {
+            cascadeOffset.zero();
+        }
+        uniform(shader, "SdfGiCascadeOffset", VarType.Vector3, cascadeOffset);
         uniform(shader, "SdfGiWraps", VarType.Vector3Array, wraps);
         uniform(shader, "SdfGiCount", VarType.Int, cascadeCount);
         uniform(shader, "SdfGiIntensity", VarType.Float, intensity);
@@ -375,8 +404,9 @@ public final class SdfGiLighting {
             for (int i = 0; i < 3; i++) {
                 Vector4f grid = distanceGrids[i];
                 shadowGrids[i].set(grid.x - eye.x, grid.y - eye.y, grid.z - eye.z, grid.w);
-                shadowWraps[i].set(Math.round(grid.x / grid.w) & 63,
-                        Math.round(grid.y / grid.w) & 63, Math.round(grid.z / grid.w) & 63);
+                int mask = distance[i].getImage().getWidth() - 1;
+                shadowWraps[i].set(Math.round(grid.x / grid.w) & mask,
+                        Math.round(grid.y / grid.w) & mask, Math.round(grid.z / grid.w) & mask);
                 DeferredProbeGiPass.texture(renderer, shader, "SdfGiDistance" + i, unit + 3 + i, distance[i]);
             }
             uniform(shader, "SdfGiShadowGrid", VarType.Vector4Array, shadowGrids);

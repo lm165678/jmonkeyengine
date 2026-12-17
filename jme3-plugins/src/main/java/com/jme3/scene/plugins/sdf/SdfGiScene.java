@@ -1,5 +1,7 @@
 package com.jme3.scene.plugins.sdf;
 
+import com.jme3.bounding.BoundingBox;
+import com.jme3.bounding.BoundingVolume;
 import com.jme3.material.Material;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
@@ -14,8 +16,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Render-thread scene inputs for the SDFGI compute material. Owns three 64^3
- * camera-centered R32F fields, an eight-slot local refinement pool, a bounded
+ * Render-thread scene inputs for the SDFGI compute material. Owns three rolling
+ * distance fields, an eight-slot local refinement pool, a bounded
  * geometry lookup table and a shared attribute atlas. The nearest eight
  * distinct fields use up to 64 samples per local axis. Large inputs are
  * decimated and can miss thin features. Up to 1024 geometry records are
@@ -24,9 +26,10 @@ import java.util.Objects;
  * leaf. A further 64 KiB holds up to 682 dense leaves of 24 candidates each.
  * Overlapping geometry beyond those limits can still lose coverage. The public
  * update methods compose all fields on the CPU. The probe processor chooses a
- * finer base cell for independent GPU voxelization. Each successive field doubles
- * the pitch, including the optional CPU far field. CPU fallback within that scene
- * keeps the same grid spacing. A scroll updates newly exposed slabs. Large teleports,
+ * finer base cell for independent GPU voxelization. Each level doubles the span.
+ * The two GPU levels can use 128 cells per axis. The CPU far field and CPU
+ * fallback retain 64 cells across the corresponding span. A scroll updates
+ * newly exposed slabs. Large teleports,
  * bulk dirtiness and devices lacking volume uploads can transfer whole levels.
  *
  * <p>Use rigid, validated SdfVolume and SurfaceBakeData roots. Unbaked models
@@ -76,6 +79,8 @@ public final class SdfGiScene implements AutoCloseable {
     private final List<Spatial> nearby = new ArrayList<>();
     private final Vector3f anchor = new Vector3f();
     private final Vector3f tableMin = new Vector3f();
+    final Vector3f probeCenter = new Vector3f();
+    private final BoundingBox meshBounds = new BoundingBox();
     private final Vector4f[] grids = {new Vector4f(), new Vector4f(), new Vector4f()};
     private Renderer owner;
     final Texture[] active = new Texture[3];
@@ -144,12 +149,18 @@ public final class SdfGiScene implements AutoCloseable {
         SdfGiVoxels previousGpu = gpu;
         gpu = voxels != null && voxels.prepare(fields, root, camera) && options.isGpuDistanceField() ? voxels : null;
         meshSurface = gpu != null && !options.isSurfaceCards();
+        probeCenter.set(camera);
+        if (gpu != null && !options.useSharedVoxelization() && proxyRoot == null) {
+            fitProbeCenter(probeCenter, gpu.boundsMin(), gpu.boundsMax(),
+                    options.getBaseProbeSpacing(), fields.getCellSize(0));
+        }
         int firstCpu = gpu == null ? 0 : 2;
-        fields.compose(camera, renderer, dirty, firstCpu, options != null && options.isAsyncFarField(), levels);
+        fields.compose(probeCenter, renderer, dirty, firstCpu, options != null && options.isAsyncFarField(), levels);
         for (int level = 0; level < levels; level++) {
             float cell = fields.getCellSize(level);
             if (level < firstCpu) {
-                active[level] = gpu.distance(level, cell, camera, grids[level]);
+                float gpuCell = cell * (64f / options.effectiveGpuGridSize());
+                active[level] = gpu.distance(level, gpuCell, probeCenter, grids[level]);
             } else {
                 Vector3f min = fields.getMin(level);
                 grids[level].set(min.x, min.y, min.z, cell);
@@ -185,10 +196,22 @@ public final class SdfGiScene implements AutoCloseable {
         long localBytes = local.update(renderer, nearby);
         newSurfaceData |= localBytes != 0 || cards.getUploadedCardCount() != 0 || cards.getEvictedCardCount() != 0;
         bytes += localBytes;
-        bytes += table.rebuild(nearby, cards, local, outer, grids[2].w, fine);
+        // The card table always uses 64 buckets across the outer field,
+        // including a 128-cell middle field when the CPU far level is off.
+        bytes += table.rebuild(nearby, cards, local, outer, fields.getCellSize(levels - 1), fine);
         instanceRevision = fields.instanceRevision();
         cardRevision = cards.instanceRevision();
         anchor.set(outer);
+    }
+
+    // The sky can give the scene an effectively infinite bound. Prioritize
+    // receivers near opaque meshes, without excluding the normal background sweep.
+    BoundingVolume relightBounds(Spatial root) {
+        if (meshSurface && Vector3f.isValidVector(gpu.boundsMin()) && Vector3f.isValidVector(gpu.boundsMax())) {
+            meshBounds.setMinMax(gpu.boundsMin(), gpu.boundsMax());
+            return meshBounds;
+        }
+        return root.getWorldBound();
     }
 
     // Choose the pitch before indexing meshes so frozen snapshots, rolling
@@ -198,6 +221,35 @@ public final class SdfGiScene implements AutoCloseable {
             return spacing * 0.5f;
         }
         return Math.max(spacing * 0.125f, Math.min(0.25f, spacing * 0.25f));
+    }
+
+    static float cpuCellSize(SDFGISettings options) {
+        float pitch = options.effectiveMinCellSize();
+        if (pitch == 0f) {
+            boolean independent = options.isGpuDistanceField() && !options.useSharedVoxelization();
+            pitch = sceneCellSize(options.getBaseProbeSpacing(), independent);
+        }
+        return pitch * (options.effectiveGpuGridSize() / 64f);
+    }
+
+    // Keep an enclosed room inside the same fine probes while backing out.
+    // A 16-point grid has a fully weighted interior from eye-6 to eye+4.
+    // Reserve half a step for bias and fade out the fit as the scene grows.
+    // Limit the shift to one fine field so distant scenes still scroll.
+    static void fitProbeCenter(Vector3f eye, Vector3f low, Vector3f high, float spacing, float cpuCell) {
+        float extent = Math.max(high.x - low.x, Math.max(high.y - low.y, high.z - low.z));
+        if (!(extent >= 0f && extent < 9f * spacing)) {
+            return;
+        }
+        float weight = Math.min(1f, 9f - extent / spacing);
+        float reach = Math.min(16f * spacing, 64f * cpuCell);
+        for (int axis = 0; axis < 3; axis++) {
+            float position = eye.get(axis);
+            float nearest = Math.max(high.get(axis) - 3.5f * spacing,
+                    Math.min(position, low.get(axis) + 5.5f * spacing));
+            float shift = Math.max(-reach, Math.min(reach, nearest - position));
+            eye.set(axis, position + shift * weight);
+        }
     }
 
     /**
@@ -254,6 +306,10 @@ public final class SdfGiScene implements AutoCloseable {
 
     boolean hasSurface() {
         return meshSurface || cards.getResidentCardCount() > 0;
+    }
+
+    boolean hasGpuDistance() {
+        return gpu != null;
     }
 
     String sources() {

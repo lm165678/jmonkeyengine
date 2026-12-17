@@ -4,8 +4,11 @@ MaterialDef Runtime SDFGI voxelization {
         ShaderStorageBufferObject TriangleBounds
         Vector3 SeedWrap
         Boolean WritePlanes
+        Vector3 PlaneOrigin
         Boolean SharedCells
+        Boolean LargeGrid
         ShaderStorageBufferObject VoxelFaces
+        Image3D SeedOwners
         ShaderStorageBufferObject SurfaceRecords
         Vector4 VoxelGrid
         Vector3 VoxelScroll
@@ -19,6 +22,7 @@ MaterialDef Runtime SDFGI voxelization {
             STORE_SURFACE : StoreSurface
             WRITE_PLANES : WritePlanes
             SHARED_CELLS : SharedCells
+            LARGE_GRID : LargeGrid
             DISTANCE_SEEDS : DistanceSeeds
         }
     }

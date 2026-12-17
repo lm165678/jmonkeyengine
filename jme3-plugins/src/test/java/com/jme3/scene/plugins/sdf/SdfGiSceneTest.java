@@ -2,13 +2,16 @@ package com.jme3.scene.plugins.sdf;
 
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.material.Material;
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
 import com.jme3.renderer.Renderer;
+import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.shape.Box;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture2D;
@@ -23,6 +26,76 @@ import static org.junit.Assert.*;
 
 public class SdfGiSceneTest {
     @Test
+    public void meshSnapshotIgnoresUnrelatedParametersButTracksRasterInputs() {
+        Geometry geometry = new Geometry("mesh", new Box(1f, 1f, 1f));
+        Material material = new Material(new DesktopAssetManager(true), "Common/MatDefs/Misc/Unshaded.j3md");
+        material.setColor("Color", ColorRGBA.Red);
+        geometry.setMaterial(material);
+        geometry.updateGeometricState();
+        SdfGiVoxels.MeshInput snapshot = new SdfGiVoxels.MeshInput(geometry);
+        float[] scratch = new float[3];
+        material.setBoolean("VertexColor", true);
+        assertTrue(snapshot.matches(geometry, scratch));
+        material.setColor("Color", ColorRGBA.Blue);
+        assertFalse(snapshot.matches(geometry, scratch));
+        material.setColor("Color", ColorRGBA.Red);
+        geometry.setLocalTranslation(0f, 1f, 0f);
+        geometry.updateGeometricState();
+        assertFalse(snapshot.matches(geometry, scratch));
+        geometry.setLocalTranslation(0f, 0f, 0f);
+        geometry.updateGeometricState();
+        assertTrue(snapshot.matches(geometry, scratch));
+        VertexBuffer positions = geometry.getMesh().getBuffer(VertexBuffer.Type.Position);
+        positions.updateData(positions.getData());
+        assertFalse(snapshot.matches(geometry, scratch));
+    }
+
+    @Test
+    public void skyUpdatesLeaveTheOpaqueVoxelSnapshotIntact() {
+        Node root = new Node();
+        Geometry sky = new Geometry("sky", new Box(1f, 1f, 1f));
+        sky.setQueueBucket(RenderQueue.Bucket.Sky);
+        root.attachChild(sky);
+        root.updateGeometricState();
+        try (SurfaceSceneIndex index = new SurfaceSceneIndex(root, 16f, null)) {
+            sky.setShadowMode(RenderQueue.ShadowMode.Off);
+            index.synchronize();
+            assertEquals(0, index.getVisitedNodeCount());
+            assertTrue(index.query(Vector3f.ZERO, 4f).isEmpty());
+            sky.setQueueBucket(RenderQueue.Bucket.Opaque);
+            index.synchronize();
+            assertEquals(List.of(sky), index.query(Vector3f.ZERO, 4f));
+            sky.setQueueBucket(RenderQueue.Bucket.Sky);
+            index.synchronize();
+            assertTrue(index.query(Vector3f.ZERO, 4f).isEmpty());
+        }
+    }
+
+    @Test
+    public void compactProbeFitIsBoundedAndIndependentOfGridResolution() {
+        Vector3f lower = new Vector3f(-3f, 1f, 0f);
+        Vector3f upper = new Vector3f(3f, 7f, 6f);
+        SDFGISettings options = new SDFGISettings();
+        options.setBaseProbeSpacing(1f);
+        options.setGpuDistanceField(true);
+        options.setSharedVoxelization(false);
+        for (int size : new int[]{64, 128}) {
+            options.setGpuGridSize(size);
+            options.setMinCellSize(16f / size);
+            float pitch = SdfGiScene.cpuCellSize(options);
+            assertEquals(0.25f, pitch, 0f);
+            Vector3f eye = new Vector3f(0f, 4f, -13f);
+            SdfGiScene.fitProbeCenter(eye, lower, upper, 1f, pitch);
+            assertEquals(new Vector3f(0f, 4f, 2.5f), eye);
+            eye.z = -50f;
+            SdfGiScene.fitProbeCenter(eye, lower, upper, 1f, pitch);
+            assertEquals(-34f, eye.z, 0f);
+            SdfGiScene.fitProbeCenter(eye, lower, new Vector3f(6f, 7f, 6f), 1f, pitch);
+            assertEquals(-34f, eye.z, 0f);
+        }
+    }
+
+    @Test
     public void independentVoxelizationKeepsFourToEightCellsPerProbeInterval() {
         for (float spacing : new float[]{0.5f, 1f, 1.5f, 2f, 4f}) {
             float pitch = SdfGiScene.sceneCellSize(spacing, true);
@@ -36,17 +109,21 @@ public class SdfGiSceneTest {
 
     @Test
     public void compactSurfacesKeepTheirHaloAndNestedScrollWindows() {
-        assertEquals(-11f, SdfGiVoxels.fittedOrigin(-12f, 0.25f, -2.8f, 2.8f), 0f);
-        assertEquals(-20f, SdfGiVoxels.fittedOrigin(8f, 1f, -108f, -30f), 0f);
-        for (int eye = -96; eye <= 96; eye++) {
-            float fine = SdfGiVoxels.fittedOrigin(eye, 1f, -10f, 10f);
-            float middle = SdfGiVoxels.enclosingOrigin(eye, 2f, fine);
-            float outer = ((float) Math.floor(eye / 4f) - 32f) * 4f;
-            assertTrue(middle <= fine && fine + 63f <= middle + 126f);
-            assertTrue(outer <= middle && middle + 126f <= outer + 252f);
-            assertTrue(middle < eye && eye < middle + 126f);
-            assertEquals(0f, (fine + 28f) % 8f, 0f);
-            assertEquals(0f, (middle + 56f) % 16f, 0f);
+        assertEquals(-11f, SdfGiVoxels.fittedOrigin(-12f, 0.25f, -2.8f, 2.8f, 64), 0f);
+        assertEquals(-20f, SdfGiVoxels.fittedOrigin(8f, 1f, -108f, -30f, 64), 0f);
+        for (int size : new int[]{64, 128}) {
+            float offset = size / 2f - 4f;
+            float farCell = 4f * size / 64f;
+            for (int eye = -2 * size; eye <= 2 * size; eye++) {
+                float fine = SdfGiVoxels.fittedOrigin(eye, 1f, -10f, 10f, size);
+                float middle = SdfGiVoxels.enclosingOrigin(eye, 2f, fine, size);
+                float outer = ((float) Math.floor(eye / farCell) - 32f) * farCell;
+                assertTrue(middle <= fine && fine + size - 1 <= middle + 2 * (size - 1));
+                assertTrue(outer <= middle && middle + 2 * (size - 1) <= outer + 63f * farCell);
+                assertTrue(middle < eye && eye < middle + 2 * (size - 1));
+                assertEquals(0f, (fine + offset) % 8f, 0f);
+                assertEquals(0f, (middle + 2f * offset) % 16f, 0f);
+            }
         }
     }
 

@@ -26,6 +26,7 @@ shared vec4 rayFlux[128];
 shared vec4 reflectedFlux[128];
 shared vec4 probeOffset;
 shared float radianceHistory;
+shared float relightHistory;
 
 // Per physical slot: header (phase, known rays, surfaces, signed light stamp),
 // ten raw + ten filtered records (9 SH coefficients and diffuse return),
@@ -188,6 +189,7 @@ void main() {
     if (lane == 0) {
         lastBatch = vec4(0.0);
         radianceHistory = 0.0;
+        relightHistory = 0.0;
 #ifndef VOXEL_IRRADIANCE
         momentHistory = 0.0;
         pairMoments = false;
@@ -201,10 +203,16 @@ void main() {
                 vec4 header = probeHistory[start];
                 // A sparse first half may not be publishable yet. It must
                 // still advance the phase and participate in the next pair.
-                if (abs(header.w) == float(m_LightVersion + 1)
-                        && distance(old.xyz, probeOffset.xyz) < 0.025) {
-                    lastBatch = header;
-                    radianceHistory = m_History;
+                if (distance(old.xyz, probeOffset.xyz) < 0.025) {
+                    if (abs(header.w) == float(m_LightVersion + 1)) {
+                        lastBatch = header;
+                        radianceHistory = m_History;
+                    } else if (old.w > 0.0) {
+                        // Soften the first partial estimate during a light
+                        // change. Never include old flux in the new ray pair.
+                        relightHistory = min(m_History, 0.35);
+                        lastBatch.x = header.x;
+                    }
 #ifndef VOXEL_IRRADIANCE
                     if (old.w > 0.0 && old.w <= 1024.0) {
                         float state = probeHistory[start + 21].w;
@@ -215,7 +223,7 @@ void main() {
                 }
             }
         }
-        phase = radianceHistory > 0.0 ? 1 - int(lastBatch.x) : 0;
+        phase = radianceHistory + relightHistory > 0.0 ? 1 - int(lastBatch.x) : 0;
     }
     barrier();
     if (fill && probeOffset.w <= 1024.0) {
@@ -225,7 +233,12 @@ void main() {
     float rotation = fract(float(slot) * 0.61803399) * 6.283185307;
     // Keep the requested ray range inside the useful radius of a compact
     // field. Leaving the actual volume still yields UNKNOWN, never sky.
-    float limit = min(max(6.0 * spacing, 12.0 * m_BaseSpacing), 24.0 * m_SdfGrid2.w);
+#ifdef NEAR_ONLY
+    float outerCells = float(textureSize(m_SdfField1, 0).x);
+#else
+    const float outerCells = 64.0;
+#endif
+    float limit = min(max(6.0 * spacing, 12.0 * m_BaseSpacing), 0.375 * outerCells * m_SdfGrid2.w);
     // Interleave on successive visits, never on frame parity. A stationary
     // pair spans exactly the same sphere even under irregular scheduling.
     bool reuse = radianceHistory > 0.0;
@@ -293,8 +306,9 @@ void main() {
             }
             // Replace the initial partial estimate with the first complete
             // pair before applying the user's temporal smoothing.
-            if (lastBatch.w > 0.0) {
-                pair = mix(pair, probeHistory[raw + 10], radianceHistory);
+            if (lastBatch.w > 0.0 || relightHistory > 0.0) {
+                float history = lastBatch.w > 0.0 ? radianceHistory : relightHistory;
+                pair = mix(pair, probeHistory[raw + 10], history);
             }
             probeHistory[raw + 10] = pair;
             coefficients[lane] = pair;

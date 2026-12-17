@@ -123,8 +123,8 @@ final class SdfGiProcessor implements SceneProcessor {
         texture(512, 0);
         texture(512, 1);
         texture(64, 2);
-        boolean independent = options.isGpuDistanceField() && !options.useSharedVoxelization();
-        scene = new SdfGiScene(SdfGiScene.sceneCellSize(spacing, independent), 1024);
+        float cpuCell = SdfGiScene.cpuCellSize(options);
+        scene = new SdfGiScene(cpuCell, 1024);
         // Update.comp stores a header, two sets of ten SH/bounce records,
         // and 36 unique directional moment sums per slot. No gutters.
         probeHistory = new BufferObject();
@@ -133,7 +133,7 @@ final class SdfGiProcessor implements SceneProcessor {
         if (!onlyMesh && !options.getWorldIndex().isEmpty()) {
             try {
                 SdfGiWorld index = SdfGiWorld.load(assets, options.getWorldIndex());
-                float radius = (options.isFarField() ? 112f : 56f) * spacing;
+                float radius = (options.isFarField() ? 112f : 56f) * Math.max(spacing, 2f * cpuCell);
                 stream = new SdfGiStream(assets, index, radius, (long) options.getStreamMiB() << 20);
             } catch (IOException | IllegalArgumentException failure) {
                 streamFailure = "Cannot load " + options.getWorldIndex();
@@ -227,7 +227,11 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         if (state.isFrozen() && binding != null) {
             if (cells && voxels.atlas() == null) {
-                scene.prepareFrozen(voxels, root, view.getCamera().getLocation());
+                // A frozen GPU field owns the current mesh snapshot. A query
+                // at the new camera would invalidate its seed coordinates.
+                if (!scene.hasGpuDistance()) {
+                    scene.prepareFrozen(voxels, root, scene.probeCenter);
+                }
                 voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
             }
             if (!useVoxelProducer() && grid.needsMoments()) {
@@ -290,13 +294,14 @@ final class SdfGiProcessor implements SceneProcessor {
             signature = 31 * signature + Float.floatToIntBits(lightData[i]);
         }
         if (signature != lightHash) {
+            grid.lightChanged();
             lightVersion = (lightVersion + 1) & 1023;
             if (lightVersion == 0) {
                 grid.discardProvisionalHistory();
             }
             lightHash = signature;
         }
-        boolean moved = grid.move(camera);
+        boolean moved = grid.move(scene.probeCenter);
         if (moved || scene.getUpdatedVoxelCount() != 0 || scene.getUploadedBytes() != 0) {
             // Budget one pass of the slowest cascade (4:2:1 at three levels).
             responsive = ((1 << grid.origins.length) - 1) * SdfGiGrid.COUNT;
@@ -344,7 +349,7 @@ final class SdfGiProcessor implements SceneProcessor {
         if (frozen) {
             groups = grid.prepareFrozen(destination, count);
         } else {
-            groups = grid.prepare(destination, count, voxel);
+            groups = grid.prepare(destination, count, voxel, view.getCamera(), scene.relightBounds(root));
         }
         buffer.setUpdateNeeded();
         scene.bind(compute);
@@ -388,12 +393,13 @@ final class SdfGiProcessor implements SceneProcessor {
             publishedHalf = opts.isHalfResolution();
             binding = new SdfGiLighting((Texture2D) images[0].getTexture(), (Texture2D) images[1].getTexture(),
                     (Texture2D) images[2].getTexture(), grid.origins, opts.getBaseProbeSpacing(),
-                    publishedGain, publishedBias, publishedMode == 8 ? 0 : publishedMode, publishedHalf);
+                    publishedGain, publishedBias, publishedMode >= 8 ? 0 : publishedMode, publishedHalf);
             publishedVisibility = visibility;
             publishedShadows = opts.isSdfShadows();
             binding.setSpatialFields(visibility, publishedShadows ? scene.active : null, scene.grids());
             view.setSdfGiLighting(binding);
         }
+        binding.setCascadeCenter(scene.probeCenter);
     }
 
     private void unpublish() {
@@ -418,6 +424,22 @@ final class SdfGiProcessor implements SceneProcessor {
             streaming = " active=" + stream.getActiveCount() + " pending=" + stream.getPendingCount()
                     + " failed=" + stream.getFailedCount() + " limited=" + stream.getBudgetLimitedCount()
                     + " reserved=" + stream.getReservedBytes();
+        }
+        if (state.getDebugMode() >= 9) {
+            if (!state.settings().isGpuDistanceField()) {
+                return "Enable GPU near field to inspect its distance textures";
+            }
+            if (state.getDebugMode() >= 10 && state.settings().isSurfaceCards()) {
+                return "Disable Near surface cards to inspect GPU mesh attributes";
+            }
+            if (scene != null && !scene.hasGpuDistance()) {
+                return "GPU near field unavailable " + (voxels == null ? "" : voxels.reason);
+            }
+            if (scene != null) {
+                return "GPU near field " + state.settings().effectiveGpuGridSize() + "^3, cells "
+                        + scene.grids()[0].w + " / " + scene.grids()[1].w
+                        + (state.isFrozen() ? " (frozen)" : "") + ", " + scene.sources();
+            }
         }
         if (binding == null) {
             return inactive + streaming;
@@ -508,11 +530,15 @@ final class SdfGiProcessor implements SceneProcessor {
     @Override
     public void postFrame(FrameBuffer out) {
         int mode = state.getDebugMode();
+        if (mode >= 9 && scene != null && scene.hasGpuDistance()) {
+            voxels.draw(view.getCamera(), mode, scene.grids());
+            return;
+        }
         if (binding == null) {
             return;
         }
         if (mode == 8 && voxels != null) {
-            voxels.draw(view.getCamera(), state.settings().getBaseProbeSpacing());
+            voxels.draw(view.getCamera(), mode, null);
         } else if (mode >= 5 && mode <= 7 && forward()) {
             if (overlay == null) {
                 overlay = new SdfGiProbeOverlay(assets, grid.origins.length);
@@ -530,7 +556,7 @@ final class SdfGiProcessor implements SceneProcessor {
     @Override
     public void appendPostFramePasses(FrameGraph graph, ViewPort vp) {
         int mode = state.getDebugMode();
-        if (mode == 8 || (mode >= 5 && mode <= 7 && forward())) {
+        if (mode >= 8 || (mode >= 5 && mode <= 7 && forward())) {
             SceneProcessor.super.appendPostFramePasses(graph, vp);
         }
     }

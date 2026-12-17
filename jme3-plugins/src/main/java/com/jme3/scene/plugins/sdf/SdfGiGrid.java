@@ -1,6 +1,9 @@
 package com.jme3.scene.plugins.sdf;
 
+import com.jme3.bounding.BoundingVolume;
+import com.jme3.math.Plane;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -12,6 +15,7 @@ final class SdfGiGrid {
     static final int FRESH = 16384;
     static final int CLEAR = 32768;
     private static final int[] PRIORITY = {0, 1, 0, 2, 0, 1, 0};
+    private static final int STRIDE = 1583;
     private static final Integer[] CENTER_FIRST = new Integer[COUNT];
 
     static {
@@ -33,6 +37,10 @@ final class SdfGiGrid {
     private final int[][] initialMinimum;
     private final int[] cursor;
     private final int[] initial;
+    private final int[] relightCursor;
+    private final int[] relightRemaining;
+    private final Vector3f probe = new Vector3f();
+    private int relightPriority;
     private final BitSet live = new BitSet();
     private final BitSet staleHistory = new BitSet();
     private final BitSet written = new BitSet();
@@ -53,6 +61,8 @@ final class SdfGiGrid {
         origins = new Vector3f[levels];
         cursor = new int[levels];
         initial = new int[levels];
+        relightCursor = new int[levels];
+        relightRemaining = new int[levels];
         for (int level = 0; level < levels; level++) {
             origins[level] = new Vector3f();
         }
@@ -63,6 +73,15 @@ final class SdfGiGrid {
         // until move() replaces the slots on the next live update.
         started = false;
         loadingPages = false;
+        Arrays.fill(relightRemaining, 0);
+    }
+
+    // Keep advancing the cursors under a rotating sun. After it stops, give
+    // every visible probe two visits for its complementary ray batches.
+    void lightChanged() {
+        if (started) {
+            Arrays.fill(relightRemaining, 2 * COUNT);
+        }
     }
 
     // Keep the last complete image visible. Each slot replaces a provisional
@@ -97,6 +116,7 @@ final class SdfGiGrid {
                 entering.clear(first, first + COUNT);
                 invalidate.set(first, first + COUNT);
                 initial[level] = 0;
+                relightRemaining[level] = 0;
                 warming = 2 * COUNT * origins.length;
                 initialMinimum[level][0] = x;
                 initialMinimum[level][1] = y;
@@ -177,6 +197,10 @@ final class SdfGiGrid {
     }
 
     int prepare(FloatBuffer queue, int budget, boolean voxel) {
+        return prepare(queue, budget, voxel, null, null);
+    }
+
+    int prepare(FloatBuffer queue, int budget, boolean voxel, Camera camera, BoundingVolume bounds) {
         written.clear();
         // Fill exposed strips first. Once page uploads settle, use remaining
         // priority slots for provisional hits, including the slow outer level.
@@ -194,6 +218,11 @@ final class SdfGiGrid {
             missingMoments.andNot(written);
             scheduled += scheduleSlots(queue, missingMoments, budget - scheduled, false);
             missingMoments.andNot(written);
+        }
+        // Keep at least a quarter of the regular update budget circulating
+        // behind the camera. Entering strips and missing moments still win.
+        if (camera != null) {
+            scheduled += relight(queue, budget * 3 / 4 - scheduled, camera, bounds);
         }
         while (scheduled < budget) {
             int level;
@@ -219,7 +248,7 @@ final class SdfGiGrid {
             } else {
                 // Odd stride distributes consecutive updates over distinct parts of the volume.
                 cell = cursor[level];
-                cursor[level] = (cell + 1583) & (COUNT - 1);
+                cursor[level] = (cell + STRIDE) & (COUNT - 1);
             }
             int x = min[0] + ((anchor[0] - min[0] + cell) & 15);
             int y = min[1] + ((anchor[1] - min[1] + (cell >> 4)) & 15);
@@ -238,6 +267,60 @@ final class SdfGiGrid {
         }
         invalidate.clear();
         return records;
+    }
+
+    private int relight(FloatBuffer queue, int budget, Camera camera, BoundingVolume bounds) {
+        int checks = 0;
+        for (int remaining : relightRemaining) {
+            checks += remaining;
+        }
+        // Bound CPU work even with an empty frustum. Never wrap a cascade
+        // twice in the same dispatch, even if the ray budget is very high.
+        checks = Math.min(checks, Math.min(COUNT, budget * 24));
+        int scheduled = 0;
+        while (checks > 0 && scheduled < budget) {
+            int level = PRIORITY[relightPriority];
+            relightPriority = (relightPriority + 1) % PRIORITY.length;
+            if (level >= origins.length || relightRemaining[level] == 0) {
+                continue;
+            }
+            checks--;
+            relightRemaining[level]--;
+            int cell = relightCursor[level];
+            relightCursor[level] = (cell + STRIDE) & (COUNT - 1);
+            int[] min = minimum[level];
+            int x = min[0] + (cell & 15);
+            int y = min[1] + ((cell >> 4) & 15);
+            int z = min[2] + (cell >> 8);
+            int index = level * COUNT + slot(x, y, z);
+            if (written.get(index) || !live.get(index)) {
+                continue;
+            }
+            float step = spacing * (1 << level);
+            probe.set(x * step, y * step, z * step);
+            if (mayContribute(camera, bounds, step)) {
+                write(queue, index, level, x, y, z);
+                scheduled++;
+            }
+        }
+        return scheduled;
+    }
+
+    private boolean mayContribute(Camera camera, BoundingVolume bounds, float step) {
+        // One trilinear cell in each direction plus up to half a cell of
+        // receiver bias. Do not mutate the camera's culling plane state.
+        if (bounds != null && bounds.distanceToEdge(probe) > (Math.sqrt(3) + 0.5) * step) {
+            return false;
+        }
+        for (int i = 0; i < 6; i++) {
+            Plane plane = camera.getWorldPlane(i);
+            Vector3f n = plane.getNormal();
+            float extent = Math.abs(n.x) + Math.abs(n.y) + Math.abs(n.z) + 0.5f;
+            if (plane.pseudoDistance(probe) < -extent * step) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void write(FloatBuffer queue, int index, int level, int x, int y, int z) {

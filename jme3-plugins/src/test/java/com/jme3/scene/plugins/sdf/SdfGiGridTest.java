@@ -1,5 +1,6 @@
 package com.jme3.scene.plugins.sdf;
 
+import com.jme3.bounding.BoundingBox;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.ViewPort;
@@ -104,12 +105,39 @@ public class SdfGiGridTest {
     public void reuseRequiresMatchingAbsoluteAndRelativeRingSlots() {
         Vector3f a = new Vector3f(524288.125f, 0, 0);
         Vector3f b = new Vector3f(524288.75f, 0, 0);
-        assertEquals(64 * 64 * 64, SdfGiVoxels.changedCells(SdfGiVoxels.scroll(a, b, 0.075f, 8)));
-        assertEquals(64 * 64 * 64, SdfGiVoxels.changedCells(SdfGiVoxels.scroll(b, a, 0.075f, 8)));
         assertFalse(SdfGiVoxels.containsVisibility(a, b, 0.075f));
         Vector3f step = new Vector3f(-0.6f, 0, 0);
-        assertEquals(8 * 64 * 64, SdfGiVoxels.changedCells(SdfGiVoxels.scroll(Vector3f.ZERO, step, 0.075f, 8)));
+        for (int size : new int[]{64, 128}) {
+            int all = size * size * size;
+            assertEquals(all, SdfGiVoxels.changedCells(SdfGiVoxels.scroll(a, b, 0.075f, 8, size), size));
+            assertEquals(all, SdfGiVoxels.changedCells(SdfGiVoxels.scroll(b, a, 0.075f, 8, size), size));
+            Vector3f move = SdfGiVoxels.scroll(Vector3f.ZERO, step, 0.075f, 8, size);
+            assertEquals(8 * size * size, SdfGiVoxels.changedCells(move, size));
+            assertEquals(size - 8f, SdfGiVoxels.wrap(step, 0.075f, size).x, 0f);
+        }
         assertTrue(SdfGiVoxels.containsVisibility(step, Vector3f.ZERO, 0.075f));
+    }
+
+    @Test
+    public void jumpFloodKeepsTheHaloOnBothSidesOfEachMovingAxis() {
+        Vector3f begin = new Vector3f();
+        Vector3f end = new Vector3f();
+        Vector3f move = new Vector3f(8, -16, 0);
+        for (int size : new int[]{64, 128}) {
+            int groups = size / 4;
+            for (int stride : new int[]{4, 2, 1}) {
+                int halo = stride == 1 ? 2 : 3;
+                int retained = SdfGiVoxels.retainedGroups(move, stride, size, begin, end);
+                assertEquals(new Vector3f(halo, 4 + halo, 0), begin);
+                assertEquals(new Vector3f(groups - 2 - halo, groups - halo, groups), end);
+                assertEquals((groups - 2 - 2 * halo) * (groups - 4 - 2 * halo) * groups, retained);
+                Vector3f teleport = SdfGiVoxels.scroll(Vector3f.ZERO, new Vector3f(-size, 0, 0), 1f, 8, size);
+                assertEquals(0, SdfGiVoxels.retainedGroups(teleport, stride, size, begin, end));
+                assertEquals(size * size * size, SdfGiVoxels.changedCells(teleport, size));
+            }
+        }
+        Vector3f half = SdfGiVoxels.scroll(Vector3f.ZERO, new Vector3f(-64, 0, 0), 1f, 8, 128);
+        assertEquals(64 * 128 * 128, SdfGiVoxels.changedCells(half, 128));
     }
 
     @Test
@@ -128,6 +156,82 @@ public class SdfGiGridTest {
             }
             assertEquals(3 * SdfGiGrid.COUNT, seen.cardinality());
         }
+    }
+
+    @Test
+    public void rotatingSunCoversVisibleProbesWithoutRestartingOrStarvingTheRest() {
+        SdfGiGrid grid = new SdfGiGrid(1, 1f);
+        grid.move(Vector3f.ZERO);
+        verify(grid, 4096);
+        verify(grid, 4096);
+        Camera camera = new Camera(640, 640);
+        camera.setFrustumPerspective(60, 1f, 0.1f, 100f);
+        camera.lookAtDirection(Vector3f.UNIT_Z, Vector3f.UNIT_Y);
+        camera.setPlaneState(63);
+        BoundingBox room = new BoundingBox(new Vector3f(0, 0, 4), 1f, 1f, 1f);
+        int[] visits = new int[SdfGiGrid.COUNT];
+        int behind = 0;
+        for (int frame = 0; frame < 9; frame++) {
+            grid.lightChanged();
+            assertEquals(64, verify(grid, 64, camera, room));
+            for (int job = 0; job < 64; job++) {
+                int flags = (int) data.get(job * 4 + 3);
+                assertTrue(flags < SdfGiGrid.FRESH);
+                visits[flags]++;
+                if (data.get(job * 4 + 2) < -2f) {
+                    behind++;
+                }
+            }
+        }
+        assertTrue(behind > 0);
+        assertEquals(63, camera.getPlaneState());
+        // Include the one-cell trilinear footprint outside the room bounds.
+        for (int z = 2; z <= 6; z++) {
+            for (int y = -2; y <= 2; y++) {
+                for (int x = -2; x <= 2; x++) {
+                    int slot = SdfGiGrid.slot(x, y, z);
+                    assertTrue("unvisited " + slot, visits[slot] > 0);
+                }
+            }
+        }
+        // Once the last two passes settle, ordinary traversal covers the
+        // entire grid exactly once per 4096 jobs again.
+        for (int frame = 0; frame < 20; frame++) {
+            verify(grid, 64, camera, room);
+        }
+        BitSet seen = new BitSet();
+        for (int frame = 0; frame < 64; frame++) {
+            verify(grid, 64, camera, room);
+            for (int job = 0; job < 64; job++) {
+                seen.set((int) data.get(job * 4 + 3));
+            }
+        }
+        assertEquals(SdfGiGrid.COUNT, seen.cardinality());
+    }
+
+    @Test
+    public void relightingRespectsScrollPrioritiesAndVariableBudgets() {
+        Camera camera = new Camera(1280, 720);
+        camera.setFrustumPerspective(60, 16f / 9f, 0.1f, 500f);
+        SdfGiGrid grid = new SdfGiGrid(3, 0.5f);
+        grid.move(Vector3f.ZERO);
+        for (int frame = 0; frame < 6; frame++) {
+            verify(grid, 4096);
+        }
+        camera.setLocation(new Vector3f(-0.1f, 0, 0));
+        grid.move(camera.getLocation());
+        grid.lightChanged();
+        verify(grid, 256, camera, null);
+        for (int i = 0; i < 128; i++) {
+            assertTrue(((int) data.get(i * 4 + 3) & SdfGiGrid.FRESH) != 0);
+        }
+        for (int budget : new int[]{1, 17, 256, 4096}) {
+            grid.lightChanged();
+            verify(grid, budget, camera, null);
+        }
+        grid.lightChanged();
+        assertTrue(grid.move(new Vector3f(8192, 0, -8192)));
+        assertEquals(12288, verify(grid, 256, camera, null));
     }
 
     @Test
@@ -193,8 +297,12 @@ public class SdfGiGridTest {
     }
 
     private int verify(SdfGiGrid grid, int count) {
+        return verify(grid, count, null, null);
+    }
+
+    private int verify(SdfGiGrid grid, int count, Camera camera, BoundingBox bounds) {
         data.clear();
-        int tasks = grid.prepare(data, count);
+        int tasks = grid.prepare(data, count, false, camera, bounds);
         assertEquals(tasks * 4, data.position());
         BitSet used = new BitSet();
         for (int i = 0; i < tasks; i++) {

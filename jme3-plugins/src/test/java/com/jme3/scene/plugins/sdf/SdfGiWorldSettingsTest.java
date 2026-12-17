@@ -61,6 +61,63 @@ public class SdfGiWorldSettingsTest {
     }
 
     @Test
+    public void independentDistanceLayoutValidatesAndRestoresInactiveValues() {
+        SDFGISettings options = SDFGISettings.fromProperties(new Properties());
+        assertEquals(0f, options.getMinCellSize(), 0f);
+        assertEquals(64, options.getGpuGridSize());
+        for (float value : new float[]{-1f, 0.015f, 65f, Float.NaN, Float.POSITIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> options.setMinCellSize(value));
+        }
+        assertThrows(IllegalArgumentException.class, () -> options.setGpuGridSize(96));
+        options.setMinCellSize(0.015625f);
+        options.setMinCellSize(64f);
+        options.setMinCellSize(0.125f);
+        options.setGpuGridSize(128);
+        assertEquals(0.125f, options.effectiveMinCellSize(), 0f);
+        assertEquals(64, options.effectiveGpuGridSize());
+        options.setGpuDistanceField(true);
+        options.setVoxelOcclusion(true);
+        options.setSharedVoxelization(true);
+        assertEquals(0f, options.effectiveMinCellSize(), 0f);
+        assertEquals(64, options.effectiveGpuGridSize());
+        Properties values = new Properties();
+        options.writeTo(values);
+        SDFGISettings loaded = SDFGISettings.fromProperties(values);
+        assertEquals(0.125f, loaded.getMinCellSize(), 0f);
+        assertEquals(128, loaded.getGpuGridSize());
+        loaded.setSharedVoxelization(false);
+        assertEquals(0.125f, loaded.effectiveMinCellSize(), 0f);
+        assertEquals(128, loaded.effectiveGpuGridSize());
+        assertEquals(1f, loaded.getBaseProbeSpacing(), 0f);
+        assertEquals(0.2f, loaded.getNormalBias(), 0f);
+    }
+
+    @Test
+    public void distanceOverridesSurviveJ3oAndRevertToProjectOnUnload() throws IOException {
+        Files.writeString(project.newFolder("Render").toPath().resolve("project.properties"),
+                "sdfgi.enabled=true\nsdfgi.gpuDistanceField=true\nsdfgi.minCellSize=0.25\n");
+        Game game = new Game(project.getRoot().getPath());
+        Properties overrides = new Properties();
+        overrides.setProperty("sdfgi.minCellSize", "0.125");
+        overrides.setProperty("sdfgi.gpuGridSize", "128");
+        Node room = savedScene(overrides);
+        game.getRootNode().attachChild(room);
+        new SDFGIProject().configure(game);
+        SDFGIAppState state = game.step();
+        SDFGISettings active = state.getEffectiveSettings();
+        assertEquals(0.125f, active.effectiveMinCellSize(), 0f);
+        assertEquals(128, active.effectiveGpuGridSize());
+        overrides.setProperty("sdfgi.minCellSize", "0");
+        room.getControl(WorldSettings.class).setSdfGiOverrides(overrides);
+        assertEquals(0f, game.step().settings().getMinCellSize(), 0f);
+        assertEquals(128, state.settings().getGpuGridSize());
+        room.removeFromParent();
+        assertEquals(0.25f, game.step().settings().getMinCellSize(), 0f);
+        assertEquals(64, state.settings().getGpuGridSize());
+        game.getStateManager().cleanup();
+    }
+
+    @Test
     public void onlyExplicitKeysSurviveRoundTripAndCloning() throws IOException {
         Properties values = local("0.5");
         values.setProperty("sdfgi.worldIndex", "GI/Room.j3o");

@@ -1,5 +1,5 @@
-// Flatten two 64^3 distance fields and three 66^3 padded visibility levels
-// into a 1600x900 diagnostic target. No filtering, interpolation or tonemap.
+// Flatten two distance fields and three 66^3 padded visibility levels
+// into a diagnostic target. No filtering, interpolation or tonemap.
 uniform sampler3D m_LiveField0;
 uniform sampler3D m_LiveField1;
 uniform sampler3D m_FullField0;
@@ -27,16 +27,18 @@ float visibilityError(ivec3 cell) {
 
 void main() {
     int index = int(gl_FragCoord.x) + 1600 * int(gl_FragCoord.y);
-    if (index < 2 * 262144) {
-        bool nearLevel = index < 262144;
-        int offset = index & 262143;
-        ivec3 cell = (ivec3(offset) >> ivec3(0, 6, 12)) & ivec3(63);
+    int side = textureSize(m_LiveField0, 0).x;
+    int count = side * side * side;
+    if (index < 2 * count) {
+        bool nearLevel = index < count;
+        int offset = index % count;
+        ivec3 cell = ivec3(offset % side, (offset / side) % side, offset / (side * side));
         vec4 a = nearLevel ? texelFetch(m_LiveField0, cell, 0) : texelFetch(m_LiveField1, cell, 0);
         vec4 b = nearLevel ? texelFetch(m_FullField0, cell, 0) : texelFetch(m_FullField1, cell, 0);
         uint current = nearLevel ? live0[offset] : live1[offset];
         uint reference = nearLevel ? full0[offset] : full1[offset];
 #ifdef STORE_SURFACE
-        offset += 262144;
+        offset += count;
         uint other = nearLevel ? live0[offset] : live1[offset];
         uint otherRef = nearLevel ? full0[offset] : full1[offset];
         bool changed = current != reference || other != otherRef;
@@ -50,7 +52,7 @@ void main() {
                 float(changed), occupied ? 2.0 : 1.0);
         return;
     }
-    index -= 2 * 262144;
+    index -= 2 * count;
     if (index >= 3 * 66 * 66 * 66) {
         outColor = vec4(0.0);
         return;

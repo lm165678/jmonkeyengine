@@ -49,7 +49,10 @@ import javax.imageio.ImageIO;
  * Run {@code gradlew :jme3-examples:sdfGiDemo} or verify both backends with
  * {@code gradlew :jme3-examples:sdfGiSmoke :jme3-examples:sdfGiVulkanSmoke}.
  * The Vulkan task loads the same small room baked by the GL task. Press G to
- * toggle, V to cycle debug modes, F to freeze and L to change the light.
+ * toggle, V to cycle available debug modes, F to freeze and L to change the light.
+ * The visibility cells (8) use a separate grid. GPU near fields add distance
+ * cells (9). With near cards off, V also shows mesh albedo, normals and
+ * emission (10-12). Magenta marks missing or rejected triangle owners.
  * P switches between Forward and TiledDeferredGPU. T toggles two unbaked
  * 50% alpha receivers. Both paths support depth-tested probe markers (5-7).
  * In voxel mode, leave mode 7 active while the moment atlas fills in batches.
@@ -74,6 +77,9 @@ import javax.imageio.ImageIO;
  * {@code gradlew :jme3-examples:sdfGiVulkanClipmap} for full-volume comparisons.
  * Add -Psdfgi.surfaceCards=false -Psdfgi.farField=false -Psdfgi.unbaked=true
  * to exercise resident mesh color and emission without any bakes.
+ * With independent GPU fields, add -Psdfgi.gpuGridSize=128 -Psdfgi.minCellSize=0.125
+ * to double the near resolution at the default one-unit probe spacing
+ * while retaining the default span. Omit both to restore automatic 64-cubed fields.
  * The width, height, samples and warmup system properties use the sdfgi prefix.
  * Run the GL verification first to write the benchmark room. To load your own
  * baked J3O instead, set sdfgi.assets to the project asset root and sdfgi.model
@@ -99,7 +105,16 @@ import javax.imageio.ImageIO;
  * live.setSharedVoxelization(true); // 默认关闭。两个近景网格共用精细朝向数据，额外占用 4 MiB。
  * live.setSdfShadows(true); // 接收面还要启用 Receive 或 CastAndReceive
  * state.setSettings(live);
- * state.setDebugMode(8); // 显示真实体素格，切换 3 查看可见性
+ * state.setDebugMode(8); // 查看遮挡格子，切换 3 查看可见性
+ * // 后续帧切换 9 查看两级 GPU 距离场。关闭近景卡片后用 10、11、12 查看网格属性。
+ * state.setDebugMode(9);
+ * // 独立网格可选 128 格，每格 0.125 个世界单位。旧配置默认 64 格，格长 0 表示自动。
+ * live.setSharedVoxelization(false);
+ * live.setGpuGridSize(128);
+ * live.setMinCellSize(0.125f);
+ * live.setSurfaceCards(false);
+ * state.setSettings(live);
+ * state.setDebugMode(10);
  * // 在后续帧恢复旧配置，所有修改均在应用线程上进行。
  * state.setSettings(original);
  * // 第三步：只看反弹光，随后恢复正常画面。
@@ -403,7 +418,9 @@ public final class TestSdfGi extends SimpleApplication {
                             gi.setEnabled(!gi.isEnabled());
                             break;
                         case "Debug":
-                            gi.setDebugMode((gi.getDebugMode() + 1) % 9);
+                            SDFGISettings current = gi.getEffectiveSettings();
+                            int last = !current.isGpuDistanceField() ? 8 : current.isSurfaceCards() ? 9 : 12;
+                            gi.setDebugMode(gi.getDebugMode() >= last ? 0 : gi.getDebugMode() + 1);
                             break;
                         case "Freeze":
                             gi.setFrozen(!gi.isFrozen());
@@ -430,6 +447,8 @@ public final class TestSdfGi extends SimpleApplication {
         SDFGISettings settings = new SDFGISettings();
         settings.setEnabled(!verify && !bench);
         settings.setBaseProbeSpacing(Float.parseFloat(System.getProperty("sdfgi.spacing", "1.0")));
+        settings.setGpuGridSize(Integer.getInteger("sdfgi.gpuGridSize", 64));
+        settings.setMinCellSize(Float.parseFloat(System.getProperty("sdfgi.minCellSize", "0")));
         settings.setProbeCascades(Integer.getInteger("sdfgi.cascades", settings.getProbeCascades()));
         settings.setMaxProbesPerFrame(Integer.getInteger("sdfgi.probes", 256));
         settings.setRaysPerProbe(Integer.getInteger("sdfgi.rays", 64));

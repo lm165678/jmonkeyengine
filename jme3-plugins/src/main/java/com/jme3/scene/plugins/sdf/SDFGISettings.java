@@ -28,8 +28,11 @@ import java.util.logging.Logger;
  * settings.setFarField(true);
  * settings.setAsyncFarField(true);
  * settings.setVoxelOcclusion(true);
- * // 可选：距离场与可见性共享体素化，设回 false 可独立生成两者。
- * settings.setSharedVoxelization(true);
+ * // 可选：独立距离场设为每格 0.25 世界单位，GPU 近景每轴 128 格。
+ * settings.setSharedVoxelization(false);
+ * settings.setMinCellSize(0.25f);
+ * settings.setGpuGridSize(128);
+ * // 设回 0 和 64 恢复默认。启用共享体素化时保留设置并使用共享布局。
  * settings.setSdfShadows(false);
  * // 第二步：保留原有渲染配置，写入 sdfgi.enabled、sdfgi.baseProbeSpacing 等键。
  * Properties project = new Properties();
@@ -55,6 +58,8 @@ public final class SDFGISettings {
     private String worldIndex = "";
     private int streamMiB = 128;
     private float baseProbeSpacing = 1f;
+    private float minCellSize;
+    private int gpuGridSize = 64;
     private int probeCascades = 3;
     private int maxProbesPerFrame = 256;
     private int raysPerProbe = 64;
@@ -80,6 +85,8 @@ public final class SDFGISettings {
         worldIndex = source.worldIndex;
         streamMiB = source.streamMiB;
         baseProbeSpacing = source.baseProbeSpacing;
+        minCellSize = source.minCellSize;
+        gpuGridSize = source.gpuGridSize;
         probeCascades = source.probeCascades;
         maxProbesPerFrame = source.maxProbesPerFrame;
         raysPerProbe = source.raysPerProbe;
@@ -169,6 +176,10 @@ public final class SDFGISettings {
         settings.setStreamMiB(Integer.parseInt(project.getProperty("sdfgi.streamMiB", "128").trim()));
         settings.setBaseProbeSpacing(Float.parseFloat(project.getProperty(
                 "sdfgi.baseProbeSpacing", String.valueOf(settings.baseProbeSpacing)).trim()));
+        settings.setMinCellSize(Float.parseFloat(project.getProperty(
+                "sdfgi.minCellSize", String.valueOf(settings.minCellSize)).trim()));
+        settings.setGpuGridSize(Integer.parseInt(project.getProperty(
+                "sdfgi.gpuGridSize", String.valueOf(settings.gpuGridSize)).trim()));
         settings.setProbeCascades(Integer.parseInt(project.getProperty(
                 "sdfgi.probeCascades", String.valueOf(settings.probeCascades)).trim()));
         settings.setMaxProbesPerFrame(Integer.parseInt(project.getProperty(
@@ -213,6 +224,8 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.worldIndex", worldIndex);
         project.setProperty("sdfgi.streamMiB", String.valueOf(streamMiB));
         project.setProperty("sdfgi.baseProbeSpacing", String.valueOf(baseProbeSpacing));
+        project.setProperty("sdfgi.minCellSize", String.valueOf(minCellSize));
+        project.setProperty("sdfgi.gpuGridSize", String.valueOf(gpuGridSize));
         project.setProperty("sdfgi.probeCascades", String.valueOf(probeCascades));
         project.setProperty("sdfgi.maxProbesPerFrame", String.valueOf(maxProbesPerFrame));
         project.setProperty("sdfgi.raysPerProbe", String.valueOf(raysPerProbe));
@@ -276,11 +289,12 @@ public final class SDFGISettings {
 
     /**
      * Use GPU jump flooding for resident rigid mesh data. Disabled by default.
-     * The independent closest grid targets 0.25 world units per voxel, clamped
-     * to four through eight voxels per base probe spacing. Both the middle
-     * and optional outer cells double in size at each step. This trades
-     * far coverage for near detail. Shared voxelization keeps the two-to-one
-     * visibility layout. See {@link SDFGIAppState} for switching and fallback.
+     * By default the independent closest grid targets 0.25 world units per
+     * voxel, clamped to four through eight voxels per base probe spacing.
+     * Each subsequent level doubles the span. CPU fallback and the optional
+     * outer level use 64 cells per axis regardless of the GPU resolution.
+     * Shared voxelization keeps the two-to-one visibility layout.
+     * See {@link SDFGIAppState} for switching and fallback.
      */
     public void setGpuDistanceField(boolean value) {
         gpuDistanceField = value;
@@ -393,6 +407,59 @@ public final class SDFGISettings {
         baseProbeSpacing = value;
     }
 
+    /** @return requested finest distance-field cell size, or zero for automatic sizing */
+    public float getMinCellSize() {
+        return minCellSize;
+    }
+
+    /**
+     * Sets the finest distance-field pitch in world units on independent CPU
+     * and GPU paths. Zero restores automatic sizing (half the probe spacing
+     * on CPU, four to eight cells per probe interval on GPU). Shared
+     * voxelization retains this request but uses its fixed ratio.
+     * Smaller cells reduce coverage for a fixed grid. Probe spacing,
+     * visibility resolution and the probe-relative normal bias remain separate.
+     * Apply the snapshot on the application thread as shown above.
+     *
+     * @param value zero (default) or a finite value in [0.015625, 64]
+     * @throws IllegalArgumentException if the value is outside this range
+     */
+    public void setMinCellSize(float value) {
+        if (!Float.isFinite(value) || (value != 0f && (value < 0.015625f || value > 64f))) {
+            throw new IllegalArgumentException("sdfgi.minCellSize must be 0 or in [0.015625, 64]");
+        }
+        minCellSize = value;
+    }
+
+    float effectiveMinCellSize() {
+        return useSharedVoxelization() ? 0f : minCellSize;
+    }
+
+    /** @return requested independent GPU distance-field resolution per axis */
+    public int getGpuGridSize() {
+        return gpuGridSize;
+    }
+
+    /**
+     * Sets the number of distance cells per axis in each independent GPU
+     * near cascade. At the same pitch, 128 doubles the span and stores eight
+     * times as many cells. CPU and shared layouts stay at 64 and retain the
+     * request for later use. Applying a changed layout rebuilds the field.
+     *
+     * @param value 64 (default) or 128
+     * @throws IllegalArgumentException if the value is unsupported
+     */
+    public void setGpuGridSize(int value) {
+        if (value != 64 && value != 128) {
+            throw new IllegalArgumentException("sdfgi.gpuGridSize must be 64 or 128");
+        }
+        gpuGridSize = value;
+    }
+
+    int effectiveGpuGridSize() {
+        return gpuDistanceField && !useSharedVoxelization() ? gpuGridSize : 64;
+    }
+
     public int getProbeCascades() {
         return probeCascades;
     }
@@ -409,7 +476,24 @@ public final class SDFGISettings {
         return maxProbesPerFrame;
     }
 
-    /** Limits traced probes per frame. Default 256. Clearing invalid tiles costs no rays. */
+    /**
+     * Limits traced probes per frame. Default 256. When light parameters
+     * change, spare slots prioritize probes near visible surfaces for two
+     * sweeps, leaving at least a quarter for ordinary circulation unless
+     * missing moments need reconstruction. Clearing invalid tiles costs no rays.
+     * <pre>{@code
+     * // 第一步：在应用线程保存当前预算。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * // 第二步：转灯时若需要更快覆盖，可尝试增加探针数，减少单次射线数。
+     * SDFGISettings live = new SDFGISettings(saved);
+     * live.setMaxProbesPerFrame(512);
+     * live.setRaysPerProbe(32);
+     * gi.setSettings(live);
+     * // 第三步：在后续帧恢复原设置。
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param value maximum traced probes per frame, from 1 to 4096
+     */
     public void setMaxProbesPerFrame(int value) {
         if (value < 1 || value > 4096) {
             throw new IllegalArgumentException("sdfgi.maxProbesPerFrame must be in [1, 4096]");
@@ -455,7 +539,9 @@ public final class SDFGISettings {
      * on each visit and disables history. After a grid
      * scroll or field upload, a stationary camera caps this weight at 0.125
      * for the slowest cascade's update budget. Moving views keep the chosen
-     * value. New slots and changed lights still discard invalid history.
+     * value. New slots discard history. For a changed light, a stationary
+     * probe keeps at most 35 percent of the filtered result for its first
+     * visit. The next complete ray pair uses only the new light.
      */
     public void setHysteresis(float value) {
         if (!Float.isFinite(value) || value < 0f || value > 0.99f) {

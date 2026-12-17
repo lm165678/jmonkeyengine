@@ -4,6 +4,8 @@ import com.jme3.bounding.BoundingBox;
 import com.jme3.bounding.BoundingSphere;
 import com.jme3.bounding.BoundingVolume;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.queue.RenderQueue;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.SceneChangeListener;
 import com.jme3.scene.Spatial;
@@ -84,12 +86,19 @@ public final class SurfaceSceneIndex implements AutoCloseable {
     // A runtime surface producer can index resident meshes without requiring a bake.
     private Object source(Spatial spatial) {
         if (dataKey == null) {
-            return spatial instanceof com.jme3.scene.Geometry ? spatial : null;
+            return spatial instanceof Geometry && spatial.getQueueBucket() == RenderQueue.Bucket.Opaque
+                    ? spatial : null;
         }
         return spatial.getUserData(dataKey);
     }
 
     private void changed(Spatial spatial, SceneChangeListener.Change change) {
+        // A rotating sun updates the sky material every frame. It has no
+        // triangles in the opaque snapshot. Keep both bucket transitions.
+        if (dataKey == null && change == SceneChangeListener.Change.RENDERING
+                && spatial instanceof Geometry && !entries.containsKey(spatial) && source(spatial) == null) {
+            return;
+        }
         if ((change == SceneChangeListener.Change.ATTACHED || change == SceneChangeListener.Change.DETACHING)
                 && indexedChildren.containsKey(spatial.getParent())) {
             // Node emits both events after modifying its child list, while the old

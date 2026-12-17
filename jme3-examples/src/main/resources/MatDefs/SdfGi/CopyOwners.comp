@@ -1,0 +1,12 @@
+// Flatten the two integer owner slabs for the full-volume diagnostic.
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+layout(r32ui) uniform readonly uimage3D m_Owners;
+layout(std430) writeonly buffer m_SeedCopy {
+    uint seeds[];
+};
+
+void main() {
+    ivec3 cell = ivec3(gl_GlobalInvocationID);
+    int side = imageSize(m_Owners).x;
+    seeds[cell.x + side * (cell.y + side * cell.z)] = imageLoad(m_Owners, cell).r;
+}

@@ -34,24 +34,29 @@ float sdfGiContact(vec3 p, vec3 normal, vec3 dir) {
     }
     float visibility = 1.0;
     float t = 0.0;
+    float nearSide = float(textureSize(m_SdfGiDistance0, 0).x);
+    float farSide = float(textureSize(m_SdfGiDistance2, 0).x);
     for (int stepIndex = 0; stepIndex < 16; ++stepIndex) {
         vec3 q = p + dir * t;
         int level = 0;
         vec4 field = m_SdfGiShadowGrid[0];
         vec3 grid = (q - field.xyz) / field.w;
+        float side = nearSide;
         for (int i = 1; i < 3; i++) {
-            if (all(lessThanEqual(abs(grid - 31.5), vec3(30.0)))) {
+            if (all(lessThanEqual(abs(grid - (side - 1.0) * 0.5), vec3(side * 0.5 - 2.0)))) {
                 break;
             }
             field = m_SdfGiShadowGrid[i];
+            side = i == 2 ? farSide : nearSide;
             level = i;
             grid = (q - field.xyz) / field.w;
         }
         grid += normal * 0.85;
-        if (any(greaterThan(abs(grid - 31.5), vec3(31.5)))) {
+        float halfSpan = (side - 1.0) * 0.5;
+        if (any(greaterThan(abs(grid - halfSpan), vec3(halfSpan)))) {
             break;
         }
-        vec3 uv = (grid + m_SdfGiShadowWrap[level] + 0.5) / 64.0;
+        vec3 uv = (grid + m_SdfGiShadowWrap[level] + 0.5) / side;
         float d = level == 0 ? textureLod(m_SdfGiDistance0, uv, 0.0).r
                 : level == 1 ? textureLod(m_SdfGiDistance1, uv, 0.0).r
                 : textureLod(m_SdfGiDistance2, uv, 0.0).r;
@@ -70,6 +75,7 @@ float sdfGiContact(vec3 p, vec3 normal, vec3 dir) {
 #endif
 uniform sampler2D m_SdfGiMetadata;
 uniform vec4 m_SdfGiGrids[8];
+uniform vec3 m_SdfGiCascadeOffset;
 uniform vec3 m_SdfGiWraps[8];
 uniform int m_SdfGiCount;
 uniform float m_SdfGiIntensity;
@@ -175,15 +181,18 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         visibility *= coverage;
     }
     float confidence = weightSum / support;
-    // Even near a contact, a short open voxel path can still be reliable.
-    // Moment estimates need stronger support in their low-probability tail.
+    // At a solid boundary a single path can be the only nonzero corner.
+    // Fade diffuse toward the facing average over a wider interval. Keep
+    // sky occlusion separate so corners do not acquire a dark outline.
 #ifdef SDFGI_VOXEL_VISIBILITY
-    float blend = smoothstep(0.0, level == 0 ? 0.125 : 0.25, confidence);
+    float blend = smoothstep(0.0, 0.4, confidence);
+    float skyBlend = smoothstep(0.0, level == 0 ? 0.125 : 0.25, confidence);
 #else
     float blend = smoothstep(0.0, level == 0 ? 0.2 : 0.4, confidence);
+    float skyBlend = blend;
 #endif
     vec4 visible = sum / max(weightSum, 1e-6);
-    return mix(vec4(front.rgb / support, 0.0), visible, blend);
+    return vec4(mix(front.rgb / support, visible.rgb, blend), visible.a * skyBlend);
 }
 
 #ifdef DEFERRED_SDF_GI
@@ -204,10 +213,10 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
     for (int level = 0; level < m_SdfGiCount; ++level) {
         vec4 grid = m_SdfGiGrids[level];
         vec3 local = (position - grid.xyz) * grid.w + normal * m_SdfGiBias;
-        // The origin moves in whole cells. Blend with the continuous eye
+        // The origin moves in whole cells. Blend with the continuous center
         // position inside the intersection of successive 16-probe grids.
         // For origin=floor(eye)-8 that common interval is [-8, 6].
-        vec3 margin = 7.0 - abs(position * grid.w + normal * m_SdfGiBias + 1.0);
+        vec3 margin = 7.0 - abs((position - m_SdfGiCascadeOffset) * grid.w + normal * m_SdfGiBias + 1.0);
         margin = min(margin, min(local, 15.0 - local));
         float edge = min(min(margin.x, margin.y), margin.z);
         if (edge <= 0.0) {
