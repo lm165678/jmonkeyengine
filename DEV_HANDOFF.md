@@ -1,3 +1,36 @@
+## 2026-12-17 TestScene5 Vulkan memory pressure diagnosis
+
+The independent Java 25 benchmark used the existing SDK engine jars reporting
+`6fb7f1b` with SDK checkout `113a40f79940`. No SDK build, launch or asset
+edits. This entry describes an isolated experiment under
+`build/scene5-diagnosis-1217` and does not imply a shipped fix.
+
+- TestGame's saved TestScene5 overrides the project SDFGI setting. At runtime
+  SDFGI was disabled, zero probes were scheduled and no GiProbeVolume was
+  present. The RTX 5080 reported a 214 MiB host-visible local heap with about
+  2–5 MiB budget during spot checks, despite ample ordinary device-local VRAM.
+  Logged allocations failed with VK_ERROR_OUT_OF_DEVICE_MEMORY on heap 2.
+  The current fallback put 50.57 MiB of vertex and 23.68 MiB of index
+  allocations on host heap 1. No particular background app was identified as
+  the owner. These samples do not establish an SDK leak.
+- The experiment tried ordinary device-local storage before system memory
+  when mapped local storage failed for mesh buffers of at least 16 KiB
+  outside a render pass. It uploaded via one-shot transfer buffers. Reusing
+  the small update cache for the initial bulk uploads crowded out hot size
+  classes and increased allocation churn. Keep the two lifetimes separate.
+- Vulkan Auto, GPU Scene, 1600x900 windowed, VSync off, saved post effects
+  and shadows retained. Camera (-3.91369,1.57924,5.17876), direction +X
+  toward the forest, 620 warmup and 720 measured frames. Both runs logged
+  allocations. With GPU timing disabled, throughput went from 64.2 to
+  310.8 FPS. CPU submit wall median
+  14.78 to 2.47 ms includes backpressure. Platform gap 0.59 to 0.56 ms
+  includes presentation and other loop work. Separate GPU timing runs
+  measured 18.76 to 1.31 ms medians. These intervals overlap. Final RGBA
+  captures matched byte for byte in both pairs. At the saved Start direction
+  (0.77719,0,-0.62926) separate runs of different lengths measured 72.9 and
+  356.7 FPS, also identical final captures. The earlier 400+ FPS report has
+  no matched baseline here. See local summary.csv and the benchmark logs.
+
 ## 2026-12-17 SDFGI GPU mesh tracing, moving cameras and relighting
 
 Local implementation pair: engine `dev_feature_opt_sdfgi` at `2bd4ae88fdc8`
