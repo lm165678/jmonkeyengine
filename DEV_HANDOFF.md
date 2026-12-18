@@ -1,8 +1,8 @@
 ## 2026-12-19 SDFGI visibility, transport and eight-cell spacing
 
-Pair the engine implementation containing this entry on dev_feature_opt_sdfgi
-with the matching SDK master change for "8 cells per probe". Baselines
-754304e1b and 1c65d00f6b5b. Refresh engine classes and shader resources
+Pair engine 84335484d823 on dev_feature_opt_sdfgi with SDK 2c5b2014a57a
+on master. Baselines 754304e1b and 1c65d00f6b5b.
+Refresh engine classes and shader resources
 together. The user builds the SDK. No SDK build, packaging, launch, driver
 change or saved scene/project change.
 
