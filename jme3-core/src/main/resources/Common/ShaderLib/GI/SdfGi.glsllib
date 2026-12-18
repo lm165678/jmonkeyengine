@@ -83,6 +83,12 @@ uniform float m_SdfGiBias;
 uniform vec3 m_SdfGiLayout; // Y pitch, reciprocal pitch, visibility enabled
 uniform int m_SdfGiDebug;
 float sdfGiSkyWeight = 1.0;
+// A narrow opening covers only part of the reflection lobe. Fade the
+// low-support tail of hemispherical sky visibility for distant IBL only.
+// A fully visible sky, local reflections and emission retain their energy.
+float sdfGiSkySpecularVisibility() {
+    return sdfGiSkyWeight * smoothstep(0.0, 0.125, sdfGiSkyWeight);
+}
 #ifdef DEFERRED_SDF_GI
 uniform mat4 m_SdfGiInverse;
 uniform vec3 m_SdfGiSky[9];
@@ -90,7 +96,7 @@ uniform float m_SdfGiSkyIntensity;
 vec3 sdfGiOccludeSky(vec3 base, float code) {
     ivec3 bits = (ivec3(int(code)) >> ivec3(0, 3, 7)) & ivec3(7, 15, 7);
     vec3 ratio = vec3(bits) / vec3(7.0, 15.0, 7.0);
-    return base * (1.0 - ratio * (1.0 - sdfGiSkyWeight));
+    return base * (1.0 - ratio * (1.0 - sdfGiSkySpecularVisibility()));
 }
 #endif
 
@@ -109,11 +115,27 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
 #ifdef SDFGI_VOXEL_VISIBILITY
     vec3 dimensions = vec3(textureSize(m_SdfGiVoxels, 0));
     float side = dimensions.y - 2.0;
-    vec3 address = mod((gridPosition + m_SdfGiWraps[level]) * (side / 16.0), side)
-            + vec3(1.0, 1.0, 1.0 + dimensions.y * float(level));
+    vec3 address = (gridPosition + m_SdfGiWraps[level]) * (side / 16.0);
     vec3 scale = 1.0 / dimensions;
-    vec4 lo = textureLod(m_SdfGiVoxels, address * scale, 0.0);
-    vec4 hi = textureLod(m_SdfGiVoxels, (address + vec3(dimensions.y, 0.0, 0.0)) * scale, 0.0);
+    vec3 origin = vec3(1.0, 1.0, 1.0 + dimensions.y * float(level));
+    // A four-tap footprint in the surface plane softens the transitions
+    // between paths without averaging the two sides of a thin wall.
+    // Wrap each tap separately. A single texel of gutter only covers the
+    // hardware filtering footprint, not the offsets of the other taps.
+    vec3 plane = normal * vec3(1.0, m_SdfGiLayout.x, 1.0);
+    plane *= inversesqrt(max(dot(plane, plane), 1e-6));
+    vec4 lo = vec4(0.0);
+    vec4 hi = vec4(0.0);
+    for (int tap = 0; tap < 4; ++tap) {
+        vec2 signXY = 2.0 * vec2(tap & 1, tap >> 1) - 1.0;
+        vec3 d = vec3(signXY, signXY.x * signXY.y);
+        vec3 tangent = d - plane * dot(d, plane);
+        vec3 uv = (origin + mod(address + 0.75 * tangent, side)) * scale;
+        lo += textureLod(m_SdfGiVoxels, uv, 0.0);
+        hi += textureLod(m_SdfGiVoxels, uv + vec3(dimensions.y * scale.x, 0.0, 0.0), 0.0);
+    }
+    lo *= 0.25;
+    hi *= 0.25;
 #endif
     for (int corner = 0; corner < 8; ++corner) {
         ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & ivec3(1);
@@ -151,8 +173,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                 ? giVisibilityFromVariance(moments.xz, distanceToProbe)
                 : giVisibility(moments.xy, distanceToProbe, 0.0);
 #endif
-        probability = mix(1.0, probability, m_SdfGiLayout.z);
-        visibility += trilinear * probability;
+        visibility += trilinear * mix(1.0, probability, m_SdfGiLayout.z);
         // Classify the relocated probe against the real surface plane. The
         // bias moves the interpolation and visibility lookup, not this plane.
         // Fade to zero at the horizon, even within half a cell where
@@ -173,9 +194,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         sum += irradiance * weight;
         weightSum += weight;
     }
-    // A coarse cell can hide all eight corners. Fade to same-side diffuse
-    // with zero slope at zero visibility. The floor prevents a
-    // nearly coplanar probe from dominating when all other probes are behind.
+    // Bound normalization when the only facing probe is nearly coplanar.
     float support = max(front.a, 0.025);
     // Resident corners behind the surface cannot cover a fresh slot.
     // Let the next cascade take over as the last facing corner vanishes.
@@ -185,18 +204,23 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         visibility *= coverage;
     }
     float confidence = weightSum / support;
-    // At a solid boundary a single path can be the only nonzero corner.
-    // Fade diffuse toward the facing average over a wider interval. Keep
-    // sky occlusion separate so corners do not acquire a dark outline.
 #ifdef SDFGI_VOXEL_VISIBILITY
-    float blend = smoothstep(0.0, 0.4, confidence);
-    float skyBlend = smoothstep(0.0, level == 0 ? 0.125 : 0.25, confidence);
+    // Recover same-side diffuse only when visible support is scarce.
+    // The fourth power strongly rejects light from across a divider when
+    // several probes are still visible. Factor out confidence analytically
+    // to avoid normalizing tiny weights. Never recover occluded sky.
+    float missing = 1.0 - confidence;
+    float missing2 = missing * missing;
+    vec4 filtered = (vec4(front.rgb * (missing2 * missing2), 0.0)
+            + sum * ((1.0 + missing) * (1.0 + missing2))) / support;
+    // Turning off bounce weighting must not expose indoor surfaces to the sky.
+    filtered.rgb = mix(front.rgb / support, filtered.rgb, m_SdfGiLayout.z);
+    return filtered;
 #else
     float blend = smoothstep(0.0, level == 0 ? 0.2 : 0.4, confidence);
-    float skyBlend = blend;
-#endif
     vec4 visible = sum / max(weightSum, 1e-6);
-    return vec4(mix(front.rgb / support, visible.rgb, blend), visible.a * skyBlend);
+    return vec4(mix(front.rgb / support, visible.rgb, blend * m_SdfGiLayout.z), visible.a * blend);
+#endif
 }
 
 #ifdef DEFERRED_SDF_GI
@@ -284,7 +308,7 @@ vec3 sdfGiForward(vec3 position, vec3 normal, vec3 response, bool firstPass) {
     #endif
     vec3 incident = sdfGiIncident(position, normal, useSky);
     #ifdef ENVIRONMENT_LIGHTING
-        sdfGiSkyReflection = sdfGiSkyWeight;
+        sdfGiSkyReflection = sdfGiSkySpecularVisibility();
     #endif
     return m_SdfGiDebug > 1 ? incident : incident * response;
 }

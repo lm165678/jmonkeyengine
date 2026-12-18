@@ -1,3 +1,57 @@
+## 2026-12-19 SDFGI visibility, transport and eight-cell spacing
+
+Pair the engine implementation containing this entry on dev_feature_opt_sdfgi
+with the matching SDK master change for "8 cells per probe". Baselines
+754304e1b and 1c65d00f6b5b. Refresh engine classes and shader resources
+together. The user builds the SDK. No SDK build, packaging, launch, driver
+change or saved scene/project change.
+
+- The visibility wave can start in air on an exposed side of a covered
+  probe vertex. Half propagation counts occupied fine cells and closes
+  at four of eight. Four tangent-plane taps per slab wrap independently.
+  Smoothly recover facing diffuse at low support without adding sky.
+  Turning off bounce weighting now retains sky occlusion. Fade the
+  low-visibility sky specular tail. This is still hemispheric.
+- Mesh tracing skips distant seed-plane extensions and adjusts a small
+  overshoot back to the hit plane. Explicit 2-4 hit modes average two
+  complementary continuations on level zero in one update. An earlier
+  interleaved experiment failed static convergence and was discarded.
+  Automatic mode keeps one short continuation. No brightness floor.
+- Optional sdfgi.linkProbeSpacing stores the independent manual value.
+  Effective spacing is eight finest cells (0 uses 0.125). Shared
+  voxelization pauses until unlinked. See docs/SDFGI.md for switching,
+  scene overrides and the TestSdfGi verification command.
+- Targeted javac --release 11 for engine changes, example compilation,
+  52 JUnit tests and two isolated headless SDK field tests passed.
+  TestSdfGi --verify on Vulkan and GL passed with 128 grids and both
+  half-grid options (independent GPU mesh + CPU cards far). Vulkan
+  also passed 64, moments, explicit 4, linked 4 and the roof test.
+  TestSdfGiClipmap passed 42 frames per API. Four-hit sky under roof /
+  open / disabled 13.6777 / 31.2055 / 0, with weighting off
+  13.6903 / 31.2482 / 0. Thin-wall dark/bright red 2.7049/233.6935
+  automatic and 5.9528/255 four-hit, within the existing 3% limit.
+  Some leakage remains, above the previous automatic result.
+- Local EdgeLab captures in build/sdfgi-scroll/SDFGI-occlusion.html
+  are ignored diagnostics. Forward TestSDFGI, spacing 2, pitch 0.25,
+  camera (-2.1761,5.6946,-0.6321), 1000x464. Maximum horizontal linear
+  RGB step in wall [526,589)x[255,333) 0.0190 to 0.0103, box
+  [432,463)x[240,330) 0.0208 to 0.0068. TiledDeferredGPU TestSDFGI2,
+  spacing 4, pitch 0.5, 1060x442, bounce gain 3, sky 0.5. Walkway
+  [650,685)x[250,314) luminance x1e6 for 1/2/4 hits 116.84/140.12/141.04.
+  Shadow floor [475,538)x[234,358) blue x1e3 at sky off/0.25/0.5
+  0.723/2.369/4.014. Without sun and sky return at hits, after 340 frames,
+  sky ratio at (500,280) 7x7 vs GI off 5.46% to 7.20%, mesh reference
+  about 10%. Narrow sky openings remain underestimated. Both old/new
+  captures report 112 candidate overflows at spacing 4. Recheck far
+  card density and openings before changing energy or spacing globally.
+- TestSdfGi --bench --vulkan --gpu moving TestSDFGI2, 1600x900 offscreen,
+  450 warmup and 650 samples per stage, 256 probes x 64 rays. Mean of
+  GI-on stage medians in ms vs baseline shaders. Automatic spacing 1
+  pitch 0.25 ABBA GPU 1.569 to 1.584, submission 1.372 to 1.381.
+  Four-hit spacing 4 pitch 0.5 AB GPU 1.597 to 1.748, submission 1.356
+  to 1.398. Mean GPU P99 2.747 to 2.716 and 2.297 to 2.495 respectively.
+  No P0 Windows presentation measurement or SDK FPS claim.
+
 ## 2026-12-18 SDFGI sky visibility and diffuse transport
 
 Pair engine c35465c7048d on dev_feature_opt_sdfgi with SDK 1c65d00f6b5b

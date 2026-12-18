@@ -24,6 +24,36 @@ public class SdfGiWorldSettingsTest {
     @Rule
     public final TemporaryFolder project = new TemporaryFolder();
 
+    @Test
+    public void linkPreservesManualSpacingAcrossOverridesAndRestoration() {
+        SDFGISettings defaults = SDFGISettings.fromProperties(new Properties());
+        assertFalse(defaults.isLinkProbeSpacing());
+        defaults.setBaseProbeSpacing(3f);
+        defaults.setGpuDistanceField(true);
+        defaults.setVoxelOcclusion(true);
+        defaults.setSharedVoxelization(true);
+        assertTrue(defaults.useSharedVoxelization());
+        Properties local = new Properties();
+        local.setProperty("sdfgi.linkProbeSpacing", "true");
+        SDFGISettings options = defaults.withOverrides(local);
+        assertEquals(1f, options.getBaseProbeSpacing(), 0f);
+        assertFalse(options.useSharedVoxelization());
+        options.setMinCellSize(0.5f);
+        assertEquals(4f, options.getBaseProbeSpacing(), 0f);
+        assertEquals(32f, options.getCascade0Distance(), 0f);
+        assertEquals(256f, options.getMaxDistance(), 0f);
+        assertThrows(IllegalStateException.class, () -> options.setMaxDistance(128f));
+        Properties stored = new Properties();
+        new SDFGISettings(options).writeTo(stored);
+        SDFGISettings restored = SDFGISettings.fromProperties(stored);
+        assertEquals(4f, restored.getBaseProbeSpacing(), 0f);
+        assertEquals(3f, restored.getManualProbeSpacing(), 0f);
+        restored.setLinkProbeSpacing(false);
+        assertTrue(restored.useSharedVoxelization());
+        assertEquals(3f, restored.getBaseProbeSpacing(), 0f);
+        assertEquals(0.5f, restored.getMinCellSize(), 0f);
+    }
+
     private static final class Game extends SimpleApplication {
         Game(String directory) {
             super(new AppState[0]);

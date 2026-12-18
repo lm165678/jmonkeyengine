@@ -42,9 +42,11 @@ import java.util.logging.Logger;
  * over one million triangles revert to CPU/card tracing and moment visibility.
  * Lightmaps and existing dynamic baked probe bindings take precedence.
  * Up to eight punctual or directional lights and the first enabled diffuse
- * sky illuminate hits. The sky's uncovered reflection also follows the
- * probe hemisphere visibility. Visibility, contact
- * bias and six-card coverage are approximate. Each probe cascade needs
+ * sky illuminate hits. Distant sky reflections use the probe hemisphere
+ * visibility with a smooth fade at small openings. This estimate does not
+ * trace the mirror direction. Turning off bounce occlusion leaves sky
+ * masking active. Visibility, contact bias and six-card coverage are
+ * approximate. Each probe cascade needs
  * another 3.44 MiB of update history. The receiver reads the prefiltered
  * irradiance atlas. See jme3test.sdf.TestSdfGi.
  *

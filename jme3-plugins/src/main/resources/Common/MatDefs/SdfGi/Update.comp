@@ -99,13 +99,13 @@ float traceRange() {
     return max(0.375 * outerCells * m_SdfGrid2.w, length(m_ShadowMax - m_ShadowMin));
 }
 
-vec3 diffuseDirection(vec3 normal, int ray, float rotation) {
+vec3 diffuseDirection(vec3 normal, int ray, float rotation, int path) {
     float seed = fract(float(ray) * 0.75487766 + rotation * 0.56984029);
     float sz = 2.0 * seed - 1.0;
     float radiusSky = sqrt(max(0.0, 1.0 - sz * sz));
     float azimuth = float(ray) * 1.32471796 + rotation;
     vec3 sampleDir = vec3(radiusSky * cos(azimuth), sz, radiusSky * sin(azimuth));
-    vec3 dir = normal + sampleDir;
+    vec3 dir = path == 0 ? normal + sampleDir : normal - sampleDir;
     return dot(dir, dir) > 1e-8 ? normalize(dir) : normal;
 }
 
@@ -131,7 +131,7 @@ vec3 outgoingRadiance(SdfGiHit hit, vec3 point, int ray, float rotation, bool ph
     if (jobs[24].w > 0.0) {
         // A diffuse sky also illuminates the first hit. Sample its open
         // hemisphere separately from the receiver's direct sky (atlas alpha).
-        vec3 dir = diffuseDirection(hit.normal, ray, rotation);
+        vec3 dir = diffuseDirection(hit.normal, ray, rotation, 0);
         float visibility = sdfGiShadow(start, dir, traceRange(), m_MaxSteps);
         environment = skyDiffuse(hit.normal) * visibility;
     }
@@ -299,25 +299,33 @@ void main() {
             // Explicit bounce counts use the full budget. Keep the first hit
             // intact for distance moments and the sky visibility estimator.
             bool automatic = m_BounceCount == 0;
-            SdfGiHit surface = hit;
-            vec3 throughput = vec3(1.0);
+            // Use complementary cosine-weighted paths near the camera.
+            // Both are evaluated in the same visit, so an irregular update
+            // schedule cannot alternate between two different light fields.
+            int paths = !automatic && slot < 4096 ? 2 : 1;
             int hits = automatic ? 2 : m_BounceCount;
-            for (int bounce = 1; bounce < hits; ++bounce) {
-                throughput *= surface.diffuse * m_BounceFeedback;
-                if (max(max(throughput.r, throughput.g), throughput.b) < 0.001) {
-                    break;
+            int steps = automatic ? min(m_MaxSteps, 16) : m_MaxSteps;
+            for (int path = 0; path < paths; ++path) {
+                SdfGiHit surface = hit;
+                vec3 throughput = vec3(1.0);
+                vec3 startPoint = point;
+                for (int bounce = 1; bounce < hits; ++bounce) {
+                    throughput *= surface.diffuse * m_BounceFeedback;
+                    if (max(max(throughput.r, throughput.g), throughput.b) < 0.001) {
+                        break;
+                    }
+                    vec3 next = diffuseDirection(surface.normal, index,
+                            rotation + float(bounce) * 2.39996323, path);
+                    startPoint += surface.normal * max(0.5 * m_SdfGrid0.w, rayBias);
+                    surface = sdfGiTrace(startPoint, next, limit, steps, phong);
+                    if (surface.status != SDFGI_HIT || dot(surface.normal, next) >= 0.0) {
+                        break;
+                    }
+                    startPoint += next * surface.distance;
+                    int sampleIndex = (index * 37 + bounce * 13 + path * 19) % (stride * m_Rays);
+                    vec3 outgoing = outgoingRadiance(surface, startPoint, sampleIndex, rotation, phong);
+                    flux += throughput * outgoing / float(paths);
                 }
-                // Decorrelate the continuation from the first sky sample.
-                vec3 next = diffuseDirection(surface.normal, index, rotation + float(bounce) * 2.39996323);
-                point += surface.normal * max(0.5 * m_SdfGrid0.w, rayBias);
-                int steps = automatic ? min(m_MaxSteps, 16) : m_MaxSteps;
-                surface = sdfGiTrace(point, next, limit, steps, phong);
-                if (surface.status != SDFGI_HIT || dot(surface.normal, next) >= 0.0) {
-                    break;
-                }
-                point += next * surface.distance;
-                int sampleIndex = (index * 37 + bounce * 13) % (stride * m_Rays);
-                flux += throughput * outgoingRadiance(surface, point, sampleIndex, rotation, phong);
             }
 #endif
         }

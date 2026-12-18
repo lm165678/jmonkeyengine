@@ -141,6 +141,8 @@ import javax.imageio.ImageIO;
  * live.setBounceCount(2); // 额外追踪一次漫反射，设回 0 使用低成本估计
  * live.setBounceFeedback(0.33f);
  * live.setMinCellSize(0.125f);
+ * // 可选：每 8 个水平体素放置一个探针。设置 false 并重新应用可恢复手动间距。
+ * live.setLinkProbeSpacing(true);
  * live.setSurfaceCards(false);
  * state.setSettings(live);
  * state.setDebugMode(10);
@@ -490,6 +492,7 @@ public final class TestSdfGi extends SimpleApplication {
         SDFGISettings settings = new SDFGISettings();
         settings.setEnabled(!verify && !bench);
         settings.setBaseProbeSpacing(Float.parseFloat(System.getProperty("sdfgi.spacing", "1.0")));
+        settings.setLinkProbeSpacing(Boolean.getBoolean("sdfgi.linkProbeSpacing"));
         settings.setGpuGridSize(Integer.getInteger("sdfgi.gpuGridSize", 64));
         settings.setHalfJumpFlood(Boolean.getBoolean("sdfgi.halfJumpFlood"));
         settings.setVisibilityGridSize(Integer.getInteger("sdfgi.visibilityGridSize", 64));

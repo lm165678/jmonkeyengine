@@ -80,6 +80,7 @@ public final class SDFGISettings {
     private float gpuTargetMs;
     private String worldIndex = "";
     private int streamMiB = 128;
+    private boolean linkProbeSpacing;
     private float baseProbeSpacing = 1f;
     private float minCellSize;
     private int gpuGridSize = 64;
@@ -119,6 +120,7 @@ public final class SDFGISettings {
         gpuTargetMs = source.gpuTargetMs;
         worldIndex = source.worldIndex;
         streamMiB = source.streamMiB;
+        linkProbeSpacing = source.linkProbeSpacing;
         baseProbeSpacing = source.baseProbeSpacing;
         minCellSize = source.minCellSize;
         gpuGridSize = source.gpuGridSize;
@@ -213,6 +215,7 @@ public final class SDFGISettings {
         settings.setHalfResolution(Boolean.parseBoolean(half));
         settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion"));
         settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
+        settings.setLinkProbeSpacing(readSwitch(project, "sdfgi.linkProbeSpacing"));
         settings.setFarField(readSwitch(project, "sdfgi.farField", true));
         settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", true));
         settings.setGpuDistanceField(readSwitch(project, "sdfgi.gpuDistanceField"));
@@ -290,6 +293,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.gpuTargetMs", String.valueOf(gpuTargetMs));
         project.setProperty("sdfgi.worldIndex", worldIndex);
         project.setProperty("sdfgi.streamMiB", String.valueOf(streamMiB));
+        project.setProperty("sdfgi.linkProbeSpacing", String.valueOf(linkProbeSpacing));
         project.setProperty("sdfgi.baseProbeSpacing", String.valueOf(baseProbeSpacing));
         project.setProperty("sdfgi.minCellSize", String.valueOf(minCellSize));
         project.setProperty("sdfgi.gpuGridSize", String.valueOf(gpuGridSize));
@@ -359,7 +363,8 @@ public final class SDFGISettings {
     }
 
     boolean useSharedVoxelization() {
-        return sharedVoxelization && gpuDistanceField && voxelOcclusion && visibilityGridSize == 64 && yScale == 1f;
+        return !linkProbeSpacing && sharedVoxelization && gpuDistanceField && voxelOcclusion
+                && visibilityGridSize == 64 && yScale == 1f;
     }
 
     /** @return the requested gpuDistanceField switch, false by default */
@@ -481,11 +486,45 @@ public final class SDFGISettings {
         halfResolution = value;
     }
 
+    /** @return effective horizontal probe spacing in world units */
     public float getBaseProbeSpacing() {
+        return linkProbeSpacing ? 8f * effectiveMinCellSize() : baseProbeSpacing;
+    }
+
+    /** @return saved manual spacing, including while the eight-cell rule is active */
+    public float getManualProbeSpacing() {
         return baseProbeSpacing;
     }
 
-    /** Sets the world units between probes in the finest cascade. Default 1. */
+    /** @return whether spacing follows the finest cell size (default false) */
+    public boolean isLinkProbeSpacing() {
+        return linkProbeSpacing;
+    }
+
+    /**
+     * Links horizontal probe spacing to eight distance cells. With automatic
+     * cell size, use 0.125 world units to keep the default spacing of one.
+     * The shared grid has a different fixed ratio, so linking suspends sharing.
+     * Disabling the link restores the saved spacing and sharing request.
+     * Apply a changed snapshot on the application thread.
+     * <pre>{@code
+     * // 第一步：保留手动间距，选择最细体素边长。
+     * SDFGISettings options = state.getEffectiveSettings();
+     * options.setMinCellSize(0.25f);
+     * // 第二步：启用联动，间距自动变为 2。
+     * options.setLinkProbeSpacing(true);
+     * state.setSettings(options);
+     * // 第三步：取消联动并重新应用，恢复手动间距。
+     * options.setLinkProbeSpacing(false);
+     * state.setSettings(options);
+     * }</pre>
+     * @param value true to use eight cells per horizontal interval
+     */
+    public void setLinkProbeSpacing(boolean value) {
+        linkProbeSpacing = value;
+    }
+
+    /** Sets the saved manual spacing (default 1). Dormant while linked. */
     public void setBaseProbeSpacing(float value) {
         if (!Float.isFinite(value) || value < 0.125f || value > 128f) {
             throw new IllegalArgumentException("sdfgi.baseProbeSpacing must be in [0.125, 128]");
@@ -504,7 +543,8 @@ public final class SDFGISettings {
      * on CPU, four to eight cells per probe interval on GPU). Shared
      * voxelization retains this request but uses its fixed ratio.
      * Smaller cells reduce coverage for a fixed grid. Probe spacing,
-     * visibility resolution and the probe-relative normal bias remain separate.
+     * visibility resolution and the probe-relative normal bias remain separate
+     * unless {@link #setLinkProbeSpacing(boolean)} links the horizontal spacing.
      * Apply the snapshot on the application thread as shown above.
      *
      * @param value zero (default) or a finite value in [0.015625, 64]
@@ -518,6 +558,9 @@ public final class SDFGISettings {
     }
 
     float effectiveMinCellSize() {
+        if (linkProbeSpacing && minCellSize == 0f) {
+            return 0.125f;
+        }
         return useSharedVoxelization() ? 0f : minCellSize;
     }
 
@@ -618,8 +661,11 @@ public final class SDFGISettings {
     }
 
     /**
-     * Apply visibility weights to GI. Voxel visibility selects voxels or distance moments.
-     * @param value requested use occlusion
+     * Weight diffuse return by visibility from voxels or distance moments.
+     * Disable for comparisons without cross-wall rejection. Facing weights,
+     * geometric ray hits and sky occlusion still apply. Re-enable to restore
+     * the default. Apply the snapshot on the application thread.
+     * @param value whether to weight the diffuse return by visibility
      */
     public void setUseOcclusion(boolean value) {
         useOcclusion = value;
@@ -648,7 +694,9 @@ public final class SDFGISettings {
     /**
      * The default 0 estimates a second diffuse hit with at most 16 steps.
      * Values 1–4 allow that many hits with the full configured step budget
-     * per segment. Zero feedback skips every continuation.
+     * per segment. With 2-4 hits, the finest cascade averages two complementary
+     * paths in the same probe update. Other levels and automatic mode use
+     * one path. Zero feedback skips every continuation.
      * @param value requested bounces
      */
     public void setBounceCount(int value) {
@@ -740,7 +788,7 @@ public final class SDFGISettings {
 
     /** @return nominal horizontal radius of the first probe cascade */
     public float getCascade0Distance() {
-        return 8f * baseProbeSpacing;
+        return 8f * getBaseProbeSpacing();
     }
 
     /** @return nominal full horizontal width of the final probe cascade */
@@ -748,8 +796,14 @@ public final class SDFGISettings {
         return Math.scalb(getCascade0Distance(), probeCascades);
     }
 
-    /** Sets first probe radius and matches the first distance field to it. */
+    /**
+     * Sets first probe radius and matches the first distance field to it.
+     * @throws IllegalStateException when probe spacing is linked
+     */
     public void setCascade0Distance(float radius) {
+        if (linkProbeSpacing) {
+            throw new IllegalStateException("Set minCellSize or unlink probe spacing before setting distance");
+        }
         float pitch = 2f * radius / effectiveGpuGridSize();
         if (pitch < 0.015625f || pitch > 64f) {
             throw new IllegalArgumentException("Distance outside cell size limits");
@@ -758,7 +812,10 @@ public final class SDFGISettings {
         setMinCellSize(pitch);
     }
 
-    /** Sets nominal outer width using the current cascade count and grid size. */
+    /**
+     * Sets nominal outer width using the current cascade count and grid size.
+     * @throws IllegalStateException when probe spacing is linked
+     */
     public void setMaxDistance(float width) {
         setCascade0Distance(Math.scalb(width, -probeCascades));
     }

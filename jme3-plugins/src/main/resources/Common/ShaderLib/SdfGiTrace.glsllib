@@ -300,6 +300,14 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
 #ifdef MESH_SURFACE
     if (cell <= m_SdfGrid1.w) {
         sdfGiMeshOwner(p, direction, cell, 0.78, hit, planeOffset, phong);
+        // The nearest seed carries a plane even beyond the triangle edge.
+        // If its plane is much closer than the surface, keep marching to
+        // the next owner. Keep the conservative near band for thin sheets.
+        if (hit.status == SDFGI_HIT && coarse > 0.55 * cell
+                && coarse - abs(planeOffset) > 0.35 * cell) {
+            hit.status = SDFGI_UNKNOWN;
+            return 0.5 * cell;
+        }
     }
 #endif
 #ifdef SDFGI_HAS_CARDS
@@ -387,8 +395,11 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
             hit.status = SDFGI_UNKNOWN;
             return 0.7 * cell;
         }
-        if (facing < -0.001 && planeOffset < 0.0) {
-            hit.distance += min(planeOffset / facing, cell);
+        if (facing < -0.001) {
+            // The unsigned march can land on either side of a triangle.
+            // Start the next shadow or bounce at the plane even for a
+            // small overshoot. Never rewind beyond this segment's origin.
+            hit.distance += clamp(planeOffset / facing, -min(hit.distance, cell), cell);
         }
     }
     if (hit.status != SDFGI_HIT && (blocked || (!refined && coarse <= 0.55 * cell))) {
