@@ -1,3 +1,71 @@
+## 2026-12-19 SDFGI receiver fixes and optional cached bounces
+
+Pair engine dev_feature_opt_sdfgi 41765e452b3f with SDK master
+b0410498a97e. Refresh engine classes and resources together. No SDK build,
+install, export, launch, TestGame edits or VulkanDrv edits. User builds SDK.
+
+- Default sdfgi.cachedBounces=false keeps traced continuations. Project
+  Render and scene WorldSetting can opt in. Count 0 uses two hits in this
+  mode, 2-4 set a finite limit. One hit or zero feedback bypasses it.
+  Each updated hit samples the preceding diffuse order from a read-only
+  snapshot of world-keyed per-cascade L1 records, with facing and midpoint
+  SDF checks. The update stages a compact batch. After a storage barrier,
+  PublishBounces commits traced slots and invalidates cleared slots. No
+  full-volume duplicate. With 3 levels and 256 probes, history + batch
+  cost 1.5 MiB + 32 KiB at 2 hits or 3.75 MiB + 80 KiB at 4. Changing
+  active layout resets the probe history while keeping the scene and SDF.
+  Lighting edits invalidate the cache. Continuous edits may prevent later
+  orders from converging. Verification waits for propagation before the
+  same live stability assertions. The interactive frame budget is unchanged.
+- The receiver adjusts concentrated grazing sky openings using the
+  probe-to-surface displacement and an estimated one-spacing depth.
+  Broad sky and specular directions retain the previous estimates. Both
+  bounce modes use this fix. On the paired windows described below,
+  direct sky B x1e4 changed from 57.41 / 18.59 to 54.57 / 53.15.
+  Mean white sky visibility changed from 8.20 / 3.28 percent to
+  7.73 / 6.35 percent (mesh 7.75 / 8.07). Grid dependence remains.
+- Sparse facing paths now use a limited tangential reconstruction.
+  With voxel occlusion, low visible support also fades otherwise
+  unverified diffuse energy to prevent amplifying blocked probes.
+  TestSDFGI2 Forward VK 1060x442, grid 128, spacing 4, cell 0.5,
+  256x64, FollowSky 0.5, two traced hits. Linear luma x1e6 over y
+  [120,180) and x [680,698) on the arch at (9.9764,5.6295,.7728)
+  rose from 0.10 to 12.37. At (8.6999,2.2611,1.2881), x [640,658)
+  fell from 32.93 to 3.04. At pixel (640,150) the mesh reference
+  found zero sky escapes and one sunlit hit in 2048 cosine samples.
+  That corner remained bright with the sky off and a single hit
+  before the attenuation fix. These are approximate diagnostics,
+  not a path-traced match. Local captures in the ignored
+  build/sdfgi-scroll/SDFGI-fixes.html have identical gains within pairs.
+- Isolated javac, 63 JUnit tests, both isolated Swing panels in en/zh,
+  VK traced 4, cached 2/4 and GL cached 2 smoke passed. Cached VK red
+  response 54.465 / 62.914 with zero residual and restore error.
+  Thin partition traced/cached dark 6.2008 / 5.4727 vs 255. Roof
+  vertical 0 and oblique 39.9164. Sponza off/on/off raw frames 310
+  and 1242 match byte for byte and no cache resources remain. Against
+  57f212431e7f's producer with identical receiver, off gives identical
+  history and linear RGB. Run gradlew :jme3-examples:sdfGiVulkanSmoke
+  -Psdfgi.cachedBounces=true -Psdfgi.bounceCount=4 to exercise the example.
+- TestSdfGi moving VK 1600x900, 450 warmup, 650 samples, 2 hits,
+  256x64, GPU median ms (two stages) baseline .4565/.4585, traced
+  .5211/.5346, cached .4855/.4844. CPU submit .4522/.2425,
+  .4169/.2657, .4185/.2448. No presentation/SDK FPS measurement.
+  Keep the roadmap P0 Windows presentation baseline separate.
+
+Motion investigation only, per user. The clip stops around 6.55 s and the
+lion wall keeps changing. A 96-frame approximate approach from
+(10.1149,1.9627,-.4717) to (-5.7786,1.5003,-.7244) then a 226-frame
+hold with 30x display gain changed any RGB channel by >2/255 on
+40.17%, 11.60%, 15.53%, 0% of pixels for (spacing, cell)
+(1,.125), (1,.5), (4,.125), (4,.5) respectively. The 16^3 count
+per level stays fixed. Check fitProbeCenter, SDF snaps, entering jobs
+and the abrupt change to .125 history when stationary. Local Godot
+4.1-stable tag 970459615f6b in H:/Sources/godot corroborates the scroll
+copy, parent initialization and history accumulation in godot-master
+(4.1 dev). Candidate work only: seed new slots from supported parent
+samples, fade by readiness, prioritize visible strips and smooth the
+motion-to-rest history policy without raising the ray budget.
+
 ## 2026-12-19 SDFGI courtyard sky asymmetry investigation
 
 Same engine 6e0ee99a5353 and SDK 2c5b2014a57a as below. Diagnostic
