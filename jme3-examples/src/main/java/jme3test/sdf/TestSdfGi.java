@@ -134,6 +134,10 @@ import javax.imageio.ImageIO;
  * // 可选：运行时选择近景 GPU 距离场、远景 CPU 异步合并和体素可见性。
  * SDFGISettings original = state.getEffectiveSettings();
  * SDFGISettings live = new SDFGISettings(original);
+ * // 第三步：用默认预算优先更新视野内的新探针，前两次更新可借用粗级照明过渡。
+ * live.setUpdateFrames(0);
+ * live.setConvergenceFrames(0);
+ * live.setHysteresis(0.9f); // 设为 0 关闭历史和粗级过渡，恢复 0.9 使用默认平滑。
  * live.setGpuDistanceField(true);
  * live.setSurfaceCards(true);
  * live.setFarField(true);

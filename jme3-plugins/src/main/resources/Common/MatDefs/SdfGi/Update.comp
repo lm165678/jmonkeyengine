@@ -2,7 +2,7 @@
 #import "Common/ShaderLib/GI/ProbeMath.glsllib"
 
 // One workgroup owns an entire tile, including the mirrored octahedral gutter.
-// No other group samples or writes this tile until the texture fetch barrier.
+// Cross-level reads use only untouched parent records, never another writer.
 layout(local_size_x = 64) in;
 layout(rgba16f) uniform image2D m_ProbeIrradiance;
 #ifndef VOXEL_IRRADIANCE
@@ -210,6 +210,37 @@ ivec2 mirrorOct(ivec2 p) {
     return p;
 }
 
+// Scrolling jobs may borrow the parent's filtered SH for display. The
+// scheduler excludes all parents written or cleared in this dispatch.
+// Do not feed a coarse estimate into the raw ray pair or bounce cache.
+shared vec4 parentSH[9];
+shared float parentWeight;
+
+vec4 coarseCoefficient(int flags, int band) {
+    ivec3 shifts = ivec3(0, 1, 2);
+    ivec3 child = (ivec3(flags) >> (shifts * 4)) & ivec3(15);
+    ivec3 upper = (ivec3(flags >> 19) >> shifts) & ivec3(1);
+    ivec3 base = (child >> 1) + 8 * upper;
+    int level = ((flags >> 12) & 3) + 1;
+    // Even coordinates coincide. Odd coordinates lie exactly halfway
+    // between two parents, so the nonzero trilinear weights are equal.
+    ivec3 odd = child & ivec3(1);
+    vec4 value = vec4(0.0);
+    for (int x = 0; x <= odd.x; ++x) {
+        for (int y = 0; y <= odd.y; ++y) {
+            for (int z = 0; z <= odd.z; ++z) {
+                ivec3 p = (base + ivec3(x, y, z)) & ivec3(15);
+                int record = (level * 4096 + p.x + 16 * p.y + 256 * p.z) * 55;
+                if (probeHistory[record].w != float(m_LightVersion + 1)) {
+                    return vec4(0.0, 0.0, 0.0, -1.0);
+                }
+                value += probeHistory[record + 10 + band];
+            }
+        }
+    }
+    return value / float(1 << (odd.x + odd.y + odd.z));
+}
+
 void main() {
     int lane = int(gl_LocalInvocationIndex);
     vec4 job = jobs[33 + gl_WorkGroupID.x];
@@ -351,6 +382,7 @@ void main() {
     }
     barrier();
     int sampleCount = reuse ? 2 * m_Rays : m_Rays;
+    bool seed = (flags & 131072) != 0 && m_History > 0.0;
     if (lane < 9) {
         vec4 sum = vec4(0.0);
         float valid = 0.0;
@@ -389,6 +421,16 @@ void main() {
             }
             probeHistory[raw + 9] = pair;
             coefficients[lane] = pair;
+            if (seed) {
+                parentSH[lane] = coarseCoefficient(flags, lane);
+                if (lane == 0) {
+                    // Negative visibility marks an incomplete parent. Avoid
+                    // borrowing across very different sky openings as well.
+                    float difference = abs(parentSH[0].a - pair.a);
+                    float weight = (flags & 262144) == 0 ? 0.625 : 0.1875;
+                    parentWeight = weight * (1.0 - smoothstep(0.025, 0.20, difference));
+                }
+            }
         }
     }
     ivec2 within = ivec2(lane & 7, lane >> 3);
@@ -433,6 +475,13 @@ void main() {
         stageBounces(slot, job.xyz, spacing, lane, reuse);
     }
 #endif
+    if (seed) {
+        // Keep moments and relocation entirely local.
+        if (lane < 9) {
+            coefficients[lane] = mix(coefficients[lane], parentSH[lane], parentWeight);
+        }
+        barrier();
+    }
     ivec2 pixel = tile * 8 + within;
     if (lane == 0) {
         // Bit 10 (before bias) denotes a missing distance tile.

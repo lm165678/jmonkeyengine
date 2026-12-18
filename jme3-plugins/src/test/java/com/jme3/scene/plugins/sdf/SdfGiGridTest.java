@@ -235,6 +235,90 @@ public class SdfGiGridTest {
     }
 
     @Test
+    public void visibleStripAndItsComplementPrecedeHiddenCells() {
+        SdfGiGrid grid = new SdfGiGrid(2, 0.5f);
+        grid.move(Vector3f.ZERO);
+        for (int i = 0; i < 4; i++) {
+            verify(grid, 4096);
+        }
+        Camera camera = new Camera(640, 640);
+        camera.setFrustumPerspective(50, 1f, 0.1f, 50f);
+        camera.setLocation(new Vector3f(0.5f, 0, 0));
+        Vector3f target = new Vector3f(4, -1.5f, 0);
+        camera.lookAt(target, Vector3f.UNIT_Y);
+        BoundingBox bounds = new BoundingBox(target, 0.1f, 0.1f, 0.1f);
+        grid.move(camera.getLocation());
+        verify(grid, 64, camera, bounds);
+        int first = (int) data.get(3);
+        assertEquals(4f, data.get(0), 0f);
+        assertTrue(data.get(1) < 0f);
+        assertTrue((first & SdfGiGrid.SEED) != 0);
+        assertTrue((first & SdfGiGrid.FRESH) != 0);
+        verify(grid, 64, camera, bounds);
+        int second = (int) data.get(3);
+        assertEquals(first & 16383, second & 16383);
+        assertTrue((second & SdfGiGrid.SECOND) != 0);
+        assertEquals(0, second & SdfGiGrid.FRESH);
+    }
+
+    @Test
+    public void negativeScrollBorrowsOnlyUnwrittenParentsAndNeverAfterTeleport() {
+        SdfGiGrid grid = new SdfGiGrid(3, 0.5f);
+        grid.move(Vector3f.ZERO);
+        for (int i = 0; i < 6; i++) {
+            verify(grid, 4096);
+        }
+        grid.move(new Vector3f(-1.5f, -0.5f, -1f));
+        int borrowed = 0;
+        int conflicts = 0;
+        for (int batch = 0; batch < 4; batch++) {
+            int tasks = verify(grid, 1024);
+            BitSet busy = new BitSet();
+            for (int job = 0; job < tasks; job++) {
+                busy.set((int) data.get(job * 4 + 3) & 16383);
+            }
+            for (int job = 0; job < 1024; job++) {
+                int flags = (int) data.get(job * 4 + 3);
+                int level = (flags & 16383) / SdfGiGrid.COUNT;
+                if (level == 2 || (flags & SdfGiGrid.FRESH) == 0) {
+                    continue;
+                }
+                float step = 0.5f * (1 << level);
+                int x = Math.round(data.get(job * 4) / step);
+                int y = Math.round(data.get(job * 4 + 1) / step);
+                int z = Math.round(data.get(job * 4 + 2) / step);
+                int start = (level + 1) * SdfGiGrid.COUNT;
+                boolean conflict = false;
+                for (int i = x >> 1; i <= ((x + 1) >> 1); i++) {
+                    for (int j = y >> 1; j <= ((y + 1) >> 1); j++) {
+                        for (int k = z >> 1; k <= ((z + 1) >> 1); k++) {
+                            conflict |= busy.get(start + SdfGiGrid.slot(i, j, k));
+                        }
+                    }
+                }
+                if (conflict) {
+                    assertEquals(0, flags & SdfGiGrid.SEED);
+                    conflicts++;
+                } else if ((flags & SdfGiGrid.SEED) != 0) {
+                    int upper = flags >> 19;
+                    for (int axis = 0; axis < 3; axis++) {
+                        int cell = Math.round(data.get(job * 4 + axis) / step);
+                        assertEquals((cell >> 4) & 1, (upper >> axis) & 1);
+                    }
+                    borrowed++;
+                }
+            }
+        }
+        assertTrue(borrowed > 0);
+        assertTrue(conflicts > 0);
+        grid.move(new Vector3f(64f, 0, 0));
+        verify(grid, 128);
+        for (int job = 0; job < 128; job++) {
+            assertEquals(0, (int) data.get(job * 4 + 3) & SdfGiGrid.SEED);
+        }
+    }
+
+    @Test
     public void oneWriterPerSlotEvenDuringNegativeScrollAndTeleport() {
         SdfGiGrid grid = new SdfGiGrid(3, 0.5f);
         assertTrue(grid.move(Vector3f.ZERO));
@@ -311,7 +395,7 @@ public class SdfGiGridTest {
             assertFalse(used.get(index));
             used.set(index);
             assertTrue(index < grid.origins.length * 4096);
-            assertEquals(i >= count, flags >= SdfGiGrid.CLEAR);
+            assertEquals(i >= count, (flags & SdfGiGrid.CLEAR) != 0);
             if (i < count) {
                 int level = index / 4096;
                 float step = (1 << level) * (grid.origins.length == 1 ? 1f : .5f);

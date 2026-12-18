@@ -14,6 +14,11 @@ final class SdfGiGrid {
     static final int COUNT = SIDE * SIDE * SIDE;
     static final int FRESH = 16384;
     static final int CLEAR = 32768;
+    // Extra bits are kept below 2^24 so all combinations survive the float queue.
+    static final int SEED = 1 << 17;
+    static final int SECOND = 1 << 18;
+    private static final int PARENT_BITS = 19;
+
     private static final int[] PRIORITY = {0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0};
     private static final int STRIDE = 1583;
     private static final Integer[] CENTER_FIRST = new Integer[COUNT];
@@ -46,6 +51,8 @@ final class SdfGiGrid {
     private final BitSet written = new BitSet();
     private final BitSet invalidate = new BitSet();
     private final BitSet entering = new BitSet();
+    private final BitSet incomplete = new BitSet();
+    private boolean checkParents;
     private final BitSet missingMoments = new BitSet();
     private boolean voxelUpdates;
     private final float spacing;
@@ -124,6 +131,7 @@ final class SdfGiGrid {
                 live.clear(first, first + COUNT);
                 staleHistory.clear(first, first + COUNT);
                 entering.clear(first, first + COUNT);
+                incomplete.clear(first, first + COUNT);
                 invalidate.set(first, first + COUNT);
                 initial[level] = 0;
                 relightRemaining[level] = 0;
@@ -132,6 +140,11 @@ final class SdfGiGrid {
                 initialMinimum[level][1] = y;
                 initialMinimum[level][2] = z;
             } else {
+                // The near field can snap even for overlapping world cells.
+                // Revisit visible slots without restarting their traversal.
+                if (level == 0) {
+                    relightRemaining[level] = 2 * COUNT;
+                }
                 for (int i = 0; i < COUNT; i++) {
                     int gx = x + (i & 15);
                     int gy = y + ((i >> 4) & 15);
@@ -141,6 +154,7 @@ final class SdfGiGrid {
                         int slot = first + slot(gx, gy, gz);
                         live.clear(slot);
                         staleHistory.clear(slot);
+                        incomplete.clear(slot);
                         entering.set(slot);
                         invalidate.set(slot);
                     }
@@ -179,15 +193,30 @@ final class SdfGiGrid {
     }
 
     private int scheduleSlots(FloatBuffer queue, BitSet slots, int budget, boolean frozen) {
+        return scheduleSlots(queue, slots, budget, frozen, null, null);
+    }
+
+    private int scheduleSlots(FloatBuffer queue, BitSet slots, int budget, boolean frozen,
+            Camera camera, BoundingVolume bounds) {
         int scheduled = 0;
+        // Limit frustum tests when looking away from a long strip.
+        int checks = camera == null ? Integer.MAX_VALUE : budget * 8;
         // Old physical indices map to the new logical window even after repeated shifts.
-        for (int index = slots.nextSetBit(0); index >= 0 && scheduled < budget;
+        for (int index = slots.nextSetBit(0); index >= 0 && scheduled < budget && checks > 0;
                 index = slots.nextSetBit(index + 1)) {
+            checks--;
             int level = index / COUNT;
             int[] min = minimum[level];
             int x = min[0] + ((index - min[0]) & 15);
             int y = min[1] + (((index >> 4) - min[1]) & 15);
             int z = min[2] + (((index >> 8) - min[2]) & 15);
+            if (camera != null) {
+                float step = spacing * (1 << level);
+                probe.set(x * step, y * step * yScale, z * step);
+                if (!mayContribute(camera, bounds, step)) {
+                    continue;
+                }
+            }
             if (frozen) {
                 // Bit 16 only fills absent distance tiles. Do not consume
                 // provisional radiance or change the live update order.
@@ -212,10 +241,17 @@ final class SdfGiGrid {
 
     int prepare(FloatBuffer queue, int budget, boolean voxel, Camera camera, BoundingVolume bounds) {
         written.clear();
+        int first = queue.position();
+        checkParents = false;
         // Fill exposed strips first. Once page uploads settle, use remaining
         // priority slots for provisional hits, including the slow outer level.
         int incomingBudget = uniformCycle ? 0 : budget / 2;
-        int scheduled = scheduleSlots(queue, entering, incomingBudget, false);
+        int scheduled = 0;
+        if (camera != null && incomingBudget > 0) {
+            scheduled = scheduleSlots(queue, incomplete, incomingBudget / 2, false, camera, bounds);
+            scheduled += scheduleSlots(queue, entering, incomingBudget - scheduled, false, camera, bounds);
+        }
+        scheduled += scheduleSlots(queue, entering, incomingBudget - scheduled, false);
         if (!loadingPages && scheduled < incomingBudget && !staleHistory.isEmpty()) {
             scheduled += scheduleSlots(queue, staleHistory, incomingBudget - scheduled, false);
         }
@@ -285,6 +321,9 @@ final class SdfGiGrid {
             write(queue, index, level, x, y, z);
             scheduled++;
         }
+        if (checkParents) {
+            validateParents(queue, first, scheduled);
+        }
         int records = scheduled;
         for (int i = invalidate.nextSetBit(0); i >= 0; i = invalidate.nextSetBit(i + 1)) {
             queue.put(0f).put(0f).put(0f).put(CLEAR + i);
@@ -292,6 +331,32 @@ final class SdfGiGrid {
         }
         invalidate.clear();
         return records;
+    }
+
+    // Only borrow from the settled overlap. A parent written by any group
+    // in this dispatch must not be read, even when the child is queued first.
+    private void validateParents(FloatBuffer queue, int first, int count) {
+        for (int job = first; job < first + count * 4; job += 4) {
+            int flags = (int) queue.get(job + 3);
+            if ((flags & SEED) == 0) {
+                continue;
+            }
+            int parent = ((flags & (FRESH - 1)) / COUNT + 1) * COUNT;
+            int upper = flags >> PARENT_BITS;
+            int x = ((flags >> 1) & 7) | ((upper & 1) << 3);
+            int y = ((flags >> 5) & 7) | ((upper & 2) << 2);
+            int z = ((flags >> 9) & 7) | ((upper & 4) << 1);
+            for (int i = 0; i <= (flags & 1); i++) {
+                for (int j = 0; j <= ((flags >> 4) & 1); j++) {
+                    for (int k = 0; k <= ((flags >> 8) & 1); k++) {
+                        int index = parent + slot(x + i, y + j, z + k);
+                        if (written.get(index) || !live.get(index) || staleHistory.get(index)) {
+                            queue.put(job + 3, flags & (SEED - 1));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private int relight(FloatBuffer queue, int budget, Camera camera, BoundingVolume bounds) {
@@ -351,7 +416,21 @@ final class SdfGiGrid {
     private void write(FloatBuffer queue, int index, int level, int x, int y, int z) {
         float step = spacing * (1 << level);
         boolean fresh = !live.get(index) || staleHistory.get(index);
-        queue.put(x * step).put(y * step * yScale).put(z * step).put(index + (fresh ? FRESH : 0));
+        int flags = index | (fresh ? FRESH : 0);
+        boolean firstVisit = entering.get(index);
+        boolean secondVisit = incomplete.get(index) && !fresh;
+        if ((firstVisit || secondVisit) && level + 1 < origins.length) {
+            // Each parent coordinate is floor(child / 2). Its low three
+            // bits are in the child slot. Preserve bit 3 across ring wraps.
+            int upper = ((x >> 4) & 1) | ((y >> 3) & 2) | ((z >> 2) & 4);
+            flags |= SEED | (upper << PARENT_BITS);
+            if (secondVisit) {
+                flags |= SECOND;
+            }
+            checkParents = true;
+        }
+        incomplete.set(index, firstVisit);
+        queue.put(x * step).put(y * step * yScale).put(z * step).put(flags);
         staleHistory.clear(index);
         written.set(index);
         live.set(index);

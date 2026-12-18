@@ -815,7 +815,9 @@ public final class SDFGISettings {
     }
 
     /**
-     * 0 uses Probes per frame. 1–16 sets a full probe cycle in frames. GPU target can throttle it.
+     * Zero uses Probes per frame and prioritizes visible entering probes
+     * within that budget. Values 1-16 request a uniform full-grid cycle
+     * in frames. The GPU target can throttle either mode.
      * @param value requested light update frames
      */
     public void setUpdateFrames(int value) {
@@ -961,10 +963,12 @@ public final class SDFGISettings {
      * Sets the weight of valid previous lighting. Default 0.9. A positive
      * value combines successive complementary ray sets before smoothing the
      * nine spherical harmonic coefficients. Zero selects a fixed ray set
-     * on each visit and disables history. After a grid
-     * scroll or field upload, a stationary camera caps this weight at 0.125
-     * for the slowest cascade's update budget. Moving views keep the chosen
-     * value. New slots discard history. For a changed light, a stationary
+     * on each visit and disables history. After a scroll or field upload,
+     * the history cap eases between 0.125 at rest and 0.5 in motion.
+     * Explicit convergence frames override this cap. New slots discard
+     * previous occupants. With history enabled, the first two visits on
+     * a new strip may blend in settled, compatible coarser lighting for
+     * display only. For a changed light, a stationary
      * probe keeps at most 35 percent of the filtered result for its first
      * visit. The next complete ray pair uses only the new light.
      */

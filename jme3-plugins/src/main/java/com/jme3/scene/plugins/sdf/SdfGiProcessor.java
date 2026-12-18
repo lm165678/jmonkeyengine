@@ -71,6 +71,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private int lightHash;
     private int lightVersion;
     private int responsive;
+    private float motion;
     private final Vector3f lastEye = new Vector3f();
     private SdfGiProbeOverlay overlay;
     private int publishedMode;
@@ -417,11 +418,20 @@ final class SdfGiProcessor implements SceneProcessor {
         compute.setInt("MaxSteps", opts.getMaxTraceSteps());
         compute.setInt("Lights", lightCount);
         compute.setInt("LightVersion", lightVersion);
-        // A newly snapped distance field changes hit confidence. Keep the
-        // configured history in motion, then converge when the eye stops.
+        // A moving field needs fresh hits as well. Ramp the temporal
+        // response over several frames instead of snapping on the first
+        // frame the camera happens to repeat its position.
         Vector3f eye = view.getCamera().getLocation();
-        boolean settling = responsive > 0 && lastEye.equals(eye);
-        float history = settling ? Math.min(0.125f, opts.getHysteresis()) : opts.getHysteresis();
+        if (!frozen) {
+            float speed = lastCount == 0 ? 0f : eye.distance(lastEye) / opts.getBaseProbeSpacing();
+            float target = Math.min(1f, speed * 8f);
+            motion += (target - motion) * 0.25f;
+            lastEye.set(eye);
+        }
+        float history = opts.getHysteresis();
+        if (responsive > 0) {
+            history = Math.min(0.125f + 0.375f * motion, history);
+        }
         if (opts.getConvergenceFrames() != 0) {
             float interval = (float) (SdfGiGrid.COUNT * grid.origins.length) / Math.max(1, count);
             history = (float) Math.pow(0.05, interval / opts.getConvergenceFrames());
@@ -432,8 +442,7 @@ final class SdfGiProcessor implements SceneProcessor {
         compute.setFloat("BounceFeedback", opts.getBounceFeedback());
         compute.setBoolean("MultiBounce", opts.getBounceCount() != 1 && opts.getBounceFeedback() > 0f);
         if (!frozen) {
-            lastEye.set(eye);
-            if (settling) {
+            if (responsive > 0) {
                 responsive = Math.max(0, responsive - count);
             }
             images[0].setUpdateNeeded();
@@ -576,6 +585,7 @@ final class SdfGiProcessor implements SceneProcessor {
             budget.release(manager.getRenderer());
             lastCount = 0;
             responsive = 0;
+            motion = 0f;
             scene.close();
             if (stream != null) {
                 stream.close();

@@ -303,8 +303,15 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                 }
                 vec3 delta = spatial * vec3(1.0, m_SdfGiLayout.x, 1.0) - metadata.xyz;
                 vec2 uv = (vec2(tile) * 8.0 + 4.0) * atlasScale + normalUv;
-                vec3 light = textureLod(m_SdfGiIrradiance, uv, 0.0).rgb;
-                bounce += sdfGiBounceSample(light, tapWeight,
+                vec4 neighbour = textureLod(m_SdfGiIrradiance, uv, 0.0);
+                if (!unoccluded) {
+                    // A tap beyond the cell can sit below a floor with a
+                    // completely different sky hemisphere. Its directional
+                    // visibility is already in the irradiance atlas.
+                    float skyExcess = neighbour.a - sum.a / max(weightSum, 1e-6);
+                    tapWeight *= 1.0 - smoothstep(0.025, 0.25, skyExcess);
+                }
+                bounce += sdfGiBounceSample(neighbour.rgb, tapWeight,
                         dot(normal * m_SdfGiBias - delta, normal), linearSum);
             }
         }

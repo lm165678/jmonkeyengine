@@ -210,7 +210,7 @@ public class SdfGiMomentUpdateTest {
                 int slot = flags & 4095;
                 assertFalse(writers.get(slot));
                 writers.set(slot);
-                assertEquals(i >= 256, flags >= SdfGiGrid.CLEAR);
+                assertEquals(i >= 256, (flags & SdfGiGrid.CLEAR) != 0);
                 visited.set(slot);
             }
             if (!grid.needsMoments()) {
