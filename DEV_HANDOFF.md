@@ -1,6 +1,6 @@
 ## 2026-12-18 SDFGI sky visibility and diffuse transport
 
-Pair this engine change on dev_feature_opt_sdfgi with SDK 1c65d00f6b5b
+Pair engine c35465c7048d on dev_feature_opt_sdfgi with SDK 1c65d00f6b5b
 on master. Baseline engine afa87135f26f. Refresh the plugins classes and
 shader resources together because the probe history stride changed.
 Local work only. No vulkanDrv, SDK, project or scene edits. The user
