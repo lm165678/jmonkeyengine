@@ -27,6 +27,11 @@ MaterialDef SDFGI probe update {
         Vector3 ShadowMax
         Float BaseSpacing
         Float ProbeBias
+        Boolean CachedBounces
+        ShaderStorageBufferObject BounceCache
+        ShaderStorageBufferObject BounceBatch
+        Int CacheRevision
+        Float CacheYScale
         Boolean MultiBounce
         Int BounceCount
         Float BounceFeedback
@@ -39,6 +44,7 @@ MaterialDef SDFGI probe update {
     Technique {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/Update.comp
         Defines {
+            CACHED_BOUNCES : CachedBounces
             MULTI_BOUNCE : MultiBounce
             NEAR_ONLY : NearOnly
             MESH_SURFACE : MeshSurface

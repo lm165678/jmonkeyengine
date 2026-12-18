@@ -68,11 +68,18 @@ configurations {
         classpath = classpath.filter { !it.name.startsWith('jme3-saferallocator-') }
         systemProperty 'com.jme3.BufferAllocatorImplementation', 'com.jme3.util.ReflectionAllocator'
         systemProperty 'sdfgi.half', project.findProperty('sdfgiHalf') ?: 'false'
+        if (taskName == 'sdfGiDemo' || taskName == 'sdfGiSmoke' || taskName == 'sdfGiVulkanSmoke') {
+            ['cachedBounces', 'bounceCount', 'bounceFeedback'].each { name ->
+                if (project.hasProperty("sdfgi.$name")) {
+                    systemProperty "sdfgi.$name", project.property("sdfgi.$name")
+                }
+            }
+        }
         if (taskName == 'sdfGiSmoke' || taskName == 'sdfGiVulkanSmoke') {
             ['gpuDistanceField', 'farField', 'surfaceCards', 'asyncFarField', 'voxelOcclusion',
              'sdfShadows', 'cells', 'unbaked', 'hdr', 'sharedVoxelization', 'minCellSize', 'gpuGridSize',
              'halfJumpFlood', 'propagationCells', 'visibilityGridSize', 'halfVisibility',
-             'readSkyLight', 'useOcclusion', 'probeBias', 'bounceCount', 'bounceFeedback', 'linkProbeSpacing',
+             'readSkyLight', 'useOcclusion', 'probeBias', 'linkProbeSpacing',
              'yScale', 'updateFrames', 'convergenceFrames'].each { name ->
                 if (project.hasProperty("sdfgi.$name")) {
                     systemProperty "sdfgi.$name", project.property("sdfgi.$name")

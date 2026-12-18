@@ -1,0 +1,11 @@
+MaterialDef SDFGI publish cached bounces {
+    MaterialParameters {
+        ShaderStorageBufferObject SdfJobs
+        ShaderStorageBufferObject BounceBatch
+        ShaderStorageBufferObject BounceCache
+        Int RecordSize
+    }
+    Technique {
+        ComputeShader GLSL430: Common/MatDefs/SdfGi/PublishBounces.comp
+    }
+}

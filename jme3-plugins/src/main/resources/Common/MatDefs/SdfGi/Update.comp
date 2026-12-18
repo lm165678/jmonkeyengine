@@ -45,6 +45,10 @@ shared int known;
 shared vec2 distances[36];
 #endif
 
+#ifdef CACHED_BOUNCES
+#import "Common/ShaderLib/SdfGiBounce.glsllib"
+#endif
+
 // Real SH polynomials. Reconstruction folds both normalization factors
 // into the weights, so constant incident lighting reconstructs as itself.
 float basis(int k, vec3 v) {
@@ -291,10 +295,18 @@ void main() {
         SdfGiHit hit = sdfGiTrace(origin + dir * rayBias, dir, max(0.0, limit - rayBias), m_MaxSteps, phong);
         hit.distance += rayBias;
         vec3 flux = vec3(0.0);
+#ifdef CACHED_BOUNCES
+        for (int order = 0; order < cacheOrders(); ++order) {
+            orderFlux[i * 3 + order] = vec4(0.0);
+        }
+#endif
         if (!fill && hit.status == SDFGI_HIT && dot(hit.normal, dir) < 0.0) {
             vec3 point = origin + dir * hit.distance;
             flux = outgoingRadiance(hit, point, index, rotation, phong);
-#ifdef MULTI_BOUNCE
+#ifdef CACHED_BOUNCES
+            orderFlux[i * 3] = vec4(flux, 0.0);
+            flux += cachedReturn(point, hit.normal, hit.diffuse * m_BounceFeedback, spacing, slot, i);
+#elif defined(MULTI_BOUNCE)
             // A short second ray replaces the old omnidirectional return.
             // Explicit bounce counts use the full budget. Keep the first hit
             // intact for distance moments and the sky visibility estimator.
@@ -416,6 +428,11 @@ void main() {
     }
 #endif
     barrier();
+#ifdef CACHED_BOUNCES
+    if (!fill) {
+        stageBounces(slot, job.xyz, spacing, lane, reuse);
+    }
+#endif
     ivec2 pixel = tile * 8 + within;
     if (lane == 0) {
         // Bit 10 (before bias) denotes a missing distance tile.

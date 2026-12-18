@@ -25,6 +25,32 @@ public class SdfGiWorldSettingsTest {
     public final TemporaryFolder project = new TemporaryFolder();
 
     @Test
+    public void cachedOrdersAreOptInBoundedAndRestorable() {
+        SDFGISettings defaults = SDFGISettings.fromProperties(new Properties());
+        assertFalse(defaults.isCachedBounces());
+        assertEquals(0, defaults.cachedOrders());
+        Properties local = new Properties();
+        local.setProperty("sdfgi.cachedBounces", "true");
+        SDFGISettings live = defaults.withOverrides(local);
+        assertEquals(1, live.cachedOrders());
+        for (int hits = 1; hits <= 4; ++hits) {
+            live.setBounceCount(hits);
+            assertEquals(hits - 1, live.cachedOrders());
+        }
+        Properties saved = new Properties();
+        new SDFGISettings(live).writeTo(saved);
+        SDFGISettings restored = SDFGISettings.fromProperties(saved);
+        assertEquals(3, restored.cachedOrders());
+        restored.setBounceFeedback(0f);
+        assertEquals(0, restored.cachedOrders());
+        local.setProperty("sdfgi.cachedBounces", "false");
+        assertEquals(0, live.withOverrides(local).cachedOrders());
+        assertFalse(defaults.isCachedBounces());
+        local.setProperty("sdfgi.cachedBounces", "typo");
+        assertThrows(IllegalArgumentException.class, () -> defaults.withOverrides(local));
+    }
+
+    @Test
     public void linkPreservesManualSpacingAcrossOverridesAndRestoration() {
         SDFGISettings defaults = SDFGISettings.fromProperties(new Properties());
         assertFalse(defaults.isLinkProbeSpacing());

@@ -48,7 +48,22 @@ import java.util.Arrays;
 import javax.imageio.ImageIO;
 
 /**
- * TestSdfGi exercises one-bounce indirect diffuse, atlas scrolling and restoration.
+ * TestSdfGi exercises diffuse transport, atlas scrolling and restoration.
+ * Run {@code gradlew :jme3-examples:sdfGiVulkanSmoke -Psdfgi.cachedBounces=true
+ * -Psdfgi.bounceCount=3} or use {@code sdfGiSmoke} for OpenGL.
+ * Use {@code sdfGiDemo} to inspect interactively. Omit the
+ * property to restore path tracing without allocating feedback buffers.
+ * <pre>{@code
+ * // 第一步：在应用更新线程复制当前配置。
+ * SDFGISettings before = state.getEffectiveSettings();
+ * SDFGISettings cached = new SDFGISettings(before);
+ * // 第二步：计算直接命中，后续反弹从上一批探针读取。静止几轮等待传播。
+ * cached.setBounceCount(3);
+ * cached.setCachedBounces(true);
+ * state.setSettings(cached);
+ * // 第三步：对照完成后释放缓存，恢复原有路径和参数。
+ * state.setSettings(before);
+ * }</pre>
  * Requires desktop OpenGL 4.3 or Vulkan with compute. Exercises both Forward
  * and deferred rendering, including transparent Lighting and PBRLighting.
  * Run {@code gradlew :jme3-examples:sdfGiDemo} or verify both backends with
@@ -204,6 +219,7 @@ public final class TestSdfGi extends SimpleApplication {
     private double openSky;
     private SDFGIAppState gi;
     private int frame;
+    private int cacheWarmup;
     private int stage;
     private int[] queries;
     private long start;
@@ -503,6 +519,7 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setUseOcclusion(Boolean.parseBoolean(System.getProperty("sdfgi.useOcclusion", "true")));
         settings.setReadSkyLight(Boolean.parseBoolean(System.getProperty("sdfgi.readSkyLight", "true")));
         settings.setBounceCount(Integer.getInteger("sdfgi.bounceCount", 0));
+        settings.setCachedBounces(Boolean.getBoolean("sdfgi.cachedBounces"));
         settings.setBounceFeedback(Float.parseFloat(System.getProperty("sdfgi.bounceFeedback", "1")));
         settings.setProbeBias(Float.parseFloat(System.getProperty("sdfgi.probeBias", "0")));
         settings.setYScale(Float.parseFloat(System.getProperty("sdfgi.yScale", "1")));
@@ -529,6 +546,15 @@ public final class TestSdfGi extends SimpleApplication {
             settings.setReadSkyLight(true);
             settings.setVoxelOcclusion(true);
             settings.setSharedVoxelization(false);
+        }
+        if (verify && !partition && !roof && model == null && settings.isCachedBounces()
+                && settings.getMaxProbesPerFrame() >= 256 && settings.getGpuTargetMs() == 0f
+                && settings.getBounceCount() != 1 && settings.getBounceFeedback() > 0f) {
+            // Compare identical live frames only after each order has had
+            // both ray phases and the slowest cascade has propagated.
+            int orders = Math.max(1, settings.getBounceCount() - 1);
+            int cycle = ((1 << settings.getProbeCascades()) - 1) * 4096;
+            cacheWarmup = (2 * orders + 5) * cycle / settings.getMaxProbesPerFrame();
         }
         gi = stateManager.getState(SDFGIAppState.class);
         if (gi == null) {
@@ -745,6 +771,10 @@ public final class TestSdfGi extends SimpleApplication {
                     stop();
                 }
             }
+        }
+        if (frame == 131 && cacheWarmup > 0) {
+            cacheWarmup--;
+            return;
         }
         frame++;
     }

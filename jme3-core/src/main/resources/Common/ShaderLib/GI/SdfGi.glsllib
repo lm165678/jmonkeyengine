@@ -126,7 +126,9 @@ vec4 sdfGiBounceSample(vec3 light, float weight, float planeDistance, inout vec3
 // RGB is diffuse radiance for a white Lambert receiver (E/pi). Alpha is
 // cosine-weighted sky visibility. Both maps have mirrored one-texel borders.
 vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
-        vec2 atlasScale, bool useSky, out float valid, out float visibility, out vec4 sky) {
+        vec2 atlasScale, bool useSky, out float valid, out float visibility, out vec4 sky,
+        out vec3 diffuseMoment) {
+    vec3 openingOffset = vec3(0.0);
     sky = vec4(0.0);
     bool hasOpening = useSky && textureSize(m_SdfGiMetadata, 0).x == 128;
     ivec3 cell = ivec3(floor(gridPosition));
@@ -162,13 +164,19 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     lo *= 0.25;
     hi *= 0.25;
 #endif
-    // Without path weights one dark probe can own the entire cell at a
+    // Even with path weights one dark probe can own the entire cell at a
     // grid node. Round each linear hat with the probe-volume quadratic
     // kernel along the surface. Its correction redistributes 2*d from
     // the nearest node to its two neighbours, d on each side.
-    bool wide = m_SdfGiLayout.z < 0.5;
+    bool unoccluded = m_SdfGiLayout.z < 0.5;
+    float squaredWeights = 0.0;
     vec3 tail = alpha - 0.5;
     tail = max(vec3(0.0), 0.5 * tail * tail * (1.0 - normal * normal) - 0.0001);
+    if (!unoccluded) {
+        // Cull negligible face corrections smoothly. Skip most of the
+        // extra taps near the middle of the cell and on the normal axis.
+        tail *= smoothstep(vec3(0.015625), vec3(0.0625), tail);
+    }
     ivec3 nearest = ivec3(floor(alpha + 0.5));
     vec3 adjustment = mix(-2.0 * tail, tail, vec3(nearest));
     vec4 bounce = vec4(0.0);
@@ -188,11 +196,6 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         float planeDistance = dot(toProbe, normal);
         vec3 hat = 1.0 - abs(spatial);
         float trilinear = hat.x * hat.y * hat.z;
-        if (wide) {
-            vec3 correction = mix(adjustment, -tail - adjustment, vec3(offset));
-            float spatialWeight = trilinear + dot(correction, hat.yzx * hat.zxy);
-            bounce += sdfGiBounceSample(irradiance.rgb, spatialWeight, planeDistance, linearSum);
-        }
         valid += trilinear;
 #ifdef SDFGI_VOXEL_VISIBILITY
         ivec3 parity = (base + offset) & ivec3(1);
@@ -223,20 +226,54 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         // weights linear so small changes do not switch probes abruptly.
         probability *= min(1.0, 4.0 * probability);
 #endif
+        vec3 correction = mix(adjustment, -tail - adjustment, vec3(offset));
+        float spatialWeight = trilinear + dot(correction, hat.yzx * hat.zxy);
+        bounce += sdfGiBounceSample(irradiance.rgb, spatialWeight, planeDistance, linearSum);
         float weight = frontWeight * probability;
         front += vec4(irradiance.rgb, 1.0) * frontWeight;
         sum += irradiance * weight;
         weightSum += weight;
+        squaredWeights += weight * weight;
         if (hasOpening) {
-            sky += texelFetch(m_SdfGiMetadata, tile + ivec2(64, 0), 0) * weight;
+            vec4 opening = texelFetch(m_SdfGiMetadata, tile + ivec2(64, 0), 0) * weight;
+            sky += opening;
+            openingOffset += toProbe * opening.w;
         }
     }
+    // A narrow opening seen near the horizon can serve two opposing walls
+    // from the same probe. Project its solid angle at the receiver. Keep
+    // the unshifted estimate for broad skies and distant reflections.
+    openingOffset /= max(sky.w, 1e-6);
     sky /= max(weightSum, 1e-6);
+    diffuseMoment = sky.xyz;
+    float skySum = sum.a;
+    if (hasOpening && sky.w > 0.0) {
+        float focus = length(sky.xyz);
+        vec3 axis = sky.xyz / max(focus, 1e-5);
+        float grazing = 1.0 - smoothstep(0.2, 0.55, abs(dot(normal, axis)));
+        float shift = grazing * smoothstep(0.55, 0.78, focus);
+        // Assume an opening one probe interval away. Projected area
+        // falls as cos(theta)/r^2. Never magnify a sub-cell aperture.
+        vec3 delta = axis + openingOffset;
+        float invR = inversesqrt(max(dot(delta, delta), 1.0));
+        vec3 direction = delta * invR;
+        float projected = 4.0 * sky.w * focus * max(0.0, dot(normal, direction));
+        float estimate = min(1.0, projected * invR * invR);
+        skySum = mix(sum.a, estimate * weightSum, shift);
+        diffuseMoment = mix(sky.xyz, direction * focus, shift);
+    }
     // Projected area can be up to four times solid angle. Limit distant
     // reflections to the open fraction of one hemisphere, especially on
     // grazing edges where a sliver of sky can otherwise look like a light.
     float hemisphere = hasOpening ? min(1.0, 2.0 * sky.w) : 1.0;
-    if (wide) {
+    // Inverse effective sample count. Widen only near a single dominant
+    // path or when usable front-facing support has almost disappeared.
+    float dominance = squaredWeights / max(weightSum * weightSum, 1e-10);
+    float confidence = weightSum / max(front.a, 0.025);
+    float sparse = max(smoothstep(0.45, 0.95, dominance),
+            1.0 - smoothstep(0.0, 0.2, confidence));
+    float recovery = unoccluded ? 1.0 : 0.55 * sparse;
+    if (recovery > 0.0) {
         // Only the four neighbours across each near face are needed.
         // Secondary axes retain linear support. Diagonal outer probes
         // would cross two cell boundaries and can leak between floors.
@@ -252,6 +289,13 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                 vec3 spatial = alpha - vec3(offset);
                 vec3 hat = 1.0 - abs(spatial);
                 hat[axis] = tail[axis];
+                float tapWeight = hat.x * hat.y * hat.z;
+                if (!unoccluded) {
+                    tapWeight *= smoothstep(0.002, 0.01, tapWeight);
+                    if (tapWeight == 0.0) {
+                        continue;
+                    }
+                }
                 ivec2 tile = sdfGiTile(base + offset, level);
                 vec4 metadata = texelFetch(m_SdfGiMetadata, tile, 0);
                 if (!sdfGiResident(metadata.w)) {
@@ -260,14 +304,15 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                 vec3 delta = spatial * vec3(1.0, m_SdfGiLayout.x, 1.0) - metadata.xyz;
                 vec2 uv = (vec2(tile) * 8.0 + 4.0) * atlasScale + normalUv;
                 vec3 light = textureLod(m_SdfGiIrradiance, uv, 0.0).rgb;
-                bounce += sdfGiBounceSample(light, hat.x * hat.y * hat.z,
+                bounce += sdfGiBounceSample(light, tapWeight,
                         dot(normal * m_SdfGiBias - delta, normal), linearSum);
             }
         }
         vec3 amplitude = bounce.rgb / max(bounce.a, 0.025);
-        // Split the difference between linear and stabilized reconstruction
-        // to retain dim returns when only a few probes see the light.
-        bounce.rgb = mix(amplitude * amplitude, linearSum / max(bounce.a, 0.025), 0.5);
+        // Preserve dim returns but give more weight to the stabilized
+        // estimate when the outer taps have no verified visibility.
+        bounce.rgb = mix(amplitude * amplitude, linearSum / max(bounce.a, 0.025),
+                unoccluded ? 0.5 : 0.2);
     }
     // Bound normalization when the only facing probe is nearly coplanar.
     float support = max(front.a, 0.025);
@@ -278,7 +323,6 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         valid *= coverage;
         visibility *= coverage;
     }
-    float confidence = weightSum / support;
 #ifdef SDFGI_VOXEL_VISIBILITY
     // Recover same-side diffuse only when visible support is scarce.
     // The fourth power strongly rejects light from across a divider when
@@ -292,18 +336,22 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     // over visible neighbours as in a separated probe volume. Fade only
     // when support collapses, without recovering sky from blocked probes.
     sky.a = min(filtered.a, hemisphere);
-    filtered.a = sum.a / max(weightSum, 0.125 * support);
+    filtered.a = skySum / max(weightSum, 0.125 * support);
     // Turning off bounce weighting must not expose indoor surfaces to the sky.
-    if (wide) {
-        filtered.rgb = bounce.rgb;
-    }
+    // Normalizing a barely visible neighbourhood can give a blocked
+    // corner the full energy of the bright room beyond it. Use the
+    // fraction of resident paths before facing or confidence recovery.
+    // Keep a small diffuse tail to avoid holes in sub-cell passages.
+    float openFraction = visibility / max(valid, 1e-6);
+    float transmission = mix(0.0625, 1.0, smoothstep(0.0, 0.32, openFraction));
+    filtered.rgb = mix(filtered.rgb, bounce.rgb, recovery) * transmission;
     return filtered;
 #else
     float blend = smoothstep(0.0, level == 0 ? 0.2 : 0.4, confidence);
     vec4 visible = sum / max(weightSum, 1e-6);
-    vec3 diffuse = wide ? bounce.rgb : mix(front.rgb / support, visible.rgb, blend);
+    vec3 diffuse = mix(mix(front.rgb / support, visible.rgb, blend), bounce.rgb, recovery);
     sky.a = min(visible.a * blend, hemisphere);
-    return vec4(diffuse, visible.a * blend);
+    return vec4(diffuse, skySum / max(weightSum, 1e-6) * blend);
 #endif
 }
 
@@ -332,6 +380,7 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
     vec4 sky = vec4(0.0);
     float coverage = 0.0;
     float visibility = 0.0;
+    vec3 diffuseMoment = vec3(0.0);
     vec3 cascadeColor = vec3(0.0);
     for (int level = 0; level < m_SdfGiCount; ++level) {
         vec4 grid = m_SdfGiGrids[level];
@@ -349,14 +398,16 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
         float valid;
         float cellVisibility;
         vec4 cellSky;
+        vec3 cellMoment;
         vec4 sampleValue = sdfGiCell(level, local, normal, normalUv, atlasScale,
-                useSky, valid, cellVisibility, cellSky);
+                useSky, valid, cellVisibility, cellSky, cellMoment);
         // Cross-fade over two probe intervals and borrow a coarser field
         // for new slots. The resident interior still samples only one cell.
         float width = level + 1 < m_SdfGiCount ? 2.0 : 1.0;
         float weight = (1.0 - coverage) * smoothstep(0.0, width, edge) * clamp(valid, 0.0, 1.0);
         radiance += sampleValue * weight;
         sky += cellSky * weight;
+        diffuseMoment += cellMoment * weight;
         if (m_SdfGiDebug == 2) {
             cascadeColor += (0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + float(level) * 2.4)) * weight;
         }
@@ -392,11 +443,14 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
         float skySpecular = sky.a * mix(1.0, lobe, directional);
         sdfGiSkyWeight = 1.0 - clamp(coverage - skySpecular, 0.0, 1.0);
 
-        vec3 skyDirection = giBentSkyDirection(normal, sky.xyz, skyWeight);
+        vec3 skyDirection = giBentSkyDirection(normal, diffuseMoment, skyWeight);
+        float diffuseFocus = length(diffuseMoment);
+        vec3 diffuseAxis = diffuseMoment / max(diffuseFocus, 1e-5);
         // An almost collimated sky opening samples a small part of the
         // hemisphere. Use its color while retaining the normal's energy.
-        float narrow = directional * smoothstep(-0.15, 0.25, dot(normal, axis));
-        skyDirection = normalize(mix(skyDirection, axis, narrow));
+        float narrow = smoothstep(0.25, 0.75, diffuseFocus)
+                * smoothstep(-0.15, 0.25, dot(normal, diffuseAxis));
+        skyDirection = normalize(mix(skyDirection, diffuseAxis, narrow));
         #ifdef DEFERRED_SDF_GI
             diffuse += sdfGiSkyDiffuse(m_SdfGiSky, normal, skyDirection) * (m_SdfGiSkyIntensity * skyWeight);
         #elif defined(ENVIRONMENT_LIGHTING)

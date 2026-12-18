@@ -91,6 +91,7 @@ public final class SDFGISettings {
     private int propagationCells = 6;
     private boolean useOcclusion = true;
     private boolean readSkyLight = true;
+    private boolean cachedBounces;
     private int bounceCount = 0;
     private float bounceFeedback = 1f;
     private float probeBias = 0f;
@@ -131,6 +132,7 @@ public final class SDFGISettings {
         propagationCells = source.propagationCells;
         useOcclusion = source.useOcclusion;
         readSkyLight = source.readSkyLight;
+        cachedBounces = source.cachedBounces;
         bounceCount = source.bounceCount;
         bounceFeedback = source.bounceFeedback;
         probeBias = source.probeBias;
@@ -239,6 +241,7 @@ public final class SDFGISettings {
                 "sdfgi.propagationCells", String.valueOf(settings.propagationCells)).trim()));
         settings.setUseOcclusion(readSwitch(project, "sdfgi.useOcclusion", true));
         settings.setReadSkyLight(readSwitch(project, "sdfgi.readSkyLight", true));
+        settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces"));
         settings.setBounceCount(Integer.parseInt(project.getProperty(
                 "sdfgi.bounceCount", String.valueOf(settings.bounceCount)).trim()));
         settings.setBounceFeedback(Float.parseFloat(project.getProperty(
@@ -304,6 +307,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.propagationCells", String.valueOf(propagationCells));
         project.setProperty("sdfgi.useOcclusion", String.valueOf(useOcclusion));
         project.setProperty("sdfgi.readSkyLight", String.valueOf(readSkyLight));
+        project.setProperty("sdfgi.cachedBounces", String.valueOf(cachedBounces));
         project.setProperty("sdfgi.bounceCount", String.valueOf(bounceCount));
         project.setProperty("sdfgi.bounceFeedback", String.valueOf(bounceFeedback));
         project.setProperty("sdfgi.probeBias", String.valueOf(probeBias));
@@ -663,6 +667,8 @@ public final class SDFGISettings {
 
     /**
      * Weight diffuse return by visibility from voxels or distance moments.
+     * Sparse samples borrow diffuse light along the surface. Voxel visibility
+     * also attenuates this estimate when most nearby paths are blocked.
      * Disable for a wider, smooth interpolation of same-side diffuse return
      * without cross-wall rejection. Light may cross thin dividers. Geometric
      * ray hits and sky occlusion still apply. Re-enable to restore
@@ -682,6 +688,9 @@ public final class SDFGISettings {
      * Include environment diffuse illumination at ray hits. The light must
      * be ready, enabled, diffuse-enabled and have positive intensity.
      * Direct sky visibility at receivers is independent of this switch.
+     * Narrow, grazing openings use an approximate one-spacing projection
+     * at the receiver for diffuse sky only. Broad skies keep their probe
+     * estimate and distant reflections use the original opening direction.
      * Escaping probe rays also steer diffuse sky color and reduce distant
      * reflections away from openings, without dimming local probes.
      * @param value requested read sky light
@@ -690,13 +699,55 @@ public final class SDFGISettings {
         readSkyLight = value;
     }
 
+    /** @return whether diffuse continuations use the previous probe cache (default false) */
+    public boolean isCachedBounces() {
+        return cachedBounces;
+    }
+
+    /**
+     * Enables batch feedback from the previous probe irradiance at each first
+     * hit. Each order reads only the preceding order, so the bounce limit still
+     * applies. Automatic mode requests two hits. One hit or zero feedback
+     * skips the cache. Cold probes contribute only after subsequent visits.
+     * Changing the active layout resets history and releases the old buffers.
+     * With three cascades and 256 updates, two hits add 1.5 MiB of history
+     * and a 32 KiB batch. Four hits add 3.75 MiB and 80 KiB. Disabling
+     * restores traced continuations with no cache or extra dispatch.
+     * A light change invalidates cached orders. Continuously changing
+     * lights can prevent the higher orders from converging.
+     * <pre>{@code
+     * // 第一步：在应用更新线程保留当前配置。
+     * SDFGISettings saved = state.getEffectiveSettings();
+     * SDFGISettings live = new SDFGISettings(saved);
+     * // 第二步：启用两次反弹。第二次从前一批已发布的探针读取。
+     * live.setBounceCount(2);
+     * live.setCachedBounces(true);
+     * state.setSettings(live);
+     * // 第三步：之后恢复原配置，或将开关设为 false 再调用 setSettings。
+     * state.setSettings(saved);
+     * }</pre>
+     * @param value true for cached continuation, false for traced paths
+     */
+    public void setCachedBounces(boolean value) {
+        cachedBounces = value;
+    }
+
+    int cachedOrders() {
+        if (!cachedBounces || bounceFeedback == 0f) {
+            return 0;
+        }
+        return bounceCount == 0 ? 1 : bounceCount - 1;
+    }
+
     /** @return bounces (default 0) */
     public int getBounceCount() {
         return bounceCount;
     }
 
     /**
-     * The default 0 estimates a second diffuse hit with at most 16 steps.
+     * With cached bounces, 0 or 2 requests one cached continuation, 1
+     * requests none and 3-4 request two or three. In traced mode the
+     * default 0 estimates a second diffuse hit with at most 16 steps.
      * Values 1–4 allow that many hits with the full configured step budget
      * per segment. With 2-4 hits, the finest cascade averages two complementary
      * paths in the same probe update. Other levels and automatic mode use

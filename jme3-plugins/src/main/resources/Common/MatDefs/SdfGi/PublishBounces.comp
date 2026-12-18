@@ -1,0 +1,27 @@
+// The scheduler emits each physical slot once. Invalidation jobs may
+// outnumber real traces after a scroll and have no batch record.
+layout(local_size_x = 32) in;
+layout(std430) readonly buffer m_SdfJobs {
+    vec4 jobs[];
+};
+layout(std430) readonly buffer m_BounceBatch {
+    vec4 batch[];
+};
+layout(std430) writeonly buffer m_BounceCache {
+    vec4 cache[];
+};
+uniform int m_RecordSize;
+
+void main() {
+    int job = int(gl_WorkGroupID.x);
+    int flags = int(jobs[33 + job].w);
+    int slot = (flags & 16383) * m_RecordSize;
+    int lane = int(gl_LocalInvocationIndex);
+    if ((flags & 32768) != 0) {
+        if (lane == 0) {
+            cache[slot] = vec4(0.0);
+        }
+    } else if (lane < m_RecordSize) {
+        cache[slot + lane] = batch[job * m_RecordSize + lane];
+    }
+}

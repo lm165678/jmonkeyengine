@@ -17,6 +17,8 @@ import java.util.logging.Logger;
  * Camera-centered software-traced dynamic diffuse lighting. The default
  * mode traces a short cosine-weighted continuation at diffuse hits. Set
  * {@link SDFGISettings#setBounceCount(int)} to 1 for just the first hit.
+ * Optional {@link SDFGISettings#setCachedBounces(boolean)} replaces the
+ * continuation with order-limited irradiance from completed probe batches.
  * Put jme3-plugins and its service provider on the runtime classpath. Set
  * {@code sdfgi.enabled=true} in Render/project.properties to attach this state
  * before simpleInitApp. Scene-specific properties saved with
@@ -160,6 +162,7 @@ public final class SDFGIAppState extends BaseAppState {
 
     /** Installs a copy. Layout and streaming source changes rebuild the field. */
     public void setSettings(SDFGISettings value) {
+        boolean changeCache = value.cachedOrders() != settings.cachedOrders();
         boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
                 || value.effectiveMinCellSize() != settings.effectiveMinCellSize()
                 || value.effectiveGpuGridSize() != settings.effectiveGpuGridSize()
@@ -179,8 +182,12 @@ public final class SDFGIAppState extends BaseAppState {
                 || !value.getWorldIndex().equals(settings.getWorldIndex())
                 || value.getStreamMiB() != settings.getStreamMiB();
         settings = new SDFGISettings(value);
-        if (resize && isInitialized() && processor != null) {
-            processor.release();
+        if (isInitialized() && processor != null) {
+            if (resize) {
+                processor.release();
+            } else if (changeCache) {
+                processor.changeBounceCache(settings.cachedOrders());
+            }
         }
         setEnabled(settings.isEnabled());
     }

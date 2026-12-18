@@ -1,0 +1,114 @@
+// This variant never reads the atlases being updated. The old cache stays
+// immutable until PublishBounces.comp runs after a storage-buffer barrier.
+layout(std430) readonly buffer m_BounceCache {
+    vec4 cache[];
+};
+layout(std430) writeonly buffer m_BounceBatch {
+    vec4 batch[];
+};
+uniform int m_CacheRevision;
+uniform float m_CacheYScale;
+shared vec4 orderFlux[384];
+
+int cacheOrders() {
+    return max(1, m_BounceCount - 1);
+}
+
+vec3 cacheStep(float spacing) {
+    return vec3(spacing, spacing * m_CacheYScale, spacing);
+}
+
+// Reconstruct E/pi with a positive first-order kernel (1 + dot).
+// The cache holds reflected light only. The receiver already evaluates
+// the unreflected sky, and direct sky at the hit is in outgoingRadiance.
+vec3 cachedReturn(vec3 point, vec3 normal, vec3 throughput, float spacing, int slot, int ray) {
+    vec3 stepSize = cacheStep(spacing);
+    vec3 grid = (point + normal * (0.2 * spacing)) / stepSize;
+    ivec3 base = ivec3(floor(grid));
+    vec3 alpha = fract(grid);
+    vec3 sums[3];
+    int orders = cacheOrders();
+    for (int order = 0; order < orders; ++order) {
+        sums[order] = vec3(0.0);
+    }
+    float total = 0.0;
+    vec4 basisN = vec4(1.0, normal);
+    vec3 start = point + normal * min(0.2 * spacing, m_SdfGrid0.w);
+    for (int corner = 0; corner < 8; ++corner) {
+        ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & ivec3(1);
+        ivec3 node = base + offset;
+        ivec3 wrapped = node & ivec3(15);
+        int address = (slot & ~4095) + wrapped.x + 16 * wrapped.y + 256 * wrapped.z;
+        int record = address * (2 + 6 * orders);
+        vec4 key = cache[record];
+        // World cell identity rejects stale toroidal slots even while their
+        // clear jobs are still waiting for the publish pass.
+        if (key.w != float(m_CacheRevision) || any(notEqual(key.xyz, vec3(node)))) {
+            continue;
+        }
+        vec3 probe = vec3(node) * stepSize + cache[record + 1].xyz * spacing;
+        vec3 hat = 1.0 - abs(alpha - vec3(offset));
+        float front = dot(normal, probe - point) / spacing;
+        float w = hat.x * hat.y * hat.z * smoothstep(0.0, 0.2, front);
+        if (w <= 0.0) {
+            continue;
+        }
+        // Keep the return on the hit side of a divider. Fade near the
+        // resolution limit instead of letting a lone occluded tap normalize.
+        float cell;
+        float d = sdfGiField(mix(start, probe, 0.5) - m_SdfGrid2.xyz, cell);
+        if (cell > 0.0) {
+            w *= smoothstep(0.3 * cell, 0.95 * cell, d);
+        }
+        total += w;
+        for (int order = 0; order < orders; ++order) {
+            int src = record + 2 + order * 6;
+            vec3 value = vec3(dot(cache[src], basisN), dot(cache[src + 1], basisN),
+                    dot(cache[src + 2], basisN));
+            sums[order] += w * max(value, vec3(0.0));
+        }
+    }
+    vec3 result = vec3(0.0);
+    for (int order = 0; order < orders; ++order) {
+        vec3 incoming = throughput * sums[order] / max(total, 0.125);
+        result += incoming;
+        if (order + 1 < orders) {
+            orderFlux[ray * 3 + order + 1] = vec4(incoming, 0.0);
+        }
+    }
+    return result;
+}
+
+// One lane per order and color channel. The previous raw half and the
+// paired result are kept separately so alternating ray sets converge.
+void stageBounces(int slot, vec3 position, float spacing, int lane, bool reuse) {
+    int orders = cacheOrders();
+    int stride = 2 + orders * 6;
+    int target = int(gl_WorkGroupID.x) * stride;
+    int source = slot * stride;
+    if (lane == 0) {
+        float stamp = known * 2 >= (reuse ? 2 : 1) * m_Rays ? float(m_CacheRevision) : 0.0;
+        batch[target] = vec4(round(position / cacheStep(spacing)), stamp);
+        batch[target + 1] = probeOffset;
+    }
+    if (lane < orders * 3) {
+        int order = lane / 3;
+        int channel = lane % 3;
+        vec4 raw = vec4(0.0);
+        float area = 0.0;
+        for (int i = 0; i < m_Rays; ++i) {
+            if (rayDepth[i].w >= 0.0) {
+                float weight = rayWeights[i];
+                area += weight;
+                raw += vec4(1.0, rayDepth[i].xyz) * (weight * orderFlux[i * 3 + order][channel]);
+            }
+        }
+        int offset = 2 + 6 * order + channel;
+        vec4 pair = raw;
+        if (reuse) {
+            pair += cache[source + offset + 3];
+        }
+        batch[target + offset] = pair / max(area + lastBatch.z, 1e-6);
+        batch[target + offset + 3] = raw;
+    }
+}

@@ -58,6 +58,11 @@ final class SdfGiProcessor implements SceneProcessor {
     private BufferObject jobs;
     private BufferObject scrollJobs;
     private BufferObject probeHistory;
+    private BufferObject bounceCache;
+    private BufferObject bounceBatch;
+    private Material publishBounces;
+    private int bounceRevision;
+    private int bounceStride;
     private int historyRays;
     private int historySteps;
     private SdfGiGrid grid;
@@ -106,6 +111,12 @@ final class SdfGiProcessor implements SceneProcessor {
             compute = new Material(assets, "Common/MatDefs/SdfGi/Update.j3md");
             compute.setBoolean("VoxelIrradiance", voxel);
             compute.setFloat("BaseSpacing", state.settings().getBaseProbeSpacing());
+            if (bounceCache != null) {
+                compute.setBoolean("CachedBounces", true);
+                compute.setFloat("CacheYScale", state.settings().getYScale());
+                compute.setShaderStorageBufferObject("BounceCache", bounceCache);
+                compute.setShaderStorageBufferObject("BounceBatch", bounceBatch);
+            }
             compute.setParam("ProbeIrradiance", VarType.Image2D, images[0]);
             if (voxel) {
                 voxelUpdate = compute;
@@ -131,6 +142,7 @@ final class SdfGiProcessor implements SceneProcessor {
         // and 36 unique directional moment sums per slot. No gutters.
         probeHistory = new BufferObject();
         probeHistory.initializeEmpty(levels * SdfGiGrid.COUNT * 55 * 4 * Float.BYTES);
+        changeBounceCache(options.cachedOrders());
         boolean onlyMesh = options.isGpuDistanceField() && !options.isSurfaceCards() && !options.isFarField();
         if (!onlyMesh && !options.getWorldIndex().isEmpty()) {
             try {
@@ -145,6 +157,29 @@ final class SdfGiProcessor implements SceneProcessor {
         jobs = new BufferObject();
         scrollJobs = new BufferObject();
         scrollJobs.initializeEmpty((LIGHT_FLOATS + levels * SdfGiGrid.COUNT * 4) * Float.BYTES);
+    }
+
+    // A transport change invalidates probe pairs, but rebuilding the mesh,
+    // cards or distance field would change the hit set and stall streaming.
+    void changeBounceCache(int orders) {
+        if (grid == null) {
+            return;
+        }
+        releaseBounceCache();
+        grid.reset();
+        if (orders > 0) {
+            int levels = grid.origins.length;
+            // Two headers and one raw/paired RGB L1 record per order.
+            bounceStride = (2 + orders * 6) * 4 * Float.BYTES;
+            bounceCache = new BufferObject();
+            bounceCache.initializeEmpty(levels * SdfGiGrid.COUNT * bounceStride);
+            bounceBatch = new BufferObject();
+            publishBounces = new Material(assets, "Common/MatDefs/SdfGi/PublishBounces.j3md");
+            publishBounces.setInt("RecordSize", bounceStride / 16);
+            publishBounces.setShaderStorageBufferObject("BounceCache", bounceCache);
+            publishBounces.setShaderStorageBufferObject("BounceBatch", bounceBatch);
+            bounceRevision = 1;
+        }
     }
 
     private void collect(Light light) {
@@ -272,13 +307,13 @@ final class SdfGiProcessor implements SceneProcessor {
             unpublish();
             inactive = "Waiting for SDFGI geometry and surfaces"
                     + (voxels == null || voxels.reason.isEmpty() ? "" : " (" + voxels.reason + ")");
-            grid.reset();
+            resetHistory();
             return;
         }
         // A level switch at the same camera position never crosses a grid boundary.
         // Discard the old indirect light even if there was no intervening empty frame.
         if (scene.wasReplaced()) {
-            grid.reset();
+            resetHistory();
         } else if (scene.hasNewSurfaceData()) {
             // Earlier hits may have sampled incomplete card or local SDF pages.
             grid.discardProvisionalHistory();
@@ -301,6 +336,9 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         if (signature != lightHash) {
             grid.lightChanged();
+            if (bounceCache != null) {
+                bounceRevision++;
+            }
             lightVersion = (lightVersion + 1) & 1023;
             if (lightVersion == 0) {
                 grid.discardProvisionalHistory();
@@ -311,6 +349,11 @@ final class SdfGiProcessor implements SceneProcessor {
         if (moved || scene.getUpdatedVoxelCount() != 0 || scene.getUploadedBytes() != 0) {
             // Budget one pass of the slowest cascade (4:2:1 at three levels).
             responsive = ((1 << grid.origins.length) - 1) * SdfGiGrid.COUNT;
+            if (bounceCache != null) {
+                // Each order needs a complete pair from the previous order.
+                // Keep new returns responsive while this dependency settles.
+                responsive *= 2 * opts.cachedOrders() + 5;
+            }
         }
         if (cells) {
             voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
@@ -361,6 +404,15 @@ final class SdfGiProcessor implements SceneProcessor {
         buffer.setUpdateNeeded();
         scene.bind(compute);
         compute.setShaderStorageBufferObject("SdfJobs", buffer);
+        if (bounceCache != null) {
+            // Only the first count jobs are traces. Added clear jobs never
+            // index the batch, even on a full atlas scroll.
+            if (bounceBatch.getDataSize() < count * bounceStride) {
+                bounceBatch.initializeEmpty(count * bounceStride);
+                bounceBatch.setUpdateNeeded();
+            }
+            compute.setInt("CacheRevision", bounceRevision);
+        }
         compute.setInt("Rays", opts.getRaysPerProbe());
         compute.setInt("MaxSteps", opts.getMaxTraceSteps());
         compute.setInt("Lights", lightCount);
@@ -393,6 +445,13 @@ final class SdfGiProcessor implements SceneProcessor {
         compute.dispatchCompute(manager, groups, 1, 1);
         renderer.resourceBarrier(RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE
                 | RGIBarrier.STORAGE_BUFFER);
+        if (publishBounces != null && !frozen) {
+            // Publish only after every workgroup has finished gathering from
+            // the old cache. The second barrier protects the next dispatch.
+            publishBounces.setShaderStorageBufferObject("SdfJobs", buffer);
+            publishBounces.dispatchCompute(manager, groups, 1, 1);
+            renderer.resourceBarrier(RGIBarrier.STORAGE_BUFFER);
+        }
         lastCount = frozen ? groups : count;
     }
 
@@ -469,6 +528,7 @@ final class SdfGiProcessor implements SceneProcessor {
                 + (publishedVisibility != null ? ", voxel visibility " + state.settings().getVisibilityGridSize()
                         + "^3" : ", moments")
                 + (state.settings().isUseOcclusion() ? "" : ", weighting off")
+                + (bounceCache == null ? "" : ", cached bounces")
                 + (voxels == null || voxels.reason.isEmpty() ? "" : " fallback " + voxels.reason)
                 + (budget.lastMs < 0f ? "" : " GPU=" + budget.lastMs + " ms") + streaming;
     }
@@ -476,6 +536,9 @@ final class SdfGiProcessor implements SceneProcessor {
     void resetHistory() {
         if (grid != null) {
             grid.reset();
+            if (bounceCache != null) {
+                bounceRevision++;
+            }
         }
     }
 
@@ -487,6 +550,16 @@ final class SdfGiProcessor implements SceneProcessor {
             manager.getRenderer().deleteBuffer(buffer);
         }
         buffer.dispose();
+    }
+
+    private void releaseBounceCache() {
+        dispose(bounceCache);
+        dispose(bounceBatch);
+        bounceCache = null;
+        bounceBatch = null;
+        publishBounces = null;
+        momentUpdate = null;
+        voxelUpdate = null;
     }
 
     void release() {
@@ -521,12 +594,11 @@ final class SdfGiProcessor implements SceneProcessor {
             dispose(jobs);
             dispose(scrollJobs);
             dispose(probeHistory);
+            releaseBounceCache();
             probeHistory = null;
             historyRays = 0;
             jobs = null;
             scrollJobs = null;
-            momentUpdate = null;
-            voxelUpdate = null;
             grid = null;
         }
     }
