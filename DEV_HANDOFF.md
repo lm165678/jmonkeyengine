@@ -1,3 +1,30 @@
+## 2026-12-19 SDFGI courtyard sky asymmetry investigation
+
+Same engine 6e0ee99a5353 and SDK 2c5b2014a57a as below. Diagnostic
+only. No SDK build or launch, engine changes or scene writes.
+
+- Reused the TestSDFGI2 Forward setup below at (6.7441,7.5591,-0.5341)
+  looking (-0.9551,-0.2942,-0.0352), FOV 45. Keep the sun fixed for
+  FollowSky. With sky bounce disabled, subtract specular-only from lit.
+  Mean direct sky B x1e4 over 17x17 at (120,173) vs (820,180) was
+  57.41 vs 18.59. Replacing sky SH by unit white, then comparing to
+  unoccluded white without GI, gives a visibility ratio of 2.48.
+  Material response contributes a factor of 1.006 and sky color 1.24.
+- Test 15 pairs at X 3.50 to 4.50 by 0.25, Y 6.90 to 7.10 by 0.10,
+  Z 1.48774 and -2.07461. Cosine reference from 0.01 off each wall,
+  4096 rays against the mesh, averaged 7.75% and 8.07% open. White
+  sky visibility in 9x9 windows averaged 8.20% and 3.28%. Translate
+  mesh and camera together by +0.293434 along Z for 5.13% and 5.04%,
+  by +0.586869 for 4.32% and 7.28%. GPU near only reproduced both
+  unshifted and reversed white sky frames exactly. Probe history at
+  (4,8,0) reconstructs 9.87% vs 3.69% for -Z vs +Z in the oct atlas.
+- Open issue. Both walls rely on probes near Z=0. Their opening
+  direction and projected visibility vary with grid alignment. Test
+  receiver-relative sky reconstruction against these pairs and sealed
+  rooms before changing defaults. Increasing rays to 128 alone gave
+  8.55% vs 3.92%. Local captures and comparison controls are in
+  build/sdfgi-scroll/SDFGI-wall-study.html (ignored).
+
 ## 2026-12-19 SDFGI dark stripes with receiver occlusion off
 
 Pair engine 6e0ee99a5353 on dev_feature_opt_sdfgi (parent 9dd4011efb04)
