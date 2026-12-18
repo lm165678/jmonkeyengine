@@ -79,22 +79,46 @@ float sdfGiClearance(vec3 world) {
     return sdfGiField(world - m_SdfGrid2.xyz, cell);
 }
 
-// Short, coarse contact shadow for the direct-light injection. The caller
-// offsets the origin along the surface normal. Only confirmed blockers occlude.
+uniform vec3 m_ShadowMin;
+uniform vec3 m_ShadowMax;
+
+// Sparse light injection only. Reserve the last step for the exit surface
+// when a bounded scene would otherwise exhaust the budget along a wall.
 float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit) {
     vec3 p = world - m_SdfGrid2.xyz;
     float t = m_SdfGrid0.w * 0.5;
+    float exitAt = distanceLimit;
+    if (any(greaterThan(m_ShadowMax, m_ShadowMin))) {
+        vec3 bound = mix(m_ShadowMin, m_ShadowMax, greaterThan(dir, vec3(0.0)));
+        bvec3 parallel = lessThan(abs(dir), vec3(1e-6));
+        vec3 exitT = (bound - world) / mix(dir, vec3(1.0), parallel);
+        exitT = mix(exitT, vec3(distanceLimit), parallel);
+        exitAt = min(distanceLimit, min(exitT.x, min(exitT.y, exitT.z)));
+    }
+    if (exitAt <= 0.0) {
+        return 1.0;
+    }
     float previous = -1.0;
     float visibility = 1.0;
-    for (int stepIndex = 0; stepIndex < 12 && t < distanceLimit; stepIndex++) {
+    bool approaching = false;
+    const int steps = 12;
+    for (int stepIndex = 0; stepIndex < steps && t < distanceLimit; stepIndex++) {
+        if (stepIndex == steps - 1 && exitAt < distanceLimit && !approaching) {
+            t = exitAt;
+        }
         float cell;
         float d = sdfGiField(p + t * dir, cell);
         if (cell == 0.0) {
             break;
         }
-        if (d < 0.48 * cell) {
-            // A grazing light can begin inside the receiver's distance
-            // band. Only escape that initial band while clearance increases.
+        // Filtered unsigned distances can bottom out at half a cell even
+        // through a solid plane. Preserve the receiver's narrow escape band.
+        float blocker = smoothstep(1.0, 2.0, t / cell);
+        // A sample on the exact outer bound needs no further marching.
+        // Leave a soft transition for crossings between two marching steps.
+        float endpoint = float(t >= exitAt);
+        float outer = mix(0.48, mix(0.68, 0.80, endpoint), blocker);
+        if (d < outer * cell) {
             if (stepIndex == 0) {
                 float originCell;
                 previous = sdfGiField(p, originCell);
@@ -102,18 +126,22 @@ float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit) {
             if (d <= 0.0) {
                 return 0.0;
             }
-            if (d <= previous || t >= cell) {
-                // A trilinearly filtered unsigned field has a wide surface
-                // band. Fade the uncertain outer part instead of turning a
-                // grazing, sub-voxel clearance into a fully black shadow.
-                visibility = min(visibility, smoothstep(0.24, 0.48, d / cell));
+            // A grazing ray can follow its receiver for several cells. Do
+            // not occlude it while the clearance is still increasing.
+            if (d <= previous || t >= exitAt) {
+                float inner = mix(0.24, mix(0.39, 0.56, endpoint), blocker);
+                visibility = min(visibility, smoothstep(inner, outer, d / cell));
                 if (visibility <= 0.0) {
                     return 0.0;
                 }
             }
         }
+        if (t >= exitAt) {
+            break;
+        }
+        approaching = d < previous && d < cell;
         previous = d;
-        t += max(d * 0.8, 0.35 * cell);
+        t = min(exitAt, t + max(d * 0.9, 0.55 * cell));
     }
     return visibility;
 }

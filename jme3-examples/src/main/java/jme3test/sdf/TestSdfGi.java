@@ -67,6 +67,11 @@ import javax.imageio.ImageIO;
  * apart before moving the camera or changing the light. Readback metrics use the
  * linear RGB8 channels. Add -PsdfgiWall=true to the sdfGiVulkanSmoke task
  * to check a lit emitter separated from a dark receiver by a thin partition.
+ * Run {@code gradlew :jme3-examples:sdfGiVulkanSmoke -PsdfgiRoof=true}
+ * after the GL room bake to compare vertical and oblique sunlight behind
+ * a thin roof. This isolated check uses GPU mesh surfaces and no sky.
+ * // 第一步：用 sdfGiSmoke 生成房间。第二步：加 -PsdfgiRoof=true 测试顶板遮挡。
+ * // 第三步：比较 roof-closed 和 roof-open 的间接光。去掉参数恢复常规测试。
  * Verification uses RGBA16F and converts linear values to sRGB before
  * quantizing PNGs. The indirect-linear8 comparison simulates early rounding.
  * Use -Psdfgi.hdr=false for the original target. Test runtime fields with
@@ -160,6 +165,7 @@ public final class TestSdfGi extends SimpleApplication {
     private static final Path ROOM = OUTPUT.resolve("test-room.j3o");
     private final String model = System.getProperty("sdfgi.model");
     private final boolean partition = Boolean.getBoolean("sdfgi.wall");
+    private final boolean roof = Boolean.getBoolean("sdfgi.roof");
     private final boolean hdr = Boolean.parseBoolean(System.getProperty("sdfgi.hdr", "true"));
     private FrameBuffer captureTarget;
     private ByteBuffer readback;
@@ -206,6 +212,9 @@ public final class TestSdfGi extends SimpleApplication {
         window = flags.contains("--window") || !verify && !bench;
         original = flags.contains("--original");
         projectOff = bench && flags.contains("--project-off");
+        if (roof && (!verify || original || partition || model != null)) {
+            throw new IllegalArgumentException("The roof check requires --verify with the built-in room");
+        }
     }
 
     public static void main(String[] args) {
@@ -320,6 +329,12 @@ public final class TestSdfGi extends SimpleApplication {
                 BinaryExporter.getInstance().save(room, ROOM.toFile());
             }
         }
+        if (roof) {
+            // Halfway between samples on the 0.25-unit grid. Never save the lid.
+            Geometry lid = new Geometry("Roof", new Box(5.5f, 0.01f, 5.5f));
+            lid.setMaterial(((Geometry) room.getChild("Floor")).getMaterial());
+            place(lid, 0f, 6.125f, 0f);
+        }
         attachRoom();
         int blocks = Integer.getInteger("sdfgi.blocks", 0);
         if (blocks > 0) {
@@ -388,7 +403,8 @@ public final class TestSdfGi extends SimpleApplication {
         } catch (IOException error) {
             throw new IllegalStateException("Bake the room with the GL --verify run first", error);
         }
-        sun.setDirection(new Vector3f(-0.65f, -0.8f, -0.5f).normalizeLocal());
+        sun.setDirection(roof ? new Vector3f(0f, -1f, 0f)
+                : new Vector3f(-0.65f, -0.8f, -0.5f).normalizeLocal());
         sun.setColor(new ColorRGBA(2.6f, 2.6f, 2.6f, 1f));
         if (model != null) {
             sun.setDirection(new Vector3f(-0.25f, -1f, 0.15f).normalizeLocal());
@@ -489,6 +505,15 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setVoxelOcclusion(Boolean.getBoolean("sdfgi.voxelOcclusion"));
         settings.setSharedVoxelization(Boolean.getBoolean("sdfgi.sharedVoxelization"));
         settings.setSdfShadows(Boolean.getBoolean("sdfgi.sdfShadows"));
+        if (roof) {
+            settings.setGpuDistanceField(true);
+            settings.setGpuGridSize(128);
+            settings.setMinCellSize(0.25f);
+            settings.setSurfaceCards(false);
+            settings.setReadSkyLight(false);
+            settings.setVoxelOcclusion(true);
+            settings.setSharedVoxelization(false);
+        }
         gi = stateManager.getState(SDFGIAppState.class);
         if (gi == null) {
             gi = new SDFGIAppState(rootNode, viewPort, settings);
@@ -500,7 +525,10 @@ public final class TestSdfGi extends SimpleApplication {
 
     @Override
     public void simpleUpdate(float tpf) {
-        if (partition && verify) {
+        if ((partition || roof) && verify) {
+            if (roof && frame == 221) {
+                sun.setDirection(new Vector3f(-0.5f, -0.5f, -1f).normalizeLocal());
+            }
             gi.setEnabled(true);
             gi.setDebugMode(1);
             return;
@@ -799,6 +827,22 @@ public final class TestSdfGi extends SimpleApplication {
     }
 
     private void check() {
+        if (roof) {
+            if (frame == 220) {
+                indirect = capture("roof-closed");
+            } else if (frame == 450) {
+                int[] open = capture("roof-open");
+                double dark = partitionBand(indirect, -1) + partitionBand(indirect, 1);
+                double bright = partitionBand(open, -1) + partitionBand(open, 1);
+                System.out.printf(java.util.Locale.ROOT,
+                        "SDFGI_ROOF vertical=%.4f oblique=%.4f%n", dark, bright);
+                if (bright < 2.0 || dark > 0.1 * bright) {
+                    throw new AssertionError("Sunlight leaked through the roof or failed to enter the doorway");
+                }
+                stop();
+            }
+            return;
+        }
         if (partition) {
             if (frame == 220) {
                 int[] rgb = capture("partition");

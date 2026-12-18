@@ -256,9 +256,9 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
     }
     vec3 diffuse = radiance.rgb * m_SdfGiIntensity;
     if (useSky) {
-        // Outside the field, restore precisely the ordinary diffuse sky. At
-        // low gain, fade its occlusion out with the bounce contribution.
-        float skyWeight = 1.0 - min(1.0, m_SdfGiIntensity) * clamp(coverage - radiance.a, 0.0, 1.0);
+        // A lower bounce gain must not open the ceiling to the sky.
+        // Uncovered pixels retain their ordinary environment contribution.
+        float skyWeight = 1.0 - clamp(coverage - radiance.a, 0.0, 1.0);
         sdfGiSkyWeight = skyWeight;
         #ifdef DEFERRED_SDF_GI
             diffuse += shNativeIrradiance(m_SdfGiSky, normal) * (m_SdfGiSkyIntensity * skyWeight / 3.14159265359);

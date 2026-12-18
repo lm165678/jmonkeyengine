@@ -503,17 +503,19 @@ final class SdfGiVoxels implements AutoCloseable {
         return Math.max(origin - limit, Math.min(origin + limit, target));
     }
 
-    // A fitted fine window spans half the middle grid. At the maximum offset
-    // one additional scroll slab suffices to keep it inside the middle grid.
-    static float enclosingOrigin(float eye, float cell, float fine, int size) {
+    // Fit compact surfaces on the second grid too. Just enclosing the fine
+    // window can crop the rest of a room as soon as its rear wall leaves it.
+    // Reserve two scroll slabs for the eye and the snapped CPU far grid.
+    static float enclosingOrigin(float eye, float cell, float fine, float low, float high, int size) {
         float origin = aligned(eye, cell, size);
-        if (fine < origin) {
-            return origin - 8f * cell;
-        }
-        if (fine > origin + size / 2 * cell) {
-            return origin + 8f * cell;
-        }
-        return origin;
+        float slab = 8f * cell;
+        int target = Math.round((fittedOrigin(eye, cell, low, high, size) - origin) / slab);
+        int limit = size / 16 - 2;
+        // A slab spans 16 fine cells. Both grids have size - 1 intervals.
+        int offset = Math.round((fine - origin) * 2f / cell);
+        int first = Math.max(-limit, -Math.floorDiv(size - 1 - offset, 16));
+        int last = Math.min(limit, Math.floorDiv(offset, 16));
+        return origin + Math.max(first, Math.min(last, target)) * slab;
     }
 
     static Vector3f wrap(Vector3f origin, float cell, int size) {
@@ -531,9 +533,9 @@ final class SdfGiVoxels implements AutoCloseable {
             y = fittedOrigin(eye.y, cell, boundsMin.y, boundsMax.y, distanceSize);
             z = fittedOrigin(eye.z, cell, boundsMin.z, boundsMax.z, distanceSize);
         } else if (!shared) {
-            x = enclosingOrigin(eye.x, cell, minima[0].x, distanceSize);
-            y = enclosingOrigin(eye.y, cell, minima[0].y, distanceSize);
-            z = enclosingOrigin(eye.z, cell, minima[0].z, distanceSize);
+            x = enclosingOrigin(eye.x, cell, minima[0].x, boundsMin.x, boundsMax.x, distanceSize);
+            y = enclosingOrigin(eye.y, cell, minima[0].y, boundsMin.y, boundsMax.y, distanceSize);
+            z = enclosingOrigin(eye.z, cell, minima[0].z, boundsMin.z, boundsMax.z, distanceSize);
         }
         grid.set(x, y, z, cell);
         Vector3f previous = minima[level];

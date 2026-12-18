@@ -79,6 +79,7 @@ configurations {
                 }
             }
             systemProperty 'sdfgi.wall', project.findProperty('sdfgiWall') ?: 'false'
+            systemProperty 'sdfgi.roof', project.findProperty('sdfgiRoof') ?: 'false'
             systemProperty 'sdfgi.width', project.findProperty('sdfgi.width') ?: '640'
             systemProperty 'sdfgi.height', project.findProperty('sdfgi.height') ?: '360'
         }

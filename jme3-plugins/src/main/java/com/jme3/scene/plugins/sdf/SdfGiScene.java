@@ -29,8 +29,12 @@ import java.util.Objects;
  * finer base cell for independent GPU voxelization. Each level doubles the span.
  * The two GPU levels can use 128 cells per axis. The CPU far field and CPU
  * fallback retain 64 cells across the corresponding span. A scroll updates
- * newly exposed slabs. Large teleports,
- * bulk dirtiness and devices lacking volume uploads can transfer whole levels.
+ * newly exposed slabs. Independent grids also try to keep compact scenes
+ * in the coarse grid as the camera backs away. During light injection a
+ * short shadow march can test the exit surface of a bounded mesh snapshot.
+ * Shared grids, streamed proxies and geometry outside the snapshot keep the
+ * ordinary limited march. Thin or distant obstructions can still be missed.
+ * Large teleports, bulk dirtiness and devices lacking volume uploads can transfer whole levels.
  *
  * <p>Use rigid, validated SdfVolume and SurfaceBakeData roots. Unbaked models
  * do not occlude. Geometry hits with missing or incompatible cards retain their
@@ -86,6 +90,7 @@ public final class SdfGiScene implements AutoCloseable {
     final Texture[] active = new Texture[3];
     private boolean nearOnly;
     private boolean meshSurface;
+    private boolean boundedShadows;
     private boolean newSurfaceData;
     private SdfGiVoxels gpu;
     private long instanceRevision = -1;
@@ -150,7 +155,9 @@ public final class SdfGiScene implements AutoCloseable {
         gpu = voxels != null && voxels.prepare(fields, root, camera) && options.isGpuDistanceField() ? voxels : null;
         meshSurface = gpu != null && !options.isSurfaceCards();
         probeCenter.set(camera);
-        if (gpu != null && !options.useSharedVoxelization() && proxyRoot == null) {
+        boolean fit = gpu != null && !options.useSharedVoxelization() && proxyRoot == null
+                && Vector3f.isValidVector(gpu.boundsMin()) && Vector3f.isValidVector(gpu.boundsMax());
+        if (fit) {
             fitProbeCenter(probeCenter, gpu.boundsMin(), gpu.boundsMax(),
                     options.getBaseProbeSpacing(), fields.getCellSize(0));
         }
@@ -173,6 +180,9 @@ public final class SdfGiScene implements AutoCloseable {
         }
         bytes = fields.getUploadedBytes() + (voxels == null ? 0 : voxels.uploaded);
         newSurfaceData = previousGpu != gpu || (gpu != null && gpu.uploaded != 0);
+        if (!fit || newSurfaceData || fields.instanceRevision() != instanceRevision) {
+            boundedShadows = fit && (nearOnly || enclosesFarGeometry());
+        }
         if (meshSurface && nearOnly) {
             instanceRevision = fields.instanceRevision();
             return;
@@ -202,6 +212,26 @@ public final class SdfGiScene implements AutoCloseable {
         instanceRevision = fields.instanceRevision();
         cardRevision = cards.instanceRevision();
         anchor.set(outer);
+    }
+
+    // A CPU far hit must never be projected back onto the near meshes.
+    // Check on snapshot changes only. Baked volume bounds include padding.
+    private boolean enclosesFarGeometry() {
+        Vector3f low = gpu.boundsMin();
+        Vector3f high = gpu.boundsMax();
+        for (Spatial candidate : fields.candidates()) {
+            if (!(candidate.getWorldBound() instanceof BoundingBox)) {
+                return false;
+            }
+            BoundingBox box = (BoundingBox) candidate.getWorldBound();
+            Vector3f center = box.getCenter();
+            if (center.x - box.getXExtent() < low.x || center.x + box.getXExtent() > high.x
+                    || center.y - box.getYExtent() < low.y || center.y + box.getYExtent() > high.y
+                    || center.z - box.getZExtent() < low.z || center.z + box.getZExtent() > high.z) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // The sky can give the scene an effectively infinite bound. Prioritize
@@ -263,6 +293,12 @@ public final class SdfGiScene implements AutoCloseable {
         for (int level = 0; level < 3; level++) {
             compute.setTexture("SdfField" + level, active[level]);
             compute.setVector4("SdfGrid" + level, grids[level]);
+        }
+        // Only a complete GPU mesh snapshot bounds the light path. A streamed
+        // proxy or a CPU-only field can have blockers outside the mesh bounds.
+        if (compute.getMaterialDef().getMaterialParam("ShadowMin") != null) {
+            compute.setVector3("ShadowMin", boundedShadows ? gpu.boundsMin() : Vector3f.ZERO);
+            compute.setVector3("ShadowMax", boundedShadows ? gpu.boundsMax() : Vector3f.ZERO);
         }
         // The standalone trace material predates the configurable probe producer.
         if (compute.getMaterialDef().getMaterialParam("NearOnly") != null) {

@@ -1,3 +1,61 @@
+## 2026-12-18 SDFGI shadow leakage, sky gain and coarse coverage
+
+Engine dev_feature_opt_sdfgi with the SDK master change for separate
+GPU mesh/card/level previews. The implementation pair is recorded above
+the previous grid and scheduling entry after both commits. Use matching
+core, plugins, Update.j3md and shader sources. No driver or asset changes.
+The user owns SDK builds.
+
+- The 12-step probe lighting shadow march handles the half-cell minimum
+  of filtered unsigned distances. Clearance increasing away from the
+  receiver is allowed. A bounded independent snapshot can stop at its
+  exit face and check that face on the last step. Clamp plane hits before
+  biasing in that case. Do not clip to near geometry for streamed proxies,
+  shared grids or CPU geometry beyond the snapshot. No additional rays,
+  receiver taps or per-pixel pass. The test is approximate and can miss
+  thin interior blockers. Positive intensity scales bounce light without
+  fading out sky occlusion. Zero still releases the field.
+- The second GPU grid fits compact geometry while enclosing the first.
+  At pitch 0.125 and 0.25, 128 per axis, the rear wall of TestSDFGI.j3o
+  remains visible on the coarse grid at (0, 3.8, -34.2). The SDK diagnoses
+  these GPU grids separately from probe cascades and the CPU far field.
+- Targeted javac --release 11 and 50 JUnit tests passed. Isolated
+  TestSdfGi --verify on Vulkan and GL passed at 128 with both half-grid
+  options, also Vulkan 64, shared, half shading and CPU fallback.
+  TestSdfGiClipmap passed all 42 frames on both backends. Vulkan thin
+  partition bright/dark 120.6754/0.0514. Re-run the new roof test with
+  gradlew :jme3-examples:sdfGiSmoke then :jme3-examples:sdfGiVulkanSmoke
+  -PsdfgiRoof=true. Direct launches with -Dsdfgi.roof=true failed on the
+  previous code (vertical/oblique 82.23/79.76) and passed on both
+  backends (0.009/43.0). The metric sums two linear RGB8 red-channel
+  band averages. The roof exists only in memory.
+- Vulkan isolated scene replay, no saved J3O edits. TestSDFGI2.j3o,
+  mesh, both grids 128 with half propagation, spacing 1, pitch 0.25,
+  256 x 64 rays, 3 cascades, 310 frames, environment intensity 0.
+  Two wall patches at the lion camera (-7.4381, 2.0908, 4.3584) changed
+  from 0.001777/0.001498 to 0.000987/0.000249 linear luminance. At the
+  other pose the sunlit ledge remained bright. At 0 environment gain
+  the interior is very dark with the saved exposure. Review this artistic
+  tradeoff. Forward cards, spacing 2, sky 0.125 and occlusion off,
+  gain 1 to 0.5 changed mean luminance 0.005548 to 0.005003. Before
+  the fix this rose from 0.006040 to 0.011160.
+- TestSDFGI.j3o, sky off and sun straight down, four indirect samples
+  fell by at least 98.9%. Small residuals remain. Both lights off yielded
+  zero in those regions. A direct-light seam at the wall base persists
+  even with GI disabled. With oblique light floor bounce was 0.03539 vs
+  0.03682 before. Forward camera pull/push (64 frames each way) had
+  maximum consecutive luminance delta 0.0000613 over 12 tracked points.
+  Settled return indirect PNG matched the initial hash. See local
+  build/sdfgi-scroll/SDFGI-contrast.html for the comparisons.
+- P0 timing, Vulkan offscreen with moving Sponza, 1600x900, two runs per
+  version, two enabled phases per run, 450 warmup and 650 sampled frames
+  each. Phase medians for GPU rendering were 1.337-1.353 ms before and
+  after, CPU submission 0.900-1.089 vs 0.898-1.091 ms. Separate 864x407
+  probe update medians were 0.075-0.076 vs 0.071-0.072 ms. Offscreen
+  wall timing varied. No window presentation or SDK FPS measurement.
+  Next check the user-built SDK, moving lights and very thin geometry
+  in larger streamed scenes. No claim of exact Godot equivalence.
+
 ## 2026-12-18 SDFGI grids, scheduling and textured near surfaces
 
 Pair engine 4a17c365a28d on dev_feature_opt_sdfgi with SDK 08c901f9de5c

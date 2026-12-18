@@ -48,6 +48,7 @@ import java.util.logging.Logger;
  * settings.setReadSkyLight(true);
  * settings.setBounceCount(2);
  * settings.setBounceFeedback(0.33f);
+ * settings.setIntensity(0.5f); // 减半反弹光，保留天光遮挡。设回 1 恢复默认强度。
  * settings.setUpdateFrames(16); // 0 恢复每帧探针配额
  * settings.setConvergenceFrames(30); // 0 恢复历史权重
  * // 运行时通过应用线程调用 state.setSettings(settings)，布局变化会重建。
@@ -818,7 +819,12 @@ public final class SDFGISettings {
         return intensity;
     }
 
-    /** Sets the diffuse bounce multiplier. Default 1. */
+    /**
+     * Sets the final diffuse bounce multiplier, including secondary light.
+     * Positive values leave sky visibility unchanged. Zero releases the field
+     * and restores the normal environment lighting on the next view update.
+     * @param value gain in [0, 16], default 1
+     */
     public void setIntensity(float value) {
         if (!Float.isFinite(value) || value < 0f || value > 16f) {
             throw new IllegalArgumentException("sdfgi.intensity must be in [0, 16]");

@@ -116,7 +116,7 @@ public class SdfGiSceneTest {
             float farCell = 4f * size / 64f;
             for (int eye = -2 * size; eye <= 2 * size; eye++) {
                 float fine = SdfGiVoxels.fittedOrigin(eye, 1f, -10f, 10f, size);
-                float middle = SdfGiVoxels.enclosingOrigin(eye, 2f, fine, size);
+                float middle = SdfGiVoxels.enclosingOrigin(eye, 2f, fine, -10f, 10f, size);
                 float outer = ((float) Math.floor(eye / farCell) - 32f) * farCell;
                 assertTrue(middle <= fine && fine + size - 1 <= middle + 2 * (size - 1));
                 assertTrue(outer <= middle && middle + 2 * (size - 1) <= outer + 63f * farCell);
@@ -124,6 +124,20 @@ public class SdfGiSceneTest {
                 assertEquals(0f, (fine + offset) % 8f, 0f);
                 assertEquals(0f, (middle + 2f * offset) % 16f, 0f);
             }
+        }
+    }
+
+    @Test
+    public void secondGridKeepsTheBackWallAfterItLeavesTheFineGrid() {
+        for (float direction : new float[]{-1f, 1f}) {
+            float eye = -18.2f * direction;
+            float low = Math.min(0f, 5.6f * direction);
+            float high = Math.max(0f, 5.6f * direction);
+            float fine = SdfGiVoxels.fittedOrigin(eye, 0.125f, low, high, 128);
+            float middle = SdfGiVoxels.enclosingOrigin(eye, 0.25f, fine, low, high, 128);
+            assertTrue(fine > low || fine + 127 * 0.125f < high);
+            assertTrue(middle <= low - 7 * 0.25f && middle + 120 * 0.25f >= high);
+            assertTrue(middle <= fine && middle + 127 * 0.25f >= fine + 127 * 0.125f);
         }
     }
 

@@ -85,6 +85,11 @@ vec3 rayDirection(int index, int count, float rotation) {
 // This pass shades sparse hits directly. Even identical models receive different
 // light at different world positions. Light vectors point from surface to light.
 vec3 outgoingRadiance(SdfGiHit hit, vec3 point, int ray, float rotation) {
+    // A fitted triangle plane can extend past its last voxel at an open edge.
+    // Keep virtual light sources inside the captured geometry before biasing.
+    if (any(greaterThan(m_ShadowMax, m_ShadowMin))) {
+        point = clamp(point, m_ShadowMin, m_ShadowMax);
+    }
     vec3 incoming = vec3(0.0);
     if (jobs[24].w > 0.0) {
         // A diffuse sky also illuminates the first hit. Sample its open

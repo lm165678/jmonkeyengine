@@ -260,7 +260,11 @@ public final class SDFGIAppState extends BaseAppState {
         settings.setRaysPerProbe(rays);
     }
 
-    /** Changes diffuse gain. Zero releases the field at the next view update. */
+    /**
+     * Changes the final bounce gain on the application thread. Positive gain
+     * preserves sky occlusion. Zero releases the field at the next view update.
+     * @param intensity gain in [0, 16], default 1
+     */
     public void setIntensity(float intensity) {
         settings.setIntensity(intensity);
     }

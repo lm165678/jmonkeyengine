@@ -23,6 +23,8 @@ MaterialDef SDFGI probe update {
         Image2D ProbeIrradiance
         Image2D ProbeMoments
         Image2D ProbeMeta
+        Vector3 ShadowMin
+        Vector3 ShadowMax
         Float BaseSpacing
         Float ProbeBias
         Boolean MultiBounce
