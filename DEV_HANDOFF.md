@@ -1,3 +1,56 @@
+## 2026-12-19 SDFGI scrolling and arch leak follow-up
+
+Pair engine dev_feature_opt_sdfgi dfcc4cdb9568 with unchanged SDK master
+b0410498a97e (handoff 3df22a6e0af0). Refresh engine classes and resources
+together. User builds the SDK. No SDK build, launch, install, TestGame or
+VulkanDrv edits. This supersedes the motion-only investigation below.
+
+- With occlusion on, reduce outer recovery taps when directional sky
+  visibility is much higher than in the local cell. Reuse irradiance alpha.
+  This is a heuristic against unrelated open probes across floors. No
+  additional texture fetch, compute dispatch or GPU atlas.
+- Default scheduling spends at most half the trace budget on strip
+  priorities, including visible complementary batches. Refresh visible
+  fine-level overlaps during scroll while keeping regular traversal alive.
+  Explicit updateFrames keeps its uniform sweep. Following a field change
+  the history cap eases between 0.125 at rest and 0.5 in motion unless
+  convergenceFrames overrides it. See TestSdfGi and SDFGISettings.
+- The receiver already borrows coarse coverage for missing probes. With
+  history enabled, the first two visits of a scrolling strip borrow up to
+  62.5% then 18.75% of the trilinear parent SH for display only. Neither
+  the local SH history, moments nor cached bounce orders inherit this
+  estimate. Exclude stale, unpaired, relit, incompatible and same-dispatch
+  parent records. New job flags are exact float integers. Cold starts and
+  teleports retain their own traversal. The parent read requires the
+  existing post-update storage barrier. In contrast, local Godot
+  4.1-stable 970459615 fills the history ring from its parent on scroll.
+- Isolated Java 11 target compile and 65 JUnit tests passed, including
+  negative ring parity, parent conflicts, teleport and strip priority.
+  TestSdfGi GL and VK traced 4 and VK cached 4 checks passed, zero residual
+  and restore error. VK thin partition dark 6.2014 vs bright 255.
+  Forward VK Sponza parameters as below. At the basin, x [365,475),
+  y [238,276), mean linear luma x1e6 fell 34.27 to 0.74. Previous right
+  corner and corridor ROIs remain 3.04 and 12.37. Cached four-hit basin
+  4.13. Local report build/sdfgi-scroll/SDFGI-motion.html is ignored.
+- Replayed the 96-frame lion wall approach below. At 30x gain, pixels
+  changing >2/255 in any channel between arrival and 226 frames later
+  fell from 40.17% to 1.69% (1,.125), 11.60% to 0% (1,.5), 15.53%
+  to 6.88% (4,.125), and stayed at 0% (4,.5). The (1,.5) runs both
+  reported 112 overflow. For (4,.125) p99 channel delta rose 3 to 5.
+  For (1,.125), five projected 9x9 windows, peak green mean step in
+  the first 32 stationary frames fell 23.42 to 0.81. Frame 321's
+  moving peak also occurred frozen as the window crossed an occluder.
+  On 238 adjacent pairs with 25/25 geometry samples near the wall
+  plane in both frames, moving mean absolute green step rose .54 to
+  .71 and peak 2.77 to 3.78. The main win is settling. Further work
+  should isolate in-motion transitions and small SDF coverage separately.
+- TestSdfGi moving VK 1600x900, 450 warmup, 650 samples, 256x64,
+  two traced hits. Two runs with reversed order, stages 1 and 2.
+  GPU median ms before .4984/.5014 and .4983/.5078, after .5032/.5120
+  and .5010/.5177. CPU submit before .4148/.2868 and .4058/.2111,
+  after .4079/.2354 and .4547/.2350. Keep roadmap P0 Windows
+  presentation separate. No window FPS measurement.
+
 ## 2026-12-19 SDFGI receiver fixes and optional cached bounces
 
 Pair engine dev_feature_opt_sdfgi 41765e452b3f with SDK master
