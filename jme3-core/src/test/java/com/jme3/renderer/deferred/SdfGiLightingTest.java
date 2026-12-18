@@ -178,6 +178,26 @@ public class SdfGiLightingTest {
         half(8);
     }
 
+    @Test
+    public void acceptsSkyMomentsBesideRelocationWithoutAddingASampler() {
+        Texture2D metadata = new Texture2D(128, 2 * 64, Image.Format.RGBA16F);
+        SdfGiLighting gi = new SdfGiLighting(texture(512, 2), texture(512, 2), metadata,
+                new Vector3f[]{new Vector3f(), new Vector3f()}, 1f, 1f, 0f, 0);
+        Shader shader = new Shader();
+        NullRenderer renderer = new NullRenderer();
+        renderer.initialize();
+        gi.bind(renderer, shader, new Camera(64, 64), null, 5);
+        assertEquals(7, shader.getUniform("m_SdfGiMetadata").getValue());
+        assertEquals(2, shader.getUniform("m_SdfGiCount").getValue());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsIncompleteSkyMomentStrip() {
+        Texture2D partial = new Texture2D(127, 64, Image.Format.RGBA16F);
+        new SdfGiLighting(texture(512, 1), texture(512, 1), partial,
+                new Vector3f[]{new Vector3f()}, 1f, 1f, 0f, 0);
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsMismatchedMetadataAtlas() {
         new SdfGiLighting(texture(512, 1), texture(512, 1), texture(64, 2),

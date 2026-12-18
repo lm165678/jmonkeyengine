@@ -1,3 +1,59 @@
+## 2026-12-19 SDFGI dark stripes with receiver occlusion off
+
+Pair the engine commit containing this entry (parent 9dd4011efb04 on
+dev_feature_opt_sdfgi) with SDK 2c5b2014a57a on master. Refresh engine
+classes and shader resources together. User builds the SDK. No SDK build
+or launch, driver edits or writes to TestGame assets or settings.
+
+- With UseOcclusion off, a single grid node could dominate the interpolated
+  return, even with full probe residency. Add the per-axis correction from
+  a quadratic B-spline in the surface plane, using the eight corners plus
+  at most three four-probe faces. Do not wrap extra taps at grid limits.
+  Blend linear and stabilized return. Keep the default occluded diffuse
+  return and sky visibility on the eight local corners. Off mode can still
+  leak through dividers. Check the dark recess with occlusion on separately.
+- Update.comp publishes the direction and solid angle of escaping rays in
+  the right half of the RGBA16F metadata atlas (+32 KiB per cascade).
+  Previous 64-wide custom atlases retain scalar sky behavior. Reuse the
+  baked volume bent direction for sky color, steering narrow lobes toward
+  the opening with a luminance constraint. Normalize visible sky separately
+  from bounce recovery. Distant specular uses a soft cone estimated from
+  the first moment and hemispheric support. Multiple openings remain
+  approximate. A thin bright edge remains under the curtain.
+- Targeted engine/example compilation and 62 JUnit tests passed. Isolated
+  TestSdfGi Vulkan four-hit, OpenGL and Vulkan moments/weighting off passed,
+  residual and restore zero. Four-hit Vulkan partition red 5.9528/255.
+  Roof sky covered/open/disabled 13.7590/31.4208/0, weighting off
+  13.7424/31.3921/0. No live presentation or SDK FPS measurement.
+- Local ignored EdgeLab slider and linear RGB measurements in
+  build/sdfgi-scroll/SDFGI-skylight.html. TestSDFGI2, Vulkan Forward,
+  1060x442, spacing 4, pitch 0.5, 128 cubed near and visibility, two hits,
+  bounce gain 1, sky 0.5, weighting off, 310 frames. At (9.607,5.8455,
+  2.8568) wall Y [192,230), X starts 492/556/620 width 16, luminance x1e6
+  was 23.45/3.08/29.09, now 27.54/28.11/34.25. At (-9.867,2.0495,-2.8831)
+  the same band at X=420 changed from 0.36 to 134.44. Static captures
+  still report 112 far candidate overflows. Check candidate density and
+  residual leakage before widening the enabled visibility stencil.
+- At (6.7441,7.5591,-0.5341), sky off/0.25/0.5 gave blue x1e4
+  12.32/42.90/73.48 around (120,173), 54.74/105.32/155.83 around (512,48)
+  in 17x17 windows. Mean absolute linear RGB differences from Forward
+  for full/half TiledDeferredGPU were 0.000008/0.000065. With sun and sky
+  diffuse disabled at the pedestal, mean luminance x1e6 fell 65.82 to
+  22.07. Do not compare FollowSky coefficients across sun state changes.
+- TestScene6 streaming volume coarse data reports hasSeparatedSky=false,
+  gain 3. Reference only: attached the volume to matching Sponza geometry
+  and camera in memory with dynamic receivers to bypass missing linked
+  lightmaps. TiledDeferredGPU left-wall blue retained about 99% with
+  live sky disabled. This baked total cannot calibrate live sky strength.
+- Moving TestSdfGi --bench --vulkan --gpu, 1600x900 offscreen, same
+  spacing, pitch and hits, 256 probes x 64 rays. Mean of two GI-on stage
+  medians (450 warmup + 650 measured frames per stage), baseline to new.
+  Weighting off GPU 1.584 to 1.868 ms, GPU P99 3.093 to 3.561 ms,
+  CPU submission 1.470 to 1.549 ms. Weighting on GPU 1.573 to 1.691 ms,
+  GPU P99 3.158 to 3.476 ms, CPU submission 1.585 to 1.653 ms. Follow
+  roadmap P0 for Windows presentation. Profile extra face taps before
+  increasing support further.
+
 ## 2026-12-19 SDFGI visibility, transport and eight-cell spacing
 
 Pair engine 84335484d823 on dev_feature_opt_sdfgi with SDK 2c5b2014a57a

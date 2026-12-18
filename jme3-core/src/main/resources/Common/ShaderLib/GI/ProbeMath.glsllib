@@ -6,6 +6,19 @@
 // See LICENSE-Precomputed-Light-Field-Probes.txt in this directory.
 // Shared by precomputed diffuse GI and future dynamic probe implementations.
 // Directions are world-aligned unit vectors; octahedral coordinates are [-1,1].
+vec3 giBentSkyDirection(vec3 normal, vec3 moment, float visibility) {
+    float anisotropy = clamp(length(moment), 0.0, 1.0);
+    if (anisotropy < 0.0001) {
+        return normal;
+    }
+    vec3 bent = normalize(moment);
+    // Approximate the bent normal using low-frequency visibility.
+    // Keep the bent direction above the surface, including at open-sky receivers.
+    float amount = anisotropy * (1.0 - visibility)
+            * max(dot(bent, normal), 0.0);
+    return normalize(mix(normal, bent, amount));
+}
+
 vec2 giSignNotZero(vec2 value) {
     return vec2(value.x >= 0.0 ? 1.0 : -1.0, value.y >= 0.0 ? 1.0 : -1.0);
 }

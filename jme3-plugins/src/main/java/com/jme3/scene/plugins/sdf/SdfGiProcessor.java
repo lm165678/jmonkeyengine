@@ -89,7 +89,9 @@ final class SdfGiProcessor implements SceneProcessor {
     }
 
     private void texture(int side, int index) {
-        Texture2D atlas = new Texture2D(side, side * grid.origins.length, Image.Format.RGBA16F);
+        // The right half of metadata stores sky moments without a new sampler.
+        int width = index == 2 ? side * 2 : side;
+        Texture2D atlas = new Texture2D(width, side * grid.origins.length, Image.Format.RGBA16F);
         atlas.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
         atlas.setMagFilter(Texture.MagFilter.Bilinear);
         atlas.setWrap(Texture.WrapMode.EdgeClamp);

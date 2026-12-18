@@ -38,7 +38,12 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
  * <p>Each cascade contains 16 x 16 x 16 probes. For each world grid coordinate
  * modulo 16, the tile index is x + 16*y + 256*z. Stack 64 by 64 tiles per
  * cascade vertically. Both linear-filtered atlases contain 6 by 6 octahedral
- * texels plus a mirrored one-texel border. Metadata uses one texel per tile.
+ * texels plus a mirrored one-texel border. The 64-wide metadata atlas uses
+ * one texel per tile. A 128-wide atlas additionally stores the mean unit
+ * direction of escaping rays (XYZ, weighted by solid angle, zero if none)
+ * and the fraction of visible solid angle (W) at X + 64. This optional
+ * strip steers diffuse sky and attenuates reflections away from openings.
+ * A 64-wide producer retains normal-based lookup and scalar visibility.
  * Use linear color space and no mipmaps. The producer must invalidate recycled
  * slots before moving the window. The moments atlas can store the variance
  * before quantization in blue (zero when absent). Interpolate it directly to
@@ -230,7 +235,7 @@ public final class SdfGiLighting {
         }
         this.irradiance = atlas(irradiance, 512);
         this.moments = atlas(moments, 512);
-        this.metadata = atlas(metadata, 64);
+        this.metadata = atlas(metadata, 64, 128);
         this.intensity = intensity;
         this.normalBias = normalBias;
         this.debugMode = debugMode;
@@ -254,9 +259,15 @@ public final class SdfGiLighting {
     }
 
     private Texture2D atlas(Texture2D texture, int width) {
+        return atlas(texture, width, width);
+    }
+
+    private Texture2D atlas(Texture2D texture, int side, int extendedWidth) {
         var image = Objects.requireNonNull(texture).getImage();
-        if (image == null || image.getWidth() != width || image.getHeight() != width * cascadeCount) {
-            throw new IllegalArgumentException("Expected SDFGI atlas " + width + " x " + (width * cascadeCount));
+        if (image == null || (image.getWidth() != side && image.getWidth() != extendedWidth)
+                || image.getHeight() != side * cascadeCount) {
+            String width = side == extendedWidth ? Integer.toString(side) : side + " or " + extendedWidth;
+            throw new IllegalArgumentException("Expected SDFGI atlas " + width + " x " + (side * cascadeCount));
         }
         return texture;
     }

@@ -429,6 +429,14 @@ void main() {
             stamp = 0.0;
         }
         imageStore(m_ProbeMeta, tile, vec4(probeOffset.xyz, stamp));
+        if (!fill) {
+            // Raw visibility SH is already temporally filtered. Unlike baked
+            // SH, its first band has no cosine or basis scale to undo.
+            vec3 first = vec3(coefficients[1].a, coefficients[2].a, coefficients[3].a);
+            float mean = coefficients[0].a;
+            vec3 bent = first / max(mean, 1e-6);
+            imageStore(m_ProbeMeta, tile + ivec2(64, 0), vec4(bent, mean));
+        }
     }
     if (!fill) {
         imageStore(m_ProbeIrradiance, pixel, clamp(diffuseSH(normal), 0.0, 65504.0));

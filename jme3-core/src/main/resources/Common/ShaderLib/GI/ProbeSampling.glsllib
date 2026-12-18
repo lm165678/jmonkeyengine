@@ -38,16 +38,7 @@ float giRootEnvironmentSpecular(float slot) {
 // The first angular moment of visibility describes direction, not radiance.
 vec3 giSkyBentMoment = vec3(0.0);
 vec3 giSkyDirection(vec3 normal) {
-    float anisotropy = clamp(length(giSkyBentMoment), 0.0, 1.0);
-    if (anisotropy < 0.0001) {
-        return normal;
-    }
-    vec3 bent = normalize(giSkyBentMoment);
-    // Approximate the bent normal using low-frequency visibility.
-    // Keep the bent direction above the surface, including at open-sky receivers.
-    float amount = anisotropy * (1.0 - giSkyDiffuseWeight)
-            * max(dot(bent, normal), 0.0);
-    return normalize(mix(normal, bent, amount));
+    return giBentSkyDirection(normal, giSkyBentMoment, giSkyDiffuseWeight);
 }
 #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
 #ifdef STATIC_PROBE_LIGHTMAP

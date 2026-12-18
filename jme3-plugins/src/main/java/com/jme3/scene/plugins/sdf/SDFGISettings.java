@@ -35,6 +35,7 @@ import java.util.logging.Logger;
  * // 可选：先在 64³ 传播，再按原始 128³ 表面精化。传 false 恢复全分辨率传播。
  * settings.setHalfJumpFlood(true);
  * // 可选：独立设置遮挡，128³ 精细格保留方向，64³ 负责传播。
+ * // 关闭时沿表面扩大反弹光采样，天光和镜面反射仍检查天空开口。传 true 恢复。
  * settings.setUseOcclusion(true);
  * settings.setVisibilityGridSize(128);
  * settings.setHalfVisibility(true);
@@ -662,8 +663,9 @@ public final class SDFGISettings {
 
     /**
      * Weight diffuse return by visibility from voxels or distance moments.
-     * Disable for comparisons without cross-wall rejection. Facing weights,
-     * geometric ray hits and sky occlusion still apply. Re-enable to restore
+     * Disable for a wider, smooth interpolation of same-side diffuse return
+     * without cross-wall rejection. Light may cross thin dividers. Geometric
+     * ray hits and sky occlusion still apply. Re-enable to restore
      * the default. Apply the snapshot on the application thread.
      * @param value whether to weight the diffuse return by visibility
      */
@@ -680,6 +682,8 @@ public final class SDFGISettings {
      * Include environment diffuse illumination at ray hits. The light must
      * be ready, enabled, diffuse-enabled and have positive intensity.
      * Direct sky visibility at receivers is independent of this switch.
+     * Escaping probe rays also steer diffuse sky color and reduce distant
+     * reflections away from openings, without dimming local probes.
      * @param value requested read sky light
      */
     public void setReadSkyLight(boolean value) {

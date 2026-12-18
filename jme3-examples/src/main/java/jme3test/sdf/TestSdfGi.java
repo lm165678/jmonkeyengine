@@ -80,6 +80,8 @@ import javax.imageio.ImageIO;
  * // 第一步：用 sdfGiSmoke 生成房间。第二步：加 -PsdfgiRoof=true 测试顶板遮挡。
  * // 第三步：比较 roof-closed 和 roof-open 的间接光。
  * // 第四步：关掉平行光，比较 sky-covered、sky-open 和 sky-off。去掉参数恢复常规测试。
+ * // 第五步：追加 -Psdfgi.useOcclusion=false 复测。此时反弹光沿表面扩大采样，
+ * // 天光仍受屋顶遮挡。移除该参数恢复八角点可见性权重。
  * Verification uses RGBA16F and converts linear values to sRGB before
  * quantizing PNGs. The indirect-linear8 comparison simulates early rounding.
  * Use -Psdfgi.hdr=false for the original target. Test runtime fields with
