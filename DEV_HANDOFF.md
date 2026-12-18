@@ -1,10 +1,9 @@
 ## 2026-12-18 SDFGI shadow leakage, sky gain and coarse coverage
 
-Engine dev_feature_opt_sdfgi with the SDK master change for separate
-GPU mesh/card/level previews. The implementation pair is recorded above
-the previous grid and scheduling entry after both commits. Use matching
-core, plugins, Update.j3md and shader sources. No driver or asset changes.
-The user owns SDK builds.
+Pair engine 1ff440817f5f on dev_feature_opt_sdfgi with SDK 1c65d00f6b5b
+on master for separate GPU mesh/card/level previews. Use matching core,
+plugins, Update.j3md and shader sources. No driver or asset changes.
+The user owns SDK builds. Both implementations are local.
 
 - The 12-step probe lighting shadow march handles the half-cell minimum
   of filtered unsigned distances. Clearance increasing away from the
