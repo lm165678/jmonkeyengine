@@ -8,6 +8,7 @@ import com.jme3.input.KeyInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.light.DirectionalLight;
+import com.jme3.light.EnvironmentLight;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
@@ -33,12 +34,16 @@ import com.jme3.system.lwjgl.LwjglFrameTiming;
 import com.jme3.system.lwjgl.LwjglWindow;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
+import com.jme3.texture.TextureCubeMap;
+import com.jme3.texture.image.ColorSpace;
 import com.jme3.util.BufferUtils;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import javax.imageio.ImageIO;
 
@@ -69,9 +74,12 @@ import javax.imageio.ImageIO;
  * to check a lit emitter separated from a dark receiver by a thin partition.
  * Run {@code gradlew :jme3-examples:sdfGiVulkanSmoke -PsdfgiRoof=true}
  * after the GL room bake to compare vertical and oblique sunlight behind
- * a thin roof. This isolated check uses GPU mesh surfaces and no sky.
+ * a thin roof. This isolated GPU mesh check first uses sunlight alone,
+ * then a constant diffuse sky with the sun disabled, with and without
+ * the roof. The final phase disables both sources and checks for stale light.
  * // 第一步：用 sdfGiSmoke 生成房间。第二步：加 -PsdfgiRoof=true 测试顶板遮挡。
- * // 第三步：比较 roof-closed 和 roof-open 的间接光。去掉参数恢复常规测试。
+ * // 第三步：比较 roof-closed 和 roof-open 的间接光。
+ * // 第四步：关掉平行光，比较 sky-covered、sky-open 和 sky-off。去掉参数恢复常规测试。
  * Verification uses RGBA16F and converts linear values to sRGB before
  * quantizing PNGs. The indirect-linear8 comparison simulates early rounding.
  * Use -Psdfgi.hdr=false for the original target. Test runtime fields with
@@ -187,6 +195,9 @@ public final class TestSdfGi extends SimpleApplication {
     private final long[] blits = new long[samples];
     private LwjglFrameTiming timing;
     private final DirectionalLight sun = new DirectionalLight();
+    private EnvironmentLight testSky;
+    private double coveredSky;
+    private double openSky;
     private SDFGIAppState gi;
     private int frame;
     private int stage;
@@ -510,7 +521,7 @@ public final class TestSdfGi extends SimpleApplication {
             settings.setGpuGridSize(128);
             settings.setMinCellSize(0.25f);
             settings.setSurfaceCards(false);
-            settings.setReadSkyLight(false);
+            settings.setReadSkyLight(true);
             settings.setVoxelOcclusion(true);
             settings.setSharedVoxelization(false);
         }
@@ -528,6 +539,34 @@ public final class TestSdfGi extends SimpleApplication {
         if ((partition || roof) && verify) {
             if (roof && frame == 221) {
                 sun.setDirection(new Vector3f(-0.5f, -0.5f, -1f).normalizeLocal());
+            } else if (roof && frame == 451) {
+                sun.setEnabled(false);
+                // Isolate diffuse SH. A ready environment still needs a
+                // valid cubemap, so supply black faces for the specular path.
+                testSky = new EnvironmentLight();
+                Vector3f[] coefficients = new Vector3f[9];
+                for (int i = 0; i < coefficients.length; i++) {
+                    coefficients[i] = new Vector3f();
+                }
+                coefficients[0].set(1f, 1f, 1f);
+                ArrayList<ByteBuffer> faces = new ArrayList<>();
+                for (int face = 0; face < 6; face++) {
+                    faces.add(BufferUtils.createByteBuffer(4));
+                }
+                Image black = new Image(Image.Format.RGBA8, 1, 1, 0, faces, ColorSpace.Linear);
+                TextureCubeMap specular = new TextureCubeMap(black);
+                specular.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
+                testSky.setPrefilteredMap(specular);
+                testSky.setNbMipMaps(1);
+                testSky.setShCoeffs(coefficients);
+                testSky.setDiffuseEnabled(true);
+                testSky.setIntensity(0.25f);
+                testSky.setReady(true);
+                rootNode.addLight(testSky);
+            } else if (roof && frame == 681) {
+                room.detachChildNamed("Roof");
+            } else if (roof && frame == 911) {
+                testSky.setEnabled(false);
             }
             gi.setEnabled(true);
             gi.setDebugMode(1);
@@ -838,6 +877,17 @@ public final class TestSdfGi extends SimpleApplication {
                         "SDFGI_ROOF vertical=%.4f oblique=%.4f%n", dark, bright);
                 if (bright < 2.0 || dark > 0.1 * bright) {
                     throw new AssertionError("Sunlight leaked through the roof or failed to enter the doorway");
+                }
+            } else if (frame == 680) {
+                coveredSky = partitionBand(capture("sky-covered"), -1);
+            } else if (frame == 910) {
+                openSky = partitionBand(capture("sky-open"), -1);
+            } else if (frame == 1140) {
+                double offSky = partitionBand(capture("sky-off"), -1);
+                System.out.printf(java.util.Locale.ROOT,
+                        "SDFGI_SKY covered=%.4f open=%.4f off=%.4f%n", coveredSky, openSky, offSky);
+                if (coveredSky < 0.5 || openSky < coveredSky * 1.25 || offSky > 0.5) {
+                    throw new AssertionError("Missing or unoccluded sky, or stale light after disabling the sky");
                 }
                 stop();
             }

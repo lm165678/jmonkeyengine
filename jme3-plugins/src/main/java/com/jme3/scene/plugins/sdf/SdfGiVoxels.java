@@ -157,6 +157,7 @@ final class SdfGiVoxels implements AutoCloseable {
         private final long imageRevision;
         private final VertexBuffer uv;
         private final long uvRevision;
+        private final boolean phong;
         private final int triangles;
         private final float[] color = new float[3];
         private Material material;
@@ -171,6 +172,7 @@ final class SdfGiVoxels implements AutoCloseable {
             indexRevision = indices == null ? 0 : indices.getDataRevision();
             triangles = mesh.getTriangleCount();
             material = geometry.getMaterial();
+            phong = usesPhong(material);
             emissionMap = SdfGiAlbedo.emission(material);
             emissionImage = emissionMap == null ? null : emissionMap.getImage();
             emissionRevision = emissionImage == null ? 0 : emissionImage.getContentRevision();
@@ -211,7 +213,8 @@ final class SdfGiVoxels implements AutoCloseable {
             long version = next == null ? 0 : next.getContentRevision();
             if (next != material || version != revision) {
                 readColor(next, scratch);
-                if (SdfGiAlbedo.texture(next) != baseMap || SdfGiAlbedo.emission(next) != emissionMap
+                if (usesPhong(next) != phong || SdfGiAlbedo.texture(next) != baseMap
+                        || SdfGiAlbedo.emission(next) != emissionMap
                         || emissionPower(next) != alphaPower || !java.util.Arrays.equals(color, scratch)) {
                     return false;
                 }
@@ -219,6 +222,11 @@ final class SdfGiVoxels implements AutoCloseable {
                 revision = version;
             }
             return true;
+        }
+
+        private static boolean usesPhong(Material material) {
+            return material != null && material.getMaterialDef() != null
+                    && "Common/MatDefs/Light/Lighting.j3md".equals(material.getMaterialDef().getAssetName());
         }
 
         private static float emissionPower(Material material) {
@@ -248,12 +256,14 @@ final class SdfGiVoxels implements AutoCloseable {
         Vector3f scale = geometry.getWorldScale();
         boolean flip = scale.x * scale.y * scale.z < 0;
         float[] payload = null;
+        boolean phong = false;
         SdfGiAlbedo albedo = null;
         SdfGiAlbedo emission = null;
         if (attributes) {
             MeshInput input = new MeshInput(geometry);
             inputs.add(input);
             payload = input.color;
+            phong = input.phong;
             albedo = SdfGiAlbedo.create(input.baseMap, input.uv);
             emission = SdfGiAlbedo.create(input.emissionMap, input.uv, input.alphaPower);
         }
@@ -267,6 +277,11 @@ final class SdfGiVoxels implements AutoCloseable {
                     channel = albedo.triangle(indices, 3 * i, (int) channel);
                 } else if (corner == 1 && emission != null) {
                     channel = emission.triangle(indices, 3 * i, (int) channel);
+                }
+                // The signed 24-bit RGB code fits exactly in a float, including
+                // black. Voxelize unpacks the light convention before shading.
+                if (corner == 0 && phong) {
+                    channel = -1f - channel;
                 }
                 out.put(point.x).put(point.y).put(point.z).put(channel);
             }

@@ -125,10 +125,10 @@ final class SdfGiProcessor implements SceneProcessor {
         texture(64, 2);
         float cpuCell = SdfGiScene.cpuCellSize(options);
         scene = new SdfGiScene(cpuCell, 1024);
-        // Update.comp stores a header, two sets of ten SH/bounce records,
+        // Update.comp stores a header, two sets of nine SH records,
         // and 36 unique directional moment sums per slot. No gutters.
         probeHistory = new BufferObject();
-        probeHistory.initializeEmpty(levels * SdfGiGrid.COUNT * 57 * 4 * Float.BYTES);
+        probeHistory.initializeEmpty(levels * SdfGiGrid.COUNT * 55 * 4 * Float.BYTES);
         boolean onlyMesh = options.isGpuDistanceField() && !options.isSurfaceCards() && !options.isFarField();
         if (!onlyMesh && !options.getWorldIndex().isEmpty()) {
             try {
@@ -284,7 +284,11 @@ final class SdfGiProcessor implements SceneProcessor {
         lightCount = 0;
         lightData[SKY_START + 3] = 0f;
         manager.getShadowManager(view).forEachSceneLight(this::collect);
-        int signature = lightCount;
+        // A ray pair must not mix two transport settings, even when the
+        // scene lights have stayed unchanged during a live settings edit.
+        int signature = 31 * lightCount + opts.getBounceCount();
+        signature = 31 * signature + Float.floatToIntBits(opts.getBounceFeedback());
+        signature = 31 * signature + Float.floatToIntBits(opts.getProbeBias());
         if (lightData[SKY_START + 3] != 0f) {
             for (int i = SKY_START; i < LIGHT_FLOATS; i++) {
                 signature = 31 * signature + Float.floatToIntBits(lightData[i]);
@@ -372,7 +376,7 @@ final class SdfGiProcessor implements SceneProcessor {
         compute.setFloat("ProbeBias", opts.getProbeBias());
         compute.setInt("BounceCount", opts.getBounceCount());
         compute.setFloat("BounceFeedback", opts.getBounceFeedback());
-        compute.setBoolean("MultiBounce", opts.getBounceCount() > 1 && opts.getBounceFeedback() > 0f);
+        compute.setBoolean("MultiBounce", opts.getBounceCount() != 1 && opts.getBounceFeedback() > 0f);
         if (!frozen) {
             lastEye.set(eye);
             if (settling) {

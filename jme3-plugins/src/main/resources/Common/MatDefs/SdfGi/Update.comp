@@ -25,21 +25,20 @@ uniform int m_MaxSteps;
 uniform int m_Lights;
 uniform int m_LightVersion;
 
+shared float rayWeights[128];
 shared vec4 rayDepth[128];
 shared vec4 rayFlux[128];
-shared vec4 reflectedFlux[128];
 shared vec4 probeOffset;
 shared float radianceHistory;
 shared float relightHistory;
 
-// Per physical slot: header (phase, known rays, surfaces, signed light stamp),
-// ten raw + ten filtered records (9 SH coefficients and diffuse return),
-// then 6x6 directional distance sums. Only the update pass accesses it.
+// Per physical slot: header (phase, known rays, solid angle, signed light stamp),
+// nine raw + nine filtered SH records, then 6x6 directional distance sums.
 layout(std430) buffer m_ProbeHistory {
     vec4 probeHistory[];
 };
 shared vec4 lastBatch;
-shared vec4 coefficients[10];
+shared vec4 coefficients[9];
 shared int phase;
 shared int known;
 #ifndef VOXEL_IRRADIANCE
@@ -62,57 +61,86 @@ float basis(int k, vec3 v) {
 // The cosine convolution multiplies the l=0,1,2 bands by 1, 2/3, 1/4.
 // Store E/pi in the existing octahedral atlas, not per-pixel SH data.
 vec4 diffuseSH(vec3 n) {
+    // Window the two non-constant RGB bands like the baked probe
+    // evaluator. Leave scalar sky visibility and the spherical mean intact.
+    const vec4 band1 = vec4(0.70710678, 0.70710678, 0.70710678, 1.0);
+    const vec4 band2 = band1 * band1 * band1;
     vec4 result = coefficients[0];
-    result += 2.0 * (coefficients[1] * n.x + coefficients[2] * n.y + coefficients[3] * n.z);
-    result += 3.75 * (coefficients[4] * (n.x * n.y) + coefficients[5] * (n.y * n.z)
+    result += band1 * 2.0 * (coefficients[1] * n.x + coefficients[2] * n.y + coefficients[3] * n.z);
+    result += band2 * 3.75 * (coefficients[4] * (n.x * n.y) + coefficients[5] * (n.y * n.z)
             + coefficients[6] * (n.z * n.x));
-    result += 0.9375 * coefficients[7] * (n.x * n.x - n.y * n.y);
-    result += 0.3125 * coefficients[8] * (3.0 * n.z * n.z - 1.0);
+    result += band2 * 0.9375 * coefficients[7] * (n.x * n.x - n.y * n.y);
+    result += band2 * 0.3125 * coefficients[8] * (3.0 * n.z * n.z - 1.0);
     result.a = clamp(result.a, 0.0, 1.0);
-    vec4 indirect = coefficients[9];
-    result.rgb = max(result.rgb, vec3(0.0)) + indirect.rgb
-            * (m_BounceCount == 0 ? m_BounceFeedback : 0.0) * min(0.5, (1.0 - result.a) * indirect.a);
+    result.rgb = max(result.rgb, vec3(0.0));
     return result;
 }
 
-vec3 rayDirection(int index, int count, float rotation) {
+vec3 rayDirection(int index, int count, float rotation, out float solidAngle) {
     float y = 1.0 - (float(index) + 0.5) * 2.0 / float(count);
+    // Resolve small openings overhead without changing
+    // directions when the sky toggles. The derivative gives the solid angle.
+    const float warp = 0.375;
+    solidAngle = 1.0 - 2.0 * warp * y;
+    y += warp * (1.0 - y * y);
     float angle = 2.39996323 * float(index) + rotation;
     float radius = sqrt(max(1.0 - y * y, 0.0));
     return vec3(cos(angle) * radius, y, sin(angle) * radius);
 }
 
+float traceRange() {
+#ifdef NEAR_ONLY
+    float outerCells = float(textureSize(m_SdfField1, 0).x);
+#else
+    const float outerCells = 64.0;
+#endif
+    // A finite mesh snapshot can extend beyond the usual tracing radius.
+    // In that case the radius is not proof of an unobstructed sky path.
+    return max(0.375 * outerCells * m_SdfGrid2.w, length(m_ShadowMax - m_ShadowMin));
+}
+
+vec3 diffuseDirection(vec3 normal, int ray, float rotation) {
+    float seed = fract(float(ray) * 0.75487766 + rotation * 0.56984029);
+    float sz = 2.0 * seed - 1.0;
+    float radiusSky = sqrt(max(0.0, 1.0 - sz * sz));
+    float azimuth = float(ray) * 1.32471796 + rotation;
+    vec3 sampleDir = vec3(radiusSky * cos(azimuth), sz, radiusSky * sin(azimuth));
+    vec3 dir = normal + sampleDir;
+    return dot(dir, dir) > 1e-8 ? normalize(dir) : normal;
+}
+
+vec3 skyDiffuse(vec3 normal) {
+    return shEvaluatePolynomial(jobs[24].xyz, jobs[25].xyz, jobs[26].xyz,
+            jobs[27].xyz, jobs[28].xyz, jobs[29].xyz, jobs[30].xyz, jobs[31].xyz,
+            jobs[32].xyz, normal) * jobs[24].w;
+}
+
 // This pass shades sparse hits directly. Even identical models receive different
 // light at different world positions. Light vectors point from surface to light.
-vec3 outgoingRadiance(SdfGiHit hit, vec3 point, int ray, float rotation) {
+vec3 outgoingRadiance(SdfGiHit hit, vec3 point, int ray, float rotation, bool phong) {
     // A fitted triangle plane can extend past its last voxel at an open edge.
     // Keep virtual light sources inside the captured geometry before biasing.
     if (any(greaterThan(m_ShadowMax, m_ShadowMin))) {
         point = clamp(point, m_ShadowMin, m_ShadowMax);
     }
+    // Use the surface grid for both biases and extent. Changing the probe
+    // sampling density must not move shadows or truncate the sky ray.
+    vec3 start = point + hit.normal * (0.5 * m_SdfGrid0.w);
+    vec3 environment = vec3(0.0);
     vec3 incoming = vec3(0.0);
     if (jobs[24].w > 0.0) {
         // A diffuse sky also illuminates the first hit. Sample its open
         // hemisphere separately from the receiver's direct sky (atlas alpha).
-        float seed = fract(float(ray) * 0.75487766 + rotation * 0.56984029);
-        float sz = 2.0 * seed - 1.0;
-        float radiusSky = sqrt(max(0.0, 1.0 - sz * sz));
-        float azimuth = float(ray) * 1.32471796 + rotation;
-        vec3 sampleDir = vec3(radiusSky * cos(azimuth), sz, radiusSky * sin(azimuth));
-        vec3 dir = hit.normal + sampleDir;
-        dir = dot(dir, dir) > 1e-8 ? normalize(dir) : hit.normal;
-        float visibility = sdfGiShadow(point + hit.normal * (m_BaseSpacing * 0.08),
-                dir, 16.0 * m_BaseSpacing);
-        incoming = shEvaluatePolynomial(jobs[24].xyz, jobs[25].xyz, jobs[26].xyz,
-                jobs[27].xyz, jobs[28].xyz, jobs[29].xyz, jobs[30].xyz, jobs[31].xyz,
-                jobs[32].xyz, hit.normal) * (3.14159265359 * jobs[24].w * visibility);
+        vec3 dir = diffuseDirection(hit.normal, ray, rotation);
+        float visibility = sdfGiShadow(start, dir, traceRange(), m_MaxSteps);
+        environment = skyDiffuse(hit.normal) * visibility;
     }
     for (int i = 0; i < m_Lights; ++i) {
         vec4 source = jobs[i * 3];
         vec4 color = jobs[i * 3 + 1];
         vec4 axis = jobs[i * 3 + 2];
         vec3 dir = source.xyz;
-        float range = m_BaseSpacing * 16.0;
+        float range = traceRange();
         float attenuation = 1.0;
         if (source.w > 0.0) {
             dir -= point;
@@ -129,11 +157,13 @@ vec3 outgoingRadiance(SdfGiHit hit, vec3 point, int ray, float rotation) {
         }
         float weight = attenuation * max(dot(dir, hit.normal), 0.0);
         if (weight > 0.0) {
-            float visible = sdfGiShadow(point + hit.normal * (m_BaseSpacing * 0.08), dir, range);
+            float visible = sdfGiShadow(start, dir, range, m_MaxSteps);
             incoming += color.rgb * (weight * visible);
         }
     }
-    return hit.emission + hit.diffuse * (incoming * 0.31830988618);
+    // Match the source material's direct diffuse convention. The sky
+    // polynomial already represents E/pi in both lighting models.
+    return hit.emission + hit.diffuse * (environment + incoming * (phong ? 1.0 : 0.31830988618));
 }
 
 vec3 relocate(vec3 position, float spacing) {
@@ -195,7 +225,7 @@ void main() {
     // Frozen probes may need a missing distance tile for the moment view.
     bool fill = (flags & 65536) != 0;
 #endif
-    int start = slot * 57;
+    int start = slot * 55;
     if (lane == 0) {
         lastBatch = vec4(0.0);
         radianceHistory = 0.0;
@@ -225,7 +255,7 @@ void main() {
                     }
 #ifndef VOXEL_IRRADIANCE
                     if (old.w > 0.0 && old.w <= 1024.0) {
-                        float state = probeHistory[start + 21].w;
+                        float state = probeHistory[start + 19].w;
                         pairMoments = state > 0.0;
                         momentHistory = state == 2.0 ? m_History : 0.0;
                     }
@@ -247,53 +277,49 @@ void main() {
     }
     vec3 origin = job.xyz + probeOffset.xyz * spacing;
     float rotation = fract(float(slot) * 0.61803399) * 6.283185307;
-    // Keep the requested ray range inside the useful radius of a compact
-    // field. Leaving the actual volume still yields UNKNOWN, never sky.
-#ifdef NEAR_ONLY
-    float outerCells = float(textureSize(m_SdfField1, 0).x);
-#else
-    const float outerCells = 64.0;
-#endif
-    float limit = min(max(6.0 * spacing, 12.0 * m_BaseSpacing), 0.375 * outerCells * m_SdfGrid2.w);
+    float limit = traceRange();
     // Interleave on successive visits, never on frame parity. A stationary
     // pair spans exactly the same sphere even under irregular scheduling.
     bool reuse = radianceHistory > 0.0;
     int stride = m_History > 0.0 && !fill ? 2 : 1;
     for (int i = lane; i < m_Rays; i += 64) {
         int index = stride * i + phase;
-        vec3 dir = rayDirection(index, stride * m_Rays, rotation);
-        SdfGiHit hit = sdfGiTrace(origin + dir * rayBias, dir, max(0.0, limit - rayBias), m_MaxSteps);
+        float solidAngle;
+        vec3 dir = rayDirection(index, stride * m_Rays, rotation, solidAngle);
+        rayWeights[i] = solidAngle;
+        bool phong;
+        SdfGiHit hit = sdfGiTrace(origin + dir * rayBias, dir, max(0.0, limit - rayBias), m_MaxSteps, phong);
         hit.distance += rayBias;
         vec3 flux = vec3(0.0);
-        vec4 reflected = vec4(0.0, 0.0, 0.0, -1.0);
         if (!fill && hit.status == SDFGI_HIT && dot(hit.normal, dir) < 0.0) {
             vec3 point = origin + dir * hit.distance;
-            flux = outgoingRadiance(hit, point, index, rotation);
+            flux = outgoingRadiance(hit, point, index, rotation, phong);
 #ifdef MULTI_BOUNCE
-            // A cosine-weighted continuation per hit. Keep the primary hit
+            // A short second ray replaces the old omnidirectional return.
+            // Explicit bounce counts use the full budget. Keep the first hit
             // intact for distance moments and the sky visibility estimator.
+            bool automatic = m_BounceCount == 0;
             SdfGiHit surface = hit;
             vec3 throughput = vec3(1.0);
-            for (int bounce = 1; bounce < m_BounceCount; ++bounce) {
+            int hits = automatic ? 2 : m_BounceCount;
+            for (int bounce = 1; bounce < hits; ++bounce) {
                 throughput *= surface.diffuse * m_BounceFeedback;
-                int sampleIndex = (index * 37 + bounce * 13) % (stride * m_Rays);
-                vec3 next = surface.normal + rayDirection(sampleIndex, stride * m_Rays,
-                        rotation + float(bounce) * 2.39996323);
-                if (dot(next, next) < 1e-8 || max(max(throughput.r, throughput.g), throughput.b) < 0.001) {
+                if (max(max(throughput.r, throughput.g), throughput.b) < 0.001) {
                     break;
                 }
-                next = normalize(next);
-                point += surface.normal * max(0.08 * m_BaseSpacing, rayBias);
-                surface = sdfGiTrace(point, next, limit, m_MaxSteps);
+                // Decorrelate the continuation from the first sky sample.
+                vec3 next = diffuseDirection(surface.normal, index, rotation + float(bounce) * 2.39996323);
+                point += surface.normal * max(0.5 * m_SdfGrid0.w, rayBias);
+                int steps = automatic ? min(m_MaxSteps, 16) : m_MaxSteps;
+                surface = sdfGiTrace(point, next, limit, steps, phong);
                 if (surface.status != SDFGI_HIT || dot(surface.normal, next) >= 0.0) {
                     break;
                 }
                 point += next * surface.distance;
-                flux += throughput * outgoingRadiance(surface, point, sampleIndex, rotation);
+                int sampleIndex = (index * 37 + bounce * 13) % (stride * m_Rays);
+                flux += throughput * outgoingRadiance(surface, point, sampleIndex, rotation, phong);
             }
 #endif
-            float reflectance = clamp(dot(hit.diffuse, vec3(0.33333333)), 0.0, 1.0);
-            reflected = vec4(max(flux - hit.emission, vec3(0.0)), reflectance);
         }
 #ifdef VOXEL_IRRADIANCE
         float d = 0.0;
@@ -301,35 +327,29 @@ void main() {
         float d = hit.status == SDFGI_MISS ? 6.0 : clamp(hit.distance / spacing, 0.0, 6.0);
 #endif
         rayDepth[i] = vec4(dir, hit.status == SDFGI_UNKNOWN ? -1.0 : d);
-        reflectedFlux[i] = reflected;
-        rayFlux[i] = vec4(flux, hit.status == SDFGI_MISS ? 1.0 : 0.0);
+        rayFlux[i] = vec4(flux, hit.status == SDFGI_MISS ? 1.0 : 0.0) * solidAngle;
     }
     barrier();
     int sampleCount = reuse ? 2 * m_Rays : m_Rays;
-    if (lane < 10) {
+    if (lane < 9) {
         vec4 sum = vec4(0.0);
         float valid = 0.0;
-        float surfaces = 0.0;
+        float area = 0.0;
         for (int i = 0; i < m_Rays; ++i) {
             if (rayDepth[i].w < 0.0) {
                 continue;
             }
             valid += 1.0;
-            if (lane == 9) {
-                if (reflectedFlux[i].w >= 0.0) {
-                    sum += reflectedFlux[i];
-                    surfaces += 1.0;
-                }
-            } else {
-                sum += rayFlux[i] * basis(lane, rayDepth[i].xyz);
-            }
+            area += rayWeights[i];
+            float weight = basis(lane, rayDepth[i].xyz);
+            sum += rayFlux[i] * weight;
         }
-        if (lane == 9) {
+        if (lane == 0) {
             known = int(valid + lastBatch.y);
             if (!fill) {
                 float stamp = 1.0 + float(m_LightVersion);
                 bool complete = reuse && known * 2 >= sampleCount;
-                probeHistory[start] = vec4(float(phase), valid, surfaces, complete ? stamp : -stamp);
+                probeHistory[start] = vec4(float(phase), valid, area, complete ? stamp : -stamp);
             }
         }
         if (!fill) {
@@ -339,19 +359,15 @@ void main() {
                 pair += probeHistory[raw];
             }
             probeHistory[raw] = sum;
-            if (lane == 9) {
-                pair.rgb /= float(sampleCount);
-                pair.a /= max(1.0, surfaces + lastBatch.z);
-            } else {
-                pair /= max(1.0, valid + lastBatch.y);
-            }
+            float divisor = max(1e-6, area + lastBatch.z);
+            pair /= divisor;
             // Replace the initial partial estimate with the first complete
             // pair before applying the user's temporal smoothing.
             if (lastBatch.w > 0.0 || relightHistory > 0.0) {
                 float history = lastBatch.w > 0.0 ? radianceHistory : relightHistory;
-                pair = mix(pair, probeHistory[raw + 10], history);
+                pair = mix(pair, probeHistory[raw + 9], history);
             }
-            probeHistory[raw + 10] = pair;
+            probeHistory[raw + 9] = pair;
             coefficients[lane] = pair;
         }
     }
@@ -375,10 +391,10 @@ void main() {
             w *= w;
             w *= w;
             float distance2 = max(d * d, 0.16);
-            w /= distance2 * distance2;
+            w *= rayWeights[i] / (distance2 * distance2);
             sum += vec3(d, d * d, 1.0) * w;
         }
-        int address = start + 21 + id;
+        int address = start + 19 + id;
         vec3 pair = sum;
         // A frozen reconstruction is a complete, non-interleaved sphere.
         // Mark it ineligible as a half when live updates resume.

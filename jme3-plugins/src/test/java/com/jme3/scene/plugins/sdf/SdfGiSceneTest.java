@@ -26,6 +26,23 @@ import static org.junit.Assert.*;
 
 public class SdfGiSceneTest {
     @Test
+    public void sameAlbedoWithDifferentDirectLightConventionInvalidatesMesh() {
+        DesktopAssetManager assets = new DesktopAssetManager(true);
+        Geometry geometry = new Geometry("mesh", new Box(1f, 1f, 1f));
+        Material phong = new Material(assets, "Common/MatDefs/Light/Lighting.j3md");
+        phong.setColor("Diffuse", ColorRGBA.White);
+        geometry.setMaterial(phong);
+        geometry.updateGeometricState();
+        SdfGiVoxels.MeshInput snapshot = new SdfGiVoxels.MeshInput(geometry);
+        float[] scratch = new float[3];
+        assertTrue(snapshot.matches(geometry, scratch));
+        Material pbr = new Material(assets, "Common/MatDefs/Light/PBRLighting.j3md");
+        pbr.setColor("BaseColor", ColorRGBA.White);
+        geometry.setMaterial(pbr);
+        assertFalse(snapshot.matches(geometry, scratch));
+    }
+
+    @Test
     public void meshSnapshotIgnoresUnrelatedParametersButTracksRasterInputs() {
         Geometry geometry = new Geometry("mesh", new Box(1f, 1f, 1f));
         Material material = new Material(new DesktopAssetManager(true), "Common/MatDefs/Misc/Unshaded.j3md");

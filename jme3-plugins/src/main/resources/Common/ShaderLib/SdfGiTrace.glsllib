@@ -82,11 +82,9 @@ float sdfGiClearance(vec3 world) {
 uniform vec3 m_ShadowMin;
 uniform vec3 m_ShadowMax;
 
-// Sparse light injection only. Reserve the last step for the exit surface
-// when a bounded scene would otherwise exhaust the budget along a wall.
-float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit) {
-    vec3 p = world - m_SdfGrid2.xyz;
-    float t = m_SdfGrid0.w * 0.5;
+// Only a complete mesh snapshot certifies escape before the trace limit.
+// A zero direction component never intersects the corresponding pair of faces.
+float sdfGiExit(vec3 world, vec3 dir, float distanceLimit) {
     float exitAt = distanceLimit;
     if (any(greaterThan(m_ShadowMax, m_ShadowMin))) {
         vec3 bound = mix(m_ShadowMin, m_ShadowMax, greaterThan(dir, vec3(0.0)));
@@ -95,21 +93,28 @@ float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit) {
         exitT = mix(exitT, vec3(distanceLimit), parallel);
         exitAt = min(distanceLimit, min(exitT.x, min(exitT.y, exitT.z)));
     }
+    return exitAt;
+}
+
+// March all the way to the blocker, local light or scene boundary. Jumping
+// to the exit on the last iteration skips interior floors and ceilings.
+float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit, int steps) {
+    vec3 p = world - m_SdfGrid2.xyz;
+    float t = m_SdfGrid0.w * 0.5;
+    float exitAt = sdfGiExit(world, dir, distanceLimit);
     if (exitAt <= 0.0) {
         return 1.0;
     }
     float previous = -1.0;
     float visibility = 1.0;
-    bool approaching = false;
-    const int steps = 12;
-    for (int stepIndex = 0; stepIndex < steps && t < distanceLimit; stepIndex++) {
-        if (stepIndex == steps - 1 && exitAt < distanceLimit && !approaching) {
-            t = exitAt;
-        }
+    t = min(t, exitAt);
+    for (int stepIndex = 0; stepIndex < steps; stepIndex++) {
         float cell;
         float d = sdfGiField(p + t * dir, cell);
         if (cell == 0.0) {
-            break;
+            // Streamed scenes have no finite exit. Keep their limited
+            // shadow range, but never assume escape inside a known volume.
+            return any(greaterThan(m_ShadowMax, m_ShadowMin)) ? 0.0 : visibility;
         }
         // Filtered unsigned distances can bottom out at half a cell even
         // through a solid plane. Preserve the receiver's narrow escape band.
@@ -137,13 +142,13 @@ float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit) {
             }
         }
         if (t >= exitAt) {
-            break;
+            return visibility;
         }
-        approaching = d < previous && d < cell;
         previous = d;
         t = min(exitAt, t + max(d * 0.9, 0.55 * cell));
     }
-    return visibility;
+    // A ray that exhausted its budget in geometry has no verified light path.
+    return 0.0;
 }
 
 #ifdef SDFGI_HAS_CARDS
@@ -240,7 +245,8 @@ vec3 sdfGiRgb(float encoded) {
 }
 
 void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
-        inout SdfGiHit hit, out float planeOffset) {
+        inout SdfGiHit hit, out float planeOffset, out bool phong) {
+    phong = false;
     bool first = cell == m_SdfGrid0.w;
     vec4 level = first ? m_SdfGrid0 : m_SdfGrid1;
     vec3 grid = (p - (level.xyz - m_SdfGrid2.xyz)) / cell;
@@ -265,12 +271,19 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
             best = error;
             planeOffset = distanceToPlane;
             hit.normal = n;
-            vec3 material = surfaces[start + 1].xyz;
+            vec4 material = surfaces[start + 1];
+            phong = material.w > 0.5;
             hit.diffuse = sdfGiRgb(material.x);
             hit.emission = sdfGiRgb(material.y) * material.z;
             hit.status = SDFGI_HIT;
         }
     }
+}
+
+void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
+        inout SdfGiHit hit, out float planeOffset) {
+    bool phong;
+    sdfGiMeshOwner(p, direction, cell, tolerance, hit, planeOffset, phong);
 }
 #endif
 
@@ -278,14 +291,15 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
 // with model-local distances when available. Model containment alone never
 // assigns a material. Missing local data still permits a depth-tested card.
 float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiHit hit,
-        out float planeOffset) {
+        out float planeOffset, out bool phong) {
+    phong = false;
     planeOffset = 0.0;
     float advance = cell;
     bool refined = false;
     bool blocked = false;
 #ifdef MESH_SURFACE
     if (cell <= m_SdfGrid1.w) {
-        sdfGiMeshOwner(p, direction, cell, 0.78, hit, planeOffset);
+        sdfGiMeshOwner(p, direction, cell, 0.78, hit, planeOffset, phong);
     }
 #endif
 #ifdef SDFGI_HAS_CARDS
@@ -364,13 +378,16 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
             return 0.0;
         }
         float facing = dot(hit.normal, direction);
-        if (hit.distance < cell && coarse >= 0.0 && planeOffset <= 0.0 && facing >= 0.0) {
-            // The probe lies on the free side of the touched surface and the
-            // ray is leaving it. Do not treat this as an immediate blocker.
+        // A nearest plane need not intersect this segment. Grazing rays can
+        // travel along a wall or leave a floor for many consecutive samples.
+        // A departure near a thin two-sided sheet may select the opposite
+        // face. Its intersection lies behind the ray origin.
+        bool behind = facing < 0.0 && planeOffset > -hit.distance * facing + 0.001 * cell;
+        if (coarse >= 0.0 && (behind || (planeOffset < -0.001 * cell && facing * cell > planeOffset))) {
             hit.status = SDFGI_UNKNOWN;
-            return 0.5 * cell;
+            return 0.7 * cell;
         }
-        if (facing < -0.05 && planeOffset < 0.0) {
+        if (facing < -0.001 && planeOffset < 0.0) {
             hit.distance += min(planeOffset / facing, cell);
         }
     }
@@ -380,11 +397,19 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
     return refined ? advance : cell * 0.3;
 }
 
+float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiHit hit,
+        out float planeOffset) {
+    bool phong;
+    return sdfGiRefine(p, direction, coarse, cell, hit, planeOffset, phong);
+}
+
 // The input direction is normalized. A finite miss indicates all requested
 // steps through the range completed, not an intersection test at infinity.
-SdfGiHit sdfGiTrace(vec3 origin, vec3 direction, float maxDistance, int maxSteps) {
+SdfGiHit sdfGiTrace(vec3 origin, vec3 direction, float maxDistance, int maxSteps, out bool phong) {
+    phong = false;
     SdfGiHit hit = SdfGiHit(SDFGI_UNKNOWN, 0.0, vec3(0.0), vec3(0.0), vec3(0.0));
     vec3 start = origin - m_SdfGrid2.xyz;
+    float exitAt = sdfGiExit(origin, direction, maxDistance);
     for (int stepIndex = 0; stepIndex < maxSteps; stepIndex++) {
         vec3 p = start + hit.distance * direction;
         float cell;
@@ -392,14 +417,20 @@ SdfGiHit sdfGiTrace(vec3 origin, vec3 direction, float maxDistance, int maxSteps
         if (cell == 0.0) {
             return hit;
         }
-        float advance = d - 0.7 * cell;
+        float advance = max(0.65 * cell, d - 0.4 * cell);
         if (d <= cell) {
             float planeOffset;
-            advance = sdfGiRefine(p, direction, d, cell, hit, planeOffset);
+            advance = sdfGiRefine(p, direction, d, cell, hit, planeOffset, phong);
             if (hit.status != SDFGI_UNKNOWN) {
                 hit.distance = min(hit.distance, maxDistance);
                 return hit;
             }
+        }
+        // A ray may leave the field only after passing the last possible
+        // blocker. Include a half-cell guard for a surface on the exit face.
+        if (hit.distance > exitAt + 0.5 * cell) {
+            hit.status = SDFGI_MISS;
+            return hit;
         }
         hit.distance += advance;
         if (hit.distance >= maxDistance) {

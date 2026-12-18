@@ -14,9 +14,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Camera-centered software-traced dynamic diffuse lighting. One trace per
- * ray supplies direct hits and a bounded, low-frequency estimate of diffuse
- * return. It uses the same probe's lit surfaces without tracing a second ray.
+ * Camera-centered software-traced dynamic diffuse lighting. The default
+ * mode traces a short cosine-weighted continuation at diffuse hits. Set
+ * {@link SDFGISettings#setBounceCount(int)} to 1 for just the first hit.
  * Put jme3-plugins and its service provider on the runtime classpath. Set
  * {@code sdfgi.enabled=true} in Render/project.properties to attach this state
  * before simpleInitApp. Scene-specific properties saved with
@@ -45,7 +45,7 @@ import java.util.logging.Logger;
  * sky illuminate hits. The sky's uncovered reflection also follows the
  * probe hemisphere visibility. Visibility, contact
  * bias and six-card coverage are approximate. Each probe cascade needs
- * another 3.56 MiB of update history. The receiver reads the prefiltered
+ * another 3.44 MiB of update history. The receiver reads the prefiltered
  * irradiance atlas. See jme3test.sdf.TestSdfGi.
  *
  * <pre>{@code

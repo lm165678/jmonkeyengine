@@ -1,3 +1,79 @@
+## 2026-12-18 SDFGI sky visibility and diffuse transport
+
+Pair this engine change on dev_feature_opt_sdfgi with SDK 1c65d00f6b5b
+on master. Baseline engine afa87135f26f. Refresh the plugins classes and
+shader resources together because the probe history stride changed.
+Local work only. No vulkanDrv, SDK, project or scene edits. The user
+builds the SDK. No SDK packaging or launch was performed.
+
+- Compared local Godot 4.1.0 dev sdfgi_integrate and sdfgi_direct_light
+  with jME ProbeSampling and IrradianceSH. Separate direct sky visibility
+  from reflected RGB. Trace toward the actual blocker or bounded scene
+  exit instead of jumping to an exit face on the last shadow step.
+  Exhausting the step budget does not admit sky. In unbounded streamed
+  scenes shadow visibility still has a finite resident range. Use field
+  pitch for the shadow offset and field extent for range. Reject nearby
+  planes behind the ray start or outside a grazing segment.
+- Weight the upward-stratified directions by solid angle for SH and depth
+  moments. Apply an angular window to nonconstant RGB bands only. The
+  default bounce count 0 replaces the same-probe uniform return with a
+  cosine-weighted second hit limited to 16 steps. Count 1 or feedback 0
+  skips continuation. Counts 2 to 4 use the configured step budget per
+  segment. Light history also tracks count, feedback and ray bias.
+  No additional pass or per-pixel samples. History 55 vec4 per probe.
+- The GPU triangle payload distinguishes Lighting.j3md direct diffuse
+  (N.L) from PBR (N.L / pi). Material switches invalidate the snapshot
+  even for identical color. Card hits still use the Lambert convention.
+  Original texture/emission payloads are preserved.
+- Targeted javac --release 11 including SdfGiAlbedo and 51 JUnit tests
+  passed. Isolated TestSdfGi --verify on Vulkan and GL passed at 128
+  with both half-grid options. Vulkan also passed 64, cards, CPU, shared,
+  half shading, moments, 1/2 hits and zero feedback. Both clipmap checks
+  passed 84 frames. TestSdfGi -Dsdfgi.roof=true now checks independent
+  skylight and toggles. Reproduce via gradlew :jme3-examples:sdfGiSmoke
+  then :jme3-examples:sdfGiVulkanSmoke -PsdfgiRoof=true. At 128 with
+  both accelerations, vertical/oblique 0.0000/40.0329, sky with roof/
+  without/off 10.6743/28.8521/0.0000 on Vulkan (GL within 0.0001).
+  Thin divider dark/bright 0.3582/235.2384 (0.152%, previously
+  0.0514/120.6754 or 0.043%). Below the test's 3% limit, but recheck
+  secondary transport at wall edges. One hit alone 0.0507/113.4962.
+- Local comparison page build/sdfgi-scroll/SDFGI-transport.html and
+  acc-*, point-* diagnostics are ignored build output. TestSDFGI2.j3o
+  stored FollowSky gain 0. TestSDFGI.j3o stored gain 0.2 with diffuse
+  disabled during final replay. Light and settings overrides were only
+  in memory. An enabled ready EnvironmentLight with diffuse enabled and
+  positive gain lights Lighting.j3md even with SDFGI and sun disabled
+  on both Forward and TiledDeferredGPU. Include environment light feeds
+  hit illumination independently of direct receiver sky visibility.
+- At Sponza (9.1441,1.149,2.64) toward (-0.1552,-0.1028,-0.9825),
+  864x407 Vulkan TiledDeferredGPU, no post, GPU mesh, 0.25 pitch,
+  spacing 1, 128 grids, both accelerations, 64 rays, 256 probes/frame,
+  gain 1 and feedback 0.7. Opening floor / floor by pedestal / rear wall
+  linear luminance for sun alone 0.00015522/0.00001098/<0.00000001
+  vs 0.00022855/0.00002327/0.00123829 before. With sun off and sky
+  gain 0.2 the values were 0.00581422/0.00061406/0.00000258, all
+  zero after switching it off. Forward agreed within 0.0000002.
+  Spacing 2 preserved the ordering with either or both sources but
+  reduces light by the pedestal. FollowSky SH changes with the sun.
+  CPU triangle cross-check with 24,000 cosine paths/point gave direct
+  sky visibility 5.675%, 1.367%, 0% at (215,311), (506,293), (555,193).
+  That is a geometric check, not a path-traced image or a new LPV bake.
+  Remaining errors include dim inner arches, underlit upper floors
+  and locally bright corners. At saved exposure some shadows still look
+  black. Avoid compensating with a global ambient term. Next investigate
+  low-probability return paths and thin geometry versus the triangle check.
+- TestSDFGI.j3o oblique sun without sky increased the floor indirect
+  sample from 0.03539 to 0.11036 with green/red return. Forward camera
+  pull/push (64 frames either way) matched the original near PNG hash
+  on settled return. Peak consecutive delta at 12 tracked points was
+  0.000169 (previous 0.000061). Preserve this test for future changes.
+- P0 Vulkan offscreen, moving Sponza 1600x900, two runs per build,
+  two on phases per run, 450 warmup and 650 measured frames per phase.
+  Full-frame GPU medians 1.290-1.304 ms before vs 1.332-1.343 ms after,
+  GPU P95 1.516-1.556 vs 1.569-1.610 ms. CPU submit 0.958-1.269 vs
+  0.892-1.032 ms. One-hit control about 1.307 ms. No Windows presentation
+  or SDK frame rate claims. Check those separately on the user build.
+
 ## 2026-12-18 SDFGI shadow leakage, sky gain and coarse coverage
 
 Pair engine 1ff440817f5f on dev_feature_opt_sdfgi with SDK 1c65d00f6b5b

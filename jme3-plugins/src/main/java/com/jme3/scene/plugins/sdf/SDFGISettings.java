@@ -45,7 +45,10 @@ import java.util.logging.Logger;
  * settings.setYScale(0.75f);
  * settings.setProbeBias(0.25f);
  * settings.setNormalBias(0.2f);
+ * // 关闭平行光也能单独测试天光。场景 EnvironmentLight 必须已就绪，
+ * // 开启 Enabled 和 Diffuse enabled，并将强度设为正值。
  * settings.setReadSkyLight(true);
+ * // 默认 0 限制第二次命中的步数。1 只计算首个命中。2 使用完整步数。
  * settings.setBounceCount(2);
  * settings.setBounceFeedback(0.33f);
  * settings.setIntensity(0.5f); // 减半反弹光，保留天光遮挡。设回 1 恢复默认强度。
@@ -409,7 +412,9 @@ public final class SDFGISettings {
     /**
      * With GPU near fields, false selects low-frequency triangle colors and
      * emission from CPU-readable UV0 textures and material multipliers.
-     * CPU levels always use cards. See {@link SDFGIAppState} for fallbacks.
+     * Mesh hits distinguish the direct diffuse response of Lighting.j3md
+     * from the Lambert-normalized PBR response. CPU levels always use cards
+     * with the Lambert convention. See {@link SDFGIAppState} for fallbacks.
      */
     public void setSurfaceCards(boolean value) {
         surfaceCards = value;
@@ -626,7 +631,9 @@ public final class SDFGISettings {
     }
 
     /**
-     * Include environment diffuse illumination at ray hits.
+     * Include environment diffuse illumination at ray hits. The light must
+     * be ready, enabled, diffuse-enabled and have positive intensity.
+     * Direct sky visibility at receivers is independent of this switch.
      * @param value requested read sky light
      */
     public void setReadSkyLight(boolean value) {
@@ -639,7 +646,9 @@ public final class SDFGISettings {
     }
 
     /**
-     * 0 keeps the low-cost diffuse return estimate. 1–4 trace that many diffuse hits per ray.
+     * The default 0 estimates a second diffuse hit with at most 16 steps.
+     * Values 1–4 allow that many hits with the full configured step budget
+     * per segment. Zero feedback skips every continuation.
      * @param value requested bounces
      */
     public void setBounceCount(int value) {

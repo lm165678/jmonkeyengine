@@ -30,10 +30,10 @@ import java.util.Objects;
  * The two GPU levels can use 128 cells per axis. The CPU far field and CPU
  * fallback retain 64 cells across the corresponding span. A scroll updates
  * newly exposed slabs. Independent grids also try to keep compact scenes
- * in the coarse grid as the camera backs away. During light injection a
- * short shadow march can test the exit surface of a bounded mesh snapshot.
- * Shared grids, streamed proxies and geometry outside the snapshot keep the
- * ordinary limited march. Thin or distant obstructions can still be missed.
+ * in the coarse grid as the camera backs away. A complete mesh snapshot
+ * lets shadow and sky rays stop at the scene boundary. The step budget
+ * still applies, including for shared grids and streamed proxies. Thin
+ * or distant obstructions can be missed and long paths can lose light.
  * Large teleports, bulk dirtiness and devices lacking volume uploads can transfer whole levels.
  *
  * <p>Use rigid, validated SdfVolume and SurfaceBakeData roots. Unbaked models

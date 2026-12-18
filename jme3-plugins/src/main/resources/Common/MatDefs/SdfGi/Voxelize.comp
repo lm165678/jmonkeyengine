@@ -194,8 +194,12 @@ void main() {
     vec3 vertex = vertices[3 * index].xyz;
     vec3 n = normalize(cross(vertices[3 * index + 1].xyz - vertex, vertices[3 * index + 2].xyz - vertex));
     surfaces[index * 2] = vec4(n, dot(n, vertex - m_PlaneOrigin));
-    surfaces[index * 2 + 1] = vec4(vertices[3 * index].w, vertices[3 * index + 1].w,
-            vertices[3 * index + 2].w, 0.0);
+    // Lighting.j3md defines unit direct diffuse as N.L. The PBR shader
+    // uses N.L / pi. Keep this flag separate from albedo and emission.
+    float rgb = vertices[3 * index].w;
+    bool phong = rgb < 0.0;
+    surfaces[index * 2 + 1] = vec4(phong ? -1.0 - rgb : rgb, vertices[3 * index + 1].w,
+            vertices[3 * index + 2].w, float(phong));
 #endif
     int x = (z + 1) % 3;
     int y = (z + 2) % 3;
