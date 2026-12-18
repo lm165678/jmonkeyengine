@@ -1,7 +1,7 @@
 ## 2026-12-19 SDFGI dark stripes with receiver occlusion off
 
-Pair the engine commit containing this entry (parent 9dd4011efb04 on
-dev_feature_opt_sdfgi) with SDK 2c5b2014a57a on master. Refresh engine
+Pair engine 6e0ee99a5353 on dev_feature_opt_sdfgi (parent 9dd4011efb04)
+with SDK 2c5b2014a57a on master. Refresh engine
 classes and shader resources together. User builds the SDK. No SDK build
 or launch, driver edits or writes to TestGame assets or settings.
 
