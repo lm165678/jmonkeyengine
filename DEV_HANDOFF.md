@@ -1,3 +1,44 @@
+## 2026-12-19 SDFGI wall and floor transitions
+
+Pair local engine fdbaf318fc90 on dev_feature_opt_sdfgi with unchanged
+SDK master 6b1a994e7dbb (handoff 99602a0ec789). Refresh SdfGi.glsllib
+and reload materials. No new switches, rays, texture samples or passes.
+The user builds the SDK. No SDK build or launch. This change leaves
+VulkanDrv, Light Probe Volume, direct shadows and saved scenes alone.
+
+- With voxel occlusion on, account for empty samples in the visible
+  footprint. If four taps straddle an adjoining surface, a low common
+  visibility alone can over-attenuate valid diffuse returns. Retain
+  accepted paths there and temper disproportionate bright returns at
+  low visibility. Sky weighting and the occlusion-off kernel are unchanged.
+- Vulkan offscreen, scene post-processing. Compare build/sdfgi-scroll/
+  real-multi-ec1 (before), real-multi-slopeL1 (reported diagonal line),
+  real-multi-slopeP1 (intermediate) and real-multi-slopeW1 (current).
+  Local slider SDFGI-transition.html includes the original comparison at
+  #base and the sunlit floor at #lit. See docs/SDFGI.md for the cameras.
+  In p5 the upper/middle/lower crease dips in green levels went from
+  22.96/1.63/15.92 in L to 9.71/9.95/3.91 in W. The parallel wall dip
+  went from 4.17 to 0.54. The middle crease has more contrast, and the
+  directly lit floor has a broader dark transition. At 1212x580, widths
+  more than 10/20 levels below the local floor were 14/7 px in L,
+  41/21 in P and 38/27 in W. A true contact edge remains visible.
+- All 27 fixed-camera checks passed with tools/rgi/check-sdfgi-receivers.py
+  including --hall. Old ec1 and L fail the narrow line checks. Rechecked
+  seven box views at spacings 1 and 2, full and half propagation at 2,
+  occlusion off at 1, the courtyard, gallery and basin at two sun
+  directions and the ship. Some box surfaces darken at spacing 2.
+  Inspect the contact in motion and on more assets before widening limits.
+  TestSdfGi --verify passed on GL and Vulkan, also Vulkan four cached
+  bounces, partition and roof/sky. No on-screen SDK or presentation test.
+- TestScene5 frozen 683-instance copy, Vulkan TiledDeferredGPU 1616x696,
+  rotating camera, cached bounces. slopeWTime-a1,b1,b2,a2 used the
+  previous 7b14e6295b43 shader and this shader, 2650 settle frames each.
+  Sixty 60-frame windows per version ending at frames 900 through 2640.
+  Median whole GPU 1.595 to 1.660 ms, window p95 1.69 to 1.82 ms.
+  Submission 2.145 to 2.050 ms, offscreen wall 2.280 to 2.180 ms.
+  CPU times varied across runs. Keep the P0 Windows presentation test
+  separate. All captures and diagnostic harnesses remain local.
+
 ## 2026-12-19 Baked probe grid residency and TestLPV
 
 Pair local engine 49399147a2f2 on dev_feature_opt_sdfgi with SDK
