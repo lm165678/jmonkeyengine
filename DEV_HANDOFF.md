@@ -1,3 +1,20 @@
+## 2026-12-19 Existing DDS normal conversion and VT
+
+Engine dev_feature_opt_sdfgi eb810da9cf22 pairs with SDK master a898c48731d0.
+Select one or more SDK DXT5 normal DDS files in Asset Browser or Project Assets.
+Convert to Toksvig / Normal Variance Mipmaps checks open 3D, material, image
+and scene editors and model previews. Close them and choose Check again.
+Cancel before confirmation writes nothing. No forced editor closure.
+Worker preserves BC3 level zero, skips occupied alpha and already tagged chains,
+updates managed hashes and replaces existing .dds.vt using project settings.
+Publication and recovery are per file. No new VT for loose unpaged DDS.
+VT catalog, coarse preview and material variants now retain JNV1 semantics.
+
+Isolated javac and NormalDdsConversionSmoke passed with synthetic viewer lists,
+multi-selection, logical key resolution, pack preview, alpha rejection, repeat
+conversion and a failed VT build preserving old files. SDK build and interactive
+window checks remain with the user. No production assets converted.
+
 ## 2026-12-19 Temporal stability and specular filtering
 
 Engine dev_feature_opt_sdfgi e5f8421719b6 pairs with SDK master 16452e484b71.
