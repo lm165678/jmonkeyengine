@@ -68,6 +68,8 @@ final class SdfGiProcessor implements SceneProcessor {
     private SdfGiGrid grid;
     private SdfGiLighting binding;
     private int lightCount;
+    private final float[] previousLights = new float[LIGHT_FLOATS];
+    private int previousTransport;
     private int lightHash;
     private int lightVersion;
     private int responsive;
@@ -327,6 +329,7 @@ final class SdfGiProcessor implements SceneProcessor {
         int signature = 31 * lightCount + opts.getBounceCount();
         signature = 31 * signature + Float.floatToIntBits(opts.getBounceFeedback());
         signature = 31 * signature + Float.floatToIntBits(opts.getProbeBias());
+        int transport = signature;
         if (lightData[SKY_START + 3] != 0f) {
             for (int i = SKY_START; i < LIGHT_FLOATS; i++) {
                 signature = 31 * signature + Float.floatToIntBits(lightData[i]);
@@ -340,10 +343,20 @@ final class SdfGiProcessor implements SceneProcessor {
             if (bounceCache != null) {
                 bounceRevision++;
             }
-            lightVersion = (lightVersion + 1) & 1023;
-            if (lightVersion == 0) {
-                grid.discardProvisionalHistory();
+            boolean continuous = previousTransport == transport
+                    && compatibleLighting(previousLights, lightData, lightCount, opts.getBaseProbeSpacing());
+            // Update.comp accepts at most 16 small edits between complementary
+            // batches. A cut must also reject probes skipped on the cut frame.
+            if (continuous) {
+                grid.trackMovingLight();
             }
+            lightVersion += continuous ? 1 : 17;
+            if (lightVersion >= (1 << 23)) {
+                grid.discardProvisionalHistory();
+                lightVersion = 0;
+            }
+            previousTransport = transport;
+            System.arraycopy(lightData, 0, previousLights, 0, LIGHT_FLOATS);
             lightHash = signature;
         }
         boolean moved = grid.move(scene.probeCenter);
@@ -361,6 +374,45 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         dispatchProbes(opts, renderer, count, moved, false);
         publish(moved);
+    }
+
+    // Compare the packed lights without allocating or reading back probe data.
+    // Angular changes use the chord between unit vectors (about three degrees).
+    static boolean compatibleLighting(float[] previous, float[] current, int count, float spacing) {
+        for (int i = 0; i < count * 12; i += 12) {
+            float limit = current[i + 3] == 0f ? 0.05f : 0.125f * spacing;
+            if (previous[i + 3] != current[i + 3] || previous[i + 7] != current[i + 7]
+                    || previous[i + 11] != current[i + 11]
+                    || difference(previous, current, i) > limit * limit
+                    || difference(previous, current, i + 8) > 0.0025f
+                    || !similarEnergy(previous, current, i + 4, 3)) {
+                return false;
+            }
+        }
+        float intensity = previous[SKY_START + 3];
+        return Math.abs(intensity - current[SKY_START + 3]) <= 0.1f * intensity
+                && (intensity == 0f || similarEnergy(previous, current, SKY_START, LIGHT_FLOATS - SKY_START));
+    }
+
+    private static float difference(float[] a, float[] b, int i) {
+        float x = a[i] - b[i];
+        float y = a[i + 1] - b[i + 1];
+        float z = a[i + 2] - b[i + 2];
+        return x * x + y * y + z * z;
+    }
+
+    private static boolean similarEnergy(float[] a, float[] b, int start, int length) {
+        float energy = 0f;
+        float change = 0f;
+        for (int i = start; i < start + length; i++) {
+            if (i == SKY_START + 3) {
+                continue;
+            }
+            float delta = a[i] - b[i];
+            change += delta * delta;
+            energy += a[i] * a[i];
+        }
+        return change <= 0.01f * energy;
     }
 
     private boolean useVoxelProducer() {
@@ -437,6 +489,9 @@ final class SdfGiProcessor implements SceneProcessor {
             history = (float) Math.pow(0.05, interval / opts.getConvergenceFrames());
         }
         compute.setFloat("History", history);
+        // Streaming caps geometry history. A compatible light step can still
+        // soften the displayed radiance without reusing provisional samples.
+        compute.setFloat("MovingHistory", opts.getConvergenceFrames() != 0 ? history : opts.getHysteresis());
         compute.setFloat("ProbeBias", opts.getProbeBias());
         compute.setInt("BounceCount", opts.getBounceCount());
         compute.setFloat("BounceFeedback", opts.getBounceFeedback());

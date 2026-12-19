@@ -907,7 +907,10 @@ public final class SDFGISettings {
      * Limits traced probes per frame. Default 256. When light parameters
      * change, spare slots prioritize probes near visible surfaces for two
      * sweeps, leaving at least a quarter for ordinary circulation unless
-     * missing moments need reconstruction. Clearing invalid tiles costs no rays.
+     * missing moments need reconstruction. During continuous light changes,
+     * up to a quarter of the total budget goes to nearby visible probes first.
+     * Explicit uniform update cycles keep their original order.
+     * Clearing invalid tiles costs no rays.
      * <pre>{@code
      * // 第一步：在应用线程保存当前预算。
      * SDFGISettings saved = gi.getEffectiveSettings();
@@ -974,9 +977,12 @@ public final class SDFGISettings {
      * Explicit convergence frames override this cap. New slots discard
      * previous occupants. With history enabled, the first two visits on
      * a new strip may blend in settled, compatible coarser lighting for
-     * display only. For a changed light, a stationary
-     * probe keeps at most 35 percent of the filtered result for its first
-     * visit. The next complete ray pair uses only the new light.
+     * display only. Small light steps may pair across up to 16 revisions
+     * at the same probe position. Moving lights retain at most 70 percent
+     * filtered history, followed by three faster settling visits. Streaming
+     * pages discard raw hits and can retain up to 78 percent filtered SH
+     * during motion. Cuts keep the 35 percent first-visit cap and use only
+     * the new light on the next complete pair.
      */
     public void setHysteresis(float value) {
         if (!Float.isFinite(value) || value < 0f || value > 0.99f) {

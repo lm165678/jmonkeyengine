@@ -380,6 +380,79 @@ public class SdfGiGridTest {
         assertEquals(32, grid.size());
     }
 
+    @Test
+    public void movingLightRefreshesVisibleNearCornersWithoutStarvingOtherLevels() {
+        SdfGiGrid grid = new SdfGiGrid(3, 0.5f);
+        grid.move(Vector3f.ZERO);
+        for (int i = 0; i < 6; i++) {
+            verify(grid, 4096);
+        }
+        Camera camera = new Camera(1280, 720);
+        camera.setFrustumPerspective(45, 16f / 9f, 0.01f, 500f);
+        camera.lookAtDirection(Vector3f.UNIT_Z, Vector3f.UNIT_Y);
+        int[] visits = new int[3 * SdfGiGrid.COUNT];
+        for (int frame = 0; frame < 12; frame++) {
+            grid.lightChanged();
+            grid.trackMovingLight();
+            assertEquals(256, verify(grid, 256, camera, null));
+            for (int i = 0; i < 256; i++) {
+                visits[(int) data.get(i * 4 + 3) & 16383]++;
+            }
+        }
+        assertTrue(visits[SdfGiGrid.slot(0, 0, 1)] >= 3);
+        assertTrue(visits[SdfGiGrid.slot(0, 1, 3)] >= 3);
+        assertTrue(java.util.Arrays.stream(visits, 8192, 12288).sum() > 0);
+        assertEquals(1, verify(grid, 1, camera, null));
+    }
+
+    @Test
+    public void smallSunStepsCanPairButLightCutsCannot() {
+        float[] old = new float[8 * 12 + 9 * 4];
+        old[1] = 1f;
+        old[4] = 1f;
+        old[11] = -1f;
+        old[96] = 0.15f;
+        old[99] = 1f;
+        float[] next = old.clone();
+        next[0] = 0.01f;
+        next[96] = 0.151f;
+        assertTrue(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        next[0] = 0.5f;
+        assertFalse(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        next[0] = 0f;
+        next[4] = 0f;
+        assertFalse(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        next[4] = 1f;
+        next[96] = 0f;
+        assertFalse(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        next[96] = old[96];
+        next[99] = 1.02f;
+        assertTrue(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        next[99] = 0f;
+        assertFalse(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+    }
+
+    @Test
+    public void provisionalBlendingNeverAppliesToNewOccupants() {
+        SdfGiGrid grid = new SdfGiGrid(1, 1f);
+        grid.move(Vector3f.ZERO);
+        verify(grid, 4096);
+        grid.trackMovingLight();
+        grid.discardProvisionalHistory();
+        grid.move(Vector3f.UNIT_X);
+        verify(grid, 4096);
+        int blended = 0;
+        for (int i = 0; i < 4096; i++) {
+            int flags = (int) data.get(i * 4 + 3);
+            if ((flags & SdfGiGrid.PROVISIONAL) != 0) {
+                assertTrue((flags & SdfGiGrid.FRESH) != 0);
+                assertTrue(data.get(i * 4) < 8f);
+                blended++;
+            }
+        }
+        assertEquals(3840, blended);
+    }
+
     private int verify(SdfGiGrid grid, int count) {
         return verify(grid, count, null, null);
     }

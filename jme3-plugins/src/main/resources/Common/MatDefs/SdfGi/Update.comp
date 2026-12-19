@@ -16,6 +16,7 @@ layout(std430) readonly buffer m_SdfJobs {
 };
 uniform float m_BaseSpacing;
 uniform float m_History;
+uniform float m_MovingHistory;
 uniform float m_ProbeBias;
 uniform float m_BounceFeedback;
 uniform int m_BounceCount;
@@ -31,8 +32,10 @@ shared vec4 rayFlux[128];
 shared vec4 probeOffset;
 shared float radianceHistory;
 shared float relightHistory;
+shared int settleVisits;
 
-// Per physical slot: header (phase, known rays, solid angle, signed light stamp),
+// Header x packs phase in bit 0 and the remaining settling visits above it.
+// Per physical slot: header (phase/countdown, known rays, solid angle, signed light stamp),
 // nine raw + nine filtered SH records, then 6x6 directional distance sums.
 layout(std430) buffer m_ProbeHistory {
     vec4 probeHistory[];
@@ -265,6 +268,7 @@ void main() {
         lastBatch = vec4(0.0);
         radianceHistory = 0.0;
         relightHistory = 0.0;
+        settleVisits = 0;
 #ifndef VOXEL_IRRADIANCE
         momentHistory = 0.0;
         pairMoments = false;
@@ -273,15 +277,35 @@ void main() {
             probeOffset = imageLoad(m_ProbeMeta, tile);
         } else {
             probeOffset = vec4(relocate(job.xyz, spacing), 1.0);
-            if ((flags & 16384) == 0 && m_History > 0.0) {
+            if ((flags & 4194304) != 0 && m_MovingHistory > 0.0) {
+                // A page update invalidates raw hits and moments. Only blend
+                // the prior filtered SH at an unchanged, occupied location.
+                vec4 old = imageLoad(m_ProbeMeta, tile);
+                vec4 header = probeHistory[start];
+                int age = m_LightVersion + 1 - int(abs(header.w));
+                if (old.w > 0.0 && distance(old.xyz, probeOffset.xyz) < 0.025
+                        && age > 0 && age <= 16 && header.w != 0.0) {
+                    relightHistory = min(m_MovingHistory, 0.78);
+                    lastBatch.x = header.x;
+                }
+            } else if ((flags & 16384) == 0 && m_History > 0.0) {
                 vec4 old = imageLoad(m_ProbeMeta, tile);
                 vec4 header = probeHistory[start];
                 // A sparse first half may not be publishable yet. It must
                 // still advance the phase and participate in the next pair.
                 if (distance(old.xyz, probeOffset.xyz) < 0.025) {
-                    if (abs(header.w) == float(m_LightVersion + 1)) {
+                    int age = m_LightVersion + 1 - int(abs(header.w));
+                    if (age == 0) {
                         lastBatch = header;
-                        radianceHistory = m_History;
+                        int remaining = int(header.x) >> 1;
+                        settleVisits = max(0, remaining - 1);
+                        radianceHistory = remaining > 0 ? min(m_History, 0.45) : m_History;
+                    } else if (age > 0 && age <= 16 && old.w > 0.0 && header.w != 0.0) {
+                        // Preserve the complementary ray set while a light moves.
+                        // Probes revisited less often need a shorter temporal tail.
+                        lastBatch = header;
+                        radianceHistory = min(m_MovingHistory, 0.70 - 0.025 * float(age - 1));
+                        settleVisits = 3;
                     } else if (old.w > 0.0) {
                         // Soften the first partial estimate during a light
                         // change. Never include old flux in the new ray pair.
@@ -304,7 +328,7 @@ void main() {
             sdfGiField(job.xyz + probeOffset.xyz * spacing - m_SdfGrid2.xyz, pitch);
             rayBias = pitch * m_ProbeBias;
         }
-        phase = radianceHistory + relightHistory > 0.0 ? 1 - int(lastBatch.x) : 0;
+        phase = radianceHistory + relightHistory > 0.0 ? 1 - (int(lastBatch.x) & 1) : 0;
     }
     barrier();
     if (fill && probeOffset.w <= 1024.0) {
@@ -401,7 +425,7 @@ void main() {
             if (!fill) {
                 float stamp = 1.0 + float(m_LightVersion);
                 bool complete = reuse && known * 2 >= sampleCount;
-                probeHistory[start] = vec4(float(phase), valid, area, complete ? stamp : -stamp);
+                probeHistory[start] = vec4(float(phase + 2 * settleVisits), valid, area, complete ? stamp : -stamp);
             }
         }
         if (!fill) {
@@ -485,7 +509,8 @@ void main() {
     ivec2 pixel = tile * 8 + within;
     if (lane == 0) {
         // Bit 10 (before bias) denotes a missing distance tile.
-        float stamp = 1.0 + float(m_LightVersion);
+        // Only the SSBO uses the full revision. Keep metadata exact in FP16.
+        float stamp = 1.0 + float(m_LightVersion & 1023);
 #ifdef VOXEL_IRRADIANCE
         stamp += 1024.0;
 #endif

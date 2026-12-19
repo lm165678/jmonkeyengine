@@ -18,6 +18,8 @@ final class SdfGiGrid {
     static final int SEED = 1 << 17;
     static final int SECOND = 1 << 18;
     private static final int PARENT_BITS = 19;
+    // Same occupant, but its provisional geometry samples must be replaced.
+    static final int PROVISIONAL = 1 << 22;
 
     private static final int[] PRIORITY = {0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0};
     private static final int STRIDE = 1583;
@@ -46,6 +48,8 @@ final class SdfGiGrid {
     private final int[] relightRemaining;
     private final Vector3f probe = new Vector3f();
     private int relightPriority;
+    private int nearCursor;
+    private int nearVisits;
     private final BitSet live = new BitSet();
     private final BitSet staleHistory = new BitSet();
     private final BitSet written = new BitSet();
@@ -91,6 +95,7 @@ final class SdfGiGrid {
         started = false;
         loadingPages = false;
         Arrays.fill(relightRemaining, 0);
+        nearVisits = 0;
     }
 
     // Keep advancing the cursors under a rotating sun. After it stops, give
@@ -99,6 +104,13 @@ final class SdfGiGrid {
         if (started) {
             Arrays.fill(relightRemaining, 2 * COUNT);
         }
+    }
+
+    // Reserve a bounded part of the existing relight budget for nearby
+    // receivers. Keep cycling after motion so both phases and the short
+    // settling tail can finish without waiting for an entire cascade sweep.
+    void trackMovingLight() {
+        nearVisits = 8;
     }
 
     // Keep the last complete image visible. Each slot replaces a provisional
@@ -268,6 +280,9 @@ final class SdfGiGrid {
         // Keep at least a quarter of the regular update budget circulating
         // behind the camera. Entering strips and missing moments still win.
         if (!uniformCycle && camera != null) {
+            if (nearVisits > 0) {
+                scheduled += relightNear(queue, budget / 4 - scheduled, camera, bounds);
+            }
             scheduled += relight(queue, budget * 3 / 4 - scheduled, camera, bounds);
         }
         while (scheduled < budget) {
@@ -321,6 +336,9 @@ final class SdfGiGrid {
             write(queue, index, level, x, y, z);
             scheduled++;
         }
+        if (nearVisits > 0) {
+            nearVisits--;
+        }
         if (checkParents) {
             validateParents(queue, first, scheduled);
         }
@@ -357,6 +375,30 @@ final class SdfGiGrid {
                 }
             }
         }
+    }
+
+    private int relightNear(FloatBuffer queue, int budget, Camera camera, BoundingVolume bounds) {
+        // The fitted grid center is in cell 8. Include both interpolation corners
+        // and two more cells in each direction. Stride 79 permutes all 216.
+        int[] min = minimum[0];
+        int scheduled = 0;
+        for (int checked = 0; checked < 216 && scheduled < budget; checked++) {
+            int cell = nearCursor;
+            nearCursor = (cell + 79) % 216;
+            int x = min[0] + 6 + cell % 6;
+            int y = min[1] + 6 + cell / 6 % 6;
+            int z = min[2] + 6 + cell / 36;
+            int index = slot(x, y, z);
+            if (!live.get(index) || written.get(index)) {
+                continue;
+            }
+            probe.set(x * spacing, y * spacing * yScale, z * spacing);
+            if (mayContribute(camera, bounds, spacing)) {
+                write(queue, index, 0, x, y, z);
+                scheduled++;
+            }
+        }
+        return scheduled;
     }
 
     private int relight(FloatBuffer queue, int budget, Camera camera, BoundingVolume bounds) {
@@ -417,6 +459,9 @@ final class SdfGiGrid {
         float step = spacing * (1 << level);
         boolean fresh = !live.get(index) || staleHistory.get(index);
         int flags = index | (fresh ? FRESH : 0);
+        if (nearVisits > 0 && fresh && live.get(index)) {
+            flags |= PROVISIONAL;
+        }
         boolean firstVisit = entering.get(index);
         boolean secondVisit = incomplete.get(index) && !fresh;
         if ((firstVisit || secondVisit) && level + 1 < origins.length) {
