@@ -1,3 +1,25 @@
+## 2026-12-19 Forward diffuse GI parity
+
+Engine dev_feature_opt_sdfgi cf07e59a98ee with SDK master f59764c39445.
+Refresh engine classes and resources including ScreenDiffuseKernel.glsllib.
+
+- Forward now checks emitter facing using reconstructed depth normals.
+  Both paths share gain, facing, stride and kernel weight functions.
+  Forward history retains pre-denoise samples. With temporal and spatial
+  filters active, one more scaled RGBA16F buffer holds filtered lighting.
+  Forward uses slope-guided rejection and a dense first kernel. Thin edges,
+  moving objects and normal maps can still differ from deferred.
+- Isolated Vulkan TestSDFGI.j3o saved FPP, 1100x464, camera
+  (0.3203,3.1798,-5.6436) direction (-0.0437,-0.0347,0.9984), half size,
+  radius 3, gain 3, three passes, temporal on, SSR off. Mean absolute
+  display RGB difference to tiled deferred in [325,770)x[45,395) fell
+  from 13.11 to 1.46 (0..255), pan 12.46 to 1.90, settled 12.86 to 1.40.
+  Back box [455,535)x[160,350) 52.18 to 2.11. Deferred reference region
+  unchanged. One pass temporal off 1.23 static. Captures and harnesses in
+  build/boxcheck/{oldF,resolveF,kernelD,p1F,p1D}. Targeted Java 11 compile
+  and TestScreenGi GL/Vulkan Forward, mixed and deferred passed. No SDK
+  build, live presentation or GPU timing.
+
 ## 2026-12-19 Forward diffuse and deferred edge bands
 
 Engine dev_feature_opt_sdfgi d49bb268b790 with SDK master f59764c39445.
