@@ -86,7 +86,8 @@ final class LiveSkyLighting {
         // the visible sky, large turns, first update, or stationary refinement.
         long now = System.nanoTime();
         Vector3f sun = source.getResolvedSunLight().getDirection();
-        float threshold = Math.min(0.005f, 0.5f / size);
+        // At the center of a 90-degree face a texel spans about 2/size radians.
+        float threshold = Math.min(0.008f, 1f / size);
         due = !settled && (!observed || stable || now - lastUpdate >= 8_000_000L
                 || sun.distanceSquared(lastSun) >= threshold * threshold
                 || !source.getRotation().equals(lastRotation));
