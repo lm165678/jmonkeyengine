@@ -1,3 +1,53 @@
+## 2026-12-19 SDFGI diagonal contact and stationary probes
+
+Pair engine dev_feature_opt_sdfgi 7b14e6295b43 with unchanged SDK master
+b0410498a97e (handoff 3df22a6e0af0). Refresh SdfGi.glsllib and reload
+materials. No new setting. The user builds the SDK. No SDK build or launch,
+VulkanDrv, Light Probe Volume, shadow shader or saved scene changes.
+
+- Reuse the wider tangent samples for diffuse only where a zero-return
+  probe dominates and the visible radiance agrees with a common visibility
+  estimate. Keep path attenuation and sky reconstruction. More pixels can
+  use the existing extra taps. No additional pass, atlas, or traced rays.
+- In the isolated stationary grid test with no priority work, 256 updates
+  per frame visited all 3 x 16^3 probes after 48 frames, twice after 96,
+  then near/mid/far 4:2:1. Each probe had 10/6/4 visits after 320 frames.
+  At p5 (795,335) one probe carried about 89% of the path weight even
+  after 800 frames. Both ray phases returned 64/64 blocked at distance
+  zero. The probe had valid history but no RGB or sky. The contact change
+  handles this during sampling without relocating the probe.
+- TestSDFGI p5 with scene FPP at spacing 1, cell 0.25, occlusion on.
+  Minimum 4-pixel wall-strip green fell to 8.75/255 previously, now
+  38.75 (off 45.50). Peak adjacent row step 4.00 to 2.50. Occlusion-off
+  unchanged. Fourteen views at spacing 2 with full and half propagation
+  matched the previous version. TestSDFGI2 hall floor green 3.83 to
+  3.85, versus 12.16 in a rejected trial. All 21 image checks passed
+  including the basin, courtyard and TestScene5. OpenGL, Vulkan and
+  four cached bounces restored exactly. Partition 5.9528/255, roof
+  0/54.6234, sky covered/open/off 13.9352/31.3678/0.
+- TestScene5 originally showed whole-frame GPU deltas of +1.010 and
+  +0.890 ms during concurrent desktop use. The scene was resaved
+  (685 to 683 instances). Subsequent tests locked a copy of the 683
+  instance file (SHA-256 1EDDEC8F...6679F60) and restored the original
+  sun direction (-1,-1,-1 normalized). Same project settings, camera
+  rotation, scene FPP, 1616x696 Vulkan tiled deferred, cached bounces,
+  RTX 5080. Only SdfGi.glsllib changed between A (72a024b4f54c) and B.
+- After SDK shutdown, A/B/B/A, 2650 frames per run. Medians of 30
+  60-frame windows ending at 900 through 2640. Whole-frame GPU ms
+  1.580/1.585/1.600/1.580. CPU submission 2.305/2.410/3.025/1.905,
+  offscreen wall 2.460/2.555/3.220/2.025. All four end PNGs matched.
+- A second A/B/B/A series timed just the deferred lighting draw
+  containing the receiver (all 1800 GPU intervals valid in each run).
+  Medians 0.5223/0.5217/0.5133/0.5213 ms. This includes other lighting.
+- A longer B then A test used 6720 frames each. Over the last 5760,
+  previous/current medians in ms: GPU 1.560/1.575, CPU submission
+  1.985/2.165, offscreen wall 2.125/2.310. Last images differed by at
+  most one 8-bit code value in 65 pixels. CPU times varied across runs.
+  No reproducible +1 ms GPU regression. Concurrent GPU activity is a
+  plausible confound, not a proven cause. P0 Windows presentation was
+  not measured. Local viewer build/sdfgi-scroll/SDFGI-crease.html
+  includes the probe diagnostics, scene pairs and timing breakdown.
+
 ## 2026-12-19 SDFGI floor stripe and box contact follow-up
 
 Pair engine dev_feature_opt_sdfgi 72a024b4f54c with unchanged SDK master
