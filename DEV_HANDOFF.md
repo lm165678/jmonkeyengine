@@ -1,3 +1,41 @@
+## 2026-12-19 SDFGI contact filtering across three scenes
+
+Pair engine dev_feature_opt_sdfgi 72c1f2a187c7 with unchanged SDK master
+b0410498a97e (handoff 3df22a6e0af0). Refresh VoxelVisibility.comp and
+SdfGi.glsllib together and reload the scene to rebuild the atlas. The
+user builds the SDK. No SDK build, launch, scene edits or VulkanDrv changes.
+
+- The voxel receiver checks signed face coverage in spare channels of
+  the existing atlas. Restrict broad sky paths crossing a second surface
+  when the four tangent samples disagree strongly. Retain small openings
+  and uniform visibility. Reduce the diffuse normalization share of
+  genuinely empty probes on well supported paths. One extra filtered 3D
+  lookup per sampled voxel cascade, no extra atlas, ray or pass.
+- 112 isolated Java tests passed. OpenGL and Vulkan smoke passed. Vulkan
+  four-bounce cached restore error 0, partition dark/bright 5.9528/255,
+  roof vertical/oblique 0/54.6232 and sky covered/open/off 13.9352/31.3678/0.
+- See docs/SDFGI.md for the external capture matrix. All 13 checks in
+  tools/rgi/check-sdfgi-receivers.py passed against the final captures.
+  Negative runs detected four original box defects and rejected trials
+  with a lost aperture by the basin, window discoloration and darkened
+  pillars behind foliage. Local 14-pair viewer and PNGs are unversioned
+  under build/sdfgi-scroll/SDFGI-corners.html.
+- TestSDFGI with scene FPP, spacing 1 and cell 0.25 at approximate user
+  viewpoints gave mean 8-bit green 35.5 to 67.6 on the second seam and
+  50.8 to 110.3 on the floor stripe. At spacing 2, wall foot and box base
+  blue fell from 117.8 to 54.8 and 59.6 to 3.0. Residual contact shading
+  and a bright jagged outer mesh edge remain. TestSDFGI2 courtyard mean
+  absolute channel differences were 0.05 and 0.17 out of 255 in opposing
+  views with saved lighting and FPP. Also checked the arcade with a
+  separate high-gain diagnostic. The basin floor retained its light.
+- TestScene5 deferred with cached bounces, 1616x696, 2650-frame rotation
+  against 21caab06396a. Medians of 30 samples at frames 900 through 2640
+  in ms were submission 13.90 to 14.27, GPU 13.83 to 14.32 and offscreen
+  wall 14.06 to 14.43. One pair, subject to load variation. No Windows
+  presentation measurement. Both pillar regions held steady. Some areas
+  below foliage darkened slightly. Recheck thin geometry and the roadmap
+  P0 windowed baseline before making broader performance claims.
+
 ## 2026-12-19 SDFGI receiver continuity, linked sun and full atlas stalls
 
 Pair engine dev_feature_opt_sdfgi 21caab06396a with unchanged SDK master
