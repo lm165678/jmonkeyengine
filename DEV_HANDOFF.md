@@ -1,3 +1,26 @@
+## 2026-12-19 Deferred screen GI compute and history
+
+Engine dev_feature_opt_sdfgi 310c6b9747e9 with SDK master b338448bcfdc.
+Replace classes and shader resources together. SDK builds remain user-owned.
+
+- Compute-capable GLSL 430 backends default to 8x8 compute for half-size
+  diffuse gather, denoise and SSR trace. Independent of Hi-Z. FrameGraph
+  declares storage image writes and sampled reads. Force raster with
+  -Djme.ssgi.fragment=true. Full-size Lighting and Forward remain raster.
+- Temporal diffuse and reflections default on for single-batch deferred.
+  Four depth-tested history taps at the half-size sample locations, motion
+  rejection with existing velocity if available. No new velocity pass.
+  Two half-size RGBA16F buffers per active temporal lobe. Disable to release.
+- Targeted Java 11 compile and TestScreenGi GL/Vulkan passed. 321x181
+  Hi-Z off, all eight RGBA readback hashes matched compute vs fragment
+  within each backend. Vulkan TestSDFGI.j3o with TAA replayed. Large radius
+  can retain visible mottling. Check fast moving objects and disocclusions.
+- Vulkan box pan, 73440 floor samples, absolute R-G change >=10 from
+  2590 to 1555 with temporal SSR. Mean absolute diffuse delta 0.0574 to
+  0.0480 with one denoise pass. RTX 5080 GL 1080p offscreen median GPU ms
+  for SSR without Hi-Z 0.290 raster vs 0.287 compute, with compute Hi-Z
+  0.330 vs 0.314. Separate CPU and Windows presentation. Logs build/ssr-fix.
+
 ## 2026-12-19 Screen reflections, Forward and filter gates
 
 Engine dev_feature_opt_sdfgi 30e6a9c3e10b pairs with SDK master 185bec2ec9b7.
