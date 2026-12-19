@@ -1,3 +1,31 @@
+## 2026-12-19 Compute Hi-Z and per-light contact shadows
+
+Pair local engine dev_feature_opt_sdfgi 59d50ce05606 with SDK master
+23151f0a92c7. Reload engine and shaders together. No VulkanDrv, SDFGI,
+probe algorithms or project edits. SDK builds belong to the user.
+
+- GPU Scene still uses current max depth with optional two-phase history.
+  Up to four levels per GLSL430 compute dispatch. Fragment fallback when
+  unavailable or with -Djme.hiz.fragment=true. SSR independently opts in
+  via SSGIFilter.setHiZEnabled(true). It shares the reducer and derives
+  4x4 and 16x16 min bounds from its existing history, no extra prepass.
+  Two spare samplers required. No SSR pyramid for diffuse-only or disabled.
+  Rapid scene changes can invalidate historical skips. Ordinary march is default.
+- ScreenSpaceShadowFilter and Light.setContactShadows(true) gate short
+  direct-light rays for perspective deferred receivers within the batch.
+  Shadow maps are independent. No extra contact texture or fullscreen draw.
+- Targeted Java 11 compile and direct runs of TestScreenGi and TestContactShadows
+  on GL and Vulkan passed. Repeat GL via :jme3-examples:screenGiSmoke and
+  :jme3-examples:contactShadowSmoke. Both reductions matched a CPU reference
+  on 101x73 history in isolated tests on both backends. Light clone and binary
+  roundtrip, GL GPU Scene Hi-Z smoke in both modes, TestSdfGi --verify
+  (restore=0.0) and TestGiBrickStreaming passed. Local logs build/hizss.
+- RTX 5080 GL 1080p offscreen floor and box, median GPU render ms from
+  two 120-frame samples per mode in bench2.log. Base 0.144, one contact
+  light 0.220, SSR 32 steps 0.290, SSR with compute history 0.319 and
+  fragment history 0.328. No general speedup claim. Evaluate dense dynamic
+  scenes next and separate CPU submission, GPU and Windows P0 presentation.
+
 ## 2026-12-19 Deferred SSGI first pass
 
 Pair engine dev_feature_opt_sdfgi ad43b18a1a66 with SDK master 4443af7b0450.
