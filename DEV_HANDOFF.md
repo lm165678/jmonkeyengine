@@ -1,3 +1,39 @@
+## 2026-12-19 SDFGI floor stripe and box contact follow-up
+
+Pair engine dev_feature_opt_sdfgi 72a024b4f54c with unchanged SDK master
+b0410498a97e (handoff 3df22a6e0af0). Refresh the SdfGi.glsllib resource
+and reload materials. No new setting. The user builds the SDK. No SDK,
+VulkanDrv, Light Probe Volume, common shadow shader or saved scene edits.
+
+- The voxel receiver uses the existing four-tap minimum to recognize
+  consistently visible nonempty paths. Discount empty weight continuously
+  against front support. Avoid darkening a well-supported diffuse estimate
+  twice when a dominant empty probe also triggers wider recovery. Same
+  lookup, ray and allocation budgets. No change to sky reconstruction.
+- The reported frame is p5 from the previous local viewer. With scene FPP,
+  spacing 1, cell 0.25, the green-channel dip across the floor fell from
+  27.39 to 2.58 levels and peak change over five rows from 14.06 to 7.39.
+  The front edge local deviation fell only from 4.95 to 4.75. The actual
+  corner remains shaded. Direct-only 512/1024/2048 captures confirmed
+  residual fine ripples from the directional shadow. The 2048 diagnostic
+  needed a temporary 384 MiB shadow budget on the isolated viewport.
+- tools/rgi/check-sdfgi-receivers.py now catches both previous floor
+  failures. All 16 image checks passed. Seven cameras at spacing 2 matched
+  72c1f2a187c7 pixel for pixel with full and half propagation. The p5
+  occlusion-off capture matched. TestSDFGI2 courtyard mean absolute channel
+  changes were 0.01 and 0.08 out of 255, arcade and basin 0.12 and 0.10.
+  Also checked the older light direction at gain 160. OpenGL and Vulkan
+  smoke and four cached bounces restored exactly, partition 5.9528/255,
+  roof 0/54.6234, sky covered/open/off 13.9352/31.3678/0.
+- TestScene5 deferred 1616x696 cached bounce rotation, 2650 frames per
+  run. Medians of 30 windows from frames 900 to 2640 in ms, previous
+  then current shader. Submission 3.735 to 2.770, GPU 1.705 to 1.635,
+  offscreen wall 4.350 to 2.955. Reversing run order, the previous and
+  current medians were submission 2.820 and 3.205, GPU 1.675 and 1.605,
+  offscreen wall 3.000 and 3.415. CPU times vary with run order.
+  No claim of speedup or Windows presentation parity. Local viewer with
+  21 image pairs is under build/sdfgi-scroll/SDFGI-bands.html (ignored).
+
 ## 2026-12-19 SDFGI contact filtering across three scenes
 
 Pair engine dev_feature_opt_sdfgi 72c1f2a187c7 with unchanged SDK master
