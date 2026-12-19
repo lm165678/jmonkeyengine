@@ -29,8 +29,9 @@ import java.util.Map;
  *
  * <p>This is whole-card streaming, not virtual texturing. The binary rectangle allocator
  * coalesces free siblings; fragmentation may waste space. Nearer assets have
- * priority; a large asset may be only partially resident. Stable fully resident
- * request order skips allocation/eviction work even when instance distances change. Missing/oversized cards
+ * priority; a large asset may be only partially resident. A stable request order
+ * skips allocation and eviction once all cards are present or no more fit.
+ * Changing the upload budget allows blocked requests to retry. Missing/oversized cards
  * return null, never an unrelated stale region. Event-maintained spatial queries and allocation are
  * CPU-side; use the renderer overload for dirty-rectangle uploads. No GPU feedback,
  * automatic resolution LOD or GPU instance table is implemented here.</p>
@@ -91,7 +92,8 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
     private boolean partialUpload;
     private float retentionMargin;
     private List<Asset> previousAssets = new ArrayList<>();
-    private Map<Key, Integer> cachedPriorities = new LinkedHashMap<>();
+    private final List<Key> requests = new ArrayList<>();
+    private int nextRequest;
     private long byteBudget = Long.MAX_VALUE;
     private long uploadedBytes;
     private long lastTransferBytes;
@@ -179,59 +181,68 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         }
         if (!unchanged) {
             previousAssets = new ArrayList<>(assets);
-            cachedPriorities = new LinkedHashMap<>();
+            nextRequest = 0;
+            requests.clear();
             for (Asset asset : assets) {
                 for (int card = 0; card < asset.data.getAttributes().getCardCount(); card++) {
-                    cachedPriorities.put(new Key(asset.data, card), cachedPriorities.size());
+                    requests.add(new Key(asset.data, card));
                 }
             }
         }
         // Distances may change every frame without changing card selection/order.
-        // Fully resident, unchanged requests need no allocator, eviction or key work.
-        if (unchanged && missing == 0) {
+        if (unchanged && nextRequest == requests.size()) {
             return;
         }
-        Map<Key, Integer> priorities = cachedPriorities;
-        for (Region region : new ArrayList<>(residents.values())) {
-            if (!priorities.containsKey(region.key)) {
-                release(region);
+        if (!unchanged) {
+            for (Region region : new ArrayList<>(residents.values())) {
+                if (!unique.containsKey(region.key.data)) {
+                    release(region);
+                }
             }
         }
-        for (Map.Entry<Key, Integer> request : priorities.entrySet()) {
-            Key key = request.getKey();
+        // Newly admitted cards outrank every remaining request. Walk the
+        // eviction candidates backwards once, even when the atlas is full.
+        int victim = requests.size() - 1;
+        int blockedEdge = size + 1;
+        int retry = requests.size();
+        int i = nextRequest;
+        for (; i < requests.size() && uploaded < uploadBudget; i++) {
+            Key key = requests.get(i);
             int resolution = key.data.getAttributes().getResolution();
-            long bytes = (long) (resolution + 2) * (resolution + 2) * 28;
-            if (residents.containsKey(key) || uploaded >= uploadBudget || resolution + 2 > size
-                    || bytes > byteBudget - uploadedBytes) {
+            int edge = resolution + 2;
+            long bytes = (long) edge * edge * 28;
+            if (edge >= blockedEdge || residents.containsKey(key) || bytes > byteBudget) {
                 continue;
             }
-            Block block = allocator.allocate(resolution + 2);
-            while (block == null) {
-                Region victim = null;
-                int worst = request.getValue();
-                for (Region candidate : residents.values()) {
-                    int priority = priorities.get(candidate.key);
-                    if (priority > worst) {
-                        victim = candidate;
-                        worst = priority;
-                    }
-                }
-                if (victim == null) {
-                    break;
-                }
-                release(victim);
-                block = allocator.allocate(resolution + 2);
+            if (bytes > byteBudget - uploadedBytes) {
+                retry = Math.min(retry, i);
+                continue;
             }
-            if (block != null) {
-                Region region = new Region(key, block, resolution);
-                copy(region);
-                dirty.add(block);
-                uploadedBytes += bytes;
-                residents.put(key, region);
-                uploaded++;
+            Block block = allocator.allocate(edge);
+            while (block == null && victim > i) {
+                Region candidate = residents.get(requests.get(victim--));
+                if (candidate != null) {
+                    release(candidate);
+                    block = allocator.allocate(edge);
+                }
             }
+            if (block == null) {
+                // No lower-priority resident remains. Smaller squares may
+                // still fit in fragmented space, but larger ones cannot.
+                blockedEdge = edge;
+                continue;
+            }
+            Region region = new Region(key, block, resolution);
+            copy(region);
+            dirty.add(block);
+            uploadedBytes += bytes;
+            residents.put(key, region);
+            uploaded++;
         }
-        missing = priorities.size() - residents.size();
+        missing = requests.size() - residents.size();
+        // Resume at the first budget-limited request. Retrying a permanently
+        // blocked large card would evict smaller tiles admitted into gaps.
+        nextRequest = missing == 0 ? requests.size() : Math.min(i, retry);
         if (!partialUpload && (uploaded != 0 || evicted != 0)) {
             for (Texture2D texture : textures) {
                 texture.getImage().setUpdateNeeded();
@@ -355,7 +366,10 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         if (bytes < 1) {
             throw new IllegalArgumentException("Positive byte budget required");
         }
-        byteBudget = bytes;
+        if (byteBudget != bytes) {
+            byteBudget = bytes;
+            nextRequest = 0;
+        }
     }
 
     /** @return bytes submitted by the latest renderer-overload update, excluding driver overhead */
@@ -576,7 +590,7 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
             residents.clear();
             instances.clear();
             previousAssets.clear();
-            cachedPriorities.clear();
+            requests.clear();
             dirty.clear();
             for (Texture2D texture : textures) {
                 texture.getImage().dispose();

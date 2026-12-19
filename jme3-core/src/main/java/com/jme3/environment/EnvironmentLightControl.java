@@ -24,7 +24,10 @@ import java.io.IOException;
  * results. Settings revisions and source selection trigger recapture. Legacy
  * spatial texture replacement, rotation and NormalScale remain supported.
  * Incomplete or incompatible texture layouts remain pending and contribute no
- * lighting until corrected.
+ * lighting until corrected. With a linked directional sun the private lighting
+ * cube retains sky scattering and excludes the directly lit solar disk. The
+ * visible sky and manual suns keep their disk. Old linked captures refresh
+ * once on load. Use requestRebake() to refresh a live capture explicitly.
  * In-place image edits require requestRebake(); existing GI volumes
  * need separate rebaking. LDR sRGB skies are decoded to linear radiance; their
  * missing HDR intensity range cannot be recovered. Disable the control for a background-only sky; re-enable to restore.
@@ -346,6 +349,9 @@ public class EnvironmentLightControl extends AbstractControl {
             sky.depthFirstTraversal(child -> {
                 if (child instanceof Geometry) {
                     com.jme3.material.Material material = ((Geometry) child).getMaterial();
+                    if (EnvironmentCapture.hasLinkedSun(source)) {
+                        material.setBoolean("ExcludeSunDisk", true);
+                    }
                     com.jme3.material.MatParamTexture sourceTexture = material.getTextureParam("Texture");
                     if (sourceTexture == null) {
                         sourceTexture = material.getTextureParam("CubeTexture");
@@ -446,6 +452,7 @@ public class EnvironmentLightControl extends AbstractControl {
         out.write(light, getLightStorageName(), null);
         out.write(resolution, "resolution", 128);
         out.write(dirty, "dirty", true);
+        out.write(EnvironmentCapture.hasLinkedSun(light.getEffectiveSource()), "excludeSunDisk", false);
     }
 
     @Override
@@ -456,6 +463,9 @@ public class EnvironmentLightControl extends AbstractControl {
         light = (EnvironmentLight) in.readSavable(getLightStorageName(), light);
         resolution = in.readInt("resolution", 128);
         dirty = in.readBoolean("dirty", true) || !light.isReady();
+        if (in.readBoolean("excludeSunDisk", false) != EnvironmentCapture.hasLinkedSun(light.getEffectiveSource())) {
+            requestRebake();
+        }
         recordSource();
     }
 }

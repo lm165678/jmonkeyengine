@@ -270,8 +270,9 @@ public final class SDFGIAppState extends BaseAppState {
     }
 
     /**
-     * Changes the final bounce gain on the application thread. Positive gain
-     * preserves sky occlusion. Zero releases the field at the next view update.
+     * Changes the gain for bounced light and visible diffuse sky inside the
+     * field on the application thread. Positive gain preserves sky occlusion
+     * and specular gain. Zero releases the field at the next view update.
      * @param intensity gain in [0, 16], default 1
      */
     public void setIntensity(float intensity) {

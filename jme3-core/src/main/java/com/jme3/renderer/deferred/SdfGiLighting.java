@@ -196,7 +196,8 @@ public final class SdfGiLighting {
      * @param metadata XYZ stores relocation in grid units, W is a validity stamp as described above
      * @param origins minimum world grid points of one to eight cascades, finest first
      * @param baseSpacing first grid spacing in world units, doubled at each level
-     * @param intensity bounce gain, zero restores the original material path
+     * @param intensity gain for bounced light and diffuse sky within coverage,
+     *                  zero restores the original material path
      * @param normalBias receiver offset in grid units, non-negative
      * @param debugMode 0 normal, 1-4 receiver views, 5-7 probe views
      */
@@ -217,7 +218,8 @@ public final class SdfGiLighting {
      * @param metadata relocation and validity atlas
      * @param origins minimum grid points, finest cascade first
      * @param baseSpacing first grid spacing in world units
-     * @param intensity bounce gain, zero disables sampling
+     * @param intensity gain for bounced light and diffuse sky within coverage,
+     *                  zero disables sampling
      * @param normalBias receiver offset in grid units
      * @param debugMode 0 normal, 1-4 receiver views, 5-7 probe views
      * @param halfResolution request half-resolution evaluation (default false)

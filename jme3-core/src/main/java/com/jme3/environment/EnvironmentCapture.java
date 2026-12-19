@@ -27,6 +27,8 @@ import java.util.List;
  * SkyLight spatial captures and isolated source-only sky geometries retain their scene
  * background. Source radiance remains linear HDR; diffuse capture applies the
  * environment multiplier once when consuming sky pixels, not to surface pixels.
+ * A linked directional light supplies the solar disk separately. Its atmospheric
+ * scattering remains in the capture. Manual skies retain the authored disk.
  * No scene geometry, cull hint, material or source settings are temporarily edited.
  *
  * <pre>{@code
@@ -203,12 +205,21 @@ public final class EnvironmentCapture implements AutoCloseable {
         prepareImages(source);
     }
 
+    static boolean hasLinkedSun(SkySettings source) {
+        return source != null && (source.getMode() == SkySettings.Mode.Procedural
+                || source.getMode() == SkySettings.Mode.PhysicalAtmosphere)
+                && source.getResolvedSunLight() != null;
+    }
+
     private void prepareImages(SkySettings source) {
         background.depthFirstTraversal(spatial -> {
             if (!(spatial instanceof Geometry)) {
                 return;
             }
             Material material = ((Geometry) spatial).getMaterial();
+            if (hasLinkedSun(source)) {
+                material.setBoolean("ExcludeSunDisk", true);
+            }
             MatParamTexture parameter = material.getTextureParam("Texture");
             if (parameter == null) {
                 parameter = material.getTextureParam("CubeTexture");

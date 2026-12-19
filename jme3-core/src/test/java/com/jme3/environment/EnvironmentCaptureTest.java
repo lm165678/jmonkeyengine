@@ -4,6 +4,7 @@ import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.plugins.ClasspathLocator;
 import com.jme3.environment.sky.SkyControl;
 import com.jme3.environment.sky.SkySettings;
+import com.jme3.light.DirectionalLight;
 import com.jme3.light.EnvironmentLight;
 import com.jme3.light.SkyLight;
 import com.jme3.material.Material;
@@ -31,6 +32,43 @@ public class EnvironmentCaptureTest {
     @BeforeClass
     public static void initializeResourceDelegate() {
         JmeSystem.setSystemDelegate(new MockJmeSystemDelegate());
+    }
+
+    @Test
+    public void onlyPrivateCapturesOfLinkedSkiesExcludeTheSolarDisk() {
+        DesktopAssetManager assets = assets();
+        for (SkySettings.Mode mode : new SkySettings.Mode[]{
+                SkySettings.Mode.Procedural, SkySettings.Mode.PhysicalAtmosphere}) {
+            Node root = new Node();
+            DirectionalLight sun = new DirectionalLight();
+            root.addLight(sun);
+            SkySettings settings = new SkySettings();
+            settings.setMode(mode);
+            Geometry visible = (Geometry) SkyFactory.createSky(assets, settings, true);
+            root.attachChild(visible);
+            root.updateLogicalState(0f);
+            root.updateGeometricState();
+            root.updateLogicalState(0f);
+            EnvironmentLight light = visible.getControl(EnvironmentLightControl.class).getLight();
+            light.setReady(true);
+            assertSame(sun, settings.getResolvedSunLight());
+            for (boolean diffuse : new boolean[]{false, true}) {
+                try (EnvironmentCapture capture = EnvironmentCapture.create(root, assets, diffuse)) {
+                    ViewPort viewport = view();
+                    capture.apply(viewport);
+                    Geometry sky = (Geometry) viewport.getEnvironmentBackground();
+                    assertEquals(Boolean.TRUE, sky.getMaterial().getParamValue("ExcludeSunDisk"));
+                    assertEquals(Boolean.FALSE, visible.getMaterial().getParamValue("ExcludeSunDisk"));
+                }
+            }
+            settings.setSunMode(SkySettings.SunMode.Manual);
+            try (EnvironmentCapture capture = EnvironmentCapture.create(root, assets, false)) {
+                ViewPort viewport = view();
+                capture.apply(viewport);
+                Geometry sky = (Geometry) viewport.getEnvironmentBackground();
+                assertEquals(Boolean.FALSE, sky.getMaterial().getParamValue("ExcludeSunDisk"));
+            }
+        }
     }
 
     @Test

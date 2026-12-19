@@ -52,7 +52,7 @@ import java.util.logging.Logger;
  * // 默认 0 限制第二次命中的步数。1 只计算首个命中。2 使用完整步数。
  * settings.setBounceCount(2);
  * settings.setBounceFeedback(0.33f);
- * settings.setIntensity(0.5f); // 减半反弹光，保留天光遮挡。设回 1 恢复默认强度。
+ * settings.setIntensity(0.5f); // 覆盖区内的反弹光与漫反射天光减半。设回 1 恢复默认强度。
  * settings.setUpdateFrames(16); // 0 恢复每帧探针配额
  * settings.setConvergenceFrames(30); // 0 恢复历史权重
  * // 运行时通过应用线程调用 state.setSettings(settings)，布局变化会重建。
@@ -667,8 +667,9 @@ public final class SDFGISettings {
 
     /**
      * Weight diffuse return by visibility from voxels or distance moments.
-     * Sparse samples borrow diffuse light along the surface. Voxel visibility
-     * also attenuates this estimate when most nearby paths are blocked.
+     * Sparse samples with unlit neighbours borrow diffuse light along the
+     * surface. The same falloff applies across cell boundaries. Blocked
+     * paths attenuate this estimate when same-side lighting is missing.
      * Disable for a wider, smooth interpolation of same-side diffuse return
      * without cross-wall rejection. Light may cross thin dividers. Geometric
      * ray hits and sky occlusion still apply. Re-enable to restore
@@ -692,7 +693,8 @@ public final class SDFGISettings {
      * at the receiver for diffuse sky only. Broad skies keep their probe
      * estimate and distant reflections use the original opening direction.
      * Escaping probe rays also steer diffuse sky color and reduce distant
-     * reflections away from openings, without dimming local probes.
+     * reflections away from openings, without dimming local probes. Narrow
+     * openings restore directional sky color while preserving luminance.
      * @param value requested read sky light
      */
     public void setReadSkyLight(boolean value) {
@@ -943,8 +945,9 @@ public final class SDFGISettings {
     }
 
     /**
-     * Sets the final diffuse bounce multiplier, including secondary light.
-     * Positive values leave sky visibility unchanged. Zero releases the field
+     * Scales bounced light and visible diffuse sky inside the field once,
+     * fading to ordinary environment lighting outside. Positive values leave
+     * direct lights, sky visibility and specular gain unchanged. Zero releases the field
      * and restores the normal environment lighting on the next view update.
      * @param value gain in [0, 16], default 1
      */

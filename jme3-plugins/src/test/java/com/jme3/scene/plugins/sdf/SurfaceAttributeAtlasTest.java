@@ -175,6 +175,59 @@ public class SurfaceAttributeAtlasTest {
     }
 
     @Test
+    public void fullAtlasStillAdmitsSmallerCardsAndReordersAfterMovement() {
+        Node root = new Node();
+        Geometry large = model(16, .5f);
+        Geometry small = model(8, .25f);
+        small.setLocalTranslation(8, 0, 0);
+        root.attachChild(large);
+        root.attachChild(small);
+        root.updateGeometricState();
+        try (SurfaceAttributeAtlas atlas = new SurfaceAttributeAtlas(32, 20, 2)) {
+            // Only one 18x18 tile fits. The gaps still fit four 10x10 tiles.
+            atlas.update(root, Vector3f.ZERO);
+            assertEquals(2, atlas.getUploadedCardCount());
+            SurfaceAttributeAtlas.Region first = atlas.getRegion(large, 0);
+            assertNotNull(first);
+            assertNotNull(atlas.getRegion(small, 0));
+            atlas.update(root, Vector3f.ZERO);
+            atlas.update(root, Vector3f.ZERO);
+            assertEquals(5, atlas.getResidentCardCount());
+            assertEquals(7, atlas.getMissingCardCount());
+            for (int frame = 0; frame < 5; frame++) {
+                atlas.update(root, Vector3f.ZERO);
+                assertEquals(0, atlas.getUploadedCardCount());
+                assertEquals(0, atlas.getEvictedCardCount());
+                assertSame(first, atlas.getRegion(large, 0));
+            }
+            atlas.update(root, new Vector3f(8, 0, 0));
+            assertFalse(first.isResident());
+            assertNotNull(atlas.getRegion(small, 4));
+        }
+    }
+
+    @Test
+    public void increasingByteBudgetRetriesBlockedRequests() {
+        Node root = new Node();
+        Geometry asset = model(8, .25f);
+        root.attachChild(asset);
+        root.updateGeometricState();
+        try (SurfaceAttributeAtlas atlas = new SurfaceAttributeAtlas(32, 20, 8)) {
+            atlas.setUploadByteBudget(2799);
+            atlas.update(root, Vector3f.ZERO);
+            atlas.update(root, Vector3f.ZERO);
+            assertEquals(6, atlas.getMissingCardCount());
+            atlas.setUploadByteBudget(2800);
+            for (int i = 0; i < 6; i++) {
+                atlas.update(root, Vector3f.ZERO);
+                assertEquals(1, atlas.getUploadedCardCount());
+                assertNotNull(atlas.getRegion(asset, i));
+            }
+            assertEquals(0, atlas.getMissingCardCount());
+        }
+    }
+
+    @Test
     public void nearerCardsReplaceFartherCardsWhenBothAreInRange() {
         Node root = new Node();
         Geometry a = model(14, .1f);

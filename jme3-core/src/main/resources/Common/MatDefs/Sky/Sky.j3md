@@ -1,6 +1,7 @@
 MaterialDef Sky {
     MaterialParameters {
         Boolean CaptureDecodeSrgb : false
+        Boolean ExcludeSunDisk : false
         Float PlanetRadius
         Float AtmosphereHeight
         Vector3 RayleighScattering
@@ -46,6 +47,7 @@ MaterialDef Sky {
         }
         Defines {
             CAPTURE_DECODE_SRGB : CaptureDecodeSrgb
+            EXCLUDE_SUN_DISK : ExcludeSunDisk
             SOLID : Solid
             TEXTURED : Textured
             CUBE : Cube

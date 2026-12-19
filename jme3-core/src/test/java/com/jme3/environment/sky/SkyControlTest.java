@@ -62,6 +62,9 @@ public class SkyControlTest {
                     if (method.getName().equals("getCaps")) {
                         return caps;
                     }
+                    if (method.getName().equals("getShaderUniformBindings")) {
+                        return ((com.jme3.shader.Shader) args[0]).getBoundUniformsView();
+                    }
                     if (method.getName().equals("getLimits")) {
                         return new EnumMap<Limits, Integer>(Limits.class);
                     }

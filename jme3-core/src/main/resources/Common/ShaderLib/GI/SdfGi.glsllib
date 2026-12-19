@@ -116,6 +116,13 @@ bool sdfGiResident(float stamp) {
     return stamp > 0.0;
 }
 
+// A neighbour switches between the inner eight and an outer face tap
+// at a grid plane. Its trilinear part vanishes there, but its quadratic
+// tail does not. Apply the same rejection on both sides of the plane.
+float sdfGiTailWeight(float weight, float sky) {
+    return weight * smoothstep(0.002, 0.01, weight) * (1.0 - smoothstep(0.025, 0.25, sky));
+}
+
 vec4 sdfGiBounceSample(vec3 light, float weight, float planeDistance, inout vec3 linearSum) {
     // Suppress bright outliers like stabilized baked volumes.
     weight *= smoothstep(0.0, 0.2, planeDistance);
@@ -136,6 +143,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     vec3 alpha = fract(gridPosition);
     vec4 sum = vec4(0.0);
     vec4 front = vec4(0.0);
+    float darkWeight = 0.0;
     float weightSum = 0.0;
     valid = 0.0;
     visibility = 0.0;
@@ -227,9 +235,17 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         probability *= min(1.0, 4.0 * probability);
 #endif
         vec3 correction = mix(adjustment, -tail - adjustment, vec3(offset));
-        float spatialWeight = trilinear + dot(correction, hat.yzx * hat.zxy);
+        float extra = dot(correction, hat.yzx * hat.zxy);
+        if (!unoccluded && extra > 0.0) {
+            extra = sdfGiTailWeight(extra, irradiance.a);
+        }
+        float spatialWeight = trilinear + extra;
         bounce += sdfGiBounceSample(irradiance.rgb, spatialWeight, planeDistance, linearSum);
         float weight = frontWeight * probability;
+        // Count empty returns before interpolation. Fade over the first
+        // few FP16 subnormals so filtering a dark texel stays continuous.
+        float peak = max(irradiance.r, max(irradiance.g, irradiance.b));
+        darkWeight += frontWeight * (1.0 - smoothstep(0.0, 1e-6, peak));
         front += vec4(irradiance.rgb, 1.0) * frontWeight;
         sum += irradiance * weight;
         weightSum += weight;
@@ -272,7 +288,10 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     float confidence = weightSum / max(front.a, 0.025);
     float sparse = max(smoothstep(0.45, 0.95, dominance),
             1.0 - smoothstep(0.0, 0.2, confidence));
-    float recovery = unoccluded ? 1.0 : 0.55 * sparse;
+    // Estimate support on the receiver side before multiplying by path
+    // visibility. Normalizing tiny surviving weights can create stripes.
+    float deficit = smoothstep(0.0, 0.5, darkWeight / max(front.a, 0.025));
+    float recovery = unoccluded ? 1.0 : 0.55 * sparse * deficit;
     if (recovery > 0.0) {
         // Only the four neighbours across each near face are needed.
         // Secondary axes retain linear support. Diagonal outer probes
@@ -290,11 +309,8 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                 vec3 hat = 1.0 - abs(spatial);
                 hat[axis] = tail[axis];
                 float tapWeight = hat.x * hat.y * hat.z;
-                if (!unoccluded) {
-                    tapWeight *= smoothstep(0.002, 0.01, tapWeight);
-                    if (tapWeight == 0.0) {
-                        continue;
-                    }
+                if (!unoccluded && tapWeight <= 0.002) {
+                    continue;
                 }
                 ivec2 tile = sdfGiTile(base + offset, level);
                 vec4 metadata = texelFetch(m_SdfGiMetadata, tile, 0);
@@ -305,11 +321,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                 vec2 uv = (vec2(tile) * 8.0 + 4.0) * atlasScale + normalUv;
                 vec4 neighbour = textureLod(m_SdfGiIrradiance, uv, 0.0);
                 if (!unoccluded) {
-                    // A tap beyond the cell can sit below a floor with a
-                    // completely different sky hemisphere. Its directional
-                    // visibility is already in the irradiance atlas.
-                    float skyExcess = neighbour.a - sum.a / max(weightSum, 1e-6);
-                    tapWeight *= 1.0 - smoothstep(0.025, 0.25, skyExcess);
+                    tapWeight = sdfGiTailWeight(tapWeight, neighbour.a);
                 }
                 bounce += sdfGiBounceSample(neighbour.rgb, tapWeight,
                         dot(normal * m_SdfGiBias - delta, normal), linearSum);
@@ -344,13 +356,10 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     // when support collapses, without recovering sky from blocked probes.
     sky.a = min(filtered.a, hemisphere);
     filtered.a = skySum / max(weightSum, 0.125 * support);
-    // Turning off bounce weighting must not expose indoor surfaces to the sky.
-    // Normalizing a barely visible neighbourhood can give a blocked
-    // corner the full energy of the bright room beyond it. Use the
-    // fraction of resident paths before facing or confidence recovery.
-    // Keep a small diffuse tail to avoid holes in sub-cell passages.
+    // Attenuate unsupported returns in blocked cells. Low path counts
+    // alone would darken contacts twice when the front samples carry light.
     float openFraction = visibility / max(valid, 1e-6);
-    float transmission = mix(0.0625, 1.0, smoothstep(0.0, 0.32, openFraction));
+    float transmission = mix(1.0, 0.0625, deficit * (1.0 - smoothstep(0.0, 0.32, openFraction)));
     filtered.rgb = mix(filtered.rgb, bounce.rgb, recovery) * transmission;
     return filtered;
 #else
@@ -370,10 +379,16 @@ vec3 sdfGiPosition() {
 }
 #endif
 
-vec3 sdfGiSkyDiffuse(vec3 bands[9], vec3 normal, vec3 direction) {
+vec3 sdfGiSkyDiffuse(vec3 bands[9], vec3 normal, vec3 direction, float focus) {
     const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
     vec3 base = shNativeIrradiance(bands, normal);
     vec3 tint = shNativeIrradiance(bands, direction);
+    // The cosine kernel already reduced the first band to 2/3. A narrower
+    // opening has a larger first moment. Recover the missing directional
+    // color, leaving the second band filtered to avoid ringing.
+    vec3 first = bands[1] * direction.y + bands[2] * direction.z + bands[3] * direction.x;
+    float correction = max(0.0, 1.5 * min(focus, 1.0) - 1.0);
+    tint = max(vec3(0.0), tint + first * (3.14159265359 * correction));
     // Limit amplification near SH cancellation. A black sky stays black.
     float energy = dot(base, luma);
     float tintEnergy = dot(tint, luma);
@@ -435,8 +450,7 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
     }
     vec3 diffuse = radiance.rgb * m_SdfGiIntensity;
     if (useSky) {
-        // A lower bounce gain must not open the ceiling to the sky.
-        // Uncovered pixels retain their ordinary environment contribution.
+        // Keep visibility and the specular lobe independent of GI gain.
         float skyWeight = 1.0 - clamp(coverage - radiance.a, 0.0, 1.0);
         // For a uniformly visible cone the first moment length is
         // (1 + cos(halfAngle))/2. Broaden its edge for the reflection
@@ -458,10 +472,15 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
         float narrow = smoothstep(0.25, 0.75, diffuseFocus)
                 * smoothstep(-0.15, 0.25, dot(normal, diffuseAxis));
         skyDirection = normalize(mix(skyDirection, diffuseAxis, narrow));
+        // Match a volume with baked sky. Scale the covered diffuse term
+        // once, fading back to ordinary IBL outside the cascade footprint.
+        float diffuseSkyWeight = 1.0 - coverage + min(radiance.a, coverage) * m_SdfGiIntensity;
         #ifdef DEFERRED_SDF_GI
-            diffuse += sdfGiSkyDiffuse(m_SdfGiSky, normal, skyDirection) * (m_SdfGiSkyIntensity * skyWeight);
+            diffuse += sdfGiSkyDiffuse(m_SdfGiSky, normal, skyDirection, diffuseFocus)
+                    * (m_SdfGiSkyIntensity * diffuseSkyWeight);
         #elif defined(ENVIRONMENT_LIGHTING)
-            diffuse += sdfGiSkyDiffuse(g_SkySh, normal, skyDirection) * (g_SkyIntensity * skyWeight);
+            diffuse += sdfGiSkyDiffuse(g_SkySh, normal, skyDirection, diffuseFocus)
+                    * (g_SkyIntensity * diffuseSkyWeight);
         #endif
     }
     return diffuse;

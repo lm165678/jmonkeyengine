@@ -27,6 +27,11 @@ const float SKY_PI = 3.141592653589793;
 // Chord distance retains precision for small solar radii; dot/cos subtraction
 // near one quantizes the edge. Filter the edge over the actual pixel footprint.
 float skySunDisk(vec3 direction) {
+#ifdef EXCLUDE_SUN_DISK
+    // A linked directional light already supplies the direct solar term.
+    // Sampling its sub-texel disk again in a small cube aliases into the SH.
+    return 0.0;
+#else
     float radius = 2.0 * sin(m_SunAngularRadius * 0.5);
     float distance = length(direction - m_SunDirection);
     float halfWidth = radius * 0.075;
@@ -35,6 +40,7 @@ float skySunDisk(vec3 direction) {
     #endif
     return 1.0 - smoothstep(radius * 0.925 - halfWidth,
             radius * 0.925 + halfWidth, distance);
+#endif
 }
 
 float skySphere(vec3 p, vec3 d, float r) {
