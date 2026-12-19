@@ -1,0 +1,240 @@
+package com.jme3.renderer.deferred;
+
+import com.jme3.asset.AssetManager;
+import com.jme3.export.*;
+import com.jme3.material.Material;
+import com.jme3.math.*;
+import com.jme3.post.*;
+import com.jme3.renderer.*;
+import com.jme3.renderer.framegraph.*;
+import com.jme3.texture.Image;
+import java.io.IOException;
+
+/**
+ * Screen-space bounce and reflections for opaque deferred Lighting and PBR.
+ * Both lobes default on. Use a single-sample HDR FPP on a perspective camera.
+ * The first frame, missing hits and Forward retain the existing lighting.
+ * Configure one instance per view on the render thread. History belongs to FPP.
+ * <pre>{@code
+ * // 第一步：选择延迟渲染，创建单采样 HDR 后处理。
+ * viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
+ * FilterPostProcessor fpp = new FilterPostProcessor(assetManager);
+ * fpp.setFrameBufferFormat(Image.Format.RGBA16F);
+ * fpp.setNumSamples(1);
+ * // 第二步：仅启用反射。重新打开 Diffuse GI 即可同时使用两项。
+ * SSGIFilter gi = new SSGIFilter();
+ * gi.setDiffuseGI(false);
+ * fpp.addFilter(gi);
+ * viewPort.addProcessor(fpp);
+ * // 第三步：在渲染线程调用 gi.setEnabled(false) 恢复原光照。
+ * }</pre>
+ */
+public final class SSGIFilter extends FrameGraphFilter {
+    private boolean diffuse = true;
+    private boolean specular = true;
+    private float radius = 2f;
+    private float intensity = 1f;
+    private float distance = 50f;
+    private int steps = 32;
+    private transient ViewPort view;
+    private transient RenderManager manager;
+    private transient Renderer renderer;
+    private transient int width;
+    private transient int height;
+    private transient Material copy;
+    private transient RenderTargetDefinition definition;
+    private transient RenderTarget history;
+    private transient Matrix4f previous;
+    private transient Matrix4f current;
+
+    public SSGIFilter() {
+        super("SSGI");
+    }
+
+    public boolean isDiffuseGI() {
+        return diffuse;
+    }
+
+    public boolean isSpecularGI() {
+        return specular;
+    }
+
+    public void setDiffuseGI(boolean value) {
+        diffuse = value;
+        setEnabled(enabled);
+    }
+
+    public void setSpecularGI(boolean value) {
+        specular = value;
+        setEnabled(enabled);
+    }
+
+    public void setRadius(float value) {
+        radius = positive(value);
+    }
+
+    public void setIntensity(float value) {
+        if (!Float.isFinite(value) || value < 0f) {
+            throw new IllegalArgumentException("Invalid intensity");
+        }
+        intensity = value;
+    }
+
+    public void setMaxDistance(float value) {
+        distance = positive(value);
+    }
+
+    public void setMaxSteps(int value) {
+        steps = Math.max(1, Math.min(128, value));
+    }
+
+    private static float positive(float value) {
+        if (!Float.isFinite(value) || value <= 0f) {
+            throw new IllegalArgumentException("Expected a positive distance");
+        }
+        return value;
+    }
+
+    @Override
+    public void setEnabled(boolean value) {
+        if (!value || !(diffuse || specular)) {
+            release();
+        }
+        previous = null;
+        super.setEnabled(value);
+    }
+
+    @Override
+    protected boolean isPipelineActive() {
+        if (view == null) {
+            return diffuse || specular;
+        }
+        RenderPath path = view.getRenderPath() == RenderPath.Inherit
+                ? manager.getRenderPath() : view.getRenderPath();
+        SdfGiLighting lighting = view.getSdfGiLighting();
+        boolean supported = (diffuse || specular) && path != RenderPath.Forward
+                && !view.getCamera().isParallelProjection() && processor.getNumSamples() <= 1
+                && (lighting == null || lighting.getDebugMode() == 0);
+        if (!supported) {
+            previous = null;
+        }
+        return supported;
+    }
+
+    @Override
+    public int getPipelineOrder() {
+        return -100;
+    }
+
+    @Override
+    protected boolean isRequiresDepthTexture() {
+        return isEnabled() && (diffuse || specular);
+    }
+
+    @Override
+    protected void initFilter(AssetManager assets, RenderManager manager, ViewPort vp, int w, int h) {
+        release();
+        this.manager = manager;
+        view = vp;
+        renderer = manager.getRenderer();
+        width = w;
+        height = h;
+        copy = new Material(assets, "Common/MatDefs/Post/SsgiHistory.j3md");
+        definition = new RenderTargetDefinition(1f, 1, null, Image.Format.RGBA16F);
+    }
+
+    static SSGIFilter active(ViewPort vp) {
+        for (SceneProcessor stage : vp.getProcessors().getArray()) {
+            if (stage instanceof FilterPostProcessor) {
+                FilterPostProcessor fpp = (FilterPostProcessor) stage;
+                if (fpp.getNumSamples() > 1) {
+                    continue;
+                }
+                SSGIFilter gi = fpp.getFilter(SSGIFilter.class);
+                if (gi != null && gi.view == vp && gi.isEnabled() && gi.isPipelineActive()) {
+                    return gi;
+                }
+            }
+        }
+        return null;
+    }
+
+    int mode(int attachments, int availableUnits) {
+        if (previous == null || availableUnits < 1) {
+            return 0;
+        }
+        return (diffuse ? 1 : 0) | (specular
+                && availableUnits >= 2 && renderer.getLimits().get(Limits.FrameBufferMrtAttachments) > attachments ? 2 : 0);
+    }
+
+    void prepare(Camera camera) {
+        current = camera.getViewProjectionMatrix().clone();
+        Matrix4f projection = camera.getProjectionMatrix();
+        copy.setVector2("Projection", new Vector2f(projection.m22, projection.m23));
+    }
+
+    void bind(com.jme3.shader.Shader shader, int unit) {
+        DeferredProbeGiPass.texture(renderer, shader, "SsgiHistory", unit, history.getColorTexture(0));
+        DeferredRenderContext.uniform(shader, "SsgiPrevious", com.jme3.shader.VarType.Matrix4, previous);
+        DeferredRenderContext.uniform(shader, "SsgiSettings", com.jme3.shader.VarType.Vector4,
+                new Vector4f(radius, intensity, distance, steps));
+    }
+
+    @Override
+    protected ResourceHandle<RenderTarget> build(FilterGraphContext context, ResourceHandle<RenderTarget> input) {
+        if (active(view) != this) {
+            previous = null;
+            return input;
+        }
+        if (history == null) {
+            history = definition.create(renderer, width, height);
+        }
+        var target = context.getGraph().importResource(context.name("History"), RenderTarget.class, () -> history);
+        context.draw("Capture", copy, input, target).sideEffect();
+        context.getGraph().addPass(context.name("Publish"), pass -> {
+            previous = current;
+            current = null;
+        }).read(target).sideEffect();
+        return input;
+    }
+
+    private void release() {
+        if (history != null) {
+            definition.destroy(history);
+            history = null;
+        }
+        previous = null;
+        current = null;
+    }
+
+    @Override
+    protected void cleanUpFilter(Renderer renderer) {
+        release();
+        manager = null;
+        view = null;
+    }
+
+    @Override
+    public void write(JmeExporter exporter) throws IOException {
+        super.write(exporter);
+        var out = exporter.getCapsule(this);
+        out.write(diffuse, "diffuseGI", true);
+        out.write(specular, "specularGI", true);
+        out.write(radius, "radius", 2f);
+        out.write(intensity, "intensity", 1f);
+        out.write(distance, "maxDistance", 50f);
+        out.write(steps, "maxSteps", 32);
+    }
+
+    @Override
+    public void read(JmeImporter importer) throws IOException {
+        super.read(importer);
+        var in = importer.getCapsule(this);
+        diffuse = in.readBoolean("diffuseGI", true);
+        specular = in.readBoolean("specularGI", true);
+        setRadius(in.readFloat("radius", 2f));
+        setIntensity(in.readFloat("intensity", 1f));
+        setMaxDistance(in.readFloat("maxDistance", 50f));
+        setMaxSteps(in.readInt("maxSteps", 32));
+    }
+}

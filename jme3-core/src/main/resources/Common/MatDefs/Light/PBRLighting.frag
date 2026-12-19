@@ -184,6 +184,9 @@ void main(){
         // The local reflection binding supplies zero diffuse SH.
         surface.envLightContribution *= giSpecularWeight;
     #endif
+    #ifdef SCREEN_REFLECTION
+        vec3 screenEnvironment = surface.envLightContribution;
+    #endif
     #ifdef ENVIRONMENT_LIGHTING
         #ifdef GI_CAPTURE_SKY
             float skyHemisphere;
@@ -221,6 +224,9 @@ void main(){
                 sdfGiSkySpecular = skySpecular;
             #endif
             surface.envLightContribution += skySpecular;
+            #ifdef SCREEN_REFLECTION
+                screenEnvironment += skySpecular;
+            #endif
         }
     #endif
 
@@ -290,6 +296,9 @@ void main(){
             #ifdef FOG_EXPSQ
                 transmission *= clamp(exp(-pow(fogDistance * m_ExpSqFog, 2.0)), 0.0, 1.0);
             #endif
+        #endif
+        #ifdef SCREEN_REFLECTION
+            outScreenEnvironment = vec4(screenEnvironment * transmission, transmission);
         #endif
         int model = m_DeferredShadingId;
         #ifdef DEBUG_VALUES_MODE

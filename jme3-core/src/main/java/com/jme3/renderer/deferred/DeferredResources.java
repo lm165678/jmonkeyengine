@@ -62,7 +62,7 @@ final class DeferredResources {
     Texture2D lightTexture, tileTexture;
     BufferObject gpuIndices;
     final Mesh quad = new Quad(1, 1);
-    private final Shader[] lightingShaders = new Shader[512 * 4];
+    private final Shader[] lightingShaders = new Shader[512 * 4 * 4];
     private final Shader[] sdfGiHalfShaders = new Shader[2];
     private final Shader[] probeGiShaders = new Shader[4];
     private Shader computeShader;
@@ -165,13 +165,20 @@ final class DeferredResources {
     Shader lightingShader(boolean gpu, ShadingModelRegistry models, boolean probeGi, boolean halfGi,
             boolean bakedShadows, boolean directLightmaps, boolean specularOcclusion, boolean environmentSpecular,
             boolean sdfGi, boolean visualizeProbes, int features) {
+        return lightingShader(gpu, models, probeGi, halfGi, bakedShadows, directLightmaps,
+                specularOcclusion, environmentSpecular, sdfGi, visualizeProbes, features, 0);
+    }
+
+    Shader lightingShader(boolean gpu, ShadingModelRegistry models, boolean probeGi, boolean halfGi,
+            boolean bakedShadows, boolean directLightmaps, boolean specularOcclusion, boolean environmentSpecular,
+            boolean sdfGi, boolean visualizeProbes, int features, int screenMode) {
         requireOpen();
         if (modelVersion != models.getVersion()) {
             deleteLightingShaders();
             modelVersion = models.getVersion();
         }
         Map<Integer, String> customModels = models.getSources();
-        int variant = features * 512 + (gpu ? 1 : 0) + (probeGi ? 2 : 0) + (halfGi ? 4 : 0) + (bakedShadows ? 8 : 0)
+        int variant = screenMode * 2048 + features * 512 + (gpu ? 1 : 0) + (probeGi ? 2 : 0) + (halfGi ? 4 : 0) + (bakedShadows ? 8 : 0)
                 + (directLightmaps ? 16 : 0) + (specularOcclusion ? 32 : 0) + (environmentSpecular ? 64 : 0)
                 + (visualizeProbes ? 384 : sdfGi ? (halfSdfGi != null ? 256 : 128) : 0);
         Shader shader = lightingShaders[variant];
@@ -186,6 +193,8 @@ final class DeferredResources {
                 DeferredRenderContext.uniformDefines() + (gpu ? "#define GPU_TILES\n" : "")
                         + (probeGi ? "#define DEFERRED_GI_LIGHT\n#define GI_PROBES\n" : "")
                         + (halfGi ? "#define DEFERRED_GI_HALF\n" : "")
+                        + ((screenMode & 1) != 0 ? "#define SSGI_DIFFUSE\n" : "")
+                        + ((screenMode & 2) != 0 ? "#define SSGI_SPECULAR\n" : "")
                         + (features == 0 ? "" : "#define SDFGI_FEATURES " + features + "\n")
                         + (sdfGi ? "#define DEFERRED_SDF_GI\n" : "")
                         + (visualizeProbes ? "#define DEFERRED_SDF_GI_PROBES\n" : "")

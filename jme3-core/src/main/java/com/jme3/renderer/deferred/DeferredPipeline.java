@@ -524,6 +524,7 @@ public final class DeferredPipeline implements OpaquePipeline {
                 }
             }
         }
+        batch.ssgi = SSGIFilter.active(vp);
         Image.Format[] colors = temporal
                 ? new Image.Format[]{Image.Format.RGBA32F, Image.Format.RGBA16F, Image.Format.RGBA16F,
                     Image.Format.RGBA16F, Image.Format.RGBA16F, Image.Format.RGBA16F}
@@ -533,6 +534,22 @@ public final class DeferredPipeline implements OpaquePipeline {
             colors = java.util.Arrays.copyOf(colors, 7);
             colors[5] = temporal ? Image.Format.RGBA16F : Image.Format.RGBA8;
             colors[6] = Image.Format.RGBA32F;
+        }
+        if (batch.ssgi != null && !batch.visualizeSdfGi) {
+            // Preserve the existing GI and shadow bindings on smaller GPUs.
+            int units = renderer.getLimits().get(Limits.FragmentTextureUnits);
+            int reserved = batch.probeGi == null ? 13 : 20;
+            if (batch.sdfGi != null) {
+                reserved += batch.sdfGi.units();
+                if (batch.sdfGi.useHalf(units, batch.probeGi != null)) {
+                    reserved += 2;
+                }
+            }
+            batch.screenMode = batch.ssgi.mode(colors.length, units - reserved);
+            if ((batch.screenMode & 2) != 0) {
+                colors = java.util.Arrays.copyOf(colors, colors.length + 1);
+                colors[colors.length - 1] = Image.Format.RGBA16F;
+            }
         }
         com.jme3.renderer.DepthPrePass depthPass = vp.getDepthPrePass();
         ResourceHandle<RenderTarget> target = graph.createResource(name + (depthPass == null ? TechniqueDef.G_BUFFER : MaterialParams.SCENE_DEPTH),

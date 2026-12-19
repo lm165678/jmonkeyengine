@@ -60,6 +60,7 @@ MaterialDef PBR Lighting {
         Texture2D DeferredLightData
         Int DeferredLightCount
         Int DeferredShadingId
+        Int ScreenReflection
         Boolean DeferredGiPayload
         Boolean DeferredGiInLighting
         // GBufferPass and the Forward technique select these per draw.
@@ -543,6 +544,7 @@ MaterialDef PBR Lighting {
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             DEFERRED_GBUFFER
+            SCREEN_REFLECTION : ScreenReflection
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting
             DEFERRED_SDF_GI : DeferredSdfGi
@@ -634,6 +636,7 @@ MaterialDef PBR Lighting {
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
             DEFERRED_GBUFFER
+            SCREEN_REFLECTION : ScreenReflection
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting
             SURFACE_CAPTURE

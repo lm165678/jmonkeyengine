@@ -11,6 +11,10 @@ layout(location = 1) out vec4 outGBuffer1;
 layout(location = 2) out vec4 outGBuffer2;
 layout(location = 3) out vec4 outGBuffer3;
 layout(location = 4) out vec4 outGBuffer4;
+#ifdef SCREEN_REFLECTION
+// Lighting and PBR store only the replaceable, fogged environment specular.
+layout(location = SCREEN_REFLECTION) out vec4 outScreenEnvironment;
+#endif
 #ifdef DEFERRED_GI_PAYLOAD
 layout(location = 6) out vec4 outDeferredGiReceiver;
 vec4 deferredGiReceiver = vec4(0.0);

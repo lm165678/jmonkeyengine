@@ -44,6 +44,8 @@ import com.jme3.shader.VarType;
 
 /** Runs native surface techniques without changing material instances. */
 final class GBufferPass implements DeferredPass {
+    private final MatParamOverride screenReflection =
+        new MatParamOverride(VarType.Int, "ScreenReflection", 5);
     private final MatParamOverride lightDataOverride =
         new MatParamOverride(VarType.Texture2D, "DeferredLightData", null);
     private final MatParamOverride lightCountOverride =
@@ -79,6 +81,10 @@ final class GBufferPass implements DeferredPass {
             renderer.clearBuffers(true, depthPass == null, true);
             rm.setCamera(camera, false);
             rm.setForcedTechnique(TechniqueDef.G_BUFFER);
+            if ((frame.batch.screenMode & 2) != 0) {
+                screenReflection.setValue(frame.resources.gbuffer.getNumColorTargets() - 1);
+                rm.addForcedMatParam(screenReflection);
+            }
             if (probeGi != null) {
                 rm.addForcedMatParam(giPayload);
                 rm.addForcedMatParam(giInLighting);
@@ -144,6 +150,9 @@ final class GBufferPass implements DeferredPass {
             if (probeGi != null) {
                 rm.removeForcedMatParam(giInLighting);
                 rm.removeForcedMatParam(giPayload);
+            }
+            if ((frame.batch.screenMode & 2) != 0) {
+                rm.removeForcedMatParam(screenReflection);
             }
             rm.setForcedTechnique(oldTechnique);
         }

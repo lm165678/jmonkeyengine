@@ -7,6 +7,7 @@
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/GI/SdfGi.glsllib"
 #import "Common/ShaderLib/Deferred/LightList.glsllib"
+#import "Common/ShaderLib/Deferred/ScreenGi.glsllib"
 #import "Common/ShaderLib/Deferred/LightingModel.glsllib"
 #import "Common/ShaderLib/Deferred/PbrModel.glsllib"
 #import "Common/ShaderLib/GI/SdfGiDebug.glsllib"
@@ -69,8 +70,12 @@ vec3 evaluateDeferredProbeGi() {
                 * (giSkyDiffuseWeight * m_DeferredGiSkyIntensity);
         #ifdef GI_ENVIRONMENT_SPECULAR
             if (deferredPhongSpecularPayload) {
-                return shLambertResponse(irradiance, deferredPhongDiffuseResponse, 1.0)
-                        + receiver.rgb * giEnvironmentSpecularFactor(getWorldPosition());
+                vec3 environment = receiver.rgb * giEnvironmentSpecularFactor(getWorldPosition());
+                #ifdef SSGI_SPECULAR
+                    screenEnvironment = environment;
+                #endif
+                return screenDiffuse(shLambertResponse(irradiance, deferredPhongDiffuseResponse, 1.0))
+                        + environment;
             }
         #endif
     }
@@ -85,11 +90,14 @@ vec3 evaluateDeferredProbeGi() {
                     visibility *= giEnvironmentSpecularFactor(getWorldPosition());
                 }
             #endif
-            return shLambertResponse(irradiance, deferredPbrDiffuseResponse, 1.0)
+            #ifdef SSGI_SPECULAR
+                screenEnvironment = receiver.rgb * visibility;
+            #endif
+            return screenDiffuse(shLambertResponse(irradiance, deferredPbrDiffuseResponse, 1.0))
                     + receiver.rgb * visibility;
         }
     #endif
-    return shLambertResponse(irradiance, receiver.rgb, 1.0);
+    return screenDiffuse(shLambertResponse(irradiance, receiver.rgb, 1.0));
 }
 #endif
 
@@ -141,6 +149,21 @@ void main() {
     outFragColor = subfaceShading(shadingId);
     #ifdef DEFERRED_GI_LIGHT
         outFragColor.rgb += evaluateDeferredProbeGi();
+    #endif
+    #ifdef DEFERRED_SDF_GI
+    if (m_SdfGiDebug == 0) {
+    #endif
+        #ifdef SSGI_DIFFUSE
+            outFragColor.rgb += screenBounce;
+        #endif
+        #ifdef SSGI_SPECULAR
+            if (shadingId == SHADING_MODEL_PBR || shadingId == SHADING_MODEL_LIGHTING) {
+                screenReflect(getWorldPosition(), screenNormal, screenRoughness, screenResponse);
+                outFragColor.rgb += screenCorrection;
+            }
+        #endif
+    #ifdef DEFERRED_SDF_GI
+    }
     #endif
     gl_FragDepth = getSurfaceDepth();
     outVelocity = m_TemporalOutput ? texelFetch(m_TemporalVelocity, ivec2(gl_FragCoord.xy), 0) : vec4(0.0);

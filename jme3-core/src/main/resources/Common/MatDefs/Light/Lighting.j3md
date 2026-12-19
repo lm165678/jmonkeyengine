@@ -47,6 +47,7 @@ MaterialDef Phong Lighting {
         Texture2D DeferredLightData -LINEAR
         Int DeferredLightCount
         Int DeferredShadingId
+        Int ScreenReflection
         Boolean DeferredGiPayload
         Boolean DeferredGiInLighting
         // GBufferPass and the Forward technique select these per draw.
@@ -542,6 +543,7 @@ MaterialDef Phong Lighting {
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             DEFERRED_GBUFFER
+            SCREEN_REFLECTION : ScreenReflection
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting
             DEFERRED_SDF_GI : DeferredSdfGi
@@ -608,6 +610,7 @@ MaterialDef Phong Lighting {
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
             DEFERRED_GBUFFER
+            SCREEN_REFLECTION : ScreenReflection
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting
             SURFACE_CAPTURE

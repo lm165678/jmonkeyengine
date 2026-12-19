@@ -1,0 +1,11 @@
+MaterialDef SsgiHistory {
+    MaterialParameters {
+        Texture2D Texture
+        Texture2D DepthTexture
+        Vector2 Projection
+    }
+    Technique {
+        VertexShader GLSL330: Common/MatDefs/Post/FrameGraphFullscreen.vert
+        FragmentShader GLSL330: Common/MatDefs/Post/SsgiHistory.frag
+    }
+}

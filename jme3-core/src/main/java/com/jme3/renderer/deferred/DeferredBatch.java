@@ -52,6 +52,8 @@ final class DeferredBatch {
     DeferredProbeGi probeGi;
     SdfGiLighting sdfGi;
     EnvironmentLight sdfGiSky;
+    SSGIFilter ssgi;
+    int screenMode;
     boolean visualizeSdfGi;
     String directShadowId;
     float giSpecularOcclusionStrength = 1f;
@@ -65,6 +67,8 @@ final class DeferredBatch {
         probeGi = null;
         sdfGi = null;
         sdfGiSky = null;
+        ssgi = null;
+        screenMode = 0;
         visualizeSdfGi = false;
         directShadowId = null;
         giSpecularOcclusionStrength = 1f;

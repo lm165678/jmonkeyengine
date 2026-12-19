@@ -610,6 +610,22 @@ public abstract class Filter implements Savable {
     }
 
     /**
+     * Allows a filter to bypass unsupported views without changing the saved
+     * enabled flag. Called on the render thread, including before initialization.
+     * <pre>{@code
+     * // 第一步：按当前视口能力决定是否执行，初始化前不访问视口。
+     * @Override
+     * protected boolean isPipelineActive() {
+     *     return diffuse || specular;
+     * }
+     * // 第二步：恢复任一分支，FPP 在下一帧自动重新检查。
+     * }</pre>
+     */
+    protected boolean isPipelineActive() {
+        return true;
+    }
+
+    /**
      * Whether this filter currently outputs diagnostic data instead of scene color.
      * FPP presents the first enabled diagnostic filter directly, bypassing all
      * later effects without changing their enabled flags. Output sRGB encoding

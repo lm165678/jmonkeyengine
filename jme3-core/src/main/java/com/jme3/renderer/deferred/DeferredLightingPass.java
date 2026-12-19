@@ -68,12 +68,16 @@ final class DeferredLightingPass implements DeferredPass {
         Vector3f ambient = frame.ambient;
         DeferredProbeGi probeGi = frame.batch.probeGi;
         SdfGiLighting sdfGi = frame.batch.sdfGi;
+        int screenMode = frame.batch.screenMode;
+        if (frame.batch.ssgi != null) {
+            frame.batch.ssgi.prepare(camera);
+        }
         boolean specularOcclusion = rm.isGiSpecularOcclusionEnabled();
         Shader shader = frame.resources.lightingShader(gpu, frame.models, probeGi != null,
                 frame.resources.resolvedProbeGi != null, rm.hasBakedShadowRecords(),
                 frame.batch.directShadowId != null, specularOcclusion,
                 probeGi != null && probeGi.environmentSpecular(), sdfGi != null, frame.batch.visualizeSdfGi,
-                sdfGi == null ? 0 : sdfGi.features());
+                sdfGi == null ? 0 : sdfGi.features(), screenMode);
         if (specularOcclusion) {
             uniform(shader, "GiSpecularOcclusionStrength", VarType.Float, frame.batch.giSpecularOcclusionStrength);
             uniform(shader, "GiSpecularOcclusionLuminance", VarType.Float, frame.batch.giSpecularOcclusionLuminance);
@@ -133,6 +137,14 @@ final class DeferredLightingPass implements DeferredPass {
                 bindTexture(renderer, temporalUnit, frame.resources.velocity);
             }
             int giUnit = temporalUnit + (temporal ? 1 : 0);
+            if (screenMode != 0) {
+                frame.batch.ssgi.bind(shader, giUnit++);
+                uniform(shader, "SsgiProjection", VarType.Matrix4, camera.getViewProjectionMatrix());
+                if ((screenMode & 2) != 0) {
+                    DeferredProbeGiPass.texture(renderer, shader, "SsgiEnvironment", giUnit++,
+                            frame.resources.gbuffer.getColorTarget(frame.resources.gbuffer.getNumColorTargets() - 1).getTexture());
+                }
+            }
             if (sdfGi != null) {
                 sdfGi.bind(renderer, shader, camera, frame.batch.sdfGiSky, giUnit);
                 giUnit += sdfGi.units();

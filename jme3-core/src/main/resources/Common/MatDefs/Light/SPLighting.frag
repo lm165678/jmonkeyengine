@@ -333,6 +333,9 @@ void main(){
                 deferredGiReceiver.rgb = phongEnvironment * fogTransmission;
             #endif
         #endif
+        #ifdef SCREEN_REFLECTION
+            outScreenEnvironment = vec4(screenPhongSpecular * fogTransmission, fogTransmission);
+        #endif
         writeDeferredSurface(deferredDiffuse,deferredN,deferredParameter,deferredSpec,
                              deferredBase,alpha,deferredRef,deferredFlags,deferredModel);
         #if defined(DEFERRED_SDF_GI) && defined(ENVIRONMENT_LIGHTING)

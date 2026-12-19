@@ -170,7 +170,7 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
     }
 
     private boolean active(Filter filter) {
-        return filter.isEnabled() && !suppressedAA.contains(filter);
+        return filter.isEnabled() && filter.isPipelineActive() && !suppressedAA.contains(filter);
     }
 
     /** Whether temporal upscaling currently bypasses a filter without changing its enabled preference. */
@@ -920,6 +920,10 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
             if (active(filter)) {
                 if (prof != null) {
                     prof.spStep(SpStep.ProcPreFrame, FPP, filter.getName());
+                }
+                // A graph filter may start disabled and request depth on first activation.
+                if (!computeDepth && filter instanceof FrameGraphFilter && filter.isRequiresDepthTexture()) {
+                    requireSceneDepth();
                 }
                 filter.preFrame(tpf);
             }

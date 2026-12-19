@@ -1,5 +1,8 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/IrradianceSH.glsllib"
+#ifdef SCREEN_REFLECTION
+vec3 screenPhongSpecular = vec3(0.0);
+#endif
 #ifdef ENVIRONMENT_LIGHTING
 uniform vec3 g_EnvironmentSh[9];
 uniform vec3 g_SkySh[9];
@@ -159,6 +162,9 @@ vec3 environmentPhong(vec3 position, vec3 normal, vec3 viewDirection,
     } else {
         specular *= coverage;
     }
+    #ifdef SCREEN_REFLECTION
+        screenPhongSpecular = specular;
+    #endif
     return diffuse + specular;
 }
 #endif

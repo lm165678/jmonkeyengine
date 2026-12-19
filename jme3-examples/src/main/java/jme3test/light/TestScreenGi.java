@@ -1,0 +1,110 @@
+package jme3test.light;
+
+import com.jme3.app.SimpleApplication;
+import com.jme3.light.DirectionalLight;
+import com.jme3.material.Material;
+import com.jme3.math.*;
+import com.jme3.post.FilterPostProcessor;
+import com.jme3.renderer.RenderPath;
+import com.jme3.renderer.deferred.SSGIFilter;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.shape.Box;
+import com.jme3.system.AppSettings;
+import com.jme3.system.JmeContext;
+import com.jme3.texture.Image;
+import com.jme3.texture.FrameBuffer;
+import com.jme3.util.BufferUtils;
+import java.nio.ByteBuffer;
+
+/**
+ * Run jme3test.light.TestScreenGi on GL 4.3 with eight MRTs. The camera
+ * stays fixed and SSGIFilter cycles automatically, no input required.
+ * Verify with gradlew :jme3-examples:screenGiSmoke
+ * or java -cp &lt;examples-runtime-classpath&gt; jme3test.light.TestScreenGi.
+ */
+public final class TestScreenGi extends SimpleApplication {
+    private final SSGIFilter gi = new SSGIFilter();
+    private final ByteBuffer pixels = BufferUtils.createByteBuffer(320 * 180 * 4);
+    private final long[] red = new long[5];
+    private FrameBuffer target;
+    private int frame;
+
+    public static void main(String[] args) {
+        var app = new TestScreenGi();
+        var settings = new AppSettings(true);
+        settings.setRenderer(Boolean.getBoolean("ssgi.vulkan") ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
+        settings.setResolution(320, 180);
+        settings.setAudioRenderer(null);
+        app.setSettings(settings);
+        app.setShowSettings(false);
+        app.start(JmeContext.Type.OffscreenSurface);
+    }
+
+    @Override
+    public void simpleInitApp() {
+        setDisplayFps(false);
+        setDisplayStatView(false);
+        cam.setLocation(new Vector3f(0, 2.6f, 5));
+        cam.lookAt(new Vector3f(0, 0.5f, 0), Vector3f.UNIT_Y);
+        cam.setFrustumPerspective(55, 320f / 180, 0.1f, 100);
+        // 第一步：创建灰色接收面和红色反射源。
+        var floor = new Geometry("Floor", new Box(6, 0.1f, 6));
+        floor.setLocalTranslation(0, -0.1f, 0);
+        var material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
+        material.setColor("BaseColor", new ColorRGBA(0.55f, 0.55f, 0.55f, 1));
+        material.setFloat("Roughness", 0.12f);
+        material.setFloat("Metallic", 0.45f);
+        floor.setMaterial(material);
+        rootNode.attachChild(floor);
+        var box = new Geometry("Red wall", new Box(1, 1, 0.4f));
+        box.setLocalTranslation(0, 1, 0);
+        var paint = new Material(assetManager, "Common/MatDefs/Light/Lighting.j3md");
+        paint.setBoolean("UseMaterialColors", true);
+        paint.setColor("Diffuse", ColorRGBA.Red);
+        box.setMaterial(paint);
+        rootNode.attachChild(box);
+        rootNode.addLight(new DirectionalLight(new Vector3f(0, -1, -1).normalizeLocal()));
+        // 第二步：单采样延迟视口加入统一的 SSGI 后处理。
+        target = new FrameBuffer(320, 180, 1);
+        target.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.RGBA8));
+        target.setDepthTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.Depth));
+        viewPort.setOutputFrameBuffer(target);
+        viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
+        var fpp = new FilterPostProcessor(assetManager);
+        fpp.setFrameBufferFormat(Image.Format.RGBA16F);
+        gi.setEnabled(false);
+        fpp.addFilter(gi);
+        viewPort.addProcessor(fpp);
+    }
+
+    @Override
+    public void simpleUpdate(float tpf) {
+        if (++frame % 8 != 0) {
+            return;
+        }
+        // 第三步：对比关闭、仅漫反射、仅反射、同时开启、恢复关闭。
+        int stage = frame / 8 - 1;
+        pixels.clear();
+        renderer.readFrameBufferWithFormat(target, pixels, Image.Format.RGBA8);
+        for (int i = 0; i < 320 * 75; i++) {
+            red[stage] += (pixels.get(i * 4) & 255) - (pixels.get(i * 4 + 1) & 255);
+        }
+        System.out.println("Screen GI " + stage + " red=" + red[stage]);
+        if (stage == 4) {
+            if (red[1] <= red[0] || red[2] <= red[0] || red[3] <= red[0] || red[4] != red[0]) {
+                throw new AssertionError(java.util.Arrays.toString(red));
+            }
+            stop();
+            return;
+        }
+        gi.setDiffuseGI(stage != 1);
+        gi.setSpecularGI(stage != 0);
+        gi.setEnabled(stage != 3);
+    }
+
+    @Override
+    public void handleError(String message, Throwable error) {
+        error.printStackTrace();
+        System.exit(1);
+    }
+}

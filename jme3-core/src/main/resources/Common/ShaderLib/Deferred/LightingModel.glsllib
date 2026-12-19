@@ -79,6 +79,16 @@ vec4 shadeLightingSurface() {
     vec3 viewDirection = getViewDirection(position);
     DeferredLightList lights = getLightList();
     vec3 result = surface.indirect;
+    #ifdef SSGI_DIFFUSE
+        screenGather(position, surface.normal, surface.diffuse);
+    #endif
+    #ifdef SSGI_SPECULAR
+        vec4 fallback = texelFetch(m_SsgiEnvironment, getGBufferPixel(), 0);
+        screenEnvironment = fallback.rgb;
+        screenNormal = surface.normal;
+        screenRoughness = pow(2.0 / (max(surface.shininess, 0.0) + 2.0), 0.25);
+        screenResponse = surface.specular;
+    #endif
     #ifdef DEFERRED_SDF_GI
         if ((surface.flags & 8) != 0) {
             vec3 indirect = sdfGiLighting(surface.normal, surface.diffuse, (surface.flags & 16) != 0);
@@ -86,9 +96,13 @@ vec4 shadeLightingSurface() {
                 return vec4(indirect, surface.opacity);
             }
             if ((surface.flags & 16) != 0) {
+                vec3 original = result;
                 result = sdfGiOccludeSky(result, surface.skyFraction);
+                #ifdef SSGI_SPECULAR
+                    screenEnvironment = max(vec3(0.0), screenEnvironment + result - original);
+                #endif
             }
-            result += indirect;
+            result += screenDiffuse(indirect);
             surface.flags &= 3;
         }
     #endif
