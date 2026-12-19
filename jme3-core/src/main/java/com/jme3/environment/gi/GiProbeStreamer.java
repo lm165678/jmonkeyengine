@@ -1,5 +1,6 @@
 package com.jme3.environment.gi;
 
+import com.jme3.post.WorldSettings.GiStreaming;
 import com.jme3.material.Material;
 import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector3f;
@@ -86,7 +87,9 @@ public final class GiProbeStreamer implements AutoCloseable {
             });
             resident.entrySet().removeIf(entry -> {
                 if (entry.getKey().selectableFile) {
-                    entry.getValue().dispose();
+                    if (entry.getKey().owns(entry.getValue())) {
+                        entry.getValue().dispose();
+                    }
                     return true;
                 }
                 return false;
@@ -149,6 +152,8 @@ public final class GiProbeStreamer implements AutoCloseable {
         final long bytes;
         final Callable<GiProbeData> loader;
         boolean borrowed;
+        GiProbeData fallback;
+
         boolean selectableFile;
         float intensity = 1;
         float environmentSpecularIntensity = 1f;
@@ -163,6 +168,10 @@ public final class GiProbeStreamer implements AutoCloseable {
         int probes;
         Vector3f dataOffset;
         ResidentBrick preview;
+
+        boolean owns(GiProbeData data) {
+            return !borrowed && data != fallback;
+        }
 
         public Chunk(String id, double x, double y, double z, Vector3f coverage,
                 long maximumTextureBytes, Callable<GiProbeData> loader) {
@@ -234,10 +243,14 @@ public final class GiProbeStreamer implements AutoCloseable {
 
         private ResidentBrick(Chunk chunk, GiProbeData data) {
             this.data = data;
+            extent = chunk.size.clone();
+            if (chunk.parent == null) {
+                origin = data.getGrid().getOrigin();
+                return;
+            }
             origin = new Vector3f((float) (chunk.x - chunk.parent.x),
                     (float) (chunk.y - chunk.parent.y), (float) (chunk.z - chunk.parent.z));
             origin.addLocal(chunk.parent.bricks.getCoarseData().getGrid().getOrigin());
-            extent = chunk.size.clone();
         }
 
         /** Borrowed CPU data; valid only until the next streamer mutation. */
@@ -258,6 +271,7 @@ public final class GiProbeStreamer implements AutoCloseable {
 
     /**
      * Returns fine bricks currently published to the GPU for a registered volume.
+     * FullResolution exposes one logical brick with all original samples.
      * Loading, upload-pending and evicted bricks are omitted. This diagnostic query
      * performs no I/O and does not change residency or lighting. Call only on the
      * render thread; do not retain or dispose the payloads across update/close.
@@ -277,6 +291,13 @@ public final class GiProbeStreamer implements AutoCloseable {
         List<Chunk> children = brickGroups.get(id);
         if (children == null || pages == null) {
             return Collections.emptyList();
+        }
+        Chunk root = directory.get(id);
+        if (root.fallback != null && pages.isPublished(id)) {
+            GiProbeData data = resident.get(root);
+            if (data != null && data != root.fallback) {
+                return Collections.singletonList(new ResidentBrick(root, data));
+            }
         }
         List<ResidentBrick> result = new ArrayList<>();
         for (Chunk child : children) {
@@ -302,6 +323,11 @@ public final class GiProbeStreamer implements AutoCloseable {
     private long uploadNanos = 2_000_000;
     private double unloadMultiplier = 1.2;
     private final Map<String, List<Chunk>> brickGroups = new LinkedHashMap<>();
+    private GiStreaming.Mode mode = GiStreaming.Mode.Streaming;
+    private double fineUnloadDistance;
+    private float transitionDistance;
+    private float transitionSeconds;
+    private long lastUpdate;
     private double fineLoadDistance = 64;
     private int fineProbeBudget = 8192;
     private boolean closed;
@@ -359,6 +385,39 @@ public final class GiProbeStreamer implements AutoCloseable {
     }
 
     /**
+     * Applies a scene policy on the render thread before registering volumes.
+     * Recreate the stream for a different mode or atlas size. Radii and fades
+     * may change between updates. Manual streams default to Streaming. The
+     * renderer-independent compatibility constructor only uses the embedded
+     * coarse layer of a directory. Use a renderer-backed pool for fine data.
+     * <pre>{@code
+     * // 第一步：用场景的图集预算创建渲染线程流送器。
+     * WorldSettings.GiStreaming policy = world.getGiStreaming();
+     * long bytes = (long) policy.getAtlasMiB() << 20;
+     * GiProbeStreamer stream = new GiProbeStreamer(io, bytes * 4, limit, 200, renderer, bytes);
+     * // 第二步：先应用策略，再注册普通烘焙体积。
+     * stream.setPolicy(policy);
+     * stream.registerVolume("room", volume, assets);
+     * // 第三步：每帧更新，切换模式前关闭并按上述步骤重建。
+     * stream.update(cam.getLocation(), 0, 0, 0);
+     * stream.close();
+     * }</pre>
+     * @param policy settings from the current world
+     */
+    public void setPolicy(GiStreaming policy) {
+        requireOpen();
+        if (mode != policy.getMode() && !directory.isEmpty()) {
+            throw new IllegalStateException("Set GI mode before registering volumes");
+        }
+        mode = policy.getMode();
+        fineLoadDistance = policy.getPreloadDistance();
+        fineUnloadDistance = policy.getUnloadDistance();
+        fineProbeBudget = mode == GiStreaming.Mode.Streaming ? policy.getMaxFineProbes() : 0;
+        transitionDistance = policy.getTransitionDistance();
+        transitionSeconds = policy.getTransitionSeconds();
+    }
+
+    /**
      * Updates fine-brick preload radius and source probe budget on the render
      * thread. Zero probes keeps the embedded coarse fallback only.
      */
@@ -366,6 +425,7 @@ public final class GiProbeStreamer implements AutoCloseable {
         if (!Double.isFinite(preloadDistance) || preloadDistance <= 0 || maxProbes < 0) {
             throw new IllegalArgumentException("Positive preload radius and nonnegative probe budget required");
         }
+        fineUnloadDistance = 0;
         fineLoadDistance = preloadDistance;
         fineProbeBudget = maxProbes;
     }
@@ -511,7 +571,8 @@ public final class GiProbeStreamer implements AutoCloseable {
      * Registers the baked representation of a volume, if present. Call on the
      * render thread after geometric updates. Use a unique ID; unregister that
      * ID to release all its fine blocks. Legacy files keep whole-volume behavior.
-     * For streamed bakes {@link #getResidentData} returns the coarse layer.
+     * For streamed bakes {@link #getResidentData} returns the coarse layer
+     * or the assembled original grid in FullResolution mode.
      */
     public void registerVolume(String id, GiProbeVolume volume, AssetManager assets) {
         GiProbeStreamingData directory = volume.getStreamingData();
@@ -525,7 +586,13 @@ public final class GiProbeStreamer implements AutoCloseable {
         Vector3f extent = grid.getCounts().subtract(1, 1, 1).multLocal(grid.getSpacing());
         Vector3f origin = offset.add(grid.getOrigin());
         Chunk root;
-        if (asset == null) {
+        if (directory != null && mode == GiStreaming.Mode.FullResolution && pages != null) {
+            long bound = directory.fullReservation();
+            root = new Chunk(id, origin.x, origin.y, origin.z, extent, bound,
+                    () -> directory.loadFull(assets, octahedralProbeIrradiance, bound));
+            root.fallback = data;
+            root.selectableFile = true;
+        } else if (asset == null) {
             root = Chunk.borrowed(id, origin.x, origin.y, origin.z, extent, data);
         } else {
             root = new Chunk(id, origin.x, origin.y, origin.z, extent, volume.getStreamBytes(), () -> {
@@ -548,7 +615,7 @@ public final class GiProbeStreamer implements AutoCloseable {
         }
         List<Chunk> children = new ArrayList<>();
         brickGroups.put(id, children);
-        if (pages == null || !pages.supportsBricks()) {
+        if (mode != GiStreaming.Mode.Streaming || pages == null || !pages.supportsBricks()) {
             return;
         }
         Vector3f size = directory.brickSize();
@@ -598,7 +665,7 @@ public final class GiProbeStreamer implements AutoCloseable {
                 loading.discard();
             }
             GiProbeData data = resident.remove(old);
-            if (data != null && !old.borrowed) {
+            if (data != null && old.owns(data)) {
                 data.dispose();
             }
         }
@@ -609,6 +676,12 @@ public final class GiProbeStreamer implements AutoCloseable {
     public void retry(String id) {
         requireOpen();
         failures.remove(id);
+        Chunk root = directory.get(id);
+        if (root != null && root.fallback != null && resident.remove(root, root.fallback)) {
+            Set<String> remaining = new HashSet<>(directory.keySet());
+            remaining.remove(id);
+            pages.retain(remaining);
+        }
     }
 
     public Map<String, Throwable> getFailures() {
@@ -666,7 +739,8 @@ public final class GiProbeStreamer implements AutoCloseable {
             directoryIndex = new GiChunkIndex(directory.values());
         }
         List<Chunk> candidates = new ArrayList<>();
-        directoryIndex.query(cx, cy, cz, Math.max(distance, fineLoadDistance) * unloadMultiplier, candidates);
+        double retainFine = fineUnloadDistance == 0 ? fineLoadDistance * unloadMultiplier : fineUnloadDistance;
+        directoryIndex.query(cx, cy, cz, Math.max(distance * unloadMultiplier, retainFine), candidates);
         for (String id : brickGroups.keySet()) {
             Chunk coarse = directory.get(id);
             if (!candidates.contains(coarse)) {
@@ -674,7 +748,9 @@ public final class GiProbeStreamer implements AutoCloseable {
             }
         }
         candidates.sort(Comparator.comparingInt((Chunk c) -> c.bricks != null ? 0 : c.parent == null ? 1 : 2)
-                .thenComparingDouble(c -> c.distance(cx, cy, cz)));
+                .thenComparingDouble(c -> c.bricks != null && mode != GiStreaming.Mode.Streaming
+                        ? 0.0 : c.distance(cx, cy, cz))
+                .thenComparing(c -> c.id));
         List<Chunk> wanted = new ArrayList<>();
         long reserved = pages == null ? 1024 : pages.bytes() * 2;
         int roots = 0;
@@ -683,10 +759,21 @@ public final class GiProbeStreamer implements AutoCloseable {
         for (Chunk chunk : candidates) {
             double radius = chunk.parent == null ? distance : fineLoadDistance;
             if (resident.containsKey(chunk) || pending.containsKey(chunk)) {
-                radius *= unloadMultiplier;
+                radius = chunk.parent == null ? distance * unloadMultiplier : retainFine;
             }
-            if (failures.containsKey(chunk.id) || (chunk.bricks == null && chunk.distance(cx, cy, cz) > radius)
-                    || chunk.bytes > (budget - reserved) / (pages == null ? 5 : 1)) {
+            long bytes = chunk.bytes;
+            if (chunk.fallback != null && bytes > budget - reserved
+                    && !resident.containsKey(chunk) && !failures.containsKey(chunk.id)) {
+                failures.putIfAbsent(chunk.id, new IllegalStateException("Full GI source budget exceeded"));
+            }
+            if (failures.containsKey(chunk.id)) {
+                if (chunk.fallback == null) {
+                    continue;
+                }
+                bytes = chunk.fallback.getTextureBytes();
+            }
+            if ((chunk.bricks == null && chunk.distance(cx, cy, cz) > radius)
+                    || bytes > (budget - reserved) / (pages == null ? 5 : 1)) {
                 continue;
             }
             if (chunk.parent == null) {
@@ -703,7 +790,7 @@ public final class GiProbeStreamer implements AutoCloseable {
                 requestedFineProbes += chunk.probes;
             }
             wanted.add(chunk);
-            reserved += chunk.bytes * (pages == null ? 5 : 1);
+            reserved += bytes * (pages == null ? 5 : 1);
         }
         Iterator<Map.Entry<Chunk, Load>> loads = pending.entrySet().iterator();
         while (loads.hasNext()) {
@@ -736,6 +823,9 @@ public final class GiProbeStreamer implements AutoCloseable {
             }
         }
         for (Chunk chunk : wanted) {
+            if (chunk.fallback != null && failures.containsKey(chunk.id)) {
+                resident.putIfAbsent(chunk, chunk.fallback);
+            }
             if (!resident.containsKey(chunk) && !pending.containsKey(chunk) && !failures.containsKey(chunk.id)
                     && pending.size() < 2) {
                 long used = getResidentBytes() + getAtlasBytes() * 2;
@@ -774,17 +864,37 @@ public final class GiProbeStreamer implements AutoCloseable {
             for (Chunk chunk : wanted) {
                 ids.add(chunk.id);
             }
+            long now = System.nanoTime();
+            float elapsed = lastUpdate == 0 ? 0f : (now - lastUpdate) * 1e-9f;
+            lastUpdate = now;
+            pages.advance(ids, elapsed, transitionSeconds, camera, (float) fineLoadDistance, transitionDistance);
             pages.retain(ids);
+            // A retiring page stays inside the fixed pool until its fade ends.
+            for (Chunk chunk : resident.keySet()) {
+                if (chunk.parent != null && ids.contains(chunk.id) && !wanted.contains(chunk)) {
+                    wanted.add(chunk);
+                    if (rebased) {
+                        pages.relocate(chunk.id, offset(chunk, worldOriginX, worldOriginY, worldOriginZ));
+                    }
+                }
+            }
             pageAdmissionFailures.clear();
             for (Chunk chunk : selected) {
                 Vector3f offset = offset(chunk, worldOriginX, worldOriginY, worldOriginZ);
                 float fade = chunk.fadeDistance >= 0 ? chunk.fadeDistance
                         : Math.min(chunk.size.x, Math.min(chunk.size.y, chunk.size.z)) * 0.2f;
                 GiProbeData data = resident.get(chunk);
+                GiProbeStreamingData layout = mode == GiStreaming.Mode.Streaming ? chunk.bricks : null;
                 boolean offered = pages.offer(chunk.id, data, offset, chunk.parent == null ? fade : 0,
-                        chunk.bricks, chunk.parent == null ? null : chunk.parent.id, chunk.brick);
+                        layout, chunk.parent == null ? null : chunk.parent.id, chunk.brick);
                 if (!offered && chunk.bricks != null && pages.reclaimForCoarse(data)) {
-                    offered = pages.offer(chunk.id, data, offset, fade, chunk.bricks, null, 0);
+                    offered = pages.offer(chunk.id, data, offset, fade, layout, null, 0);
+                }
+                if (!offered && chunk.fallback != null && data != chunk.fallback) {
+                    failures.put(chunk.id, new IllegalStateException("Full GI grid exceeds available atlas space"));
+                    resident.put(chunk, chunk.fallback);
+                    data.dispose();
+                    offered = pages.offer(chunk.id, chunk.fallback, offset, fade, null, null, 0);
                 }
                 if (!offered) {
                     pageAdmissionFailures.add(chunk.id);
@@ -854,7 +964,7 @@ public final class GiProbeStreamer implements AutoCloseable {
         while (old.hasNext()) {
             Map.Entry<Chunk, GiProbeData> entry = old.next();
             if (!wanted.contains(entry.getKey())) {
-                if (!entry.getKey().borrowed) {
+                if (entry.getKey().owns(entry.getValue())) {
                     entry.getValue().dispose();
                 }
                 old.remove();
@@ -906,7 +1016,7 @@ public final class GiProbeStreamer implements AutoCloseable {
             atlas = null;
         }
         for (Map.Entry<Chunk, GiProbeData> entry : resident.entrySet()) {
-            if (!entry.getKey().borrowed) {
+            if (entry.getKey().owns(entry.getValue())) {
                 entry.getValue().dispose();
             }
         }

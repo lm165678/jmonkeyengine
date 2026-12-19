@@ -467,7 +467,22 @@ public final class WorldSettings extends AbstractControl {
 
     /** Immutable streaming policy shared by the scene and its editor preview. */
     public static final class GiStreaming {
-        public static final GiStreaming DEFAULTS = new GiStreaming(64, 8192, 64);
+        /** Applies to ordinary grid bakes with a brick directory. */
+        public enum Mode {
+            /** Reassemble the original grid once, without duplicated halos. */
+            FullResolution,
+            /** Keep the coarse root and page in nearby fine bricks. */
+            Streaming,
+            /** Use only the embedded fallback. */
+            CoarseOnly
+        }
+
+        public static final GiStreaming DEFAULTS = new GiStreaming(Mode.FullResolution,
+                64f, 83.2f, 8f, 0.35f, 8192, 64);
+        private final Mode mode;
+        private final float unloadDistance;
+        private final float transitionDistance;
+        private final float transitionSeconds;
         public static final int MIN_ATLAS_MIB = 8;
         public static final int MAX_ATLAS_MIB = 256;
         private final float preloadDistance;
@@ -475,18 +490,57 @@ public final class WorldSettings extends AbstractControl {
         private final int atlasMiB;
 
         /**
+         * Compatibility constructor for Streaming with 1.3x hysteresis and immediate transitions.
          * @param preloadDistance camera-to-brick preload distance in world units
          * @param maxFineProbes scene-wide budget including sampling halos; zero uses coarse only
          * @param atlasMiB GPU atlas budget in MiB, including coarse and legacy volume pages
          */
         public GiStreaming(float preloadDistance, int maxFineProbes, int atlasMiB) {
-            if (!Float.isFinite(preloadDistance) || preloadDistance <= 0 || maxFineProbes < 0
+            this(Mode.Streaming, preloadDistance, preloadDistance * 1.3f, 0f, 0f, maxFineProbes, atlasMiB);
+        }
+
+        /**
+         * @param mode regular-grid residency policy
+         * @param preloadDistance fine load radius in world units, measured to the brick bounds
+         * @param unloadDistance fine retention radius, at least the load radius
+         * @param transitionDistance width of the receiver blend inside the load radius, zero disables it
+         * @param transitionSeconds time to fade a published brick in or out, zero for immediate changes
+         * @param maxFineProbes streaming target including halos, zero for coarse only in Streaming
+         * @param atlasMiB fixed GPU page budget for all modes
+         * @see WorldSettings#setGiStreaming(GiStreaming)
+         */
+        public GiStreaming(Mode mode, float preloadDistance, float unloadDistance,
+                float transitionDistance, float transitionSeconds, int maxFineProbes, int atlasMiB) {
+            if (!Float.isFinite(unloadDistance) || unloadDistance < preloadDistance
+                    || !Float.isFinite(transitionDistance) || transitionDistance < 0 || transitionDistance > preloadDistance
+                    || !Float.isFinite(transitionSeconds) || transitionSeconds < 0
+                    || !Float.isFinite(preloadDistance) || preloadDistance <= 0 || maxFineProbes < 0
                     || atlasMiB < MIN_ATLAS_MIB || atlasMiB > MAX_ATLAS_MIB) {
                 throw new IllegalArgumentException("Invalid GI streaming budget");
             }
+            this.mode = Objects.requireNonNull(mode, "mode");
+            this.unloadDistance = unloadDistance;
+            this.transitionDistance = transitionDistance;
+            this.transitionSeconds = transitionSeconds;
             this.preloadDistance = preloadDistance;
             this.maxFineProbes = maxFineProbes;
             this.atlasMiB = atlasMiB;
+        }
+
+        public Mode getMode() {
+            return mode;
+        }
+
+        public float getUnloadDistance() {
+            return unloadDistance;
+        }
+
+        public float getTransitionDistance() {
+            return transitionDistance;
+        }
+
+        public float getTransitionSeconds() {
+            return transitionSeconds;
         }
 
         public float getPreloadDistance() {
@@ -503,17 +557,29 @@ public final class WorldSettings extends AbstractControl {
     }
 
     /**
-     * Sets the scene's fine GI streaming limits. Change on the scene thread.
-     * GPU budget changes rebuild the atlas; radius and probe changes apply on
-     * the next update without rebaking. Old scenes use {@link GiStreaming#DEFAULTS}.
+     * Sets baked grid residency on the scene thread. FullResolution (default)
+     * assembles one grid asynchronously from existing bricks. Keep the brick
+     * assets installed. Missing data or insufficient capacity falls back to the
+     * coarse grid where possible. Legacy whole bakes and SDFGI are independent.
+     * Mode and atlas changes rebuild the pool on the next frame. Streaming
+     * budgets can override distance and fading pages briefly occupy slots.
+     * Old files without a mode select FullResolution unless the saved fine
+     * budget is zero (CoarseOnly). The streaming defaults are 64/83.2 world
+     * units, 8 units of distance blending and a 0.35 second fade. The default
+     * atlas is 64 MiB. The 8192-sample target only applies in Streaming.
      * <pre>{@code
-     * // 第一步：加载 SDK 保存的 J3O 并挂载，自动读取场景配置。
+     * // 第一步：取得已挂载场景的设置，保留原始策略以便恢复。
      * Spatial world = assetManager.loadModel("Scenes/World.j3o");
      * rootNode.attachChild(world);
-     * // 第二步：在场景线程调整运行时预算，保存 J3O 可保留配置。
      * WorldSettings settings = world.getControl(WorldSettings.class);
-     * settings.setGiStreaming(new WorldSettings.GiStreaming(64f, 4096, 64));
-     * // 第三步：用 0 个细探针可预览粗层，恢复 DEFAULTS 后重新流送细层。
+     * WorldSettings.GiStreaming saved = settings.getGiStreaming();
+     * // 第二步：完整常驻原始网格。仅查看粗层时改用 Mode.CoarseOnly。
+     * settings.setGiStreaming(WorldSettings.GiStreaming.DEFAULTS);
+     * // 第三步：大世界按需流送，在加载半径内侧 8 个单位混合，淡入淡出 0.35 秒。
+     * settings.setGiStreaming(new WorldSettings.GiStreaming(
+     *         WorldSettings.GiStreaming.Mode.Streaming, 64, 84, 8, 0.35f, 8192, 128));
+     * // 第四步：后续帧恢复原配置，无须重新烘焙。
+     * settings.setGiStreaming(saved);
      * }</pre>
      *
      * @param settings immutable settings for the attached world
@@ -798,6 +864,10 @@ public final class WorldSettings extends AbstractControl {
         }
         capsule.write(displayOutput, "displayOutput", DisplayOutput.Application);
         capsule.write(gpuLodThresholds, "gpuLodThresholds", null);
+        capsule.write(giStreaming.mode, "giResidencyMode", null);
+        capsule.write(giStreaming.unloadDistance, "giUnloadDistance", -1f);
+        capsule.write(giStreaming.transitionDistance, "giTransitionDistance", -1f);
+        capsule.write(giStreaming.transitionSeconds, "giTransitionSeconds", -1f);
         capsule.write(giStreaming.preloadDistance, "giPreloadDistance", GiStreaming.DEFAULTS.preloadDistance);
         capsule.write(giStreaming.maxFineProbes, "giMaxFineProbes", GiStreaming.DEFAULTS.maxFineProbes);
         capsule.write(giStreaming.atlasMiB, "giAtlasMiB", GiStreaming.DEFAULTS.atlasMiB);
@@ -888,9 +958,14 @@ public final class WorldSettings extends AbstractControl {
         halfResolutionProbeGi = capsule.readBoolean("halfResolutionProbeGi", false);
         probeGiFullFallback = capsule.readBoolean("probeGiFullFallback", true);
         try {
-            giStreaming = new GiStreaming(
-                    capsule.readFloat("giPreloadDistance", GiStreaming.DEFAULTS.preloadDistance),
-                    capsule.readInt("giMaxFineProbes", GiStreaming.DEFAULTS.maxFineProbes),
+            float load = capsule.readFloat("giPreloadDistance", GiStreaming.DEFAULTS.preloadDistance);
+            int probes = capsule.readInt("giMaxFineProbes", GiStreaming.DEFAULTS.maxFineProbes);
+            GiStreaming.Mode mode = capsule.readEnum("giResidencyMode", GiStreaming.Mode.class,
+                    probes == 0 ? GiStreaming.Mode.CoarseOnly : GiStreaming.Mode.FullResolution);
+            giStreaming = new GiStreaming(mode, load,
+                    capsule.readFloat("giUnloadDistance", load * 1.3f),
+                    capsule.readFloat("giTransitionDistance", Math.min(load, GiStreaming.DEFAULTS.transitionDistance)),
+                    capsule.readFloat("giTransitionSeconds", GiStreaming.DEFAULTS.transitionSeconds), probes,
                     capsule.readInt("giAtlasMiB", GiStreaming.DEFAULTS.atlasMiB));
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid scene GI streaming settings", invalid);

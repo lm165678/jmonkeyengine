@@ -36,6 +36,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Bakes a regular grid, serializes a world and verifies localized fine loading
  * and coarse fallback through the normal SimpleApplication entry point.
+ * TestGiBrickStreaming also switches to CoarseOnly and FullResolution, checks
+ * reassembly with a zero streaming budget and exercises a missing brick.
  * Run {@code gradlew :jme3-examples:giBrickStreamingSmoke}. Requires OpenGL 4.3,
  * floating-point render targets and region uploads. No interactive controls.
  * Uses GiProbeStreamingData.build, GiProbeVolume.useStreamingData and
@@ -164,17 +166,52 @@ public final class TestGiBrickStreaming extends SimpleApplication {
                     + (stream == null ? "no streamer" : stream.getFailures() + "/" + stream.getPageAdmissionFailures()));
         }
         if (phase == 5) {
+            if (stream != null && stream.getPublishedCount() == 1 && stream.getRequestedFineProbeCount() == 0) {
+                check(reads.isEmpty(), "Coarse Only opened fine data");
+                assertIrradiance();
+                // 第六步：原网格常驻，无视流送半径和细块预算。
+                setPolicy(WorldSettings.GiStreaming.Mode.FullResolution);
+                advance();
+            }
+            return;
+        }
+        if (phase == 6) {
+            if (stream != null && stream.getPublishedCount() == 1 && reads.containsAll(Set.of(FIRST, SECOND))) {
+                check(stream.getFailures().isEmpty(), "Failed to assemble original grid");
+                check(stream.getResidentCount() == 1, "Duplicated brick payloads");
+                assertIrradiance();
+                camera(1000);
+                advance();
+            }
+            return;
+        }
+        if (phase == 7) {
+            check(stream != null && stream.getPublishedCount() == 1 && stream.getPendingCount() == 0,
+                    "Full grid evicted outside the preload radius");
+            camera(6);
+            scene.removeFromParent();
+            advance();
+            return;
+        }
+        if (phase == 8) {
             if (stream == null) {
-                // 第六步：细块丢失后重挂场景，粗层仍然填补该区域。
+                // 第七步：细块丢失后重挂场景，粗层仍然填补该区域。
                 assets.remove(SECOND);
                 rootNode.attachChild(scene);
                 advance();
             }
             return;
         }
-        if (phase == 6) {
+        if (phase == 9 || phase == 10) {
             if (stream != null && stream.getPublishedCount() == 1 && !stream.getFailures().isEmpty()) {
                 assertIrradiance();
+                if (phase == 9) {
+                    // 第八步：同一缺失资源在流送模式下也应保持粗层。
+                    world.setGiStreaming(new WorldSettings.GiStreaming(
+                            WorldSettings.GiStreaming.Mode.Streaming, 0.5f, 2f, 0.25f, 0.35f, 28, 8));
+                    advance();
+                    return;
+                }
                 System.out.println("GI_BRICK_STREAMING_PASS");
                 stop();
             }
@@ -217,10 +254,15 @@ public final class TestGiBrickStreaming extends SimpleApplication {
                 viewPort.setRenderPath(PATHS[++renderPath]);
                 return;
             }
-            // 第五步：移除场景，自动撤销图集绑定和释放流送器。
-            scene.removeFromParent();
+            // 第五步：只用粗层，验证不再读取独立细块。
+            reads.clear();
+            setPolicy(WorldSettings.GiStreaming.Mode.CoarseOnly);
         }
         advance();
+    }
+
+    private void setPolicy(WorldSettings.GiStreaming.Mode mode) {
+        world.setGiStreaming(new WorldSettings.GiStreaming(mode, 1f, 2f, 0.5f, 0.35f, 0, 8));
     }
 
     private void advance() {

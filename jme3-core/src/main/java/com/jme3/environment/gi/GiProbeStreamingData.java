@@ -180,6 +180,50 @@ public final class GiProbeStreamingData implements Savable {
         return Math.min(count - 1, first + CELLS + HALO) - Math.max(0, first - HALO) + 1;
     }
 
+    // Reserve one packed grid. The largest declared bytes/probe includes
+    // padding. A partial last row adds at most 112 samples at width 1024.
+    long fullReservation() {
+        long rate = 0;
+        for (int i = 0; i < brickBytes.length; i++) {
+            rate = Math.max(rate, 1 + (brickBytes[i] - 1) / probes(i));
+        }
+        return Math.min(Integer.MAX_VALUE, rate) * (getFineGrid().getProbeCount() + 112L);
+    }
+
+    GiProbeData loadFull(AssetManager assets, boolean octahedral, long budget) throws IOException {
+        GiProbeData result = null;
+        Vector3f blocks = brickCounts();
+        int bx = (int) blocks.x;
+        int by = (int) blocks.y;
+        boolean complete = false;
+        try {
+            for (int i = 0; i < size(); i++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new java.io.InterruptedIOException("GI assembly cancelled");
+                }
+                GiProbeData part = load(assets, i, octahedral);
+                try {
+                    if (part.getTextureBytes() > bytes(i)) {
+                        throw new IOException("GI brick exceeds declared size");
+                    }
+                    if (result == null) {
+                        result = part.emptyGrid(getFineGrid(), budget);
+                    }
+                    result.copyInterior(part, i % bx * CELLS, i / bx % by * CELLS,
+                            i / (bx * by) * CELLS, HALO, CELLS);
+                } finally {
+                    part.dispose();
+                }
+            }
+            complete = true;
+            return result;
+        } finally {
+            if (!complete && result != null) {
+                result.dispose();
+            }
+        }
+    }
+
     private String assetKey(int i) {
         return prefix + "-" + i + ".giprobe";
     }

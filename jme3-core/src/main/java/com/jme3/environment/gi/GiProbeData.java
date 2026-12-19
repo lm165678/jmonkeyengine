@@ -291,6 +291,98 @@ public final class GiProbeData implements Savable {
         }
     }
 
+    // Allocate a packed destination once. Only one source brick is needed at a time.
+    GiProbeData emptyGrid(GiProbeGrid grid, long budget) throws IOException {
+        GiProbeData result = new GiProbeData();
+        result.origin = grid.getOrigin();
+        result.spacing = grid.getSpacing();
+        result.counts = grid.getCounts();
+        result.resolution = resolution;
+        result.distanceScale = distanceScale;
+        result.irradianceScale = irradianceScale;
+        int probes = grid.getProbeCount();
+        int cols = Math.min(probes, 1024 / Math.max(9, resolution));
+        result.columns = cols;
+        int rows = (probes + cols - 1) / cols;
+        boolean compact = irradiance.getImage().getFormat() == Image.Format.RGBA16F;
+        long samples = (long) cols * rows * (compact ? 8 : 16);
+        long sh = 9 * samples;
+        long visibility = (long) resolution * resolution * samples;
+        if (visibility + sh * (1 + (hasSeparatedSky() ? 1 : 0)
+                + (octahedral == null ? 0 : OCT_RECORD_ROWS)) > Math.min(budget, Integer.MAX_VALUE)) {
+            throw new IOException("Full GI grid exceeds source budget");
+        }
+        result.irradiance = texture(cols * 9, rows, BufferUtils.createByteBuffer((int) sh), compact);
+        result.moments = texture(cols * resolution, rows * resolution,
+                BufferUtils.createByteBuffer((int) visibility), compact);
+        if (hasSeparatedSky()) {
+            result.skyVisibility = texture(cols * 9, rows, BufferUtils.createByteBuffer((int) sh), compact);
+        }
+        if (octahedral != null) {
+            result.octahedral = texture(cols * 9, rows * OCT_RECORD_ROWS,
+                    BufferUtils.createByteBuffer((int) sh * OCT_RECORD_ROWS), compact);
+        }
+        return result;
+    }
+
+    void copyInterior(GiProbeData brick, int x, int y, int z, int halo, int cells) throws IOException {
+        GiProbeGrid from = brick.getGrid();
+        GiProbeGrid to = getGrid();
+        int left = Math.max(0, x - halo);
+        int bottom = Math.max(0, y - halo);
+        int front = Math.max(0, z - halo);
+        int nx = (int) counts.x;
+        int ny = (int) counts.y;
+        int nz = (int) counts.z;
+        Vector3f expected = new Vector3f(Math.min(nx, x + cells + halo + 1) - left,
+                Math.min(ny, y + cells + halo + 1) - bottom, Math.min(nz, z + cells + halo + 1) - front);
+        if (!expected.equals(from.getCounts()) || !spacing.equals(from.getSpacing())
+                || !from.getOrigin().equals(origin.add(spacing.mult(new Vector3f(left, bottom, front))))
+                || brick.surfaceLayout || resolution != brick.resolution || distanceScale != brick.distanceScale
+                || irradianceScale != brick.irradianceScale || hasSeparatedSky() != brick.hasSeparatedSky()
+                || (octahedral == null) != (brick.octahedral == null)
+                || irradiance.getImage().getFormat() != brick.irradiance.getImage().getFormat()) {
+            throw new IOException("Inconsistent GI brick at " + x + ", " + y + ", " + z);
+        }
+        // Shared endpoints belong to the next block except at the outer face.
+        int endX = x + cells >= nx - 1 ? nx : x + cells;
+        int endY = y + cells >= ny - 1 ? ny : y + cells;
+        int endZ = z + cells >= nz - 1 ? nz : z + cells;
+        for (int k = z; k < endZ; k++) {
+            for (int j = y; j < endY; j++) {
+                for (int i = x; i < endX; i++) {
+                    int src = from.index(i - left, j - bottom, k - front);
+                    int dst = to.index(i, j, k);
+                    copyTile(brick.irradiance, src, irradiance, dst, 9, 1);
+                    copyTile(brick.moments, src, moments, dst, resolution, resolution);
+                    if (skyVisibility != null) {
+                        copyTile(brick.skyVisibility, src, skyVisibility, dst, 9, 1);
+                    }
+                    if (octahedral != null) {
+                        copyTile(brick.octahedral, src, octahedral, dst, 9, OCT_RECORD_ROWS);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void copyTile(Texture2D src, int from, Texture2D dst, int to, int width, int height) {
+        Image input = src.getImage();
+        Image output = dst.getImage();
+        int bytes = width * (input.getFormat().getBitsPerPixel() / 8);
+        int sourceColumns = input.getWidth() / width;
+        int targetColumns = output.getWidth() / width;
+        ByteBuffer read = input.getData(0).duplicate();
+        ByteBuffer write = output.getData(0).duplicate();
+        for (int row = 0; row < height; row++) {
+            int source = ((from / sourceColumns * height + row) * sourceColumns + from % sourceColumns) * bytes;
+            int target = ((to / targetColumns * height + row) * targetColumns + to % targetColumns) * bytes;
+            read.limit(source + bytes).position(source);
+            write.position(target);
+            write.put(read);
+        }
+    }
+
     // Repack original texels rather than reconstructing moments or SH. When
     // decimating, express the old physical position relative to the new grid.
     GiProbeData resample(int x0, int y0, int z0, int sx, int sy, int sz,

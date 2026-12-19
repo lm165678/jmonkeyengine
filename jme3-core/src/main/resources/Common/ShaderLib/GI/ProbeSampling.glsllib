@@ -477,7 +477,8 @@ vec3 giSampleVolume(vec3 worldPosition, vec3 normal, vec3 planeNormal, vec3 orig
 }
 
 // Paged scene atlas: 128 descriptor rows (16 roots), then 32 index rows
-// per root. Each index channel stores one-based brick slot, zero if absent.
+// per root. Integer part = one-based slot (zero if absent). An exact
+// integer is fully visible. Fractional values fade toward the coarse grid.
 vec4 giVolumeField(float row, float field) {
     float width = m_GiVolumeDataHeight > 0 ? 256.0 : 4.0;
     float height = float(m_GiVolumeDataHeight > 0 ? m_GiVolumeDataHeight : m_GiVolumeCount);
@@ -499,35 +500,40 @@ float giBrickSlot(float root, vec3 coord, vec3 blocks) {
     return channel < 3.0 ? entry.z : entry.w;
 }
 
+float giBrickWeight(float entry) {
+    return entry > 0.0 ? 1.0 - 2.0 * fract(entry) : 0.0;
+}
+
 vec3 giSampleBrick(float root, vec3 worldPosition, vec3 normal, vec3 planeNormal,
         vec3 local, vec3 blocks, vec3 blockSize, out float blend, out vec3 skyResult, out vec3 bentResult) {
     blend = 0.0;
     skyResult = vec3(1.0, 0.0, 0.0);
     bentResult = vec3(0.0);
     vec3 coord = min(floor(local / blockSize), blocks - 1.0);
-    float slot = giBrickSlot(root, coord, blocks) - 1.0;
+    float entry = giBrickSlot(root, coord, blocks);
+    float slot = floor(entry) - 1.0;
     if (slot < 0.0) {
         return vec3(0.0);
     }
     vec3 cellSize = blockSize * 0.25;
     vec3 fromLow = local - coord * blockSize;
     vec3 fromHigh = blockSize - fromLow;
-    blend = 1.0;
+    blend = giBrickWeight(entry);
     // The halo gives both present bricks the same stencil at their boundary.
-    // Fade only next to missing data, and keep the outer volume boundary lit.
+    // Match the weaker side during asynchronous publication and eviction.
     for (int axis = 0; axis < 3; axis++) {
         vec3 neighbor = coord;
         if (coord[axis] > 0.0 && fromLow[axis] < cellSize[axis]) {
             neighbor[axis] = coord[axis] - 1.0;
-            if (giBrickSlot(root, neighbor, blocks) == 0.0) {
-                blend = min(blend, smoothstep(0.0, cellSize[axis], fromLow[axis]));
-            }
+            float adjacent = giBrickWeight(giBrickSlot(root, neighbor, blocks));
+            blend = min(blend, mix(adjacent, giBrickWeight(entry),
+                    smoothstep(0.0, cellSize[axis], fromLow[axis])));
         }
         if (coord[axis] < blocks[axis] - 1.0 && fromHigh[axis] < cellSize[axis]) {
             neighbor[axis] = coord[axis] + 1.0;
-            if (giBrickSlot(root, neighbor, blocks) == 0.0) {
-                blend = min(blend, smoothstep(0.0, cellSize[axis], fromHigh[axis]));
-            }
+            float adjacent = giBrickWeight(giBrickSlot(root, neighbor, blocks));
+            blend = min(blend, mix(adjacent, giBrickWeight(entry),
+                    smoothstep(0.0, cellSize[axis], fromHigh[axis])));
         }
     }
     if (blend <= 0.0) {
@@ -669,6 +675,11 @@ GiLighting giSampleRoot(GiRoot root, vec3 worldPosition, vec3 normal, vec3 plane
             cellSize = blockSize * 0.25;
             fine.irradiance = giSampleBrick(root.slot, worldPosition, normal, planeNormal,
                     local, blocks, blockSize, transition, fine.sky, fine.bent);
+            float width = giVolumeField(root.slot, 7.0).x;
+            if (width > 0.0) {
+                vec4 lod = giVolumeField(root.slot, 6.0);
+                transition *= smoothstep(0.0, width, lod.w - distance(worldPosition, lod.xyz));
+            }
             if (root.origin.w > 0.0) {
                 vec3 edge = min(local, root.size - local);
                 fine.sky.y *= giOverlapWindow(edge, vec3(root.origin.w));

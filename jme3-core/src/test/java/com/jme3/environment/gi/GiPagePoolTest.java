@@ -9,6 +9,39 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class GiPagePoolTest {
+    @Test
+    public void fadesCanReverseBeforeRetiringThePage() throws Exception {
+        GiProbeData bake = data(true, 2);
+        GiProbeStreamingData directory = GiProbeStreamingData.build(bake, "GI/test",
+                key -> new java.io.ByteArrayOutputStream());
+        List<Float> indices = new ArrayList<>();
+        Renderer renderer = (Renderer) Proxy.newProxyInstance(Renderer.class.getClassLoader(),
+                new Class[]{Renderer.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("modifyTexture") && (int) args[3] == 128 && (int) args[6] == 1) {
+                        Texture2D meta = (Texture2D) args[0];
+                        indices.add(meta.getImage().getData(0).getFloat(128 * 256 * 16));
+                    }
+                    return null;
+                });
+        try (GiPagePool pool = new GiPagePool(renderer, 4096, 8L << 20, true)) {
+            Set<String> wanted = new HashSet<>(Arrays.asList("root", "brick"));
+            pool.advance(wanted, 0f, 1f, Vector3f.ZERO, 64, 8);
+            assertTrue(pool.offer("root", directory.getCoarseData(), Vector3f.ZERO, 0, directory, null, 0));
+            assertTrue(pool.offer("brick", bake, Vector3f.ZERO, 0, null, "root", 0));
+            pool.upload(1000000, Long.MAX_VALUE);
+            pool.advance(wanted, 0.5f, 1f, Vector3f.ZERO, 64, 8);
+            wanted.remove("brick");
+            pool.advance(wanted, 0.25f, 1f, Vector3f.ZERO, 64, 8);
+            assertTrue(wanted.contains("brick"));
+            pool.advance(wanted, 1f, 1f, Vector3f.ZERO, 64, 8);
+            wanted.remove("brick");
+            pool.advance(wanted, 1f, 1f, Vector3f.ZERO, 64, 8);
+            pool.retain(wanted);
+            assertEquals(Arrays.asList(17.5f, 17.25f, 17.375f, 17f, 0f), indices);
+            assertEquals(1, pool.publishedCount());
+        }
+    }
+
     private GiProbeData data(boolean compact, int resolution) {
         float[][] sh = new float[8][27];
         float[][] moments = new float[8][resolution * resolution * 2];

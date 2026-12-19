@@ -31,6 +31,10 @@ final class GiPagePool implements AutoCloseable {
     private final int height;
     private final boolean bricks;
     private long uploaded;
+    private boolean fadeNewBricks;
+    private final Vector3f eye = new Vector3f();
+    private float radius;
+    private float blendWidth;
     private boolean singleProbeVisibility;
     private boolean octahedralIrradiance;
 
@@ -73,6 +77,7 @@ final class GiPagePool implements AutoCloseable {
         int stage;
         int row;
         boolean published;
+        float weight = 1f;
         boolean octahedral;
         Slot parent;
         int brick;
@@ -303,6 +308,59 @@ final class GiPagePool implements AutoCloseable {
         }
     }
 
+    // The pool owns the GPU slot until the last frame of a fade. Re-entering
+    // the selection reverses the same fade without reloading the payload.
+    void advance(Set<String> wanted, float elapsed, float seconds, Vector3f camera,
+            float loadDistance, float transitionDistance) {
+        if (!bricks) {
+            return;
+        }
+        fadeNewBricks = seconds > 0f;
+        float step = fadeNewBricks ? Math.min(1f, elapsed / seconds) : 1f;
+        boolean changed = blendWidth != transitionDistance || radius != loadDistance
+                || (transitionDistance > 0f && !eye.equals(camera));
+        eye.set(camera);
+        radius = loadDistance;
+        blendWidth = transitionDistance;
+        for (Slot slot : slots.values()) {
+            if (!slot.published) {
+                continue;
+            }
+            if (slot.parent == null) {
+                if (changed && slot.directory != null) {
+                    writeLod(slot);
+                }
+                continue;
+            }
+            boolean selected = wanted.contains(slot.id);
+            float next = selected ? Math.min(1f, slot.weight + step) : Math.max(0f, slot.weight - step);
+            if (!selected) {
+                if (next <= 0f || !wanted.contains(slot.parent.id)) {
+                    continue;
+                }
+                wanted.add(slot.id);
+            }
+            if (next != slot.weight) {
+                slot.weight = next;
+                indexBrick(slot, true);
+            }
+        }
+    }
+
+    private void writeLod(Slot slot) {
+        // Reserved columns in the baked probe descriptor. No camera uniform
+        // dependency in Forward, deferred or custom material consumers.
+        int offset = (slot.index * INDEX_WIDTH + 6) * 16;
+        ByteBuffer buffer = metadata.getImage().getData(0);
+        buffer.putFloat(offset, eye.x);
+        buffer.putFloat(offset + 4, eye.y);
+        buffer.putFloat(offset + 8, eye.z);
+        buffer.putFloat(offset + 12, radius);
+        buffer.putFloat(offset + 16, blendWidth);
+        renderer.modifyTexture(metadata, metadata.getImage(), 6, slot.index, 6, slot.index, 2, 1);
+        uploaded += 32;
+    }
+
     void retain(Set<String> wanted) {
         Iterator<Slot> iterator = slots.values().iterator();
         while (iterator.hasNext()) {
@@ -366,11 +424,20 @@ final class GiPagePool implements AutoCloseable {
                 }
             }
             int metadataBytes = bricks ? 96 + (slot.parent == null ? 64 : 0) : 64;
+            if (slot.directory != null) {
+                metadataBytes += 32;
+            }
             if (bytes + metadataBytes + (slot.parent == null ? 0 : 16) > byteBudget
                     || System.nanoTime() - start >= nanos) {
                 return;
             }
             descriptor(slot, true);
+            if (slot.directory != null) {
+                writeLod(slot);
+            }
+            if (slot.parent != null && fadeNewBricks) {
+                slot.weight = 0f;
+            }
             indexBrick(slot, true);
             slot.published = true;
             bytes += metadataBytes + (slot.parent == null ? 0 : 16);
@@ -384,7 +451,7 @@ final class GiPagePool implements AutoCloseable {
         int x = slot.brick / 4 % INDEX_WIDTH;
         int y = BRICK_SLOTS + slot.parent.index * INDEX_ROWS + slot.brick / (INDEX_WIDTH * 4);
         metadata.getImage().getData(0).putFloat((y * INDEX_WIDTH + x) * 16 + slot.brick % 4 * 4,
-                active ? slot.index + 1 : 0);
+                active ? slot.index + 1 + 0.5f * (1f - slot.weight) : 0f);
         renderer.modifyTexture(metadata, metadata.getImage(), x, y, x, y, 1, 1);
         uploaded += 16;
     }

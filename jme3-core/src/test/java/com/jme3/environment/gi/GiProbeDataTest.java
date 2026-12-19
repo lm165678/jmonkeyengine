@@ -11,6 +11,56 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class GiProbeDataTest {
+    @Test
+    public void reassemblePartialAndAlignedBricksWithoutChangingTexels() throws IOException {
+        for (boolean compact : new boolean[]{false, true}) {
+            GiProbeGrid grid = new GiProbeGrid(new Vector3f(-10, 2, 1),
+                    new Vector3f(0.25f, 1.2f, 3), 9, 6, 7);
+            int count = grid.getProbeCount();
+            float[][] sh = new float[count][27];
+            float[][] moments = new float[count][32];
+            float[][] oct = new float[count][8 * 8 * 3];
+            Vector3f[] offsets = new Vector3f[count];
+            boolean[] valid = new boolean[count];
+            for (int i = 0; i < count; i++) {
+                sh[i][i % 27] = i * 0.1f;
+                moments[i][i % 32] = i * 0.01f;
+                oct[i][i % 192] = i;
+                offsets[i] = new Vector3f(i * 0.0001f, 0.1f, -0.1f);
+                valid[i] = i % 3 != 0;
+            }
+            GiProbeData source = new GiProbeData(grid, 4, sh, moments, offsets, valid, compact, 8, sh);
+            source.setOctahedral(oct);
+            GiProbeData packed = source.resample(0, 0, 0, 9, 6, 7, 9, 6, 7, 4);
+            java.util.Map<String, ByteArrayOutputStream> files = new java.util.HashMap<>();
+            GiProbeStreamingData directory = GiProbeStreamingData.build(source, "GI/test", key -> {
+                ByteArrayOutputStream file = new ByteArrayOutputStream();
+                files.put(key, file);
+                return file;
+            });
+            GiProbeData full = null;
+            for (int i = 0; i < directory.size(); i++) {
+                byte[] bytes = files.get("GI/test-" + i + ".giprobe").toByteArray();
+                GiProbeData part = GiProbeData.loadCompressed(new ByteArrayInputStream(bytes));
+                if (full == null) {
+                    full = part.emptyGrid(directory.getFineGrid(), directory.fullReservation());
+                }
+                full.copyInterior(part, i % 2 * 4, i / 2 % 2 * 4, i / 4 * 4, 2, 4);
+                part.dispose();
+            }
+            assertNotNull(full);
+            assertEquals(packed.getTextureBytes(), full.getTextureBytes());
+            assertEquals(packed.irradiance().getImage().getData(0), full.irradiance().getImage().getData(0));
+            assertEquals(packed.moments().getImage().getData(0), full.moments().getImage().getData(0));
+            assertEquals(packed.skyVisibility().getImage().getData(0), full.skyVisibility().getImage().getData(0));
+            assertEquals(packed.selectedIrradiance(true).getData(0), full.selectedIrradiance(true).getData(0));
+            full.dispose();
+            directory.getCoarseData().dispose();
+            packed.dispose();
+            source.dispose();
+        }
+    }
+
     private GiProbeData data() {
         GiProbeGrid grid = new GiProbeGrid(Vector3f.ZERO, Vector3f.UNIT_XYZ, 3, 2, 2);
         float[][] sh = new float[12][27];

@@ -52,6 +52,31 @@ public class HalfResolutionProbeGiTest {
         assertEquals(32, loaded.getGiStreaming().getAtlasMiB());
     }
 
+    @Test
+    public void gridResidencyModesRoundTrip() throws Exception {
+        Node scene = new Node("world");
+        WorldSettings world = new WorldSettings();
+        scene.addControl(world);
+        assertEquals(WorldSettings.GiStreaming.Mode.FullResolution, world.getGiStreaming().getMode());
+        assertEquals(WorldSettings.GiStreaming.Mode.Streaming,
+                new WorldSettings.GiStreaming(32, 1024, 64).getMode());
+        for (WorldSettings.GiStreaming.Mode mode : WorldSettings.GiStreaming.Mode.values()) {
+            world.setGiStreaming(new WorldSettings.GiStreaming(mode, 21, 35, 4, 0.45f, 0, 128));
+            WorldSettings.GiStreaming loaded = roundTrip(scene).getControl(WorldSettings.class).getGiStreaming();
+            assertEquals(mode, loaded.getMode());
+            assertEquals(21f, loaded.getPreloadDistance(), 0f);
+            assertEquals(35f, loaded.getUnloadDistance(), 0f);
+            assertEquals(4f, loaded.getTransitionDistance(), 0f);
+            assertEquals(0.45f, loaded.getTransitionSeconds(), 0f);
+            assertEquals(0, loaded.getMaxFineProbes());
+            assertEquals(128, loaded.getAtlasMiB());
+        }
+        WorldSettings.GiStreaming.Mode mode = WorldSettings.GiStreaming.Mode.Streaming;
+        assertThrows(IllegalArgumentException.class, () -> new WorldSettings.GiStreaming(mode, 8, 7, 1, 0, 1, 64));
+        assertThrows(IllegalArgumentException.class, () -> new WorldSettings.GiStreaming(mode, 8, 9, 10, 0, 1, 64));
+        assertThrows(IllegalArgumentException.class, () -> new WorldSettings.GiStreaming(mode, 8, 9, 1, -1, 1, 64));
+    }
+
     private Node roundTrip(Node node) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         BinaryExporter.getInstance().save(node, bytes);

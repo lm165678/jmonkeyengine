@@ -31,7 +31,9 @@ import java.util.function.Consumer;
  * Adaptive refinement children are ordinary serialized GiProbeVolume nodes:
  * discovery, external payload loading and shader binding are automatic too.
  * Regular baked grids can embed coarse data and a fine brick directory. The
- * attached world's GI settings govern fine residency and GPU atlas size.
+ * attached world's GI settings default to one assembled full grid. Streaming
+ * uses independent load and unload radii, CoarseOnly skips all fine reads.
+ * See {@link WorldSettings#setGiStreaming} for setup and restoration.
  * Ship every referenced .giprobe asset with the J3O. Loading never rebakes GI.
  * Service membership is cached and refreshed after attachment, detachment,
  * material or control changes through normal scene APIs. Moving objects does not
@@ -41,7 +43,8 @@ import java.util.function.Consumer;
  * discovers the currently attached scene again on the next update.
  *
  * <p>Default GI budget is 256 MiB (including page CPU mirrors), preload distance
- * 200 world units, unload multiplier 1.3, upload budget 1 MiB / 2 ms (soft).
+ * 200 world units for legacy chunks, unload multiplier 1.3 for those chunks,
+ * upload budget 1 MiB / 2 ms (soft).
  * At most 16 volumes are active. External GI assets must ship alongside J3O.
  * Embedded bake payloads remain scene-owned even when evicted from GPU memory.
  * Headless renderers without texture limits leave GI inactive; physics still runs.
@@ -87,6 +90,7 @@ public final class SceneServicesState extends AbstractAppState {
     private final Set<com.jme3.environment.gi.ProbeLightmapControl> lightmaps =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private GiProbeStreamer gi;
+    private WorldSettings.GiStreaming.Mode residencyMode;
     private ExecutorService io;
     private long sequence;
     private int giAtlasMiB;
@@ -285,7 +289,7 @@ public final class SceneServicesState extends AbstractAppState {
         }
         WorldSettings.GiStreaming settings = world == null ? WorldSettings.GiStreaming.DEFAULTS : world.getGiStreaming();
         int atlasMiB = settings.getAtlasMiB();
-        if (gi == null || giAtlasMiB != atlasMiB || (bricks && !giBricks)) {
+        if (gi == null || residencyMode != settings.getMode() || giAtlasMiB != atlasMiB || (bricks && !giBricks)) {
             closeGi();
             io = Executors.newFixedThreadPool(2, runnable -> {
                 Thread thread = new Thread(runnable, "jME GI streaming");
@@ -298,9 +302,10 @@ public final class SceneServicesState extends AbstractAppState {
                     bricks || atlasMiB != 64 ? gpu : 0);
             giAtlasMiB = atlasMiB;
             giBricks = bricks;
+            residencyMode = settings.getMode();
             gi.setUnloadMultiplier(1.3);
         }
-        gi.setFineStreaming(settings.getPreloadDistance(), settings.getMaxFineProbes());
+        gi.setPolicy(settings);
         gi.setSingleProbeVisibility(world == null ? WorldSettings.DEFAULT_SINGLE_PROBE_VISIBILITY : world.isSingleProbeVisibility());
         gi.setOctahedralProbeIrradiance(world == null ? WorldSettings.DEFAULT_OCTAHEDRAL_PROBE_IRRADIANCE : world.isOctahedralProbeIrradiance());
         Iterator<Map.Entry<GiProbeVolume, Source>> iterator = sources.entrySet().iterator();
