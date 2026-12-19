@@ -144,7 +144,7 @@ public final class SinglePassLightingLogic extends DefaultTechniqueDefLogic {
                 continue;
             }
             ColorRGBA color = l.getEffectiveColor(effectiveLightColor);
-            shadowIndices.setVector4InArray(rm.getShadowLightIndex(l), 0, l.isContactShadows() ? 1 : 0, 0, lightDataIndex / 3);
+            shadowIndices.setVector4InArray(rm.getShadowLightIndex(l), 0, l.isContactShadows() ? 1 : 0, l.getPackedSourceSize(), lightDataIndex / 3);
             //Color
             lightData.setVector4InArray(color.getRed(),
                     color.getGreen(),

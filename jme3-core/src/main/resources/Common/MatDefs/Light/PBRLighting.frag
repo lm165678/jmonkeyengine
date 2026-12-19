@@ -154,7 +154,7 @@ void main(){
 #endif
         vec4 lightData2 = g_LightData[i+2];    
         PBRLightingUtils_computeDirectLightContribution(
-          lightData0, lightData1, lightData2,
+          lightData0, lightData1, lightData2, g_ShadowIndices[i / 3].w,
           #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
               diffuseWeight,
           #endif
@@ -289,21 +289,6 @@ void main(){
         gl_FragColor = PBRLightingUtils_getColorOutputForDebugMode(m_DebugValuesMode, vec4(gl_FragColor.rgba), surface);
     #endif   
     #ifdef DEFERRED_GBUFFER
-        // Upstream specular AA depends only on normal derivatives. Filter here,
-        // before storing the normal, so deferred lighting keeps geometry derivatives.
-        float deferredRoughness = surface.roughness;
-        #ifdef SPECULAR_AA
-            float sigma = 1.0;
-            float kappa = 0.18;
-            #ifdef SPECULAR_AA_SCREEN_SPACE_VARIANCE
-                sigma = m_SpecularAASigma;
-            #endif
-            #ifdef SPECULAR_AA_THRESHOLD
-                kappa = m_SpecularAAKappa;
-            #endif
-            deferredRoughness = sqrt(Specular_Anti_Aliasing(surface.normal, vec3(0.0),
-                    surface.roughness * surface.roughness, sigma, kappa));
-        #endif
         float transmission = 1.0;
         #ifdef USE_FOG
             #ifdef FOG_LINEAR
@@ -339,7 +324,7 @@ void main(){
             #endif
         #endif
         // PBR decoder: record4 holds fog transmission, sun exposure, and flag 1.
-        writeDeferredSurface(surface.diffuseColor, surface.normal, deferredRoughness,
+        writeDeferredSurface(surface.diffuseColor, surface.normal, surface.roughness,
                 surface.fZero, gl_FragColor.rgb, surface.alpha,
                 vec3(transmission, surface.exposure, 0.0), 1.0, model);
         #ifdef DEFERRED_SDF_GI
@@ -363,7 +348,7 @@ void main(){
         #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
             if (deferredSpecularReceiver) {
                 // PBR-only, enabled live-GI receiver layout: .b is diffuse AO,
-                // .a is negative unfiltered roughness (-2 encodes exact zero).
+                // .a is negative shading roughness (-2 encodes exact zero).
                 // The decoder restores flag 1 and zero baked coverage. Other
                 // surfaces retain their original modifier/coverage contract.
                 outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);

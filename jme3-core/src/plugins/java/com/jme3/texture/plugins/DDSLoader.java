@@ -110,6 +110,7 @@ public class DDSLoader implements AssetLoader {
     private int flags;
     private int pitchOrSize;
     private int mipMapCount;
+    private boolean normalVariance;
     private int caps1;
     private int caps2;
     private boolean directx10;
@@ -141,7 +142,7 @@ public class DDSLoader implements AssetLoader {
                 textureKey.setTextureTypeHint(Texture.Type.CubeMap);
             }
             ArrayList<ByteBuffer> data = readData(textureKey.isFlipY());
-            return new Image(pixelFormat, width, height, depth, data, sizes, pixelFormat == Format.RGBA16F ? ColorSpace.Linear : ColorSpace.sRGB);
+            return decodedImage(data);
         }
     }
 
@@ -149,7 +150,15 @@ public class DDSLoader implements AssetLoader {
         in = new LittleEndien(stream);
         loadHeader();
         ArrayList<ByteBuffer> data = readData(false);
-        return new Image(pixelFormat, width, height, depth, data, sizes, pixelFormat == Format.RGBA16F ? ColorSpace.Linear : ColorSpace.sRGB);
+        return decodedImage(data);
+    }
+
+    private Image decodedImage(ArrayList<ByteBuffer> data) {
+        boolean variance = normalVariance && pixelFormat == Format.DXT5 && mipMapCount > 1;
+        Image image = new Image(pixelFormat, width, height, depth, data, sizes,
+                variance || pixelFormat == Format.RGBA16F ? ColorSpace.Linear : ColorSpace.sRGB);
+        image.setNormalVariance(variance);
+        return image;
     }
 
     private void loadDX10Header() throws IOException {
@@ -238,7 +247,8 @@ public class DDSLoader implements AssetLoader {
         pitchOrSize = in.readInt();
         depth = in.readInt();
         mipMapCount = in.readInt();
-        ByteUtils.skipFully(in, 44);
+        normalVariance = in.readInt() == 0x31564e4a; // JNV1 in dwReserved1[0]
+        ByteUtils.skipFully(in, 40);
         pixelFormat = null;
         directx10 = false;
         readPixelFormat();

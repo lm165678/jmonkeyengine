@@ -76,6 +76,7 @@ public final class Technique {
     private final Integer giEnvironmentSpecularDefineId;
     private final Integer volumetricFogBlendDefineId;
     private final Integer forwardSdfGiDefineId;
+    private final Integer normalVarianceId;
     private final Integer screenDefineId;
     private final Integer sdfGiFeaturesId;
 
@@ -110,6 +111,7 @@ public final class Technique {
         this.giEnvironmentSpecularDefineId = def.getShaderParamDefineId("GiEnvironmentSpecular");
         this.volumetricFogBlendDefineId = def.getShaderParamDefineId("VolumetricFogBlend");
         this.sdfGiFeaturesId = def.getShaderParamDefineId("SdfGiFeatures");
+        normalVarianceId = def.getShaderParamDefineId("NormalVariance");
         screenDefineId = def.getShaderParamDefineId("ForwardScreen");
         this.forwardSdfGiDefineId = def.getShaderParamDefineId(MaterialParams.FORWARD_SDF_GI);
     }
@@ -239,6 +241,11 @@ public final class Technique {
         if (giEnvironmentSpecularDefineId != null) {
             dynamicDefines.set(giEnvironmentSpecularDefineId,
                     com.jme3.environment.gi.GiEnvironmentSpecular.enabled(geometry, renderManager));
+        }
+        if (normalVarianceId != null) {
+            MatParamTexture param = owner.getTextureParam("NormalMap");
+            var image = param == null ? null : param.getTextureValue().getImage();
+            dynamicDefines.set(normalVarianceId, image != null && image.hasNormalVariance());
         }
         if (screenDefineId != null) {
             dynamicDefines.unset(screenDefineId);

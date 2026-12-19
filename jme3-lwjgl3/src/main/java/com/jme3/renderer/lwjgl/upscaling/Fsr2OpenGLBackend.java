@@ -196,8 +196,6 @@ public final class Fsr2OpenGLBackend extends Fsr2Pipeline<Fsr2OpenGLBackend.Surf
         surface("input_exposure", 1, 1, GL30.GL_RG32F, 1);
         clear(surfaces.get("input_exposure"), 1, 1, 1);
         surface("zero", rw, rh, GL30.GL_R8, 1);
-        surface("resolved_reactive", rw, rh, GL30.GL_R8, 1);
-        surface("resolved_motion", rw, rh, GL30.GL_RG16F, 1);
         Surface output = surface("upscaled_output", ow, oh, GL30.GL_RGBA16F, 1);
         Image image = new Image(Image.Format.RGBA16F, ow, oh, (ByteBuffer) null);
         image.setId(output.texture);
@@ -279,7 +277,7 @@ public final class Fsr2OpenGLBackend extends Fsr2Pipeline<Fsr2OpenGLBackend.Surf
 
     @Override
     protected void beforeDispatch() {
-        clear(surfaces.get("spd_global_atomic"), 0, 1, 1);
+        // SPD resets its counter in the last participating workgroup.
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
     }
 

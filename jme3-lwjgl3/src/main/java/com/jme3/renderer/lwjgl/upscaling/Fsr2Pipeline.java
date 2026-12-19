@@ -63,7 +63,7 @@ import java.util.regex.*;
  */
 public abstract class Fsr2Pipeline<S> implements TemporalUpscalingBackend {
     protected static final String ROOT = "/Common/FidelityFX/FSR2/";
-    protected static final List<String> PASSES = List.of("prepare_reactive", "compute_luminance_pyramid", "reconstruct_previous_depth",
+    protected static final List<String> PASSES = List.of("compute_luminance_pyramid", "reconstruct_previous_depth",
             "depth_clip", "lock", "accumulate", "rcas");
     protected final Map<String, S> surfaces = new LinkedHashMap<>();
     protected final Map<String, S> bindings = new HashMap<>();
@@ -181,9 +181,6 @@ public abstract class Fsr2Pipeline<S> implements TemporalUpscalingBackend {
             for (Map.Entry<String, S> item : surfaces.entrySet()) {
                 map(item.getKey(), item.getValue());
             }
-            map("reactive_mask", surfaces.get("resolved_reactive"));
-            bindings.put("rw_resolved_motion", surfaces.get("resolved_motion"));
-            map("input_motion_vectors", surfaces.get("resolved_motion"));
             bindings.put("rw_img_mip_shading_change", surfaces.get("imgMips"));
             bindings.put("rw_img_mip_5", surfaces.get("imgMips"));
         }
@@ -200,11 +197,11 @@ public abstract class Fsr2Pipeline<S> implements TemporalUpscalingBackend {
         map("previous_dilated_motion_vectors", surfaces.get(even ? "motion1" : "motion0"));
         bindExternal(renderer, "input_color_jittered", color);
         bindExternal(renderer, "input_depth", depth);
-        bindExternal(renderer, "user_motion", motion);
+        bindExternal(renderer, "input_motion_vectors", motion);
         if (reactive != null) {
-            bindExternal(renderer, "user_reactive", reactive);
+            bindExternal(renderer, "reactive_mask", reactive);
         } else {
-            map("user_reactive", surfaces.get("zero"));
+            map("reactive_mask", surfaces.get("zero"));
         }
         if (composition != null) {
             bindExternal(renderer, "transparency_and_composition_mask", composition);
@@ -227,7 +224,9 @@ public abstract class Fsr2Pipeline<S> implements TemporalUpscalingBackend {
         cb.putFloat(0).putFloat(0);
         cb.putFloat(1).putFloat(1).putFloat(1 / camera.getProjectionMatrix().m11);
         cb.putFloat(Math.max(1, (int) (8.0 * ow * ow / ((double) rw * rw))));
-        cb.putFloat(Math.max(0, Math.min(1, deltaSeconds))).putFloat(1).putFloat(1).putFloat(0);
+        cb.putFloat(Math.max(0, Math.min(1, deltaSeconds))).putFloat(1).putFloat(1);
+        // Use the last std140 padding word to select the unmasked depth-clip path.
+        cb.putInt(reactive == null && composition == null ? 0 : 1);
         constants(0, cb);
         int gx = (rw + 63) / 64;
         int gy = (rh + 63) / 64;

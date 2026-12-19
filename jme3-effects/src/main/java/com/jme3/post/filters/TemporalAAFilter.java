@@ -38,6 +38,8 @@ import java.util.Map;
  * viewPort.addProcessor(fpp);
  * // 第二步：选择主绘制 MRT，或切换独立 OpaqueVelocityPass。MRT 不足时自动回退。
  * taa.setBasePassOutputsVelocity(true);
+ * // 默认开启 HDR 亮度加权，在渲染线程传 false 恢复线性混合。
+ * taa.setHdrWeighting(true);
  * taa.setBasePassOutputsVelocity(false);
  * // 第三步：按需补充 Transparent 桶的运动；不新增 Depth Prepass。
  * taa.setTranslucentVelocityEnabled(true);
@@ -79,6 +81,7 @@ public final class TemporalAAFilter extends HdrGraphFilter {
     private boolean basePassOutputsVelocity = true;
     private boolean translucentVelocityEnabled = true;
     private float translucentAlphaThreshold = .5f;
+    private boolean hdrWeighting = true;
     private float currentFrameWeight = .1f;
     private transient TemporalScene temporal;
     private transient Material resolve;
@@ -129,6 +132,23 @@ public final class TemporalAAFilter extends HdrGraphFilter {
         translucentAlphaThreshold = bounded(value, 0, 1, "Translucent alpha threshold");
         resetHistory();
     }
+    /**
+     * Limits isolated HDR peaks in the existing resolve. Enabled by default.
+     * Switch on the render thread. Changing modes restarts accumulation.
+     * @param enabled false to restore linear blending
+     */
+    public void setHdrWeighting(boolean enabled) {
+        if (hdrWeighting != enabled) {
+            hdrWeighting = enabled;
+            resetHistory();
+        }
+    }
+
+    /** @return whether highlight weighting is enabled */
+    public boolean isHdrWeighting() {
+        return hdrWeighting;
+    }
+
     /** Weight of the current frame, from 0.01 to 1. Higher values use less history and reduce ghosting. */
     public void setCurrentFrameWeight(float value) {
         currentFrameWeight = bounded(value, .01f, 1, "Current frame weight");
@@ -164,7 +184,7 @@ public final class TemporalAAFilter extends HdrGraphFilter {
         resolve = shader("TemporalAA");
         depthCopy = shader("TemporalDepth");
         colorDefinition = new RenderTargetDefinition(1f, 1, null, format);
-        depthDefinition = new RenderTargetDefinition(1f, 1, null, Image.Format.RGBA32F);
+        depthDefinition = new RenderTargetDefinition(1f, 1, null, Image.Format.R32F);
         for (int i = 0; i < 2; i++) {
             colorHistory[i] = colorDefinition.create(manager.getRenderer(), width, height);
             colorHistory[i].getColorTexture(0).setMagFilter(com.jme3.texture.Texture.MagFilter.Bilinear);
@@ -211,6 +231,7 @@ public final class TemporalAAFilter extends HdrGraphFilter {
         resolve.setTexture("MotionDepth", temporal.getVelocityDepth());
         resolve.setVector2("InverseSize", new Vector2f(1f / width, 1f / height));
         resolve.setVector2("CurrentJitter", new Vector2f(jitter.x / width, jitter.y / height));
+        resolve.setBoolean("HdrWeighting", hdrWeighting);
         resolve.setFloat("CurrentWeight", currentFrameWeight);
         resolve.setBoolean("Reset", reset || temporal.isReset());
         var velocityInput = graph.importResource(context.name("SceneVelocity"), com.jme3.texture.Texture2D.class, temporal::getVelocity);
@@ -270,6 +291,7 @@ public final class TemporalAAFilter extends HdrGraphFilter {
         out.write(basePassOutputsVelocity, "basePassOutputsVelocity", true);
         out.write(translucentVelocityEnabled, "translucentVelocityEnabled", true);
         out.write(translucentAlphaThreshold, "translucentAlphaThreshold", .5f);
+        out.write(hdrWeighting, "hdrWeighting", true);
         out.write(currentFrameWeight, "currentFrameWeight", .1f);
     }
     @Override
@@ -279,6 +301,7 @@ public final class TemporalAAFilter extends HdrGraphFilter {
         setBasePassOutputsVelocity(in.readBoolean("basePassOutputsVelocity", true));
         setTranslucentVelocityEnabled(in.readBoolean("translucentVelocityEnabled", true));
         setTranslucentAlphaThreshold(in.readFloat("translucentAlphaThreshold", .5f));
+        hdrWeighting = in.readBoolean("hdrWeighting", true);
         setCurrentFrameWeight(in.readFloat("currentFrameWeight", .1f));
         resetHistory();
     }

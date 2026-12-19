@@ -53,7 +53,7 @@ import java.util.ServiceLoader;
  */
 public class TestFsr2Backend extends SimpleApplication {
     private TemporalUpscalingBackend backend;
-    private Texture2D color, depth, motion;
+    private Texture2D color, depth, motion, mask, invalidMotion;
     private FrameBuffer output;
     private int frame;
 
@@ -95,13 +95,16 @@ public class TestFsr2Backend extends SimpleApplication {
         color = input(Image.Format.RGBA32F, .18f, .2f, .4f, 1);
         depth = input(Image.Format.R32F, .5f);
         motion = input(Image.Format.RG32F, 0, 0);
+        invalidMotion = input(Image.Format.RGBA32F, Float.NaN, 0, 0, 0);
+        mask = input(Image.Format.R32F, 0.5f);
     }
 
     @Override
     public void simpleRender(RenderManager manager) {
         // 第二步：在渲染线程重建，并验证跨帧历史和显式重置后的结果。
-        Texture2D reconstructed = backend.reconstruct(manager, color, depth, motion,
-                null, null, cam, new Vector2f(), 1f / 60, 256, 192, .2f, frame == 0 || frame == 6);
+        Texture2D reconstructed = backend.reconstruct(manager, color, depth,
+                frame == 4 ? invalidMotion : motion,
+                frame == 2 ? mask : null, frame == 3 ? mask : null, cam, new Vector2f(), 1f / 60, 256, 192, .2f, frame == 0 || frame == 6);
         if (output == null) {
             output = new FrameBuffer(256, 192, 1);
             output.setSrgb(false);

@@ -15,6 +15,9 @@ ivec2 temporalClosestPixel(ivec2 center) {
     // history must use the same selection, otherwise jitter looks like disocclusion.
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
+            if (x == 0 && y == 0) {
+                continue;
+            }
             ivec2 p = temporalClampPixel(center + ivec2(x, y));
             float candidate = texelFetch(m_MotionDepth, p, 0).r;
             if (candidate < depth) {

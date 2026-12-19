@@ -13,21 +13,27 @@ vec3 toYCoCg(vec3 c) {
 vec3 toRGB(vec3 c) {
     return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
 }
-vec4 reconstructCurrent(vec2 outputUV) {
-    // Reconstruct with bilinear taps here. Other passes use the scene
-    // textures with nearest filtering, so leave their sampler state alone.
-    vec2 p = (outputUV + m_CurrentJitter) / m_InverseSize - vec2(.5);
-    ivec2 base = ivec2(floor(p));
-    vec2 f = fract(p);
-    vec4 a = texelFetch(m_Texture, temporalClampPixel(base), 0);
-    vec4 b = texelFetch(m_Texture, temporalClampPixel(base + ivec2(1, 0)), 0);
-    vec4 c = texelFetch(m_Texture, temporalClampPixel(base + ivec2(0, 1)), 0);
-    vec4 d = texelFetch(m_Texture, temporalClampPixel(base + ivec2(1, 1)), 0);
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
 void main() {
-    vec4 current = reconstructCurrent(texCoord);
     ivec2 centerPixel = temporalScenePixel(texCoord);
+    // One neighborhood serves both reconstruction and history clipping.
+    // A quadratic B-spline maintains a continuous footprint over jitter phases.
+    vec2 jitter = m_CurrentJitter / m_InverseSize;
+    vec2 lo = 0.5 * (0.5 - jitter) * (0.5 - jitter);
+    vec2 hi = 0.5 * (0.5 + jitter) * (0.5 + jitter);
+    vec3 wx = vec3(lo.x, 1.0 - lo.x - hi.x, hi.x);
+    vec3 wy = vec3(lo.y, 1.0 - lo.y - hi.y, hi.y);
+    vec4 current = vec4(0.0);
+    vec3 minimum = vec3(1e20);
+    vec3 maximum = vec3(-1e20);
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            vec4 tap = texelFetch(m_Texture, temporalClampPixel(centerPixel + ivec2(x, y)), 0);
+            current += tap * (wx[x + 1] * wy[y + 1]);
+            vec3 sampleColor = toYCoCg(tap.rgb);
+            minimum = min(minimum, sampleColor);
+            maximum = max(maximum, sampleColor);
+        }
+    }
     ivec2 motionPixel = temporalClosestPixel(centerPixel);
     vec4 motion = texelFetch(m_Velocity, motionPixel, 0);
     // Velocity stores the previous depth in RGBA16F. The history depth has
@@ -43,24 +49,14 @@ void main() {
         gl_FragColor = current;
         return;
     }
-    // Reproject the selected foreground sample for the depth test.
-    // Color history still uses historyUV, the output pixel's UV.
-    vec2 depthHistoryUV = (vec2(motionPixel) + vec2(.5)) * m_InverseSize
-            - m_CurrentJitter - motion.xy;
-    float oldDepth = texture(m_HistoryDepth, depthHistoryUV).r;
-    // Relative device-depth slope tolerance; reject newly exposed surfaces.
-    if (abs(oldDepth - motion.z) > tolerance) {
+    // History depth already stores the closest surface in the output
+    // footprint. Offsetting it by the winning tap dilates edges twice.
+    float oldDepth = texture(m_HistoryDepth, historyUV).r;
+    float speed = length(motion.xy / m_InverseSize);
+    bool mismatch = abs(oldDepth - motion.z) > tolerance;
+    if (mismatch && speed > 0.25) {
         gl_FragColor = current;
         return;
-    }
-    vec3 minimum = vec3(1e20);
-    vec3 maximum = vec3(-1e20);
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            vec3 sampleColor = toYCoCg(texelFetch(m_Texture, temporalClampPixel(centerPixel + ivec2(x, y)), 0).rgb);
-            minimum = min(minimum, sampleColor);
-            maximum = max(maximum, sampleColor);
-        }
     }
     vec3 history = toYCoCg(texture(m_History, historyUV).rgb);
     // Clip on the ray from the box center so the chroma channels move together.
@@ -70,11 +66,32 @@ void main() {
     // Pad the extent by a relative allowance for half-float storage error.
     vec3 precisionPadding = max(vec3(.00001), max(abs(minimum), abs(maximum)) * .002);
     vec3 extent = .5 * (maximum - minimum) + precisionPadding;
+    // A static subpixel leaf may vanish for one phase. Relax only the
+    // high-contrast footprint, never the bounds of a uniform surface.
+    float stationaryEdge = (1.0 - smoothstep(0.02, 0.25, speed))
+            * smoothstep(0.2, 0.75, extent.x / max(center.x, 0.01));
+    extent *= 1.0 + 0.25 * stationaryEdge;
     vec3 delta = history - center;
     vec3 normalized = abs(delta / extent);
     float scale = max(1.0, max(normalized.x, max(normalized.y, normalized.z)));
-    history = toRGB(center + delta / scale);
-    float speed = length(motion.xy / m_InverseSize);
+    // At rest an almost constant chroma component must not force luma
+    // to the box center when the coverage of thin geometry alternates.
+    vec3 clipped = mix(center + delta / scale, clamp(history, minimum, maximum), stationaryEdge);
+    history = toRGB(clipped);
     float weight = mix(m_CurrentWeight, max(m_CurrentWeight, .25), clamp(speed / 40.0, 0.0, 1.0));
+    // Static cutouts can alternate between leaf and background solely due
+    // to jitter. Preserve clipped coverage, but respond faster to a depth change.
+    if (mismatch) {
+        weight = max(weight, 0.2);
+    }
+    weight *= 1.0 - 0.45 * stationaryEdge * (1.0 - weight);
+    #ifdef HDR_WEIGHTING
+        // Relative inverse luminance with a bounded ratio for lighting changes.
+        const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+        float h = max(1.0, dot(history, luma));
+        float c = max(1.0, dot(current.rgb, luma));
+        float ratio = clamp(c / h, 0.25, 4.0);
+        weight /= mix(ratio, 1.0, weight);
+    #endif
     gl_FragColor = vec4(mix(history, current.rgb, weight), current.a);
 }

@@ -176,8 +176,6 @@ public final class Fsr2VulkanBackend extends Fsr2Pipeline<Fsr2VulkanBackend.Surf
         surface("input_exposure", 1, 1, Image.Format.RG32F);
         clear("input_exposure", 1f, 1f);
         surface("zero", rw, rh, Image.Format.RGBA8);
-        surface("resolved_reactive", rw, rh, Image.Format.RGBA8);
-        surface("resolved_motion", rw, rh, Image.Format.RG16F);
         surface("upscaled_output", ow, oh, Image.Format.RGBA16F);
         createLuts();
     }
@@ -240,7 +238,7 @@ public final class Fsr2VulkanBackend extends Fsr2Pipeline<Fsr2VulkanBackend.Surf
         if (surfaces.containsKey("spd_tail")) {
             bindings.put("rw_img_mip_5", surfaces.get("spd_tail"));
         }
-        clear("spd_global_atomic", 0f, 0f);
+        // SPD resets its counter in the last participating workgroup.
     }
 
     @Override

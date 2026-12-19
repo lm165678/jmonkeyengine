@@ -17,6 +17,8 @@ import com.jme3.util.BufferUtils;
 import java.nio.ByteBuffer;
 
 /**
+ * Uses a 0.53 degree directional source. Add -Dssgi.normalVariance=true to
+ * exercise normal variance compensation with a synthetic mean length.
  * Run jme3test.light.TestScreenGi on GL 4.3 with eight MRTs. The camera
  * stays fixed and SSGIFilter cycles automatically, no input required.
  * This test opts into SSR Hi-Z. Set -Djme.hiz.fragment=true for fragment reduction
@@ -65,6 +67,18 @@ public final class TestScreenGi extends SimpleApplication {
             // 地板留在不透明队列，用非默认深度比较触发逐物体 Forward 回退。
             material.getAdditionalRenderState().setDepthFunc(com.jme3.material.RenderState.TestFunction.Less);
         }
+        if (Boolean.getBoolean("ssgi.normalVariance")) {
+            // 第一步：模拟 SDK 导入不透明法线贴图生成的平均长度，实际 DDS 自动识别。
+            var data = com.jme3.util.BufferUtils.createByteBuffer(4);
+            data.put((byte) 128).put((byte) 128).put((byte) 255).put((byte) 254).flip();
+            var image = new com.jme3.texture.Image(com.jme3.texture.Image.Format.RGBA8, 1, 1,
+                    data, com.jme3.texture.image.ColorSpace.Linear);
+            image.setNormalVariance(true);
+            // 第二步：绑定法线并开启补偿。关闭 UseSpecularAA 可恢复普通材质。
+            com.jme3.util.TangentBinormalGenerator.generate(floor.getMesh());
+            material.setTexture("NormalMap", new com.jme3.texture.Texture2D(image));
+            material.setBoolean("UseSpecularAA", true);
+        }
         floor.setMaterial(material);
         rootNode.attachChild(floor);
         var box = new Geometry("Red wall", new Box(1, 1, 0.4f));
@@ -74,7 +88,10 @@ public final class TestScreenGi extends SimpleApplication {
         paint.setColor("Diffuse", ColorRGBA.Red);
         box.setMaterial(paint);
         rootNode.attachChild(box);
-        rootNode.addLight(new DirectionalLight(new Vector3f(0, -1, -1).normalizeLocal()));
+        // 第一步：创建方向光。第二步：设置完整角直径，零恢复原高光。
+        var sun = new DirectionalLight(new Vector3f(0, -1, -1).normalizeLocal());
+        sun.setSourceAngle(0.53f);
+        rootNode.addLight(sun);
         // 第二步：单采样延迟视口加入统一的 SSGI 后处理。
         target = new FrameBuffer(320, 180, 1);
         target.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.RGBA8));

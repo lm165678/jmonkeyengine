@@ -143,7 +143,7 @@ final class LightCullingPass implements DeferredPass {
                 data.putFloat(0).putFloat(0).putFloat(0).putFloat(0);
             }
             data.putFloat(frame.manager.getShadowLightIndex(light));
-            data.putFloat(light.isContactShadows() ? 1f : 0f).putFloat(0).putFloat(0);
+            data.putFloat(light.isContactShadows() ? 1f : 0f).putFloat(light.getPackedSourceSize()).putFloat(0);
         }
         data.clear();
         r.lightTexture.getImage().setUpdateNeeded();

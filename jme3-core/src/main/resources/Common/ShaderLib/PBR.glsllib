@@ -57,6 +57,11 @@ vec3 sphericalHarmonics(const in vec3 normal, const vec3 sph[9]) {
 }
 
 // BEGIN-@jhonkkk,todo:Keeping the original PBR_ComputeDirectLight function signature is for backwards compatibility, but this adds an extra internal function call, theoretically here we should use a macro to define Inner_PBR_ComputeDirectLight, or best to calculate alpha externally and directly call the Inner_PBR_ComputeDirectLight function.
+// Approximate finite emitters by broadening GGX alpha, leaving IBL unchanged.
+float PBR_SourceRoughness(float roughness, float angularRadius) {
+    return angularRadius > 0.0 ? sqrt(min(1.0, roughness * roughness + 0.5 * angularRadius)) : roughness;
+}
+
 float Inner_PBR_ComputeDirectLight(
                             vec3 normal, vec3 halfVec, vec3 lightDir, vec3 viewDir,
                             vec3 lightColor, vec3 fZero, float alpha, float ndotv,

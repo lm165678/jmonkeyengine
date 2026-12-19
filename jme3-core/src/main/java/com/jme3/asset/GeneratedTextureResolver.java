@@ -126,7 +126,8 @@ final class GeneratedTextureResolver {
                 entries.add(new Entry(source, output, aliases,
                         properties.getProperty(id + ".sourceHash"),
                         properties.getProperty(id + ".outputHash"),
-                        COMPRESSONATOR.equals(profile) || SQUISH.equals(profile)));
+                        COMPRESSONATOR.equals(profile) || SQUISH.equals(profile)
+                                || "jsquish:BC3:jnv1:v1".equals(profile)));
             }
             return new Catalog(entries, origin(info));
         } catch (IOException | RuntimeException exception) {

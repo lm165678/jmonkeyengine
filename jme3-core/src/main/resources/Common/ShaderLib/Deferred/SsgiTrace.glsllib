@@ -185,6 +185,13 @@ void evaluateScreen() {
             reflection = mix(reflection, prior, 0.46 * stability);
         } else {
             vec3 light = reflection.rgb / reflection.a;
+            // Limit a rising HDR spike before it shifts the history clamp.
+            // A persistent highlight can still grow on successive valid hits.
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+            float peak = max(dot(light, luma), 1.0);
+            float limit = max(1.0, 2.0 * dot(prior.rgb, luma) / prior.a + 0.5);
+            light *= mix(1.0, min(1.0, limit / peak), stability);
+            reflection.rgb = light * reflection.a;
             vec3 range = 0.05 + light * 0.35;
             prior.rgb = clamp(prior.rgb / prior.a, light - range, light + range) * prior.a;
             reflection = mix(reflection, prior, 0.72 * stability);

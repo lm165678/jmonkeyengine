@@ -27,6 +27,7 @@ struct DeferredLight {
     vec3 color;
     vec3 direction;
     float attenuation;
+    float angularRadius;
 };
 int readLightIndex(int address) {
 #ifdef GPU_TILES
@@ -76,6 +77,7 @@ DeferredLight getLight(DeferredLightList list, int entry, vec3 worldPosition, ve
     light.color = colorAndType.rgb * managedShadow(shadowInfo.x,
             worldPosition, normal, getReceivesShadow());
     light.direction = directionAndAttenuation.xyz;
+    light.angularRadius = 0.0;
 #ifdef SDFGI_DIRECTIONAL_SHADOWS
     if (colorAndType.w < 0.5 && getReceivesShadow()) {
         light.color *= sdfGiContact(worldPosition - CameraPosition, normal, light.direction);

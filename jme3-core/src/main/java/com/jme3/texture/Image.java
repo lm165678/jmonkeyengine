@@ -601,6 +601,26 @@ public class Image extends NativeObject implements Savable /*, Cloneable*/ {
 
     // image attributes
     protected Format format;
+    private boolean normalVariance;
+
+    /** @return true for tangent-space DDS with mean normal length in alpha */
+    public boolean hasNormalVariance() {
+        return normalVariance;
+    }
+
+    /**
+     * Records JNV1 data before the image is bound to a material. Defaults to false.
+     * <pre>{@code
+     * // 第一步：仅对包含平均法线长度的 BC3 纹理设置标记，普通图保持 false。
+     * image.setNormalVariance(true);
+     * // 第二步：在渲染线程绑定 NormalMap。关闭 UseSpecularAA 可跳过补偿。
+     * material.setTexture("NormalMap", new Texture2D(image));
+     * }</pre>
+     * @param value whether alpha encodes the mean normal length
+     */
+    public void setNormalVariance(boolean value) {
+        normalVariance = value;
+    }
     protected int width, height, depth;
     protected int[] mipMapSizes;
     protected ArrayList<ByteBuffer> data;
@@ -1291,6 +1311,7 @@ public class Image extends NativeObject implements Savable /*, Cloneable*/ {
     @Override
     public void write(JmeExporter e) throws IOException {
         OutputCapsule capsule = e.getCapsule(this);
+        capsule.write(normalVariance, "normalVariance", false);
         capsule.write(format, "format", Format.RGBA8);
         capsule.write(width, "width", 0);
         capsule.write(height, "height", 0);
@@ -1304,6 +1325,7 @@ public class Image extends NativeObject implements Savable /*, Cloneable*/ {
     @Override
     public void read(JmeImporter importer) throws IOException {
         InputCapsule capsule = importer.getCapsule(this);
+        normalVariance = capsule.readBoolean("normalVariance", false);
         format = capsule.readEnum("format", Format.class, Format.RGBA8);
         width = capsule.readInt("width", 0);
         height = capsule.readInt("height", 0);

@@ -143,7 +143,12 @@ public final class TestTemporalAA extends SimpleApplication {
         fpp = new FilterPostProcessor(assetManager);
         fpp.setFrameBufferFormat(Image.Format.RGBA16F);
         fpp.setNumSamples(1);
+        // 默认开启高光加权。传 -Dtaa.linear=true 对比线性混合。
+        taa.setHdrWeighting(!Boolean.getBoolean("taa.linear"));
         taa = BinaryExporter.saveAndLoad(assetManager, taa);
+        if (taa.isHdrWeighting() == Boolean.getBoolean("taa.linear")) {
+            throw new AssertionError("TAA HDR weighting was not restored");
+        }
         fpp.addFilter(taa);
         viewPort.addProcessor(fpp);
         if (verify) {

@@ -52,6 +52,7 @@
 		FfxFloat32    fDeltaTime;
 		FfxFloat32    fDynamicResChangeFactor;
 		FfxFloat32    fViewSpaceToMetersFactor;
+        FfxInt32      jmeHasMasks;
 	} cbFSR2;
 #endif
 
@@ -350,9 +351,16 @@ FfxFloat32x3 LoadPreparedInputColor(FfxInt32x2 iPxPos)
 #endif
 
 #if defined(FSR2_BIND_SRV_INPUT_MOTION_VECTORS)
+// JME velocity attachments carry validity in alpha. RG inputs default to one.
+bool JmeInvalidMotion(vec4 motion)
+{
+    return motion.a < 0.5 || any(isnan(motion)) || any(isinf(motion));
+}
+
 FfxFloat32x2 LoadInputMotionVector(FfxInt32x2 iPxDilatedMotionVectorPos)
 {
-	FfxFloat32x2 fSrcMotionVector = texelFetch(r_input_motion_vectors, iPxDilatedMotionVectorPos, 0).xy;
+	vec4 motion = texelFetch(r_input_motion_vectors, iPxDilatedMotionVectorPos, 0);
+    vec2 fSrcMotionVector = JmeInvalidMotion(motion) ? vec2(0.0) : motion.xy;
 
 	FfxFloat32x2 fUvMotionVector = fSrcMotionVector * MotionVectorScale();
 

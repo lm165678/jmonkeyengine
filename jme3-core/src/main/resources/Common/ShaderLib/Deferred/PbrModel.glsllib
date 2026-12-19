@@ -9,7 +9,7 @@
 // SDFGI: bit 1 selects the receiver and reuses .b as AO, bit 2 requests diffuse sky.
 #if (defined(GI_SPECULAR_OCCLUSION) || defined(GI_ENVIRONMENT_SPECULAR)) && defined(DEFERRED_GI_LIGHT)
 // Enabled live-GI PBR receivers instead use record4.b for diffuse AO and
-// negative record4.a for unfiltered roughness (-2 means zero). Receiver.rgb
+// negative record4.a for shading roughness (-2 means zero). Receiver.rgb
 // stores already evaluated environment specular, including fog transmission.
 // Diffuse response is reconstructed without another GBuffer texture fetch.
 bool deferredPbrSpecularPayload = false;
@@ -56,6 +56,7 @@ DeferredLight getPbrLight(DeferredLightList list, int entry, vec3 worldPosition,
     light.color = colorAndType.rgb * managedShadow(shadowInfo.x,
             worldPosition, normal, getReceivesShadow());
     light.direction = vector / distance;
+    light.angularRadius = positional ? shadowInfo.z / distance : shadowInfo.z;
 #ifdef SDFGI_DIRECTIONAL_SHADOWS
     if (colorAndType.w < 0.5 && getReceivesShadow()) {
         light.color *= sdfGiContact(worldPosition - CameraPosition, normal, light.direction);
@@ -133,7 +134,7 @@ vec3 evaluatePbrLight(PbrSurface surface, vec3 viewDirection, DeferredLight ligh
     vec3 diffuse;
     vec3 specular;
     PBR_ComputeDirectLight(surface.normal, light.direction, viewDirection, light.color, surface.f0,
-                           surface.roughness, clamp(abs(dot(surface.normal, viewDirection)), 0.001, 1.0), diffuse,
+                           PBR_SourceRoughness(surface.roughness, light.angularRadius), clamp(abs(dot(surface.normal, viewDirection)), 0.001, 1.0), diffuse,
                            specular);
     float surfaceFactor = 1.0;
     if ((surface.flags & 1) != 0) {

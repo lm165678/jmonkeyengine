@@ -147,6 +147,15 @@ FfxFloat32 ComputeTemporalMotionDivergence(FfxInt32x2 iPxPos)
 
 void PreProcessReactiveMasks(FfxInt32x2 iPxLrPos, FfxFloat32 fMotionDivergence)
 {
+    // Integrate validity here to avoid a full-screen motion and reactive copy.
+    if (JmeInvalidMotion(texelFetch(r_input_motion_vectors, iPxLrPos, 0))) {
+        StoreDilatedReactiveMasks(iPxLrPos, vec2(1.0, fMotionDivergence));
+        return;
+    }
+    if (cbFSR2.jmeHasMasks == 0) {
+        StoreDilatedReactiveMasks(iPxLrPos, vec2(0.0, fMotionDivergence));
+        return;
+    }
     // Compensate for bilinear sampling in accumulation pass
 
     FfxFloat32x3 fReferenceColor = LoadInputColor(iPxLrPos).xyz;
@@ -168,7 +177,7 @@ void PreProcessReactiveMasks(FfxInt32x2 iPxLrPos, FfxFloat32 fMotionDivergence)
             FfxInt32 sampleIdx = (y + 1) * 3 + x + 1;
 
             FfxFloat32x3 fColorSample = LoadInputColor(sampleCoord).xyz;
-            FfxFloat32 fReactiveSample = LoadReactiveMask(sampleCoord);
+            FfxFloat32 fReactiveSample = clamp(LoadReactiveMask(sampleCoord), 0.0, 1.0);
             FfxFloat32 fTransparencyAndCompositionSample = LoadTransparencyAndCompositionMask(sampleCoord);
 
             fColorSamples[sampleIdx] = fColorSample;

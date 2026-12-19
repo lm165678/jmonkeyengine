@@ -130,6 +130,13 @@ FfxFloat32x3 ComputeBaseAccumulationWeight(const AccumulationPassCommonParams pa
 
     fBaseAccumulation = ffxMin(fBaseAccumulation, ffxLerp(fBaseAccumulation, fUpsampledWeight, ffxSaturate(params.fHrVelocity / FfxFloat32(20))));
 
+    // Extra samples only when both frames are stationary. Preserve reset,
+    // disocclusion, and reactive rejection by scaling the accepted weight.
+    float still = (1.0 - smoothstep(0.01, 0.20, params.fHrVelocity))
+        * (1.0 - max(params.fAccumulationMask, fThisFrameReactiveFactor));
+    if (!bInMotionLastFrame) {
+        fBaseAccumulation *= 1.0 + 0.5 * still;
+    }
     return fBaseAccumulation.xxx;
 }
 
@@ -229,6 +236,11 @@ AccumulationPassCommonParams InitParams(FfxInt32x2 iPxHrPos)
     const FfxFloat32x2 fDilatedReactiveMasks = SampleDilatedReactiveMasks(params.fLrUv_HwSampler);
     params.fDilatedReactiveFactor = fDilatedReactiveMasks.x;
     params.fAccumulationMask = fDilatedReactiveMasks.y;
+    // Static cutouts can alternate between leaf and sky solely due to jitter.
+    // Keep rectification active and restore full rejection for motion or masks.
+    float staticCoverage = (1.0 - smoothstep(0.02, 0.35, params.fHrVelocity))
+        * (1.0 - max(params.fAccumulationMask, params.fDilatedReactiveFactor));
+    params.fDepthClipFactor *= 1.0 - 0.8 * staticCoverage;
     params.bIsResetFrame = (0 == FrameIndex());
 
     params.bIsNewSample = (params.bIsExistingSample == false || params.bIsResetFrame);

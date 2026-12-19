@@ -119,6 +119,53 @@ public abstract class Light implements Savable, Cloneable {
 
     private boolean castShadow = true;
     private boolean contactShadows;
+    private float sourceRadius;
+    private float sourceAngle;
+    private float angularRadius;
+
+    /** @return local emitter radius in world units, zero by default */
+    public float getSourceRadius() {
+        return sourceRadius;
+    }
+
+    /**
+     * Broadens direct PBR highlights only. Update on the application thread.
+     * <pre>
+     * // 第一步：为点光或聚光设置世界空间半径。
+     * point.setSourceRadius(0.05f);
+     * // 第二步：为方向光设置完整角直径，设零恢复原高光。
+     * sun.setSourceAngle(0.53f);
+     * sun.setSourceAngle(0f);
+     * </pre>
+     * @param radius finite nonnegative world radius, zero restores point highlights
+     */
+    public void setSourceRadius(float radius) {
+        if (!Float.isFinite(radius) || radius < 0f) {
+            throw new IllegalArgumentException("Invalid source radius");
+        }
+        sourceRadius = radius;
+    }
+
+    /** @return full directional light diameter in degrees */
+    public float getSourceAngle() {
+        return sourceAngle;
+    }
+
+    /** See {@link #setSourceRadius(float)} for usage on the application thread.
+     * @param degrees full angular diameter in [0,180], zero by default
+     */
+    public void setSourceAngle(float degrees) {
+        if (!Float.isFinite(degrees) || degrees < 0f || degrees > 180f) {
+            throw new IllegalArgumentException("Invalid source angle");
+        }
+        sourceAngle = degrees;
+        angularRadius = (float) Math.sin(Math.toRadians(degrees * 0.5));
+    }
+
+    /** @return packed PBR source size, sine of half angle or world radius */
+    public float getPackedSourceSize() {
+        return getType() == Type.Directional ? angularRadius : sourceRadius;
+    }
     private com.jme3.shadow.LightShadowSettings shadowSettings = new com.jme3.shadow.LightShadowSettings();
 
     /** 
@@ -425,6 +472,8 @@ public abstract class Light implements Savable, Cloneable {
         oc.write(volumetricScatteringIntensity, "volumetricScatteringIntensity", 1f);
         oc.write(castVolumetricShadow, "castVolumetricShadow", false);
         oc.write(enabled, "enabled", true);
+        oc.write(sourceAngle, "sourceAngle", 0f);
+        oc.write(sourceRadius, "sourceRadius", 0f);
         oc.write(contactShadows, "contactShadows", false);
         oc.write(castShadow, "castShadow", true);
         oc.write(shadowSettings, "shadowSettings", null);
@@ -443,6 +492,8 @@ public abstract class Light implements Savable, Cloneable {
         volumetricScatteringIntensity = Float.isFinite(scattering) && scattering >= 0f ? scattering : 1f;
         castVolumetricShadow = ic.readBoolean("castVolumetricShadow", false);
         enabled = ic.readBoolean("enabled", true);
+        setSourceAngle(ic.readFloat("sourceAngle", 0f));
+        setSourceRadius(ic.readFloat("sourceRadius", 0f));
         contactShadows = ic.readBoolean("contactShadows", false);
         castShadow = ic.readBoolean("castShadow", true);
         shadowSettings = (com.jme3.shadow.LightShadowSettings) ic.readSavable("shadowSettings",
