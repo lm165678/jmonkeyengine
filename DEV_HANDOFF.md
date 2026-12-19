@@ -1,3 +1,35 @@
+## 2026-12-19 Baked probe grid residency and TestLPV
+
+Pair local engine 49399147a2f2 on dev_feature_opt_sdfgi with SDK
+6b1a994e7dbb on master. Refresh engine classes and ProbeSampling.glsllib
+together. The user builds the SDK. No SDK build, export, install or launch.
+No SDFGI, VulkanDrv or project asset edits in this change.
+
+- Full Resolution assembles an original grid from GI/Streaming bricks
+  asynchronously, without halo duplication or a rebake. Keep the files.
+  New and untagged worlds default to full except old zero budgets select
+  Coarse Only. Legacy whole files keep their own path. The three-argument
+  GiStreaming constructor retains immediate streaming. Set Streaming
+  explicitly for large worlds. The fixed atlas and root limits still apply.
+  Missing files or capacity can force coarse fallback. Inspect getFailures()
+  and getPageAdmissionFailures(). Initial full upload can take several frames.
+- Streaming uses camera-to-box load and unload distances. Receiver blending
+  ends at the load radius. The defaults are 64/83.2 units, blend width 8,
+  fade 0.35 seconds. Fading slots occupy space until retired. Spatial seams
+  still use neighbor support. Coarse Only skips all external fine reads.
+- TestLPV.j3o, Vulkan offscreen TiledDeferredGPU 864x360. At fixed Z -6.3
+  publication of brick 2 darkened the rear wall. Eviction and reload repeated
+  the image hashes. In the old 8900/128 MiB route, Z -6.22 to -6.39,
+  mean PNG green over (295,170) 260x85 went 96.50 to 20.01. Full stayed
+  on one 3375-probe page, 18.74 to 18.39. Streaming at 0.6 s showed
+  intermediate values in both directions. This controls switching only.
+  Coarse and fine lighting can still disagree. Local build/lpv-check-1219.
+- Targeted javac, 61 JUnit checks and TestGiBrickStreaming passed including
+  four GL paths, missing file fallback and switching. Repeat with gradlew
+  :jme3-examples:giBrickStreamingSmoke. TestSdfGi --verify passed on GL
+  and Vulkan with restore 0.0. No performance claims. Next check large
+  multi-volume capacity and the user-built SDK with the paired resources.
+
 ## 2026-12-19 SDFGI diagonal contact and stationary probes
 
 Pair engine dev_feature_opt_sdfgi 7b14e6295b43 with unchanged SDK master
