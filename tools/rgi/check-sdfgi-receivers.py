@@ -30,6 +30,27 @@ def check(args):
     yield "Second vertical seam", green[1] >= 32 and seam[1] >= 0.75 * green[1]
     yield "Floor stripe", min(near[1], far[1]) >= 32 and band[1] >= 0.6 * min(near[1], far[1])
 
+    # A narrow dark line can pass the rectangle mean. Follow the floor
+    # towards the camera, staying inside the direct-light shadow.
+    with Image.open(args.dense / "p5-lit.png") as image:
+        channel = image.getchannel("G")
+        rows = [ImageStat.Stat(channel.crop((704, y, 740, y + 1))).mean[0]
+                for y in range(310, 379)]
+        dip = rows[0] - min(rows)
+        step = max(abs(a - b) for a, b in zip(rows, rows[5:]))
+        yield f"Floor dip ({dip:.2f} levels)", dip <= 0.1 * rows[0]
+        yield f"Floor transition ({step:.2f} levels over 5 rows)", step <= 10
+
+        # Follow the sloping front edge. Average clear of the silhouette
+        # and compare to a local ramp so a smooth gradient is allowed.
+        foot = []
+        for x in range(365, 595):
+            y = round(466 + (x - 341) * 0.156)
+            foot.append(ImageStat.Stat(channel.crop((x, y + 5, x + 1, y + 19))).mean[0])
+        strip = [sum(foot[i:i + 8]) / 8 for i in range(len(foot) - 7)]
+        deviation = max(abs(b - (a + c) / 2) for a, b, c in zip(strip, strip[13:], strip[26:]))
+        yield f"Box foot deviation ({deviation:.2f} levels)", deviation <= 5.5
+
     # Compare the two sides independently. Also guard the dim floor beside
     # the basin, where a lost aperture is invisible in the whole-frame mean.
     for name, pair, size, regions in [

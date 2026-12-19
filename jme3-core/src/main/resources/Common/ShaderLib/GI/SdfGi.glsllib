@@ -150,6 +150,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     visibility = 0.0;
 #ifdef SDFGI_VOXEL_VISIBILITY
     float emptyWeight = 0.0;
+    float stableWeight = 0.0;
     vec3 dimensions = vec3(textureSize(m_SdfGiVoxels, 0));
     float side = dimensions.y - 2.0;
     vec3 address = (gridPosition + m_SdfGiWraps[level]) * (side / 16.0);
@@ -283,6 +284,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         darkWeight += frontWeight * empty;
 #ifdef SDFGI_VOXEL_VISIBILITY
         emptyWeight += weight * empty;
+        stableWeight += frontWeight * (1.0 - empty) * consistent;
 #endif
         front += vec4(irradiance.rgb, 1.0) * frontWeight;
         sum += vec4(irradiance.rgb * weight, irradiance.a * skyWeight);
@@ -391,8 +393,10 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     // An empty node can dominate an otherwise visible cell. Reduce its
     // share only in the visible diffuse estimate, keeping at least 1/8
     // of the weight to avoid normalizing a vanishing return to full light.
-    float emptyFraction = emptyWeight / max(weightSum, 1e-6);
-    sum.rgb /= 1.0 - 0.875 * emptyFraction * smoothstep(0.0, 1.0, confidence);
+    // Equivalent to discounting the empty fraction of visible weight
+    // by 1 - (1 - confidence)^2, without dividing by tiny weightSum.
+    float emptyShare = (emptyWeight / support) * (1.0 + missing);
+    sum.rgb /= 1.0 - 0.875 * emptyShare;
     vec4 filtered = (vec4(front.rgb * (missing2 * missing2), 0.0)
             + sum * ((1.0 + missing) * (1.0 + missing2))) / support;
     // The atlas already contains the fraction of visible sky. Normalize
@@ -403,7 +407,15 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     // Attenuate unsupported returns in blocked cells. Low path counts
     // alone would darken contacts twice when the front samples carry light.
     float openFraction = visibility / max(valid, 1e-6);
+    // A lit path present at all four taps survives the tangent filter.
+    // Count that support before applying a second contact attenuation.
+    openFraction += stableWeight / support;
     float transmission = mix(1.0, 0.0625, deficit * (1.0 - smoothstep(0.0, 0.32, openFraction)));
+    if (!unoccluded) {
+        // A dominant empty node can trigger a wider, darker estimate
+        // even when the inner paths are clear. Fade only that loss.
+        bounce.rgb = mix(bounce.rgb, max(bounce.rgb, filtered.rgb), smoothstep(0.0, 1.0, confidence));
+    }
     filtered.rgb = mix(filtered.rgb, bounce.rgb, recovery) * transmission;
     return filtered;
 #else
