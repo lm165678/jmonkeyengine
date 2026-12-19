@@ -1,3 +1,31 @@
+## 2026-12-19 Screen reflections, Forward and filter gates
+
+Engine dev_feature_opt_sdfgi 30e6a9c3e10b pairs with SDK master 185bec2ec9b7.
+Reload matching classes and shaders. SDK builds remain user-owned.
+
+- Deferred SSR traces at half resolution, clips march length, refines hits,
+  checks facing and footprint, filters rough hits and resolves in Lighting.
+  Optional temporal reflections use two half-size targets in single-batch
+  views. Hi-Z stays optional. Diffuse denoise passes 0..3 default to 1.
+- Standard Forward Lighting and PBR materials including fallback draws
+  sample previous color/depth directly. Contact-only Forward requests a
+  linear depth capture on demand. Allow warm-up. Deferred-only features
+  include diffuse denoise, SSR temporal resolve and Hi-Z. Hidden surfaces,
+  reflections at disocclusions and object motion remain limitations.
+- Disabled effects skip graph declaration, including empty post-queue
+  expansions. TestScreenGi and TestContactShadows passed GL and Vulkan
+  with default tiled, -Dssgi.forward=true and -Dssgi.mixed=true. Tests
+  inspect graph.describe and restoration. Also tested combined Forward.
+  Targeted Java 11 compile. Local diagnostics in build/ssr-fix.
+- RTX 5080 GL 1080p offscreen GPU median ms, floor/box, two 120-frame
+  runs. Linear SSR 0.293 before, 0.280 after. Compute Hi-Z 0.322 to 0.321.
+  Temporal off. Separate submission and Windows P0 presentation.
+- Vulkan camera pan over a red box, 73440 floor sample pairs. Absolute
+  change of R-G >=10 occurred 2590 times with SSR, 2189 with history.
+  Diffuse showed no such jumps here. More denoising attenuated detail.
+  Inspect fast moving objects and large FOV changes in future tests.
+  No VulkanDrv, SDFGI, reflection or probe volume algorithm edits.
+
 ## 2026-12-19 Diffuse reconstruction and contact edges
 
 Pair engine dev_feature_opt_sdfgi 8d2a662ef5fa with unchanged SDK master
