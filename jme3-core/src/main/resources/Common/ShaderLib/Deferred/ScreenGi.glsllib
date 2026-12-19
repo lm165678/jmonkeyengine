@@ -34,7 +34,7 @@ uniform sampler2D m_PreviousTrace;
 uniform sampler2D m_ScreenVelocity;
 uniform bool m_ScreenHasVelocity;
 
-// History texel i is centered at full-resolution pixel 2*i + 0.5.
+// History texel i is centered at full-resolution pixel scale*i + 0.5.
 // Validate each bilinear tap against previous scene depth before blending.
 float screenHistory(vec3 p, out vec4 prior) {
     prior = vec4(0.0);
@@ -58,7 +58,7 @@ float screenHistory(vec3 p, out vec4 prior) {
     if (stability <= 0.0) {
         return 0.0;
     }
-    vec2 halfPixel = (uv * Resolution - 0.5) * 0.5;
+    vec2 halfPixel = (uv * Resolution - 0.5) / float(m_SsgiScale);
     ivec2 base = ivec2(floor(halfPixel));
     vec2 f = fract(halfPixel);
     ivec2 size = textureSize(m_PreviousTrace, 0);
@@ -70,7 +70,7 @@ float screenHistory(vec3 p, out vec4 prior) {
         if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, size))) {
             continue;
         }
-        float depth = texelFetch(m_SsgiHistory, cell * 2, 0).a;
+        float depth = texelFetch(m_SsgiHistory, cell * m_SsgiScale, 0).a;
         vec4 sampleValue = texelFetch(m_PreviousTrace, cell, 0);
         if (sampleValue.a < 0.0 || depth <= 0.0) {
             continue;
@@ -100,19 +100,26 @@ vec4 screenFilter(vec3 p, vec3 normal) {
     vec4 sum = vec4(0.0);
     float total = 0.0;
     float tolerance = max(0.003, length(p - CameraPosition) * 0.0025);
-    // Interleave the wide half-resolution kernel with the local lighting resolve.
+    int scale = all(equal(last + 1, ivec2(Resolution))) ? 1 : 2;
     #ifdef SSGI_FILTER
-        int stride = m_FilterStride;
+        // Stagger the outer taps across adjacent receivers. A fixed wide
+        // stride would repeat each rejected silhouette as a parallel band.
+        int stride = 2;
+        if (m_FilterStride > 1) {
+            ivec2 cell = pixel / scale;
+            float phase = fract(0.75487766 * float(cell.x) + 0.56984029 * float(cell.y));
+            stride = m_FilterStride + int(phase * float(2 * m_FilterStride));
+        }
         const int end = 1;
     #else
         const int stride = 1;
-        const int end = 2;
+        int end = scale;
     #endif
     for (int y = -1; y <= end; ++y) {
         for (int x = -1; x <= end; ++x) {
-            ivec2 samplePixel = clamp(pixel / 2 + stride * ivec2(x, y), ivec2(0), last);
-            ivec2 full = samplePixel * 2;
-            vec2 offset = vec2(full - pixel) / float(stride);
+            ivec2 samplePixel = clamp(pixel / scale + stride * ivec2(x, y), ivec2(0), last);
+            ivec2 full = samplePixel * scale;
+            vec2 offset = vec2(full - pixel) * (2.0 / float(scale * stride));
             float weight = max(0.0, 1.0 - dot(offset, offset) / 16.0);
             vec4 sampleLight = texelFetch(m_SsgiDiffuse, samplePixel, 0);
             // Only built-in Lighting and PBR samples carry nonnegative coverage
@@ -172,6 +179,14 @@ void screenReflect(vec3 p, vec3 normal, float roughness, vec3 reflectance) {
     }
     ivec2 pixel = getGBufferPixel();
     ivec2 last = textureSize(m_SsgiTrace, 0) - 1;
+    if (all(equal(last + 1, ivec2(Resolution)))) {
+        vec4 hit = texelFetch(m_SsgiTrace, pixel, 0);
+        if (hit.a > 0.0) {
+            screenCorrection = (hit.rgb * reflectance - hit.a * screenEnvironment)
+                    * (1.0 - smoothstep(0.45, 0.8, roughness));
+        }
+        return;
+    }
     ivec2 base = pixel / 2;
     vec4 coverage = vec4(texelFetch(m_SsgiTrace, base, 0).a,
             texelFetch(m_SsgiTrace, min(base + ivec2(1, 0), last), 0).a,

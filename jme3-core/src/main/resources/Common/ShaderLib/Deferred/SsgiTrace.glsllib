@@ -195,7 +195,7 @@ void evaluateScreen() {
 void main() {
     #ifdef SSGI_COMPUTE
         ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
-        if (any(greaterThanEqual(cell * 2, ivec2(Resolution)))) {
+        if (any(greaterThanEqual(cell * m_SsgiScale, ivec2(Resolution)))) {
             return;
         }
     #endif

@@ -1,0 +1,18 @@
+MaterialDef ForwardDiffuse {
+    MaterialParameters {
+        Texture2D Texture
+        Texture2D Prior
+        Matrix4 Reproject
+        Vector4 Lens
+        Vector2 Bounce
+        Boolean Blur
+    }
+    Technique {
+        Defines {
+            BLUR : Blur
+            TEMPORAL : Prior
+        }
+        VertexShader GLSL330: Common/MatDefs/Post/FrameGraphFullscreen.vert
+        FragmentShader GLSL330: Common/MatDefs/Post/ForwardDiffuse.frag
+    }
+}

@@ -53,9 +53,14 @@ public final class ForwardScreen {
         ScreenSpaceShadowFilter shadows = ScreenSpaceShadowFilter.active(view);
         if ((mode & 3) != 0) {
             SSGIFilter gi = SSGIFilter.active(view);
-            gi.bind(shader, unit);
-            if ((mode & 1) != 0) {
-                uniform(shader, "ScreenInverse", VarType.Matrix4, gi.previousInverse());
+            if (mode == 1) {
+                gi.bindForwardDiffuse(shader, unit);
+            } else {
+                gi.bind(shader, unit);
+                if ((mode & 1) != 0) {
+                    unit++;
+                    gi.bindForwardDiffuse(shader, unit);
+                }
             }
         } else {
             Matrix4f previous = shadows.bindDepth(shader, unit);

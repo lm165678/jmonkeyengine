@@ -23,6 +23,7 @@ import java.nio.ByteBuffer;
  * or -Dssgi.linear=true to disable Hi-Z. Deferred GI uses compute independently.
  * Force its raster fallback with -Djme.ssgi.fragment=true. Both temporal
  * switches and graph membership are checked with another filter still active.
+ * The combined stage uses full resolution, other stages use half resolution.
  * Add -Dssgi.forward=true for the Forward material history path or
  * -Dssgi.mixed=true for a Forward floor under deferred lighting.
  * Verify with gradlew :jme3-examples:screenGiSmoke
@@ -105,8 +106,11 @@ public final class TestScreenGi extends SimpleApplication {
         boolean diffuse = stage == 1 || stage == 3;
         boolean reflections = stage == 2 || stage == 3 || stage == 6;
         boolean deferred = viewPort.getRenderPath() != RenderPath.Forward;
+        boolean forward = !deferred || Boolean.getBoolean("ssgi.mixed");
         int denoise = gi.getDiffuseDenoisePasses();
-        if (graph.contains("SSGI/Trace") != (deferred && reflections)
+        if (graph.contains("ForwardGather") != (forward && diffuse)
+                || graph.contains("ForwardDenoise2") != (forward && diffuse && denoise >= 3)
+                || graph.contains("SSGI/Trace") != (deferred && reflections)
                 || graph.contains("SSGI/Gather") != (deferred && diffuse)
                 || graph.contains("SSGI/Denoise") != (deferred && diffuse && denoise > 0)
                 || graph.contains("SSGI/Denoise2") != (deferred && diffuse && denoise == 3)
@@ -129,6 +133,8 @@ public final class TestScreenGi extends SimpleApplication {
             return;
         }
         // 第五步：两项都关闭，再单独开启反射历史，最后关闭总开关。
+        // 在启用两种效果之前切换分辨率，检查旧的历史缓冲是否已失效。
+        gi.setHalfResolution(stage != 2);
         gi.setDiffuseDenoisePasses(stage == 0 ? 0 : 3);
         gi.setDiffuseGI(stage == 0 || stage == 2);
         gi.setSpecularGI(stage == 1 || stage == 2 || stage == 5);

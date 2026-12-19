@@ -5,6 +5,7 @@ import com.jme3.renderer.Renderer;
 import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.renderer.framegraph.RenderTarget;
 import com.jme3.renderer.framegraph.RenderTargetDefinition;
+import com.jme3.renderer.framegraph.ResourceAccess;
 import com.jme3.renderer.framegraph.ResourceDefinition;
 import com.jme3.renderer.framegraph.ResourceHandle;
 import com.jme3.texture.Image;
@@ -163,12 +164,12 @@ public final class FilterGraphContext {
             }
             processor.drawGraphMaterial(material, context.get(input).getColorTexture(0),
                 needsDepth ? context.get(depth) : null, context.get(output).getFrameBuffer());
-        }).read(input).write(output);
+        }).read(input, ResourceAccess.SAMPLED_TEXTURE).write(output, ResourceAccess.FRAMEBUFFER);
         if (needsDepth) {
-            pass.read(depth);
+            pass.read(depth, ResourceAccess.SAMPLED_TEXTURE);
         }
         for (ResourceHandle<RenderTarget> handle : bindings.values()) {
-            pass.read(handle);
+            pass.read(handle, ResourceAccess.SAMPLED_TEXTURE);
         }
         return pass;
     }

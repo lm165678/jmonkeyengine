@@ -15,9 +15,15 @@ uniform vec2 Resolution;
 
 #import "Common/ShaderLib/Deferred/SurfaceNormals.glsllib"
 
+#if defined(SSGI_GATHER) || defined(SSGI_TRACE)
+uniform int m_SsgiScale;
+#endif
+
 ivec2 getGBufferPixel() {
     #ifdef SSGI_COMPUTE
-    return ivec2(gl_GlobalInvocationID.xy) * 2;
+    return ivec2(gl_GlobalInvocationID.xy) * m_SsgiScale;
+    #elif defined(SSGI_GATHER) || defined(SSGI_TRACE)
+    return ivec2(gl_FragCoord.xy) * m_SsgiScale;
     #elif defined(GI_HALF_SAMPLE)
     return min(ivec2(gl_FragCoord.xy) * 2, ivec2(Resolution) - 1);
     #else

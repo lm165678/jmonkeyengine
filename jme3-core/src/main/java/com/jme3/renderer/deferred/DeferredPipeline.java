@@ -682,10 +682,11 @@ public final class DeferredPipeline implements OpaquePipeline {
             }).read(surfaces).write(raw, screenWrite);
             ResourceHandle<RenderTarget> filtered = raw;
             for (int i = 0; i < batch.ssgi.getDiffuseDenoisePasses(); ++i) {
-                int stride = 3 << i;
+                // Keep neighboring kernels overlapping near silhouettes.
+                int stride = 1 << Math.min(i, 2);
                 ResourceHandle<RenderTarget> input = filtered;
                 ResourceHandle<RenderTarget> result = graph.createResource(name + "SSGI/Diffuse" + i,
-                        new RenderTargetDefinition(0.5f, 1, null, Image.Format.RGBA16F));
+                        batch.ssgi.screenDefinition());
                 graph.addPass(name + "SSGI/Denoise" + i, context -> {
                     if (ready[0]) {
                         context.get(surfaces);

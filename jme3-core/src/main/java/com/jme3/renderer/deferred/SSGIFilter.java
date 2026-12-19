@@ -13,16 +13,17 @@ import java.io.IOException;
 
 /**
  * Screen-space bounce and reflections for Lighting and PBR. Forward draws
- * reproject previous scene color and depth in the material. Deferred opaque
+ * reproject a depth-guided diffuse buffer from the last scene capture.
+ * Forward SSR samples scene history directly. Deferred opaque
  * draws trace against the current GBuffer. History misses retain base lighting.
  * Deferred gather, denoising and trace use compute where available, independently
  * of Hi-Z. Use -Djme.ssgi.fragment=true to force the fragment fallback.
  * Both lobes default on. Use a single-sample HDR FPP on a perspective camera.
- * Deferred diffuse GI uses half-resolution targets for gathering and
+ * Diffuse GI defaults to half-resolution targets for gathering and
  * optional denoising only with valid history. Lighting reconstructs
  * it using the receiver depth and normal before applying the material response.
- * Deferred SSR traces at half resolution and resolves in Lighting. Optional reflection
- * and diffuse histories each use two alternating half-size buffers for single-batch views.
+ * Deferred SSR defaults to half resolution and resolves in Lighting. Optional reflection
+ * and diffuse histories each use two alternating scaled buffers for single-batch views.
  * Both histories default on. Reprojection uses camera matrices, previous depth and
  * existing GBuffer velocity when available. Large displacements reject history.
  * Multi-batch views use spatial reconstruction to avoid mixing unrelated surfaces.
@@ -34,14 +35,16 @@ import java.io.IOException;
  * FilterPostProcessor fpp = new FilterPostProcessor(assetManager);
  * fpp.setFrameBufferFormat(Image.Format.RGBA16F);
  * fpp.setNumSamples(1);
- * // 第二步：仅启用反射。重新打开 Diffuse GI 即可同时使用两项。
+ * // 第二步：同时启用漫反射和反射。仅需反射时将 Diffuse GI 设为 false。
  * SSGIFilter gi = new SSGIFilter();
- * gi.setDiffuseGI(false);
+ * gi.setDiffuseGI(true);
+ * // 默认半分辨率。渲染线程调用 false 切换到全分辨率，传 true 恢复。
+ * gi.setHalfResolution(false);
  * // 可选：用上一帧的线性深度跳过空区，无需深度预绘制。传 false 恢复普通步进。
  * gi.setHiZEnabled(true);
- * // 大半径下可增加延迟漫反射降噪次数，默认 1，设为 0 仅保留上采样。
+ * // Forward 和延迟路径都可增加漫反射降噪次数，默认 1，设为 0 仅保留上采样。
  * gi.setDiffuseDenoisePasses(2);
- * // 时间累积默认开启。可在渲染线程分别传 false 关闭并释放对应历史。
+ * // 时间累积默认开启。可在渲染线程分别传 false 关闭。Forward 仍需保留上一帧结果。
  * gi.setTemporalDiffuse(true);
  * gi.setTemporalReflections(true);
  * fpp.addFilter(gi);
@@ -50,6 +53,33 @@ import java.io.IOException;
  * }</pre>
  */
 public final class SSGIFilter extends FrameGraphFilter {
+    private static final RenderTargetDefinition FULL = new RenderTargetDefinition(
+            1f, 1, null, Image.Format.RGBA16F);
+    private boolean halfResolution = true;
+
+    /** Selects the diffuse and deferred SSR grid on the render thread.
+     * Defaults to half size. Changing it invalidates scaled histories.
+     * Forward SSR continues to march directly in the material.
+     * @param half true for half width and height, false for full size
+     */
+    public void setHalfResolution(boolean half) {
+        if (halfResolution != half) {
+            halfResolution = half;
+            diffuseHistory.release();
+            reflectionHistory.release();
+            forwardDiffuse.release();
+        }
+    }
+
+    /** @return whether the half-size grid is selected */
+    public boolean isHalfResolution() {
+        return halfResolution;
+    }
+
+    RenderTargetDefinition screenDefinition() {
+        return halfResolution ? HALF : FULL;
+    }
+
     private boolean hiZ;
     private boolean temporalDiffuse = true;
     private boolean temporalReflections = true;
@@ -59,17 +89,19 @@ public final class SSGIFilter extends FrameGraphFilter {
     // Per-view ping-pong. Only publish a completed draw. Multiple batches
     // have unrelated GBuffer surfaces and must never share a history.
     static final class History {
+        private RenderTargetDefinition storage;
         private RenderTarget previous;
         private RenderTarget next;
         private boolean written;
 
         ResourceHandle<RenderTarget> target(FrameGraph graph, String name, SSGIFilter owner, boolean enabled) {
+            storage = owner.screenDefinition();
             if (!enabled) {
                 release();
-                return graph.createResource(name, HALF);
+                return graph.createResource(name, storage);
             }
             if (next == null) {
-                next = HALF.create(owner.renderer, owner.width, owner.height);
+                next = storage.create(owner.renderer, owner.width, owner.height);
             }
             return graph.importResource(name, RenderTarget.class, () -> next);
         }
@@ -99,11 +131,11 @@ public final class SSGIFilter extends FrameGraphFilter {
 
         void release() {
             if (previous != null) {
-                HALF.destroy(previous);
+                storage.destroy(previous);
                 previous = null;
             }
             if (next != null) {
-                HALF.destroy(next);
+                storage.destroy(next);
                 next = null;
             }
             written = false;
@@ -131,7 +163,10 @@ public final class SSGIFilter extends FrameGraphFilter {
     private transient RenderTargetDefinition definition;
     private transient RenderTarget history;
     private transient Matrix4f previous;
-    private transient Matrix4f previousInverse;
+    private final transient History forwardDiffuse = new History();
+    private transient boolean forwardRequested;
+    private transient Material gather;
+    private transient Material blur;
     private transient Matrix4f current;
 
     public SSGIFilter() {
@@ -162,7 +197,7 @@ public final class SSGIFilter extends FrameGraphFilter {
         return temporalReflections;
     }
 
-    /** Enables temporal reuse before deferred diffuse denoising. Defaults to true. */
+    /** Enables temporal reuse for diffuse GI. Defaults to true. */
     public void setTemporalDiffuse(boolean value) {
         temporalDiffuse = value;
         if (!value) {
@@ -194,6 +229,7 @@ public final class SSGIFilter extends FrameGraphFilter {
     public void setDiffuseGI(boolean value) {
         diffuse = value;
         if (!value) {
+            forwardDiffuse.release();
             diffuseHistory.release();
         }
         setEnabled(enabled);
@@ -208,9 +244,9 @@ public final class SSGIFilter extends FrameGraphFilter {
         setEnabled(enabled);
     }
 
-    /** Sets zero to three guided deferred diffuse passes. Defaults to one. */
+    /** Sets zero to eight guided diffuse passes. Defaults to one. */
     public void setDiffuseDenoisePasses(int count) {
-        denoisePasses = Math.max(0, Math.min(3, count));
+        denoisePasses = Math.max(0, Math.min(8, count));
     }
 
     public int getDiffuseDenoisePasses() {
@@ -315,14 +351,48 @@ public final class SSGIFilter extends FrameGraphFilter {
     }
 
     int forwardMode() {
-        return previous == null ? 0 : (diffuse ? 1 : 0) | (specular ? 2 : 0);
+        forwardRequested |= diffuse;
+        return previous == null ? 0 : (diffuse && forwardDiffuse.valid() ? 1 : 0) | (specular ? 2 : 0);
     }
 
-    Matrix4f previousInverse() {
-        if (previousInverse == null) {
-            previousInverse = previous.invert();
+    void bindForwardDiffuse(com.jme3.shader.Shader shader, int unit) {
+        DeferredRenderContext.uniform(shader, "SsgiPrevious", com.jme3.shader.VarType.Matrix4, previous);
+        DeferredProbeGiPass.texture(renderer, shader, "ForwardDiffuse", unit,
+                forwardDiffuse.previous.getColorTexture(0));
+    }
+
+    // Forward has no GBuffer. Gather once from the finished scene, then
+    // reproject this result in the next frame's material draws.
+    private ResourceHandle<RenderTarget> buildForward(FilterGraphContext context, ResourceHandle<RenderTarget> scene) {
+        if (gather == null) {
+            String path = "Common/MatDefs/Post/ForwardDiffuse.j3md";
+            gather = new Material(assets, path);
+            blur = new Material(assets, path);
+            blur.setBoolean("Blur", true);
         }
-        return previousInverse;
+        Camera camera = view.getCamera();
+        Matrix4f projection = camera.getProjectionMatrix();
+        gather.setVector4("Lens", new Vector4f(projection.m00, projection.m11, projection.m02, projection.m12));
+        gather.setVector2("Bounce", new Vector2f(radius, intensity));
+        FrameGraph graph = context.getGraph();
+        var result = forwardDiffuse.target(graph, context.name("ForwardResult"), this, true);
+        var output = denoisePasses == 0 ? result : graph.createResource(context.name("ForwardRaw"), screenDefinition());
+        if (temporalDiffuse && previous != null && forwardDiffuse.valid()) {
+            var prior = graph.importResource(context.name("ForwardPrior"), RenderTarget.class,
+                    () -> forwardDiffuse.previous);
+            gather.setMatrix4("Reproject", previous.mult(camera.getViewMatrix().invert()));
+            context.draw("ForwardGather", gather, scene, output, java.util.Map.of("Prior", prior));
+        } else {
+            gather.clearParam("Prior");
+            context.draw("ForwardGather", gather, scene, output);
+        }
+        for (int i = 0; i < denoisePasses; ++i) {
+            var source = output;
+            output = i + 1 == denoisePasses ? result
+                    : graph.createResource(context.name("ForwardTemp" + i), screenDefinition());
+            context.draw("ForwardDenoise" + i, blur, source, output);
+        }
+        return result;
     }
 
     int mode(int attachments, int availableUnits) {
@@ -369,6 +439,9 @@ public final class SSGIFilter extends FrameGraphFilter {
         }
         var target = context.getGraph().importResource(context.name("History"), RenderTarget.class, () -> history);
         context.draw("Capture", copy, input, target).sideEffect();
+        boolean resolve = diffuse && forwardRequested;
+        forwardRequested = false;
+        var ready = resolve ? buildForward(context, target) : target;
         context.getGraph().addPass(context.name("Publish"), pass -> {
             if (requested && current != null) {
                 if (pyramid == null) {
@@ -387,10 +460,13 @@ public final class SSGIFilter extends FrameGraphFilter {
             requested = false;
             diffuseHistory.publish();
             reflectionHistory.publish();
-            previousInverse = null;
+            if (resolve) {
+                forwardDiffuse.complete();
+            }
+            forwardDiffuse.publish();
             previous = current;
             current = null;
-        }).read(target).sideEffect();
+        }).read(ready).sideEffect();
         return input;
     }
 
@@ -403,6 +479,10 @@ public final class SSGIFilter extends FrameGraphFilter {
     }
 
     private void release() {
+        forwardRequested = false;
+        forwardDiffuse.release();
+        gather = null;
+        blur = null;
         diffuseHistory.release();
         reflectionHistory.release();
         releasePyramid();
@@ -425,6 +505,7 @@ public final class SSGIFilter extends FrameGraphFilter {
     public void write(JmeExporter exporter) throws IOException {
         super.write(exporter);
         var out = exporter.getCapsule(this);
+        out.write(halfResolution, "halfResolution", true);
         out.write(temporalDiffuse, "temporalDiffuse", true);
         out.write(temporalReflections, "temporalReflections", true);
         out.write(hiZ, "hiZ", false);
@@ -441,6 +522,7 @@ public final class SSGIFilter extends FrameGraphFilter {
     public void read(JmeImporter importer) throws IOException {
         super.read(importer);
         var in = importer.getCapsule(this);
+        halfResolution = in.readBoolean("halfResolution", true);
         temporalDiffuse = in.readBoolean("temporalDiffuse", true);
         temporalReflections = in.readBoolean("temporalReflections", true);
         hiZ = in.readBoolean("hiZ", false);

@@ -29,8 +29,7 @@ void evaluateScreen() {
 
     // Different low-discrepancy spirals per receiver break up copies of silhouettes.
     // The pattern is stable across frames even when temporal AA is disabled.
-    vec2 seed = vec2(getGBufferPixel() / 2) + 0.5;
-    // Decorrelate the spiral from the denoiser's three-pixel lattice.
+    vec2 seed = vec2(getGBufferPixel() / m_SsgiScale) + 0.5;
     vec3 hash = fract(seed.xyx * vec3(0.1031, 0.1030, 0.0973));
     hash += dot(hash, hash.yzx + 33.33);
     float angle = 6.2831853 * fract((hash.x + hash.y) * hash.z);
@@ -90,7 +89,7 @@ void evaluateScreen() {
 void main() {
     #ifdef SSGI_COMPUTE
         ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
-        if (any(greaterThanEqual(cell * 2, ivec2(Resolution)))) {
+        if (any(greaterThanEqual(cell * m_SsgiScale, ivec2(Resolution)))) {
             return;
         }
     #endif

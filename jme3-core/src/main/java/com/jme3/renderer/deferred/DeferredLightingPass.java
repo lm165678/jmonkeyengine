@@ -214,6 +214,7 @@ final class DeferredLightingPass implements DeferredPass {
             inverse.set(camera.getViewProjectionMatrix()).invertLocal();
             uniform(shader, "InverseViewProjection", VarType.Matrix4, inverse);
             uniform(shader, "Resolution", VarType.Vector2, resolution.set(camera.getWidth(), camera.getHeight()));
+            uniform(shader, "SsgiScale", VarType.Int, frame.batch.ssgi.isHalfResolution() ? 2 : 1);
             if (source == null) {
                 uniform(shader, "SsgiProjection", VarType.Matrix4, camera.getViewProjectionMatrix());
                 frame.batch.ssgi.bind(shader, 3);
