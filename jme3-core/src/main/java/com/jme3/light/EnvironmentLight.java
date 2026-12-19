@@ -68,6 +68,10 @@ public class EnvironmentLight extends Light implements com.jme3.util.clone.JmeCl
     private com.jme3.texture.TextureCubeMap prefilteredEnvMap;
     private int nbMipMaps;
     private boolean ready;
+    // GPU-only runtime overlays never replace the savable, completed capture.
+    private transient com.jme3.texture.TextureCubeMap liveMap;
+    private transient Vector3f[] liveSh;
+    private transient boolean liveComplete;
     private boolean diffuseEnabled = true;
     private String captureRevision = "legacy";
     private SourceMode sourceMode = SourceMode.FollowSky;
@@ -124,6 +128,9 @@ public class EnvironmentLight extends Light implements com.jme3.util.clone.JmeCl
 
     @Override
     public void cloneFields(com.jme3.util.clone.Cloner cloner, Object original) {
+        liveComplete = false;
+        liveMap = null;
+        liveSh = null;
         shCoefficients = cloner.clone(shCoefficients);
         customSource = cloner.clone(customSource);
         followSource = cloner.clone(followSource);
@@ -222,9 +229,26 @@ public class EnvironmentLight extends Light implements com.jme3.util.clone.JmeCl
         return sourceMode != SourceMode.Off && super.isEnabled();
     }
 
+    /**
+     * Renderer hook for temporary moving-sky results. Only publish complete maps
+     * on the render thread. Clear both inputs and completion before retiring GPU resources.
+     * Applications use EnvironmentLightControl. Its requestRebake() restores
+     * the savable capture while the sun is stationary.
+     */
+    public void setLiveSky(com.jme3.texture.TextureCubeMap map, Vector3f[] coefficients, boolean complete) {
+        liveComplete = complete;
+        liveMap = map;
+        liveSh = coefficients;
+    }
+
+    /** True when both live GPU reflections and SH have settled for a stationary sun. */
+    public boolean isLiveSkyComplete() {
+        return liveComplete;
+    }
+
     /** Captured diffuse irradiance/pi, in native polynomial SH order. */
     public Vector3f[] getShCoeffs() {
-        return shCoefficients;
+        return liveSh != null ? liveSh : shCoefficients;
     }
 
     /** Install captured SH on the render thread, then mark ready after all maps. */
@@ -235,7 +259,7 @@ public class EnvironmentLight extends Light implements com.jme3.util.clone.JmeCl
 
     /** Returns captured prefiltered specular radiance. */
     public com.jme3.texture.TextureCubeMap getPrefilteredEnvMap() {
-        return prefilteredEnvMap;
+        return liveMap != null ? liveMap : prefilteredEnvMap;
     }
 
     /** Install captured specular radiance; see EnvironmentLightControl for full capture usage. */
@@ -246,7 +270,7 @@ public class EnvironmentLight extends Light implements com.jme3.util.clone.JmeCl
 
     /** Returns the number of captured specular mip levels. */
     public int getNbMipMaps() {
-        return nbMipMaps;
+        return liveMap != null ? liveMap.getImage().getMipMapSizes().length : nbMipMaps;
     }
 
     /** Installs the captured mip count before publishing ready on the render thread. */
@@ -256,7 +280,7 @@ public class EnvironmentLight extends Light implements com.jme3.util.clone.JmeCl
 
     /** Returns completed capture readiness; the control clears it for incomplete sources. */
     public boolean isReady() {
-        return ready;
+        return ready || (liveMap != null && liveSh != null);
     }
 
     /** Publishes capture readiness on the render thread after all captured maps are installed. */
@@ -281,6 +305,7 @@ public class EnvironmentLight extends Light implements com.jme3.util.clone.JmeCl
 
     /** Notify after in-place environment edits; normally called by EnvironmentLightControl. */
     public void invalidateCaptureRevision() {
+        liveComplete = false;
         captureRevision = java.util.UUID.randomUUID().toString();
     }
 

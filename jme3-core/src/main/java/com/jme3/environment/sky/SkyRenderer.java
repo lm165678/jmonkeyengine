@@ -25,7 +25,7 @@ import java.util.concurrent.*;
  * Render-thread physical sky service, owned by one RenderManager. Global optical
  * textures are shared only inside that renderer; SkyView and aerial-perspective
  * atlases are viewport-owned. No work executes outside declared FrameGraph passes.
- * GL3, half-float sampling/filtering/render targets are required. Unsupported
+ * GL3 or GLSL 150 with half-float sampling/filtering/render targets is required. Unsupported
  * devices use the analytic sky and allocate no physical atmosphere resources.
  * Global tables are generated asynchronously. The analytic sky remains visible
  * while generation is pending; a compatible SkyLutAsset skips that generation.
@@ -140,6 +140,8 @@ public final class SkyRenderer implements AutoCloseable {
         long aerialRevision = Long.MIN_VALUE;
         long wantedSky;
         long wantedAerial;
+        long wantedAttenuation;
+        long attenuationRevision = Long.MIN_VALUE;
         long sourceRevision;
         boolean capture;
     }
@@ -150,7 +152,9 @@ public final class SkyRenderer implements AutoCloseable {
 
     public static boolean isSupported(Renderer renderer) {
         EnumSet<Caps> caps = renderer.getCaps();
-        return caps.contains(Caps.OpenGL30) && caps.contains(Caps.HalfFloatTexture)
+        // Vulkan advertises its supported shader profiles without OpenGL context flags.
+        return (caps.contains(Caps.OpenGL30) || caps.contains(Caps.GLSL150))
+                && caps.contains(Caps.HalfFloatTexture)
                 && caps.contains(Caps.HalfFloatTextureFilter) && caps.contains(Caps.HalfFloatColorBufferRGBA);
     }
 
@@ -168,7 +172,7 @@ public final class SkyRenderer implements AutoCloseable {
         if (!isSupported(manager.getRenderer())) {
             release(viewport);
             if (!fallbackReported) {
-                LOG.warning("Physical atmosphere requires GL3 and filtered FP16 color targets; using analytic sky.");
+                LOG.warning("Physical atmosphere requires GL3 or GLSL 150 and filtered FP16 color targets; using analytic sky.");
                 fallbackReported = true;
             }
             return false;
@@ -237,7 +241,14 @@ public final class SkyRenderer implements AutoCloseable {
         Vector3f world = viewport.getCamera().getLocation();
         state.sourceRevision = control.getSettings().getRevision();
         state.wantedSky = state.sourceRevision * 31 + world.hashCode();
-        state.wantedAerial = state.wantedSky * 31 + viewport.getCamera().getViewProjectionMatrix().hashCode();
+        int viewHash = viewport.getCamera().getViewProjectionMatrix().hashCode();
+        state.wantedAerial = state.wantedSky * 31 + viewHash;
+        // Extinction along the camera ray is independent of solar direction and color.
+        long attenuation = state.optical.signature * 31 + world.hashCode();
+        attenuation = attenuation * 31 + viewHash;
+        attenuation = attenuation * 31 + Float.floatToIntBits(air.getWorldUnitsPerKilometer());
+        attenuation = attenuation * 31 + Float.floatToIntBits(air.getAerialPerspectiveDistance());
+        state.wantedAttenuation = attenuation * 31 + air.getScatteringSamples();
         if (available(state.optical)) {
             bind(state, viewport);
         } else {
@@ -355,14 +366,21 @@ public final class SkyRenderer implements AutoCloseable {
         if (!state.capture && state.aerialRevision != state.wantedAerial) {
             ResourceHandle<Texture2D> radiance = graph.importResource("Sky.AerialRadiance", Texture2D.class, state.aerialRadiance.texture, () -> state.aerialRadiance.texture);
             ResourceHandle<Texture2D> attenuation = graph.importResource("Sky.AerialTransmittance", Texture2D.class, state.aerialTransmittance.texture, () -> state.aerialTransmittance.texture);
+            boolean updateAttenuation = state.attenuationRevision != state.wantedAttenuation;
             FrameGraph.PassBuilder update = graph.addPass("Sky.AerialPerspectiveVolume", context -> {
                 bind(state, viewport);
                 state.lut.setInt("LutMode", 1);
                 draw(context.getRenderManager(), context.getViewPort(), state.lut, state.aerialRadiance.buffer);
-                state.lut.setInt("LutMode", 2);
-                draw(context.getRenderManager(), context.getViewPort(), state.lut, state.aerialTransmittance.buffer);
+                if (updateAttenuation) {
+                    state.lut.setInt("LutMode", 2);
+                    draw(context.getRenderManager(), context.getViewPort(), state.lut, state.aerialTransmittance.buffer);
+                    state.attenuationRevision = state.wantedAttenuation;
+                }
                 state.aerialRevision = state.wantedAerial;
-            }).read(transmittance).read(multiple).write(radiance).write(attenuation);
+            }).read(transmittance).read(multiple).write(radiance);
+            if (updateAttenuation) {
+                update.write(attenuation);
+            }
             if (last != null) {
                 update.after(last);
             }

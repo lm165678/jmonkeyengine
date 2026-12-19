@@ -128,7 +128,7 @@ public class IBLHybridEnvBakerLight extends GenericEnvBaker implements IBLEnvBak
      * normalized mip coordinate. Bake-time therefore needs the inverse mapping:
      * roughness = mipNorm^2.
      */
-    private float roughnessFromMip(int mip) {
+    protected final float roughnessFromMip(int mip) {
         int mipCount = specular.getImage().getMipMapSizes().length;
         if (mipCount <= 1) {
             return 0f;
@@ -160,7 +160,8 @@ public class IBLHybridEnvBakerLight extends GenericEnvBaker implements IBLEnvBak
         return specularbakers;
     }
 
-    private void bakeSpecularIBL(int mip, float roughness, Material mat, Geometry screen) throws Exception {
+    /** Render one complete mip using this baker's persistent six face targets. */
+    protected final void bakeSpecularIBL(int mip, float roughness, Material mat, Geometry screen) {
         mat.setFloat("Roughness", roughness);
 
         int mipWidth = (int) (specular.getImage().getWidth() * FastMath.pow(0.5f, mip));

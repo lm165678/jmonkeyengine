@@ -411,7 +411,82 @@ public class RenderManager {
     private final Map<AssetManager, SkyRenderer> skyRenderers = new IdentityHashMap<>();
     private final Map<ViewPort, SkyRenderer> viewportSkies = new IdentityHashMap<>();
     private final Map<ViewPort, SkyControl> queuedSkies = new IdentityHashMap<>();
+    private boolean liveSkyUnsupported;
     private final Map<SkySettings, EnvironmentWarmup> environmentWarmups = new IdentityHashMap<>();
+    private final Map<com.jme3.light.EnvironmentLight, LiveSkyLighting> liveSkies = new IdentityHashMap<>();
+
+    /**
+     * Called by EnvironmentLightControl during scene collection. Queue sky-only
+     * lighting after the physical LUTs on the owning viewport. Capture views
+     * and renderers without compute keep the original full bake.
+     */
+    public boolean queueLiveSky(ViewPort view, AssetManager assets, com.jme3.light.EnvironmentLight light,
+            int size, com.jme3.math.Quaternion rotation) {
+        if (liveSkyUnsupported || view.isEnvironmentCapture() || !renderer.getCaps().contains(Caps.ComputeShader)
+                || !renderer.getCaps().contains(Caps.ShaderStorageBufferObject)) {
+            return false;
+        }
+        SkySettings source = light.getEffectiveSource();
+        if (source == null || source.getMode() == SkySettings.Mode.PhysicalAtmosphere
+                && !SkyRenderer.isSupported(renderer)) {
+            return false;
+        }
+        LiveSkyLighting live = liveSkies.get(light);
+        if (live != null && (live.source != source || live.size != size)) {
+            live.close();
+            liveSkies.remove(light);
+            live = null;
+        }
+        if (live == null) {
+            live = new LiveSkyLighting(this, assets, light, size, view);
+            liveSkies.put(light, live);
+        }
+        if (live.owner == view) {
+            live.requested = true;
+            live.rotation.set(rotation);
+            live.observe();
+            if (!live.settled && source.getMode() == SkySettings.Mode.PhysicalAtmosphere) {
+                EnvironmentWarmup warmup = environmentWarmups.get(source);
+                if (live.due || warmup == null) {
+                    prepareEnvironmentSource(view, assets, source);
+                } else {
+                    // Keep the capture LUT allocated between coalesced solar updates.
+                    warmup.requested = true;
+                }
+            }
+        }
+        return true;
+    }
+
+    private void appendLiveSkies(ViewPort view, FrameGraph graph) {
+        var iterator = liveSkies.values().iterator();
+        while (iterator.hasNext()) {
+            LiveSkyLighting live = iterator.next();
+            if (live.owner != view) {
+                continue;
+            }
+            if (graph == null || !live.requested) {
+                live.close();
+                iterator.remove();
+                continue;
+            }
+            if (!live.due) {
+                continue;
+            }
+            graph.addPass("Sky.LiveIBL", context -> {
+                EnvironmentWarmup warmup = environmentWarmups.get(live.source);
+                if (live.source.getMode() == SkySettings.Mode.PhysicalAtmosphere) {
+                    if (warmup == null || !warmup.renderer.isReady(warmup.viewport)) {
+                        return;
+                    }
+                }
+                if (!live.update(warmup == null ? null : (Geometry) warmup.control.getSpatial())) {
+                    liveSkyUnsupported = true;
+                }
+            }).sideEffect();
+        }
+    }
+
     private final Map<ViewPort, RenderTarget> skyOutputs = new IdentityHashMap<>();
     private com.jme3.renderer.fog.VolumetricFogRenderer transparentFog;
     private static final RenderTargetDefinition SKY_OUTPUT =
@@ -497,6 +572,7 @@ public class RenderManager {
             sky.release(viewport);
         }
         queuedSkies.remove(viewport);
+        appendLiveSkies(viewport, null);
         RenderTarget output = skyOutputs.remove(viewport);
         if (output != null) {
             SKY_OUTPUT.destroy(output);
@@ -599,6 +675,8 @@ public class RenderManager {
         viewportSkies.clear();
         queuedSkies.clear();
         environmentWarmups.clear();
+        liveSkies.values().forEach(LiveSkyLighting::close);
+        liveSkies.clear();
         for (RenderTarget output : skyOutputs.values()) {
             SKY_OUTPUT.destroy(output);
         }
@@ -2257,6 +2335,11 @@ public class RenderManager {
         }).sideEffect().after(preFrame);
         FrameGraph.PassBuilder sceneQueue = graph.addPass("SceneQueue", context -> {
             queuedSkies.remove(vp);
+            for (LiveSkyLighting live : liveSkies.values()) {
+                if (live.owner == vp) {
+                    live.requested = false;
+                }
+            }
             for (EnvironmentWarmup warmup : environmentWarmups.values()) {
                 if (warmup.owner == vp) {
                     warmup.requested = false;
@@ -2287,6 +2370,7 @@ public class RenderManager {
         boolean[] skyRedirected = new boolean[1];
         FrameGraph.PassBuilder shadowAndPostQueue = graph.addExpansionPass("ShadowAndPostQueue", current -> {
             appendSkyUpdates(current, vp);
+            appendLiveSkies(vp, current);
             SkyRenderer sky = viewportSkies.get(vp);
             if (sky != null && sky.isPhysical(vp) && !vp.isEnvironmentCapture()
                     && vp.getOutputFrameBuffer() == null) {

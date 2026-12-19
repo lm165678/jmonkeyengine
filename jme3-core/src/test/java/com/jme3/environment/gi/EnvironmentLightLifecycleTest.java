@@ -284,6 +284,31 @@ public class EnvironmentLightLifecycleTest {
         }
     }
 
+    @Test
+    public void liveGpuSnapshotsStayOutOfClonesAndSavedLighting() throws IOException {
+        EnvironmentLight light = readyLight();
+        Vector3f[] captured = light.getShCoeffs();
+        Vector3f[] live = captured.clone();
+        live[0] = new Vector3f(100, 200, 300);
+        com.jme3.texture.TextureCubeMap map = new com.jme3.texture.TextureCubeMap(
+                16, 16, com.jme3.texture.Image.Format.RGBA16F);
+        map.getImage().setMipMapSizes(new int[]{2048, 512});
+        light.setLiveSky(map, live, true);
+        assertSame(live, light.getShCoeffs());
+        assertSame(map, light.getPrefilteredEnvMap());
+        assertEquals(2, light.getNbMipMaps());
+        assertTrue(light.isLiveSkyComplete());
+        for (EnvironmentLight copy : new EnvironmentLight[]{light.clone(), roundTrip(light)}) {
+            assertArrayEquals(captured, copy.getShCoeffs());
+            assertNull(copy.getPrefilteredEnvMap());
+            assertEquals(3, copy.getNbMipMaps());
+            assertFalse(copy.isLiveSkyComplete());
+        }
+        light.setLiveSky(null, null, false);
+        assertSame(captured, light.getShCoeffs());
+        assertTrue(light.isReady());
+    }
+
     private static EnvironmentLight readyLight() {
         EnvironmentLight light = new EnvironmentLight();
         Vector3f[] sh = new Vector3f[9];

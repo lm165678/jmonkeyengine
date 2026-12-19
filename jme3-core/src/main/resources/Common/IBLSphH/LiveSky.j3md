@@ -1,0 +1,21 @@
+MaterialDef Live sky SH {
+    MaterialParameters {
+        Boolean Physical
+        Texture2D SkyView -LINEAR
+        Float Intensity
+        Vector3 SunDirection
+        Vector3 SunColor
+        Float SunIntensity
+        Float MieG
+        Float Rayleigh
+        Float MieCoefficient
+        Float Turbidity
+        ShaderStorageBufferObject Coefficients
+    }
+    Technique {
+        ComputeShader GLSL430: Common/IBLSphH/LiveSky.comp
+        Defines {
+            PHYSICAL: Physical
+        }
+    }
+}

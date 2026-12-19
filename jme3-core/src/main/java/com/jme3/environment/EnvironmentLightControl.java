@@ -52,7 +52,19 @@ import java.io.IOException;
  * // 第四步：关闭照明但保留组件和基础 Enabled，随后恢复跟随背景设置。
  * lighting.getLight().setSourceMode(EnvironmentLight.SourceMode.Off);
  * lighting.getLight().setSourceMode(EnvironmentLight.SourceMode.FollowSky);
+ * // 第五步：在渲染线程旋转场景中已关联的平行光，自动分帧更新环境光。
+ * com.jme3.light.DirectionalLight sun = skySettings.getResolvedSunLight();
+ * if (sun != null) {
+ *     sun.setDirection(new Vector3f(1, -1, 1).normalizeLocal());
+ * }
  * }</pre>
+ * Linked procedural and physical suns use compute SH and time-sliced GGX by
+ * default. A completed reflection snapshot stays visible until the next one
+ * finishes. Motion can therefore lag by several frames. After motion stops,
+ * filtering converges and no further live passes run. GPU snapshots are
+ * transient. Reloading a dirty scene or calling requestRebake() while stationary
+ * rebuilds the savable capture. Set -Djme.sky.liveIbl=false before startup for
+ * synchronous baking, also used without compute, SSBO or async readback.
  */
 public class EnvironmentLightControl extends AbstractControl {
     private AssetManager assets;
@@ -60,6 +72,11 @@ public class EnvironmentLightControl extends AbstractControl {
     private transient Node registered;
     private boolean dirty = true;
     private transient boolean capturing;
+    private static final boolean LIVE_IBL = Boolean.parseBoolean(System.getProperty("jme.sky.liveIbl", "true"));
+    private transient com.jme3.math.Quaternion previousSkyRotation;
+    private transient SkySettings.Mode previousSkyMode;
+    private transient boolean liveSun;
+    private transient Vector3f previousSun;
     private int resolution = 128;
     private transient Object previousTexture;
     private transient com.jme3.math.Quaternion previousRotation;
@@ -108,6 +125,7 @@ public class EnvironmentLightControl extends AbstractControl {
      * Existing static GI is only marked stale and requires a separate rebake.
      */
     public void requestRebake() {
+        liveSun = false;
         dirty = true;
         light.invalidateCaptureRevision();
     }
@@ -119,7 +137,7 @@ public class EnvironmentLightControl extends AbstractControl {
      * @return true until a requested capture has completed
      */
     public boolean isCapturePending() {
-        return dirty;
+        return dirty && !(liveSun && light.isLiveSkyComplete());
     }
 
     /**
@@ -253,12 +271,32 @@ public class EnvironmentLightControl extends AbstractControl {
             source.resolveSunFor(spatial);
         }
         long revision = source == null ? 0 : source.getRevision();
+        boolean moved = false;
+        if (EnvironmentCapture.hasLinkedSun(source)) {
+            Vector3f direction = source.getResolvedSunLight().getDirection();
+            if (source == previousSource && previousSun != null
+                    && (!direction.equals(previousSun) || !source.getRotation().equals(previousSkyRotation))) {
+                moved = true;
+            }
+            if (previousSun == null) {
+                previousSkyRotation = source.getRotation().clone();
+                previousSun = direction.clone();
+            } else {
+                previousSkyRotation.set(source.getRotation());
+                previousSun.set(direction);
+            }
+        } else {
+            previousSun = null;
+            liveSun = false;
+        }
         EnvironmentLight.SourceMode mode = light.getSourceMode();
         if (sourceObserved && (source != previousSource || revision != previousSourceRevision
                 || mode != previousSourceMode)) {
             requestRebake();
+            liveSun = LIVE_IBL && moved && mode == previousSourceMode && source.getMode() == previousSkyMode;
         }
         sourceObserved = true;
+        previousSkyMode = source == null ? null : source.getMode();
         previousSource = source;
         previousSourceRevision = revision;
         previousSourceMode = mode;
@@ -319,6 +357,16 @@ public class EnvironmentLightControl extends AbstractControl {
         SkySettings source = light.getEffectiveSource();
         if (source != null && !isSourceComplete(source)) {
             return;
+        }
+        if (liveSun && EnvironmentCapture.hasLinkedSun(source)) {
+            if (view.isEnvironmentCapture()) {
+                return;
+            }
+            if (manager.queueLiveSky(view, assets, light, resolution,
+                    light.getSourceMode() == EnvironmentLight.SourceMode.FollowSky
+                            ? spatial.getWorldRotation() : com.jme3.math.Quaternion.IDENTITY)) {
+                return;
+            }
         }
         if (source != null && source.getMode() == SkySettings.Mode.PhysicalAtmosphere) {
             setCaptureSourceReady(source, manager.prepareEnvironmentSource(view, assets, source));
@@ -389,7 +437,7 @@ public class EnvironmentLightControl extends AbstractControl {
             baker.bakeSpecularIBL();
             baker.bakeSphericalHarmonicsCoefficients();
             light.setPrefilteredMap(baker.getSpecularIBL());
-            int[] mips = light.getPrefilteredEnvMap().getImage().getMipMapSizes();
+            int[] mips = baker.getSpecularIBL().getImage().getMipMapSizes();
             light.setNbMipMaps(mips == null ? 1 : mips.length);
             light.setShCoeffs(baker.getSphericalHarmonicsCoefficients());
             light.setReady(true);
@@ -424,6 +472,8 @@ public class EnvironmentLightControl extends AbstractControl {
         super.cloneFields(cloner, original);
         light = cloner.clone(light);
         registered = null;
+        previousSun = null;
+        liveSun = false;
         capturing = false;
         recordSource();
         previousRotation = null;

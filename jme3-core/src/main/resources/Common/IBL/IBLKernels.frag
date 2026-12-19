@@ -80,7 +80,15 @@ void prefilteredEnvKernel(){
     float roughness = clamp(m_Roughness, 0.0, 1.0);
     float alpha = roughness * roughness;
 
+#ifdef LIVE_SKY
+    if (roughness == 0.0) {
+        outFragColor = vec4(textureLod(m_EnvMap, N, 0.0).rgb, 1.0);
+        return;
+    }
+    const uint SAMPLE_COUNT = 64u;
+#else
     const uint SAMPLE_COUNT = 1024u;
+#endif
     float totalWeight = 0.0;   
     vec3 prefilteredColor = vec3(0.0);     
     for(uint i = 0u; i < SAMPLE_COUNT; ++i) {

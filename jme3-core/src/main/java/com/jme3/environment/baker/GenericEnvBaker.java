@@ -191,7 +191,8 @@ public abstract class GenericEnvBaker implements EnvBaker {
 
     }
 
-    private FrameBuffer[] getEnvBakers() {
+    /** Reusable face targets for sky-only draws. Released by clean() on the render thread. */
+    protected final FrameBuffer[] getEnvBakers() {
         if (envBakers != null) {
             return envBakers;
         }

@@ -8,6 +8,7 @@ MaterialDef IBLKernels {
         Boolean UseBRDF
         Boolean UseIrradiance
         Boolean UseSpecularIBL
+        Boolean LiveSky
     }
 
     Technique {
@@ -33,6 +34,7 @@ MaterialDef IBLKernels {
             BRDF:UseBRDF
             IRRADIANCE: UseIrradiance
             SIBL: UseSpecularIBL
+            LIVE_SKY: LiveSky
         }
 
     }

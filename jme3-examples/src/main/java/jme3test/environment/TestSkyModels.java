@@ -2,6 +2,7 @@
 package jme3test.environment;
 
 import com.jme3.app.SimpleApplication;
+import com.jme3.environment.EnvironmentLightControl;
 import com.jme3.environment.sky.SkyControl;
 import com.jme3.environment.sky.SkySettings;
 import com.jme3.input.KeyInput;
@@ -33,7 +34,12 @@ import java.util.Arrays;
  * Entry point: {@code jme3test.environment.TestSkyModels}. Keys 1/2/3/4 select
  * color/HDR texture/analytic/physical; arrows rotate the existing directional sun;
  * M toggles manual versus automatic sun binding. No atmosphere control adds lights.
- * The physical path requires GL3 with filtered FP16 targets, otherwise it reports
+ * Run {@code java jme3test.environment.TestSkyModels --live-ibl --verify}
+ * on the examples classpath for a Vulkan compute and async readback smoke test.
+ * Omit --verify to rotate the linked light interactively. Live IBL is automatic
+ * for linked moving suns on capable renderers. Use -Djme.sky.liveIbl=false
+ * before startup to restore synchronous baking.
+ * The physical path requires Vulkan or GL3 with filtered FP16 targets, otherwise it reports
  * and uses the analytic model. Global optical tables are generated asynchronously;
  * the analytic background remains visible while those tables are pending.
  * Lengths are scene units, with 1000 units per km by default. The distant unshaded
@@ -65,6 +71,11 @@ import java.util.Arrays;
  * }</pre>
  */
 public final class TestSkyModels extends SimpleApplication implements ActionListener {
+    private boolean liveIbl;
+    private EnvironmentLightControl lighting;
+    private Vector3f initialSh;
+    private TextureCubeMap initialMap;
+    private int motionFrame;
     private final boolean verify;
     private final SkySettings sky = new SkySettings();
     private final DirectionalLight sun = new DirectionalLight();
@@ -92,6 +103,7 @@ public final class TestSkyModels extends SimpleApplication implements ActionList
     public static void main(String[] arguments) {
         boolean verify = Arrays.asList(arguments).contains("--verify");
         TestSkyModels app = new TestSkyModels(verify);
+        app.liveIbl = Arrays.asList(arguments).contains("--live-ibl");
         for (int i = 0; i < arguments.length; i++) {
             if (arguments[i].equals("--results")) {
                 app.results = Path.of(arguments[++i]);
@@ -102,6 +114,9 @@ public final class TestSkyModels extends SimpleApplication implements ActionList
         AppSettings settings = new AppSettings(true);
         settings.setRenderer(app.path == RenderPath.TiledDeferredGPU
                 ? AppSettings.LWJGL_OPENGL43 : AppSettings.LWJGL_OPENGL33);
+        if (app.liveIbl) {
+            settings.setRenderer(AppSettings.VULKAN_10);
+        }
         settings.setAudioRenderer(null);
         settings.setGammaCorrection(false);
         settings.setVSync(false);
@@ -151,7 +166,12 @@ public final class TestSkyModels extends SimpleApplication implements ActionList
             sky.getAtmosphere().setSkyViewHeight(54);
             sky.getAtmosphere().setAerialPerspectiveSize(16);
         }
-        Spatial spatial = SkyFactory.createSky(assetManager, sky, false);
+        // 第一步：启用天空环境灯，自动跟随上面添加的平行光。
+        if (liveIbl) {
+            sky.setMode(SkySettings.Mode.Procedural);
+        }
+        Spatial spatial = SkyFactory.createSky(assetManager, sky, liveIbl);
+        lighting = spatial.getControl(EnvironmentLightControl.class);
         control = spatial.getControl(SkyControl.class);
         rootNode.attachChild(spatial);
         block("Near block", new Vector3f(-4, 99, -20), new Vector3f(1, 2, 1));
@@ -238,8 +258,50 @@ public final class TestSkyModels extends SimpleApplication implements ActionList
         }
     }
 
+    private void verifyMovingSun() {
+        var light = lighting.getLight();
+        if (initialSh == null) {
+            if (!light.isReady() || lighting.isCapturePending()) {
+                return;
+            }
+            initialSh = light.getShCoeffs()[0].clone();
+            initialMap = light.getPrefilteredEnvMap();
+        }
+        // 第二步：在渲染线程交替更新和暂停，验证分帧过滤不会因间歇运动而停滞。
+        if (++motionFrame <= 36) {
+            if (motionFrame % 2 == 0) {
+                float t = motionFrame / 36f;
+                sun.setDirection(new Vector3f(t, -0.9f + t * 0.8f, 1f - t).normalizeLocal());
+            }
+            return;
+        }
+        if (lighting.isCapturePending()) {
+            return;
+        }
+        float delta = initialSh.distance(light.getShCoeffs()[0]);
+        if (!light.isLiveSkyComplete() || !(delta > 1e-5f) || !Float.isFinite(delta)
+                || initialMap == light.getPrefilteredEnvMap()) {
+            throw new AssertionError("Incomplete moving sky " + sky.getMode());
+        }
+        System.out.println("LIVE_IBL_PASS " + sky.getMode() + " delta=" + delta);
+        // 第三步：切换到物理大气，重新等待首次完整捕获。
+        if (sky.getMode() == SkySettings.Mode.Procedural) {
+            sky.setMode(SkySettings.Mode.PhysicalAtmosphere);
+            sun.setDirection(new Vector3f(0, -1, 1).normalizeLocal());
+            lighting.requestRebake();
+            initialSh = null;
+            motionFrame = 0;
+        } else {
+            stop();
+        }
+    }
+
     @Override
     public void simpleRender(RenderManager manager) {
+        if (liveIbl && verify) {
+            verifyMovingSun();
+            return;
+        }
         if (!verify || ++frames < 4) {
             return;
         }
