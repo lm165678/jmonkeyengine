@@ -1,3 +1,39 @@
+## 2026-12-19 Linked sun sky lighting
+
+Engine dev_feature_opt_sdfgi 2ba988402ebb pairs with SDK master b3d5bde6cd47.
+No SDK build or changes, no driver edits. Linked procedural and physical suns
+use sky-only compute SH (1024 directions, 144-byte async snapshot) and two
+persistent GGX slots, with one mip per update and full filtering after motion.
+Small steps may coalesce for up to 8 ms. Reflections trail motion by several
+updates. The settled runtime result remains transient. On reload the dirty
+control recaptures. Explicit requestRebake() while stopped restores a savable
+capture. -Djme.sky.liveIbl=false restores the old scheduler. Manual suns,
+texture sources and unsupported compute paths keep the existing baker.
+Vulkan can now select physical LUTs via the GLSL profile and FP16 capabilities.
+Solar motion alone reuses aerial transmittance.
+
+Passed offline core sky, GI sky and environment lifecycle tests, plus
+jme3test.environment.TestSkyModels --live-ibl --verify (Vulkan) and --verify
+(GL 3.3). Local build/sunrotate diagnostics replayed TestSDFGI2.j3o with
+SDFGI off, directional shadows on, Vulkan TiledDeferredGPU at 1600x900.
+Tilted-axis 0.64 rad in 600 frames, alternating stationary/moving, excluding
+first two phases and first 30 frames per phase, three cycles. Measured wall
+throughput 324.3/321.3 fps procedural and 322.5/312.3 physical.
+Short 96-frame procedural rotation A/B gave 6.5 fps synchronous and 191.4
+live before sustained warmup. Before final tuning, warmed 96-frame turns cost
+17 fps on the procedural sky. After adjusting the coalescing threshold to
+half a face-center texel (capped at 0.008 rad), the 96-frame motion tests
+gave 328.2/323.2 procedural and 322.2/312.6 physical (32 alternating phases,
+discard first 12 phases and first 30 frames each, 10 cycles per sky).
+Only this last fast-turn test and Vulkan live smoke were rerun after tuning.
+Includes submission and GPU back-pressure. No separate GPU timings or window
+presentation. P0 Windows presentation and SDK wall FPS remain unverified.
+At 1100x464, comparing settled frame 256 with forced full bake frame 384 in
+the same run gave mean absolute RGB channel errors 0.032 and 1.11 out of 255
+for procedural and physical (max 1 and 4). Across runs the old physical path
+marked the light unready during motion and differed by 3.85 on average at
+frame 192. Do not assume identical post history or pixel-exact matching.
+
 ## 2026-12-19 Existing DDS normal conversion and VT
 
 Engine dev_feature_opt_sdfgi eb810da9cf22 pairs with SDK master a898c48731d0.
