@@ -1,0 +1,54 @@
+#import "Common/MatDefs/GpuScene/ReduceDepth.glsllib"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(r32f) uniform writeonly image2D m_Level1;
+#if HIZ_OUTPUTS >= 2
+layout(r32f) uniform writeonly image2D m_Level2;
+#endif
+#if HIZ_OUTPUTS >= 3
+layout(r32f) uniform writeonly image2D m_Level3;
+#endif
+#if HIZ_OUTPUTS >= 4
+layout(r32f) uniform writeonly image2D m_Level4;
+#endif
+shared float tile[64];
+
+// Each stage keeps its result in the top-left lane of its own disjoint square.
+// Out-of-bounds lanes replicate the edge and participate in every barrier.
+float fold(int i, int stepSize) {
+    return combineDepth(combineDepth(tile[i], tile[i + stepSize]),
+            combineDepth(tile[i + 8 * stepSize], tile[i + 9 * stepSize]));
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    int i = int(gl_LocalInvocationIndex);
+    float z = reduceDepth(p);
+    tile[i] = z;
+    if (all(lessThan(p, imageSize(m_Level1)))) {
+        imageStore(m_Level1, p, vec4(z));
+    }
+#if HIZ_OUTPUTS >= 2
+    barrier();
+    if (((p.x | p.y) & 1) == 0) {
+        tile[i] = fold(i, 1);
+        if (all(lessThan(p / 2, imageSize(m_Level2)))) {
+            imageStore(m_Level2, p / 2, vec4(tile[i]));
+        }
+    }
+#endif
+#if HIZ_OUTPUTS >= 3
+    barrier();
+    if (((p.x | p.y) & 3) == 0) {
+        tile[i] = fold(i, 2);
+        if (all(lessThan(p / 4, imageSize(m_Level3)))) {
+            imageStore(m_Level3, p / 4, vec4(tile[i]));
+        }
+    }
+#endif
+#if HIZ_OUTPUTS >= 4
+    barrier();
+    if (i == 0) {
+        imageStore(m_Level4, p / 8, vec4(fold(0, 4)));
+    }
+#endif
+}

@@ -1,0 +1,24 @@
+#ifdef HIZ_MIN
+    #define combineDepth min
+#else
+    #define combineDepth max
+#endif
+uniform sampler2D m_Previous;
+
+float sourceDepth(ivec2 pixel) {
+    vec4 value = texelFetch(m_Previous, pixel, 0);
+    #ifdef HIZ_HISTORY
+        // Linear view depth lives in history alpha. Zero denotes background.
+        return value.a > 0.0 ? value.a : 65504.0;
+    #else
+        return value.r;
+    #endif
+}
+
+float reduceDepth(ivec2 pixel) {
+    ivec2 last = textureSize(m_Previous, 0) - 1;
+    ivec2 p = min(2 * pixel, last);
+    ivec2 q = min(p + 1, last);
+    return combineDepth(combineDepth(sourceDepth(p), sourceDepth(ivec2(q.x, p.y))),
+            combineDepth(sourceDepth(ivec2(p.x, q.y)), sourceDepth(q)));
+}

@@ -69,6 +69,15 @@ final class DeferredLightingPass implements DeferredPass {
         DeferredProbeGi probeGi = frame.batch.probeGi;
         SdfGiLighting sdfGi = frame.batch.sdfGi;
         int screenMode = frame.batch.screenMode;
+        ScreenSpaceShadowFilter contacts = ScreenSpaceShadowFilter.active(vp);
+        if (contacts != null && !frame.batch.visualizeSdfGi && (sdfGi == null || sdfGi.getDebugMode() == 0)) {
+            for (Light light : lights) {
+                if (light.isContactShadows()) {
+                    screenMode |= 8;
+                    break;
+                }
+            }
+        }
         if (frame.batch.ssgi != null) {
             frame.batch.ssgi.prepare(camera);
         }
@@ -136,8 +145,19 @@ final class DeferredLightingPass implements DeferredPass {
             if (temporal) {
                 bindTexture(renderer, temporalUnit, frame.resources.velocity);
             }
+            if ((screenMode & 8) != 0) {
+                uniform(shader, "ContactProjection", VarType.Matrix4, camera.getViewProjectionMatrix());
+                uniform(shader, "ContactSettings", VarType.Vector4, new com.jme3.math.Vector4f(
+                        contacts.getLength(), contacts.getThickness(), contacts.getStrength(), contacts.getSteps()));
+                uniform(shader, "ContactDepth", VarType.Vector2, new com.jme3.math.Vector2f(
+                        camera.getProjectionMatrix().m22, camera.getProjectionMatrix().m23));
+            }
             int giUnit = temporalUnit + (temporal ? 1 : 0);
-            if (screenMode != 0) {
+            if ((screenMode & 4) != 0) {
+                frame.batch.ssgi.bindPyramid(shader, giUnit);
+                giUnit += 2;
+            }
+            if ((screenMode & 3) != 0) {
                 frame.batch.ssgi.bind(shader, giUnit++);
                 uniform(shader, "SsgiProjection", VarType.Matrix4, camera.getViewProjectionMatrix());
                 if ((screenMode & 2) != 0) {

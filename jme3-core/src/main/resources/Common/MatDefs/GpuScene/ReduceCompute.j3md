@@ -1,0 +1,20 @@
+MaterialDef HiZ Compute Reduction {
+    MaterialParameters {
+        Texture2D Previous
+        Boolean Minimum
+        Boolean History
+        Int Outputs
+        Image2D Level1
+        Image2D Level2
+        Image2D Level3
+        Image2D Level4
+    }
+    Technique {
+        ComputeShader GLSL430: Common/MatDefs/GpuScene/Reduce.comp
+        Defines {
+            HIZ_MIN : Minimum
+            HIZ_HISTORY : History
+            HIZ_OUTPUTS : Outputs
+        }
+    }
+}

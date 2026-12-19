@@ -62,7 +62,7 @@ final class DeferredResources {
     Texture2D lightTexture, tileTexture;
     BufferObject gpuIndices;
     final Mesh quad = new Quad(1, 1);
-    private final Shader[] lightingShaders = new Shader[512 * 4 * 4];
+    private final Map<Integer, Shader> lightingShaders = new java.util.HashMap<>();
     private final Shader[] sdfGiHalfShaders = new Shader[2];
     private final Shader[] probeGiShaders = new Shader[4];
     private Shader computeShader;
@@ -181,7 +181,7 @@ final class DeferredResources {
         int variant = screenMode * 2048 + features * 512 + (gpu ? 1 : 0) + (probeGi ? 2 : 0) + (halfGi ? 4 : 0) + (bakedShadows ? 8 : 0)
                 + (directLightmaps ? 16 : 0) + (specularOcclusion ? 32 : 0) + (environmentSpecular ? 64 : 0)
                 + (visualizeProbes ? 384 : sdfGi ? (halfSdfGi != null ? 256 : 128) : 0);
-        Shader shader = lightingShaders[variant];
+        Shader shader = lightingShaders.get(variant);
         if (shader == null) {
             String source = (String) assets.loadAsset(ROOT + "Lighting.frag");
             source = assembleLightingSource(source, customModels);
@@ -193,6 +193,8 @@ final class DeferredResources {
                 DeferredRenderContext.uniformDefines() + (gpu ? "#define GPU_TILES\n" : "")
                         + (probeGi ? "#define DEFERRED_GI_LIGHT\n#define GI_PROBES\n" : "")
                         + (halfGi ? "#define DEFERRED_GI_HALF\n" : "")
+                        + ((screenMode & 4) != 0 ? "#define SSGI_HIZ\n" : "")
+                        + ((screenMode & 8) != 0 ? "#define SCREEN_CONTACT_SHADOWS\n" : "")
                         + ((screenMode & 1) != 0 ? "#define SSGI_DIFFUSE\n" : "")
                         + ((screenMode & 2) != 0 ? "#define SSGI_SPECULAR\n" : "")
                         + (features == 0 ? "" : "#define SDFGI_FEATURES " + features + "\n")
@@ -206,7 +208,7 @@ final class DeferredResources {
                                 + "#define GI_SPECULAR_OCCLUSION_STRENGTH\n"
                                 + "#define GI_SPECULAR_OCCLUSION_LUMINANCE\n"
                                 + "#define GI_SPECULAR_OCCLUSION_ROUGHNESS\n" : ""), language);
-            lightingShaders[variant] = shader;
+            lightingShaders.put(variant, shader);
         }
         return shader;
     }
@@ -311,13 +313,12 @@ final class DeferredResources {
         java.util.Arrays.fill(targets, null);
     }
     private void deleteLightingShaders() {
-        for (int i = 0; i < lightingShaders.length; ++i) {
-            Shader shader = lightingShaders[i];
+        for (Shader shader : lightingShaders.values()) {
             if (shader != null && shader.getId() != -1) {
                 shader.dispose();
             }
-            lightingShaders[i] = null;
         }
+        lightingShaders.clear();
     }
     private void requireOpen() {
         if (closed) {

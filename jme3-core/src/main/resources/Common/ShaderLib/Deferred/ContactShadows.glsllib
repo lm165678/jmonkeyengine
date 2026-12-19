@@ -1,0 +1,46 @@
+#ifdef SCREEN_CONTACT_SHADOWS
+uniform mat4 m_ContactProjection;
+uniform vec4 m_ContactSettings;
+uniform vec2 m_ContactDepth;
+
+// Only the selected direct light loses energy. Missing depth and screen
+// edges preserve its original managed shadow. No history is required.
+float contactVisibility(vec3 position, vec3 normal, vec3 direction, float distanceToLight) {
+    float reach = min(m_ContactSettings.x, distanceToLight);
+    float thickness = m_ContactSettings.y;
+    float bias = min(thickness * 0.2, reach * 0.035);
+    if (dot(normal, direction) <= 0.0 || reach <= 0.0) {
+        return 1.0;
+    }
+    vec4 origin = m_ContactProjection * vec4(position + normal * bias, 1.0);
+    vec4 delta = m_ContactProjection * vec4(direction * reach, 0.0);
+    int count = int(m_ContactSettings.w);
+    for (int i = 1; i <= count; ++i) {
+        float t = float(i) / float(count);
+        vec4 ray = origin + delta * t;
+        if (ray.w <= 0.0 || abs(ray.z) >= ray.w) {
+            break;
+        }
+        vec2 uv = ray.xy / ray.w * 0.5 + 0.5;
+        if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) {
+            break;
+        }
+        ivec2 pixel = ivec2(uv * Resolution);
+        if (all(equal(pixel, getGBufferPixel()))) {
+            continue;
+        }
+        float depth = texelFetch(gbufferDepth, pixel, 0).r;
+        if (depth >= 1.0) {
+            continue;
+        }
+        float z = m_ContactDepth.y / (2.0 * depth - 1.0 + m_ContactDepth.x);
+        float gap = ray.w - z;
+        if (gap > bias && gap < thickness) {
+            vec2 edge = min(uv, 1.0 - uv);
+            float weight = smoothstep(0.0, 0.025, min(edge.x, edge.y));
+            return 1.0 - m_ContactSettings.z * weight * (1.0 - smoothstep(0.75, 1.01, t));
+        }
+    }
+    return 1.0;
+}
+#endif

@@ -52,7 +52,8 @@ DeferredLight getPbrLight(DeferredLightList list, int entry, vec3 worldPosition,
     vec3 vector = positional ? positionAndRadius.xyz - worldPosition : -positionAndRadius.xyz;
     float distance = max(length(vector), 0.00001);
     DeferredLight light;
-    light.color = colorAndType.rgb * managedShadow(texelFetch(Lights, ivec2(3, index), 0).x,
+    vec4 shadowInfo = texelFetch(Lights, ivec2(3, index), 0);
+    light.color = colorAndType.rgb * managedShadow(shadowInfo.x,
             worldPosition, normal, getReceivesShadow());
     light.direction = vector / distance;
 #ifdef SDFGI_DIRECTIONAL_SHADOWS
@@ -71,6 +72,12 @@ DeferredLight getPbrLight(DeferredLightList list, int entry, vec3 worldPosition,
         float cosine = dot(-light.direction, normalize(spot.xyz));
         light.attenuation *= clamp((cosine - outer) / max(inner - outer, 0.0001), 0.0, 1.0);
     }
+    #ifdef SCREEN_CONTACT_SHADOWS
+        if (shadowInfo.y > 0.5 && getReceivesShadow() && light.attenuation > 0.0) {
+            light.color *= contactVisibility(worldPosition, normal, light.direction,
+                    positional ? distance : m_ContactSettings.x);
+        }
+    #endif
     return light;
 }
 #ifdef DEFERRED_BAKED_DIRECT

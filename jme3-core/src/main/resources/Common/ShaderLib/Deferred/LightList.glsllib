@@ -1,6 +1,7 @@
 // Light storage is independent of any surface model/GBuffer attribute layout.
 #import "Common/ShaderLib/Lighting.glsllib"
 #import "Common/ShaderLib/ManagedShadows.glsllib"
+#import "Common/ShaderLib/Deferred/ContactShadows.glsllib"
 uniform sampler2D Lights;
 uniform sampler2D Tiles;
 uniform vec3 AmbientColor;
@@ -71,7 +72,8 @@ DeferredLight getLight(DeferredLightList list, int entry, vec3 worldPosition, ve
                     lightVector);
 
     DeferredLight light;
-    light.color = colorAndType.rgb * managedShadow(texelFetch(Lights, ivec2(3, index), 0).x,
+    vec4 shadowInfo = texelFetch(Lights, ivec2(3, index), 0);
+    light.color = colorAndType.rgb * managedShadow(shadowInfo.x,
             worldPosition, normal, getReceivesShadow());
     light.direction = directionAndAttenuation.xyz;
 #ifdef SDFGI_DIRECTIONAL_SHADOWS
@@ -83,6 +85,12 @@ DeferredLight getLight(DeferredLightList list, int entry, vec3 worldPosition, ve
     if (colorAndType.w > 1.5) {
         light.attenuation *= computeSpotFalloff(spotDirection, lightVector);
     }
+    #ifdef SCREEN_CONTACT_SHADOWS
+        if (shadowInfo.y > 0.5 && getReceivesShadow() && light.attenuation > 0.0) {
+            float reach = colorAndType.w < 0.5 ? m_ContactSettings.x : length(lightVector);
+            light.color *= contactVisibility(worldPosition, normal, light.direction, reach);
+        }
+    #endif
     return light;
 }
 // Custom models may omit a normal; this disables only the normal bias.

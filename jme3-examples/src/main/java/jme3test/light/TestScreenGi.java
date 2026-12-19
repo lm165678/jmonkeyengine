@@ -19,6 +19,8 @@ import java.nio.ByteBuffer;
 /**
  * Run jme3test.light.TestScreenGi on GL 4.3 with eight MRTs. The camera
  * stays fixed and SSGIFilter cycles automatically, no input required.
+ * This test opts into SSR Hi-Z. Set -Djme.hiz.fragment=true for fragment reduction
+ * or -Dssgi.linear=true for the original full-resolution march.
  * Verify with gradlew :jme3-examples:screenGiSmoke
  * or java -cp &lt;examples-runtime-classpath&gt; jme3test.light.TestScreenGi.
  */
@@ -72,6 +74,8 @@ public final class TestScreenGi extends SimpleApplication {
         viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
         var fpp = new FilterPostProcessor(assetManager);
         fpp.setFrameBufferFormat(Image.Format.RGBA16F);
+        // 第三步：测试中从历史深度计算 Hi-Z，关闭后保留普通追踪。
+        gi.setHiZEnabled(!Boolean.getBoolean("ssgi.linear"));
         gi.setEnabled(false);
         fpp.addFilter(gi);
         viewPort.addProcessor(fpp);
@@ -82,7 +86,7 @@ public final class TestScreenGi extends SimpleApplication {
         if (++frame % 8 != 0) {
             return;
         }
-        // 第三步：对比关闭、仅漫反射、仅反射、同时开启、恢复关闭。
+        // 第四步：对比关闭、仅漫反射、仅反射、同时开启、恢复关闭。
         int stage = frame / 8 - 1;
         pixels.clear();
         renderer.readFrameBufferWithFormat(target, pixels, Image.Format.RGBA8);

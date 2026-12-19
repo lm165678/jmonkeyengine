@@ -118,6 +118,7 @@ public abstract class Light implements Savable, Cloneable {
     protected boolean enabled = true;
 
     private boolean castShadow = true;
+    private boolean contactShadows;
     private com.jme3.shadow.LightShadowSettings shadowSettings = new com.jme3.shadow.LightShadowSettings();
 
     /** 
@@ -325,6 +326,28 @@ public abstract class Light implements Savable, Cloneable {
         this.castShadow = castShadow;
     }
 
+    /** Returns this light's screen-space contact shadow preference, off by default. */
+    public boolean isContactShadows() {
+        return contactShadows;
+    }
+
+    /**
+     * Opts a directional, point or spot light into ScreenSpaceShadowFilter.
+     * Independent of shadow map allocation. Set on the render thread.
+     * <pre>{@code
+     * // 第一步：将 ScreenSpaceShadowFilter 加到视口的 FPP。
+     * fpp.addFilter(new com.jme3.renderer.deferred.ScreenSpaceShadowFilter());
+     * // 第二步：对接收阴影的表面启用这盏灯的接触阴影。
+     * floor.setShadowMode(com.jme3.renderer.queue.RenderQueue.ShadowMode.Receive);
+     * sun.setContactShadows(true);
+     * // 第三步：调用 sun.setContactShadows(false) 只关闭这盏灯的接触阴影。
+     * }</pre>
+     * @param enabled whether to trace short screen-space shadows
+     */
+    public void setContactShadows(boolean enabled) {
+        contactShadows = enabled;
+    }
+
     public boolean isFrustumCheckNeeded() {
       return frustumCheckNeeded;
     }
@@ -402,6 +425,7 @@ public abstract class Light implements Savable, Cloneable {
         oc.write(volumetricScatteringIntensity, "volumetricScatteringIntensity", 1f);
         oc.write(castVolumetricShadow, "castVolumetricShadow", false);
         oc.write(enabled, "enabled", true);
+        oc.write(contactShadows, "contactShadows", false);
         oc.write(castShadow, "castShadow", true);
         oc.write(shadowSettings, "shadowSettings", null);
         oc.write(name, "name", null);
@@ -419,6 +443,7 @@ public abstract class Light implements Savable, Cloneable {
         volumetricScatteringIntensity = Float.isFinite(scattering) && scattering >= 0f ? scattering : 1f;
         castVolumetricShadow = ic.readBoolean("castVolumetricShadow", false);
         enabled = ic.readBoolean("enabled", true);
+        contactShadows = ic.readBoolean("contactShadows", false);
         castShadow = ic.readBoolean("castShadow", true);
         shadowSettings = (com.jme3.shadow.LightShadowSettings) ic.readSavable("shadowSettings",
                 new com.jme3.shadow.LightShadowSettings());

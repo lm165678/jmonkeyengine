@@ -1,10 +1,16 @@
 MaterialDef HiZ Maximum Reduction {
     MaterialParameters {
         Texture2D Previous
+        Boolean Minimum
+        Boolean History
     }
     Technique {
         VertexShader GLSL150: Common/MatDefs/GpuScene/Reduce.vert
         FragmentShader GLSL150: Common/MatDefs/GpuScene/Reduce.frag
+        Defines {
+            HIZ_MIN : Minimum
+            HIZ_HISTORY : History
+        }
         RenderState {
             DepthTest Off
             DepthWrite Off

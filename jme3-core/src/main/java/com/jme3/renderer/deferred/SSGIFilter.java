@@ -8,6 +8,7 @@ import com.jme3.post.*;
 import com.jme3.renderer.*;
 import com.jme3.renderer.framegraph.*;
 import com.jme3.texture.Image;
+import com.jme3.renderer.gpuscene.HiZPyramid;
 import java.io.IOException;
 
 /**
@@ -24,12 +25,18 @@ import java.io.IOException;
  * // 第二步：仅启用反射。重新打开 Diffuse GI 即可同时使用两项。
  * SSGIFilter gi = new SSGIFilter();
  * gi.setDiffuseGI(false);
+ * // 可选：用上一帧的线性深度跳过空区，无需深度预绘制。传 false 恢复普通步进。
+ * gi.setHiZEnabled(true);
  * fpp.addFilter(gi);
  * viewPort.addProcessor(fpp);
  * // 第三步：在渲染线程调用 gi.setEnabled(false) 恢复原光照。
  * }</pre>
  */
 public final class SSGIFilter extends FrameGraphFilter {
+    private boolean hiZ;
+    private transient HiZPyramid pyramid;
+    private transient AssetManager assets;
+    private transient boolean requested;
     private boolean diffuse = true;
     private boolean specular = true;
     private float radius = 2f;
@@ -51,6 +58,18 @@ public final class SSGIFilter extends FrameGraphFilter {
         super("SSGI");
     }
 
+    /** Optional SSR history traversal. Off by default, requires two spare samplers. */
+    public void setHiZEnabled(boolean enabled) {
+        hiZ = enabled;
+        if (!enabled) {
+            releasePyramid();
+        }
+    }
+
+    public boolean isHiZEnabled() {
+        return hiZ;
+    }
+
     public boolean isDiffuseGI() {
         return diffuse;
     }
@@ -66,6 +85,9 @@ public final class SSGIFilter extends FrameGraphFilter {
 
     public void setSpecularGI(boolean value) {
         specular = value;
+        if (!value) {
+            releasePyramid();
+        }
         setEnabled(enabled);
     }
 
@@ -134,6 +156,7 @@ public final class SSGIFilter extends FrameGraphFilter {
     @Override
     protected void initFilter(AssetManager assets, RenderManager manager, ViewPort vp, int w, int h) {
         release();
+        this.assets = assets;
         this.manager = manager;
         view = vp;
         renderer = manager.getRenderer();
@@ -160,11 +183,19 @@ public final class SSGIFilter extends FrameGraphFilter {
     }
 
     int mode(int attachments, int availableUnits) {
+        boolean reflections = specular && availableUnits >= 2
+                && renderer.getLimits().get(Limits.FrameBufferMrtAttachments) > attachments;
+        boolean accelerate = reflections && hiZ && availableUnits >= 4 && Math.max(width, height) > 8;
+        requested |= accelerate;
         if (previous == null || availableUnits < 1) {
             return 0;
         }
-        return (diffuse ? 1 : 0) | (specular
-                && availableUnits >= 2 && renderer.getLimits().get(Limits.FrameBufferMrtAttachments) > attachments ? 2 : 0);
+        return (diffuse ? 1 : 0) | (reflections ? 2 : 0) | (accelerate && pyramid != null ? 4 : 0);
+    }
+
+    void bindPyramid(com.jme3.shader.Shader shader, int unit) {
+        DeferredProbeGiPass.texture(renderer, shader, "SsgiMin4", unit, pyramid.level(2));
+        DeferredProbeGiPass.texture(renderer, shader, "SsgiMin16", unit + 1, pyramid.level(4));
     }
 
     void prepare(Camera camera) {
@@ -192,13 +223,37 @@ public final class SSGIFilter extends FrameGraphFilter {
         var target = context.getGraph().importResource(context.name("History"), RenderTarget.class, () -> history);
         context.draw("Capture", copy, input, target).sideEffect();
         context.getGraph().addPass(context.name("Publish"), pass -> {
+            if (requested && current != null) {
+                if (pyramid == null) {
+                    pyramid = new HiZPyramid(assets, history.getColorTexture(0));
+                }
+                var saved = renderer.getCurrentFrameBuffer();
+                try {
+                    pyramid.reduce(manager);
+                } finally {
+                    renderer.setFrameBuffer(saved);
+                    manager.setCamera(view.getCamera(), false, width, height);
+                }
+            } else {
+                releasePyramid();
+            }
+            requested = false;
             previous = current;
             current = null;
         }).read(target).sideEffect();
         return input;
     }
 
+    private void releasePyramid() {
+        requested = false;
+        if (pyramid != null) {
+            pyramid.close();
+            pyramid = null;
+        }
+    }
+
     private void release() {
+        releasePyramid();
         if (history != null) {
             definition.destroy(history);
             history = null;
@@ -218,6 +273,7 @@ public final class SSGIFilter extends FrameGraphFilter {
     public void write(JmeExporter exporter) throws IOException {
         super.write(exporter);
         var out = exporter.getCapsule(this);
+        out.write(hiZ, "hiZ", false);
         out.write(diffuse, "diffuseGI", true);
         out.write(specular, "specularGI", true);
         out.write(radius, "radius", 2f);
@@ -230,6 +286,7 @@ public final class SSGIFilter extends FrameGraphFilter {
     public void read(JmeImporter importer) throws IOException {
         super.read(importer);
         var in = importer.getCapsule(this);
+        hiZ = in.readBoolean("hiZ", false);
         diffuse = in.readBoolean("diffuseGI", true);
         specular = in.readBoolean("specularGI", true);
         setRadius(in.readFloat("radius", 2f));
