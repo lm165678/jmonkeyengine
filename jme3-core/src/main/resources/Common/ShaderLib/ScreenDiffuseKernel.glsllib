@@ -1,0 +1,20 @@
+// Stagger broad kernels so that rejected taps do not replicate silhouettes.
+int screenDiffuseStride(ivec2 cell, int base) {
+    if (base <= 1) {
+        return 2;
+    }
+    float phase = fract(0.75487766 * float(cell.x) + 0.56984029 * float(cell.y));
+    return base + int(phase * float(2 * base));
+}
+
+float screenDiffuseWeight(vec2 offset) {
+    return max(0.0, 1.0 - 0.25 * dot(offset, offset));
+}
+
+float screenEmitterWeight(vec3 normal, vec3 ray) {
+    return smoothstep(0.0, 0.15, -dot(normal, ray));
+}
+
+float screenDiffuseGain(float intensity, float total) {
+    return min(intensity * (2.0 / 16.0), 0.9 / max(total, 0.001));
+}

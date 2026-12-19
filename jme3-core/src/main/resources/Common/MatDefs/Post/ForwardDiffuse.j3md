@@ -5,6 +5,7 @@ MaterialDef ForwardDiffuse {
         Matrix4 Reproject
         Vector4 Lens
         Vector2 Bounce
+        Int FilterStride
         Boolean Blur
     }
     Technique {

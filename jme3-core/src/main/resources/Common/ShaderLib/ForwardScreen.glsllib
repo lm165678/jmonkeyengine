@@ -58,20 +58,24 @@ vec3 forwardBounce(vec3 p, vec3 n) {
     }
     vec2 extent = vec2(textureSize(m_ForwardDiffuse, 0));
     vec2 pixel = uv * extent - 0.5;
-    vec2 f = fract(pixel);
+    vec2 nearest = floor(pixel + 0.5);
     vec3 sum = vec3(0.0);
     float total = 0.0;
     // Reject disocclusions. Allow a larger depth gradient on grazing surfaces.
     float slope = abs(dot(n, normalize(p - g_CameraPosition)));
     float tolerance = center.w * (0.003 + 2.0 / (extent.y * max(0.15, slope)));
-    for (int i = 0; i < 4; ++i) {
-        vec2 offset = vec2(i & 1, i >> 1);
-        ivec2 cell = ivec2(clamp(floor(pixel) + offset, vec2(0.0), extent - 1.0));
-        vec4 tap = texelFetch(m_ForwardDiffuse, cell, 0);
-        vec2 weights = mix(1.0 - f, f, offset);
-        float weight = weights.x * weights.y * (1.0 - smoothstep(0.0, tolerance, abs(tap.a - center.w)));
-        sum += tap.rgb * weight;
-        total += weight;
+    // Cover adjacent stride phases even at exact texel centers.
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            vec2 cell = nearest + vec2(x, y);
+            ivec2 tapPixel = ivec2(clamp(cell, vec2(0.0), extent - 1.0));
+            vec4 tap = texelFetch(m_ForwardDiffuse, tapPixel, 0);
+            vec2 delta = abs(cell - pixel);
+            vec2 weights = max(vec2(0.0), 1.5 - delta);
+            float weight = weights.x * weights.y * (1.0 - smoothstep(0.0, tolerance, abs(tap.a - center.w)));
+            sum += tap.rgb * weight;
+            total += weight;
+        }
     }
     return sum / max(0.1, total);
 }

@@ -69,12 +69,12 @@ void evaluateScreen() {
         if (source == SHADING_MODEL_PBR || source == SHADING_MODEL_LIGHTING) {
             vec4 record = texelFetch(gbuffer1, pixel, 0);
             vec3 n = source == SHADING_MODEL_PBR ? decodePbrNormal(record) : decodeLightingNormal(record);
-            weight *= smoothstep(0.0, 0.15, -dot(n, ray));
+            weight *= screenEmitterWeight(n, ray);
         }
         sum.rgb += min(light, vec3(8.0)) * weight;
     }
     // One shared gain keeps history feedback bounded as the intensity rises.
-    incident = sum * min(m_SsgiSettings.y * (2.0 / float(taps)), 0.9 / max(sum.a, 0.001));
+    incident = sum * screenDiffuseGain(m_SsgiSettings.y, sum.a);
     #ifdef SSGI_TEMPORAL
         vec4 prior;
         float stability = screenHistory(p, prior);

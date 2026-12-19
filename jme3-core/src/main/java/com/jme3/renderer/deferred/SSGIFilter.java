@@ -14,6 +14,9 @@ import java.io.IOException;
 /**
  * Screen-space bounce and reflections for Lighting and PBR. Forward draws
  * reproject a depth-guided diffuse buffer from the last scene capture.
+ * Forward estimates geometric normals from depth and accumulates raw samples
+ * before spatial filtering. With temporal reuse and denoising enabled, two
+ * raw buffers and one filtered buffer persist at the chosen resolution.
  * Forward SSR samples scene history directly. Deferred opaque
  * draws trace against the current GBuffer. History misses retain base lighting.
  * Deferred gather, denoising and trace use compute where available, independently
@@ -64,10 +67,10 @@ public final class SSGIFilter extends FrameGraphFilter {
      */
     public void setHalfResolution(boolean half) {
         if (halfResolution != half) {
+            releaseForward();
             halfResolution = half;
             diffuseHistory.release();
             reflectionHistory.release();
-            forwardDiffuse.release();
         }
     }
 
@@ -164,9 +167,11 @@ public final class SSGIFilter extends FrameGraphFilter {
     private transient RenderTarget history;
     private transient Matrix4f previous;
     private final transient History forwardDiffuse = new History();
+    private transient RenderTarget forwardFiltered;
+
     private transient boolean forwardRequested;
     private transient Material gather;
-    private transient Material blur;
+    private transient Material[] blur;
     private transient Matrix4f current;
 
     public SSGIFilter() {
@@ -229,7 +234,7 @@ public final class SSGIFilter extends FrameGraphFilter {
     public void setDiffuseGI(boolean value) {
         diffuse = value;
         if (!value) {
-            forwardDiffuse.release();
+            releaseForward();
             diffuseHistory.release();
         }
         setEnabled(enabled);
@@ -352,13 +357,13 @@ public final class SSGIFilter extends FrameGraphFilter {
 
     int forwardMode() {
         forwardRequested |= diffuse;
-        return previous == null ? 0 : (diffuse && forwardDiffuse.valid() ? 1 : 0) | (specular ? 2 : 0);
+        return previous == null ? 0 : (diffuse && (forwardFiltered != null || forwardDiffuse.valid()) ? 1 : 0) | (specular ? 2 : 0);
     }
 
     void bindForwardDiffuse(com.jme3.shader.Shader shader, int unit) {
         DeferredRenderContext.uniform(shader, "SsgiPrevious", com.jme3.shader.VarType.Matrix4, previous);
         DeferredProbeGiPass.texture(renderer, shader, "ForwardDiffuse", unit,
-                forwardDiffuse.previous.getColorTexture(0));
+                (forwardFiltered == null ? forwardDiffuse.previous : forwardFiltered).getColorTexture(0));
     }
 
     // Forward has no GBuffer. Gather once from the finished scene, then
@@ -367,16 +372,17 @@ public final class SSGIFilter extends FrameGraphFilter {
         if (gather == null) {
             String path = "Common/MatDefs/Post/ForwardDiffuse.j3md";
             gather = new Material(assets, path);
-            blur = new Material(assets, path);
-            blur.setBoolean("Blur", true);
+            blur = new Material[3];
         }
         Camera camera = view.getCamera();
         Matrix4f projection = camera.getProjectionMatrix();
         gather.setVector4("Lens", new Vector4f(projection.m00, projection.m11, projection.m02, projection.m12));
         gather.setVector2("Bounce", new Vector2f(radius, intensity));
         FrameGraph graph = context.getGraph();
-        var result = forwardDiffuse.target(graph, context.name("ForwardResult"), this, true);
-        var output = denoisePasses == 0 ? result : graph.createResource(context.name("ForwardRaw"), screenDefinition());
+        // Accumulate raw samples only. Re-filtering last frame's denoised
+        // result spreads light across corners on every frame.
+        var output = forwardDiffuse.target(graph, context.name("ForwardRaw"), this,
+                temporalDiffuse || denoisePasses == 0);
         if (temporalDiffuse && previous != null && forwardDiffuse.valid()) {
             var prior = graph.importResource(context.name("ForwardPrior"), RenderTarget.class,
                     () -> forwardDiffuse.previous);
@@ -386,11 +392,26 @@ public final class SSGIFilter extends FrameGraphFilter {
             gather.clearParam("Prior");
             context.draw("ForwardGather", gather, scene, output);
         }
+        if (denoisePasses == 0) {
+            releaseFiltered();
+            return output;
+        }
+        if (forwardFiltered == null) {
+            forwardFiltered = screenDefinition().create(renderer, width, height);
+        }
+        var result = graph.importResource(context.name("ForwardResult"), RenderTarget.class, () -> forwardFiltered);
         for (int i = 0; i < denoisePasses; ++i) {
             var source = output;
             output = i + 1 == denoisePasses ? result
                     : graph.createResource(context.name("ForwardTemp" + i), screenDefinition());
-            context.draw("ForwardDenoise" + i, blur, source, output);
+            // Graph draws execute later. Keep each stride on a separate material.
+            int level = Math.min(i, blur.length - 1);
+            if (blur[level] == null) {
+                blur[level] = new Material(assets, "Common/MatDefs/Post/ForwardDiffuse.j3md");
+                blur[level].setBoolean("Blur", true);
+                blur[level].setInt("FilterStride", 1 << level);
+            }
+            context.draw("ForwardDenoise" + i, blur[level], source, output);
         }
         return result;
     }
@@ -462,6 +483,8 @@ public final class SSGIFilter extends FrameGraphFilter {
             reflectionHistory.publish();
             if (resolve) {
                 forwardDiffuse.complete();
+            } else {
+                releaseFiltered();
             }
             forwardDiffuse.publish();
             previous = current;
@@ -478,9 +501,21 @@ public final class SSGIFilter extends FrameGraphFilter {
         }
     }
 
+    private void releaseForward() {
+        forwardDiffuse.release();
+        releaseFiltered();
+    }
+
+    private void releaseFiltered() {
+        if (forwardFiltered != null) {
+            screenDefinition().destroy(forwardFiltered);
+            forwardFiltered = null;
+        }
+    }
+
     private void release() {
         forwardRequested = false;
-        forwardDiffuse.release();
+        releaseForward();
         gather = null;
         blur = null;
         diffuseHistory.release();
