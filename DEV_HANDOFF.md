@@ -1,3 +1,26 @@
+## 2026-12-19 Forward diffuse and deferred edge bands
+
+Engine dev_feature_opt_sdfgi d49bb268b790 with SDK master f59764c39445.
+Refresh both classes and shader resources including Post/ForwardDiffuse.
+
+- Forward visible draws request a raster diffuse gather from scene history
+  with depth-derived normals, optional temporal reuse and 0..8 guided passes.
+  Material draws reproject the last completed result. Watch moving occluders
+  and thin surfaces. Forward SSR remains in-material. FilterGraphContext
+  declares fullscreen texture reads and framebuffer writes explicitly for
+  mixed paths recycling compute targets. No driver edits.
+- Half resolution defaults on for diffuse and deferred SSR. Switch via
+  setHalfResolution on the render thread. Deferred denoising staggers
+  bounded strides instead of repeating silhouettes at 3, 6 and 12 texels.
+- Targeted Java 11 build and TestScreenGi passed Forward, mixed and tiled
+  on Vulkan and OpenGL including toggles, full size and restoration. Vulkan
+  TestSDFGI.j3o saved chain at (-0.1691,3.6639,-7.3226), radius 5, gain 3,
+  three passes, 1650x698. Mean green by column across y=240..445 showed
+  a 203.1 to 207.4 reversal near x=946..952, now monotone across x=937..973.
+  Compare build/boxcheck/{savedBase,stagger}/v1.png and Forward raw
+  {before,forwardFinal}/v1.png. Also replayed full-size fragment with
+  eight passes. No live SDK or GPU timing. High gain can still show noise.
+
 ## 2026-12-19 SDFGI diffuse sky hue
 
 Engine dev_feature_opt_sdfgi 397703badfd6 with SDK master b338448bcfdc.
