@@ -1,3 +1,20 @@
+## 2026-12-19 SDFGI diffuse sky hue
+
+Engine dev_feature_opt_sdfgi 397703badfd6 with SDK master b338448bcfdc.
+Refresh Common/ShaderLib/GI/SdfGi.glsllib. No SDK build or scene writes.
+
+- Retain bent sky directions and luminance normalization. Remove the
+  extra first-order SH gain for concentrated openings. This keeps the
+  sky cosine-filtered in both Forward and deferred shading.
+- Isolated Vulkan TestSDFGI2.j3o replay with saved filters, 1100x464,
+  110 frames per view. Floor camera (-8.1339,2.0408,-0.7045) looking
+  (0.8520,-0.5227,0.0281). TiledDeferredGPU 80x80 sRGB mean B/G at
+  top-left (470,40) dropped from 1.563 to 1.238, (450,285) from 1.438
+  to 1.233. Gallery (190,110) 1.314 to 1.211, arch (660,180) 1.156
+  unchanged. Forward also captured all three views after the fix.
+  Local captures under build/skycheck. Exposure differs from editor
+  screenshots. No exact match to the baked volume is assumed.
+
 ## 2026-12-19 Deferred screen GI compute and history
 
 Engine dev_feature_opt_sdfgi 310c6b9747e9 with SDK master b338448bcfdc.
