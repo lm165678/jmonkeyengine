@@ -1,3 +1,39 @@
+## 2026-12-20 Horizon AO sampling and fog order
+
+Engine dev_feature_opt_sdfgi c7559715166b pairs with SDK master b3d5bde6cd47.
+Update jme3-core and jme3-effects together, including the Cinematic materials.
+SDK 3DViewer uses HorizonAOFilter. The older SSAOFilter is unchanged. No SDK
+build or launch, VulkanDrv change, GI change or project asset edit.
+
+At even widths the half-size UV lay on a depth texel boundary. Independent
+rounding could collapse a normal derivative. Use one deterministic pixel per
+axis and whole-texel neighbors, including one-sided border differences. Same
+8x4 half-size search and two bilateral passes. When fog has a ready scene
+target, FPP moves the first eligible surface blend before fog and transparency.
+It reuses the fog target with destination multiplication, no color copy or
+additional draw. Show-only and no-fog paths retain post-chain ordering.
+
+Passed 56 offline engine tests (FPP, FrameGraph, fog capabilities and upscaling).
+Ran TestCinematicPostProcessing with -Dcinematic.verify=true on OpenGL Forward
+(1x and 4x MSAA) and Vulkan Forward and TiledDeferredGPU. Checked alpha, fog
+ordering, diagnostic bypass, restoration and a sloped horizontal depth step.
+Vulkan Forward with the old HorizonAO.frag failed the wide-column check
+(0.556 to 1.000). Patched range 0.556 to 0.583.
+
+Local build/aocheck replay used TestSDFGI2.j3o, Vulkan TiledDeferredGPU
+1664x696, 45 degrees, near .01, far 500, (-5.4531,2.7938,-1.4926) toward
+(.7505,-.0420,.6595), AO radius 1, intensity 1.5 and bias .1. Reproduced
+the right-side stripes with c362532b30e9 and verified clean arches after.
+At fog density 2 the largest 8-bit sRGB channel difference against intensity
+zero dropped from 37 to 1. Neutral reference captures matched across builds.
+Also smoke-tested Vulkan Forward 1665x697 and deferred with TAA and SSGI.
+
+Offscreen whole-frame wall intervals in ms (160 warmup, 1640 measured,
+baseline / patched / patched / baseline) were 2.147 / 1.734 / 1.474 / 1.493
+at fog density .2 and 1.527 / 1.076 / 1.064 / 1.025 without fog. These runs
+include CPU submission and GPU back-pressure. The spread precludes a speedup
+claim. P0 separate GPU timing and Windows presentation measurements remain open.
+
 ## 2026-12-20 SDFGI moving light stability
 
 Engine dev_feature_opt_sdfgi c180f8e93a9b pairs with SDK master b3d5bde6cd47.
