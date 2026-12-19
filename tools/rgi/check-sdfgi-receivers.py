@@ -1,6 +1,7 @@
 """Check fixed-camera SDFGI PNGs from three independent scenes. See docs/SDFGI.md."""
 
 import argparse
+from math import ceil
 from pathlib import Path
 
 from PIL import Image, ImageStat
@@ -41,6 +42,21 @@ def check(args):
         yield f"Floor dip ({dip:.2f} levels)", dip <= 0.1 * rows[0]
         yield f"Floor transition ({step:.2f} levels over 5 rows)", step <= 10
 
+        # Project the wall/floor line in this view. Compare four pixels
+        # on each side, then look for a second trough further up the wall.
+        # A correction confined to a single voxel can move the seam there.
+        ratios = []
+        troughs = []
+        for y in range(308, 351):
+            x = ceil(608.62 + 0.54404 * y)
+            profile = [channel.getpixel((i, y)) for i in range(x - 4, x + 15)]
+            floor = sum(profile[:4]) / 4
+            strips = [sum(profile[i:i + 4]) / 4 for i in range(4, 16)]
+            ratios.append(strips[0] / max(floor, 1))
+            troughs.append(strips[0] - min(strips))
+        yield f"Wall to floor ratio ({min(ratios):.2f})", min(ratios) >= 0.6
+        yield f"Offset wall dip ({max(troughs):.2f} levels)", max(troughs) <= 6
+
         # Follow the sloping front edge. Average clear of the silhouette
         # and compare to a local ramp so a smooth gradient is allowed.
         foot = []
@@ -53,13 +69,18 @@ def check(args):
 
     # Compare the two sides independently. Also guard the dim floor beside
     # the basin, where a lost aperture is invisible in the whole-frame mean.
-    for name, pair, size, regions in [
+    comparisons = [
         ("Courtyard", args.sky, (1056, 454),
          [(122, 98, 187, 138), (861, 132, 926, 172), (275, 298, 296, 322)]),
         ("Arcade", args.arcade, (1060, 442),
-         [(365, 238, 475, 276), (640, 120, 658, 180), (612, 349, 647, 371)]),
+         [(365, 238, 475, 276), (640, 120, 658, 180), (612, 349, 647, 371),
+          (347, 390, 365, 410)]),
         ("Pillar", args.flight, (1616, 696), [(803, 397, 827, 418), (803, 433, 827, 454)]),
-    ]:
+    ]
+    if args.hall:
+        comparisons.append(("Hall", args.hall, (1060, 442),
+                            [(451, 427, 462, 436), (467, 5, 478, 14)]))
+    for name, pair, size, regions in comparisons:
         before, after = [means(path, size, *regions) for path in pair]
         for box, reference, sample in zip(regions, before, after):
             yield f"{name} {box}", all(abs(a - b) <= 2 + 0.05 * a
@@ -73,6 +94,8 @@ def main():
     for option in ("--sky", "--arcade", "--flight"):
         parser.add_argument(option, type=Path, required=True, nargs=2,
                             metavar=("REFERENCE", "CANDIDATE"))
+    parser.add_argument("--hall", type=Path, nargs=2, metavar=("REFERENCE", "CANDIDATE"),
+                        help="also check the upper gallery with scene post-processing")
     results = list(check(parser.parse_args()))
     for label, passed in results:
         print("PASS" if passed else "FAIL", label)

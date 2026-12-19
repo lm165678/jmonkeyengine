@@ -326,14 +326,29 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     // Inverse effective sample count. Widen only near a single dominant
     // path or when usable front-facing support has almost disappeared.
     float dominance = squaredWeights / max(weightSum * weightSum, 1e-10);
-    float confidence = weightSum / max(front.a, 0.025);
+    float support = max(front.a, 0.025);
+    float confidence = weightSum / support;
     float sparse = max(smoothstep(0.45, 0.95, dominance),
             1.0 - smoothstep(0.0, 0.2, confidence));
     // Estimate support on the receiver side before multiplying by path
     // visibility. Normalizing tiny surviving weights can create stripes.
-    float deficit = smoothstep(0.0, 0.5, darkWeight / max(front.a, 0.025));
+    float deficit = smoothstep(0.0, 0.5, darkWeight / support);
     float recovery = unoccluded ? 1.0 : 0.55 * sparse * deficit;
-    if (recovery > 0.0) {
+    float contactRecovery = 0.0;
+#ifdef SDFGI_VOXEL_VISIBILITY
+    // A visible empty probe can dominate at a grid plane. Compare the
+    // light that made it through with the return under uniform visibility.
+    // If the bright neighbours are selectively blocked, do not widen.
+    float expected = confidence * dot(front.rgb, vec3(1.0));
+    float agreement = dot(sum.rgb, vec3(1.0)) / max(expected, 1e-8);
+    // Keep the inner estimate where a nonempty corner still carries
+    // its share. One equally weighted corner has 1/8 of the support.
+    float litSupport = (weightSum - emptyWeight) / support;
+    float sparseLight = 1.0 - smoothstep(0.0625, 0.1875, litSupport);
+    contactRecovery = smoothstep(0.0, 0.125, emptyWeight / support) * sparseLight
+            * deficit * smoothstep(0.5, 1.0, agreement);
+#endif
+    if (max(recovery, contactRecovery) > 0.0) {
         // Only the four neighbours across each near face are needed.
         // Secondary axes retain linear support. Diagonal outer probes
         // would cross two cell boundaries and can leak between floors.
@@ -374,8 +389,6 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         bounce.rgb = mix(amplitude * amplitude, linearSum / max(bounce.a, 0.025),
                 unoccluded ? 0.5 : 0.2);
     }
-    // Bound normalization when the only facing probe is nearly coplanar.
-    float support = max(front.a, 0.025);
     // Resident corners behind the surface cannot cover a fresh slot.
     // Let the next cascade take over as the last facing corner vanishes.
     if (level + 1 < m_SdfGiCount) {
@@ -416,7 +429,14 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         // even when the inner paths are clear. Fade only that loss.
         bounce.rgb = mix(bounce.rgb, max(bounce.rgb, filtered.rgb), smoothstep(0.0, 1.0, confidence));
     }
-    filtered.rgb = mix(filtered.rgb, bounce.rgb, recovery) * transmission;
+    filtered.rgb = mix(filtered.rgb, bounce.rgb, recovery);
+    if (!unoccluded) {
+        // Use the same tangent taps without suppressing dim returns a
+        // second time. Keep the path attenuation and sky mask intact.
+        vec3 diffuse = linearSum / max(bounce.a, 0.025);
+        filtered.rgb = mix(filtered.rgb, max(filtered.rgb, diffuse), contactRecovery);
+    }
+    filtered.rgb *= transmission;
     return filtered;
 #else
     float blend = smoothstep(0.0, level == 0 ? 0.2 : 0.4, confidence);
