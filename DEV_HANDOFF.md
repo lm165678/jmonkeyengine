@@ -1,3 +1,27 @@
+## 2026-12-20 SDFGI moving light stability
+
+Engine dev_feature_opt_sdfgi c180f8e93a9b pairs with SDK master b3d5bde6cd47.
+Deploy the plugin Java and Update.j3md/Update.comp together. No SDK build,
+driver, project asset or probe volume edits. See docs/SDFGI.md for automatic
+pairing, near scheduling, cut rejection and page streaming behavior. A small
+temporal lag remains possible. Cached higher orders still invalidate on changes.
+
+Passed 52 offline jme3-plugins SdfGi* tests. Vulkan Forward with moments and
+cached bounces passed a render smoke test only. Local build/sunflicker
+diagnostics used TestSDFGI2.j3o, camera (9.2092,1.9078,3.9473) facing
+(-0.4783,0.0093,-0.8781), 45 degrees, Vulkan TiledDeferredGPU, saved FPP,
+voxel visibility, intensity 3, 256 probes x 64 rays. Simulated -0.32 rad
+Z rotation in 112 frames. At 864x354 mean absolute second difference of
+8-bit sRGB green on the upper arch (x 61-84%, y 5-20% from top) fell from
+1.304 to 0.333 after warmup and 1.253 to 0.433 during card loading. This
+proxy includes actual illumination changes. Timing separately used 1600x656,
+400-frame phases, 30-frame exclusions and moving phases 3/5/7. Wall intervals
+averaged 2.30 ms baseline and 2.18 ms patched. No speedup claim. This includes
+CPU submission and GPU back-pressure. P0 separate GPU and Windows presentation
+measurements remain open. After the timing run the uniform-cycle timer and
+small sky intensity change handling received unit coverage and Forward smoke.
+Local Godot 4.1.0 dev comparison used sdfgi_integrate.glsl history_index.
+
 ## 2026-12-19 Linked sun sky lighting
 
 Engine dev_feature_opt_sdfgi 2ba988402ebb pairs with SDK master b3d5bde6cd47.
