@@ -1,3 +1,28 @@
+## 2026-12-19 Diffuse reconstruction and contact edges
+
+Pair engine dev_feature_opt_sdfgi 8d2a662ef5fa with unchanged SDK master
+23151f0a92c7. Reload engine classes and shaders together. No SDK build,
+project edits, VulkanDrv or changes to SDFGI or probe algorithms.
+
+- Diffuse GI with valid history now uses 16 spatially rotated spiral samples
+  and a guided filter in two transient half-resolution RGBA16F targets.
+  Lighting resolves by receiver plane and normal. Disabled and SSR-only
+  views skip both passes. Combined lobes require an extra Lighting sampler.
+- Contact hits keep their strength near the viewport edge. Clip a departing
+  ray and check the last visible surface plane within one step. Length and
+  thickness settings are unchanged. Fully hidden casters need shadow maps.
+- Java 11 targeted compile, TestScreenGi and TestContactShadows passed on
+  GL and Vulkan. Vulkan raw TestSDFGI.j3o replay with SDFGI off, radius 2
+  and intensity 1 showed continuous green bounce. Stable frames 18/21
+  matched bytewise and disabling restored frame 0. Local build/ssgi-diffuse.
+- At camera (-0.1864,3.4190,-1.4717), direction (0.1171,0.0166,0.9930),
+  1649x697, length 0.25, thickness 0.5, 12 steps, blue > 50 pixels dropped
+  from 2434 to 459 at (720,0)..(1234,35) and 85 to 0 at (525,666)..(574,696).
+  Residual ceiling leak at the top crop needs shadow map investigation.
+- RTX 5080 GL offscreen 1080p box test, two 120-frame runs per mode,
+  GPU median ms 0.144-0.146 baseline, 0.247 one contact light, 0.405-0.406
+  diffuse only. Separate CPU submission and Windows P0 presentation.
+
 ## 2026-12-19 Compute Hi-Z and per-light contact shadows
 
 Pair local engine dev_feature_opt_sdfgi 59d50ce05606 with SDK master
