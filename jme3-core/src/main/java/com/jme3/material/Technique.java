@@ -76,6 +76,7 @@ public final class Technique {
     private final Integer giEnvironmentSpecularDefineId;
     private final Integer volumetricFogBlendDefineId;
     private final Integer forwardSdfGiDefineId;
+    private final Integer screenDefineId;
     private final Integer sdfGiFeaturesId;
 
     /**
@@ -109,6 +110,7 @@ public final class Technique {
         this.giEnvironmentSpecularDefineId = def.getShaderParamDefineId("GiEnvironmentSpecular");
         this.volumetricFogBlendDefineId = def.getShaderParamDefineId("VolumetricFogBlend");
         this.sdfGiFeaturesId = def.getShaderParamDefineId("SdfGiFeatures");
+        screenDefineId = def.getShaderParamDefineId("ForwardScreen");
         this.forwardSdfGiDefineId = def.getShaderParamDefineId(MaterialParams.FORWARD_SDF_GI);
     }
 
@@ -237,6 +239,15 @@ public final class Technique {
         if (giEnvironmentSpecularDefineId != null) {
             dynamicDefines.set(giEnvironmentSpecularDefineId,
                     com.jme3.environment.gi.GiEnvironmentSpecular.enabled(geometry, renderManager));
+        }
+        if (screenDefineId != null) {
+            dynamicDefines.unset(screenDefineId);
+            if (geometry != null) {
+                int mode = com.jme3.renderer.deferred.ForwardScreen.mode(renderManager, geometry, lights);
+                if (mode != 0) {
+                    dynamicDefines.set(screenDefineId, mode);
+                }
+            }
         }
         if (forwardSdfGiDefineId != null && geometry != null) {
             var field = renderManager.getForwardSdfGi();
@@ -374,6 +385,10 @@ public final class Technique {
         }
         if (giEnvironmentSpecularDefineId != null && dynamicDefines.isSet(giEnvironmentSpecularDefineId)) {
             com.jme3.environment.gi.GiEnvironmentSpecular.bind(shader, geometry, renderManager);
+        }
+        if (screenDefineId != null && dynamicDefines.isSet(screenDefineId)) {
+            lastBindUnits.textureUnit = com.jme3.renderer.deferred.ForwardScreen.bind(renderManager, shader,
+                    lastBindUnits.textureUnit, dynamicDefines.getInt(screenDefineId));
         }
         if (usesForwardSdfGi()) {
             lastBindUnits.textureUnit = renderManager.getForwardSdfGi().bindForward(

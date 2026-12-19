@@ -107,6 +107,7 @@ public final class MultiPassLightingLogic extends DefaultTechniqueDefLogic {
             Vector4f tmpVec = vars.vect4f1;
 
             ColorRGBA color = l.getEffectiveColor(effectiveLightColor);
+            shader.getUniform("g_ContactLight").setValue(VarType.Boolean, l.isContactShadows());
             shader.getUniform("g_ShadowIndex").setValue(VarType.Float, (float) renderManager.getShadowLightIndex(l));
             tmpLightColor.set(color);
             tmpLightColor.a = l.getType().getId();

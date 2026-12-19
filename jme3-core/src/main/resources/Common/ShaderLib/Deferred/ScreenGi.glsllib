@@ -1,4 +1,4 @@
-#if defined(SSGI_GATHER) || defined(SSGI_SPECULAR)
+#if defined(SSGI_GATHER) || defined(SSGI_TRACE)
 uniform sampler2D m_SsgiHistory;
 uniform mat4 m_SsgiPrevious;
 uniform mat4 m_SsgiProjection;
@@ -21,7 +21,7 @@ bool screenRadiance(vec3 point, out vec3 rgb) {
 
 #endif
 
-#if defined(SSGI_GATHER) || defined(SSGI_DIFFUSE) || defined(SSGI_SPECULAR)
+#if defined(SSGI_TRACE) || defined(SSGI_GATHER) || defined(SSGI_DIFFUSE) || defined(SSGI_SPECULAR)
 vec3 screenPoint(ivec2 pixel, float depth) {
     vec2 ndc = (vec2(pixel) + 0.5) / Resolution * 2.0 - 1.0;
     vec4 p = InverseViewProjection * vec4(ndc, depth * 2.0 - 1.0, 1.0);
@@ -31,6 +31,9 @@ vec3 screenPoint(ivec2 pixel, float depth) {
 
 #if defined(SSGI_FILTER) || defined(SSGI_DIFFUSE)
 uniform sampler2D m_SsgiDiffuse;
+#ifdef SSGI_FILTER
+uniform int m_FilterStride;
+#endif
 
 // Resolve incident light before applying the full-resolution material.
 // Reject samples off the receiver plane, including adjacent box faces.
@@ -42,7 +45,7 @@ vec4 screenFilter(vec3 p, vec3 normal) {
     float tolerance = max(0.003, length(p - CameraPosition) * 0.0025);
     // Interleave the wide half-resolution kernel with the local lighting resolve.
     #ifdef SSGI_FILTER
-        const int stride = 3;
+        int stride = m_FilterStride;
         const int end = 1;
     #else
         const int stride = 1;
@@ -74,7 +77,7 @@ vec4 screenFilter(vec3 p, vec3 normal) {
 }
 #endif
 
-#ifndef SSGI_GATHER
+#if !defined(SSGI_GATHER) && !defined(SSGI_TRACE)
 #ifdef SSGI_DIFFUSE
 float screenOcclusion = 0.0;
 vec3 screenBounce = vec3(0.0);
@@ -102,110 +105,48 @@ vec3 screenNormal;
 vec3 screenResponse;
 float screenRoughness;
 
-#ifdef SSGI_HIZ
-uniform sampler2D m_SsgiMin4;
-uniform sampler2D m_SsgiMin16;
+uniform sampler2D m_SsgiTrace;
 
-// A projected segment with positive w stays inside the convex cell of both
-// endpoints. Only advance through space in front of its nearest old surface.
-bool screenEmpty(vec4 a, vec4 b) {
-    if (min(a.w, b.w) <= 0.0) {
-        return false;
-    }
-    vec2 uv0 = a.xy / a.w * 0.5 + 0.5;
-    vec2 uv1 = b.xy / b.w * 0.5 + 0.5;
-    if (!screenInside(uv0) || !screenInside(uv1)) {
-        return false;
-    }
-    ivec2 p0 = ivec2(uv0 * Resolution);
-    ivec2 p1 = ivec2(uv1 * Resolution);
-    if (any(notEqual(p0 / 16, p1 / 16))) {
-        return false;
-    }
-    float farZ = max(a.w, b.w);
-    float bound = farZ + max(0.04, farZ * 0.015);
-    float nearZ = texelFetch(m_SsgiMin16, p0 / 16, 0).r;
-    if (nearZ < 65504.0 && bound < nearZ) {
-        return true;
-    }
-    if (all(equal(p0 / 4, p1 / 4))) {
-        nearZ = texelFetch(m_SsgiMin4, p0 / 4, 0).r;
-        return nearZ < 65504.0 && bound < nearZ;
-    }
-    return false;
-}
-#endif
-
+// Resolve premultiplied reflection radiance. Misses retain the existing
+// probe/sky contribution. Never filter the material or direct light.
 void screenReflect(vec3 p, vec3 normal, float roughness, vec3 reflectance) {
     if (roughness >= 0.8 || max(max(reflectance.x, reflectance.y), reflectance.z) <= 0.0) {
         return;
     }
-    vec3 view = normalize(CameraPosition - p);
-    vec3 ray = reflect(-view, normal);
-    vec4 start = m_SsgiProjection * vec4(p + normal * 0.025, 1.0);
-    vec4 slope = m_SsgiProjection * vec4(ray, 0.0);
-    #ifdef SSGI_HIZ
-        vec4 oldStart = m_SsgiPrevious * vec4(p + normal * 0.025, 1.0);
-        vec4 oldSlope = m_SsgiPrevious * vec4(ray, 0.0);
-        // Test disjoint four-tap spans. When the projected span grows beyond
-        // a coarse cell, fall through to the normal march for this ray.
-        bool trySkip = true;
-    #endif
-    float low = 0.0;
-    float high = 0.0;
-    int refine = -1;
-    int steps = int(m_SsgiSettings.w);
-    for (int i = 1; i <= steps + 4; ++i) {
-        float t = float(i) / float(steps);
-        float distanceAlong = refine < 0 ? m_SsgiSettings.z * t * t : (low + high) * 0.5;
-        #ifdef SSGI_HIZ
-            if (trySkip && refine < 0 && (i & 3) == 1 && i + 3 <= steps) {
-                float nextT = float(i + 3) / float(steps);
-                float endDistance = m_SsgiSettings.z * nextT * nextT;
-                vec4 first = oldStart + oldSlope * distanceAlong;
-                vec4 last = oldStart + oldSlope * endDistance;
-                vec2 span = abs(last.xy * first.w - first.xy * last.w) * Resolution;
-                trySkip = max(span.x, span.y) < 32.0 * first.w * last.w;
-                if (trySkip && screenEmpty(first, last)) {
-                    low = endDistance;
-                    i += 3;
-                    if (i == steps) {
-                        break;
-                    }
-                    continue;
-                }
-            }
-        #endif
-        vec4 clip = start + slope * distanceAlong;
-        vec3 ndc = clip.xyz / clip.w;
-        vec2 uv = ndc.xy * 0.5 + 0.5;
-        if (clip.w <= 0.0 || abs(ndc.z) > 1.0 || !screenInside(uv)) {
-            break;
-        }
-        ivec2 pixel = ivec2(uv * Resolution);
-        float depth = texelFetch(gbufferDepth, pixel, 0).r;
-        if (depth < ndc.z * 0.5 + 0.5) {
-            high = distanceAlong;
-            refine = max(refine, 0);
-        } else {
-            low = distanceAlong;
-        }
-        if (refine >= 0 && ++refine > 4) {
-            vec3 q = screenPoint(pixel, depth);
-            vec3 light;
-            if (depth < 1.0 && length(q - (p + ray * distanceAlong)) < 0.2
-                    && distanceAlong > 0.04 && screenRadiance(q, light)) {
-                vec2 edge = min(uv, 1.0 - uv);
-                float weight = smoothstep(0.0, 0.08, min(edge.x, edge.y))
-                        * (1.0 - smoothstep(0.25, 0.8, roughness));
-                screenCorrection = (light * reflectance - screenEnvironment) * weight;
-            }
-            break;
-        }
-        if (refine < 0 && i == steps) {
-            break;
-        }
+    ivec2 pixel = getGBufferPixel();
+    ivec2 last = textureSize(m_SsgiTrace, 0) - 1;
+    ivec2 base = pixel / 2;
+    vec4 coverage = vec4(texelFetch(m_SsgiTrace, base, 0).a,
+            texelFetch(m_SsgiTrace, min(base + ivec2(1, 0), last), 0).a,
+            texelFetch(m_SsgiTrace, min(base + ivec2(0, 1), last), 0).a,
+            texelFetch(m_SsgiTrace, min(base + ivec2(1), last), 0).a);
+    if (all(lessThanEqual(coverage, vec4(0.0)))) {
+        return;
     }
+    float tolerance = max(0.002, length(p - CameraPosition) * 0.002);
+    vec4 sum = vec4(0.0);
+    float total = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        ivec2 cell = min(pixel / 2 + ivec2(i & 1, i >> 1), last);
+        ivec2 full = cell * 2;
+        vec2 offset = abs(vec2(full - pixel));
+        vec2 tent = 1.0 - 0.5 * offset;
+        float weight = tent.x * tent.y;
+        vec4 sampleValue = texelFetch(m_SsgiTrace, cell, 0);
+        if (weight <= 0.0 || sampleValue.a < 0.0) {
+            continue;
+        }
+        // Trace marks all but built-in PBR and Lighting invalid. Both
+        // store their world-space normal in record 1.
+        vec3 n = texelFetch(gbuffer1, full, 0).xyz;
+        vec3 q = screenPoint(full, texelFetch(gbufferDepth, full, 0).r);
+        weight *= smoothstep(0.85, 0.995, dot(n, normal));
+        weight *= 1.0 - smoothstep(tolerance, 3.0 * tolerance, abs(dot(q - p, normal)));
+        sum += sampleValue * weight;
+        total += weight;
+    }
+    float fade = 1.0 - smoothstep(0.45, 0.8, roughness);
+    screenCorrection = (sum.rgb * reflectance - sum.a * screenEnvironment) * (fade / max(total, 0.001));
 }
 #endif
 #endif

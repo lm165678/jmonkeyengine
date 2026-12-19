@@ -56,7 +56,8 @@ final class DeferredResources {
     Texture2D velocity;
     Texture2D giReceivers;
     Texture2D screenDiffuse;
-    private final Shader[] diffuseShaders = new Shader[2];
+    Texture2D screenTrace;
+    private final Shader[] screenShaders = new Shader[6];
     com.jme3.renderer.framegraph.RenderTarget resolvedProbeGi;
     com.jme3.renderer.framegraph.RenderTarget fallbackProbeGi;
     com.jme3.renderer.framegraph.RenderTarget halfSdfGi;
@@ -195,7 +196,6 @@ final class DeferredResources {
                 DeferredRenderContext.uniformDefines() + (gpu ? "#define GPU_TILES\n" : "")
                         + (probeGi ? "#define DEFERRED_GI_LIGHT\n#define GI_PROBES\n" : "")
                         + (halfGi ? "#define DEFERRED_GI_HALF\n" : "")
-                        + ((screenMode & 4) != 0 ? "#define SSGI_HIZ\n" : "")
                         + ((screenMode & 8) != 0 ? "#define SCREEN_CONTACT_SHADOWS\n" : "")
                         + ((screenMode & 1) != 0 ? "#define SSGI_DIFFUSE\n" : "")
                         + ((screenMode & 2) != 0 ? "#define SSGI_SPECULAR\n" : "")
@@ -215,22 +215,24 @@ final class DeferredResources {
         return shader;
     }
 
-    Shader diffuseGatherShader(boolean denoise) {
+    Shader screenShader(boolean denoise, boolean trace, boolean pyramid, boolean temporal) {
         requireOpen();
-        int index = denoise ? 1 : 0;
-        Shader diffuseGather = diffuseShaders[index];
-        if (diffuseGather == null) {
-            diffuseGather = new Shader();
+        int index = trace ? 2 + (pyramid ? 1 : 0) + (temporal ? 2 : 0) : (denoise ? 1 : 0);
+        Shader shader = screenShaders[index];
+        if (shader == null) {
+            shader = new Shader();
             String vertex = ROOT + "Fullscreen.vert";
-            String fragment = ROOT + "SsgiDiffuse.frag";
-            diffuseGather.addSource(Shader.ShaderType.Vertex, vertex,
+            String fragment = ROOT + (trace ? "SsgiTrace.frag" : "SsgiDiffuse.frag");
+            shader.addSource(Shader.ShaderType.Vertex, vertex,
                     (String) assets.loadAsset(vertex), "", "GLSL330");
-            diffuseGather.addSource(Shader.ShaderType.Fragment, fragment,
+            shader.addSource(Shader.ShaderType.Fragment, fragment,
                     (String) assets.loadAsset(fragment), DeferredRenderContext.uniformDefines()
-                            + (denoise ? "#define SSGI_FILTER\n" : ""), "GLSL330");
-            diffuseShaders[index] = diffuseGather;
+                            + (denoise ? "#define SSGI_FILTER\n" : "")
+                            + (pyramid ? "#define SSGI_HIZ\n" : "")
+                            + (temporal ? "#define SSR_TEMPORAL\n" : ""), "GLSL330");
+            screenShaders[index] = shader;
         }
-        return diffuseGather;
+        return shader;
     }
 
     Shader sdfGiHalfShader(int features) {
@@ -328,6 +330,7 @@ final class DeferredResources {
         velocity = null;
         giReceivers = null;
         screenDiffuse = null;
+        screenTrace = null;
         resolvedProbeGi = null;
         fallbackProbeGi = null;
         halfSdfGi = null;
@@ -354,7 +357,7 @@ final class DeferredResources {
         closed = true;
         releaseTargets();
         deleteLightingShaders();
-        for (Shader shader : diffuseShaders) {
+        for (Shader shader : screenShaders) {
             if (shader != null) {
                 shader.dispose();
             }

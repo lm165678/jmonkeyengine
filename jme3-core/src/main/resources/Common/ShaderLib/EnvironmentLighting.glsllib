@@ -1,6 +1,6 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/IrradianceSH.glsllib"
-#ifdef SCREEN_REFLECTION
+#if defined(SCREEN_REFLECTION) || defined(FORWARD_SCREEN)
 vec3 screenPhongSpecular = vec3(0.0);
 #endif
 #ifdef ENVIRONMENT_LIGHTING
@@ -162,7 +162,7 @@ vec3 environmentPhong(vec3 position, vec3 normal, vec3 viewDirection,
     } else {
         specular *= coverage;
     }
-    #ifdef SCREEN_REFLECTION
+    #if defined(SCREEN_REFLECTION) || defined(FORWARD_SCREEN)
         screenPhongSpecular = specular;
     #endif
     return diffuse + specular;

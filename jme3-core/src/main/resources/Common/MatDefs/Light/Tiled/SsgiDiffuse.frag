@@ -24,9 +24,12 @@ void main() {
     // Different low-discrepancy spirals per receiver break up copies of silhouettes.
     // The pattern is stable across frames even when temporal AA is disabled.
     vec2 seed = gl_FragCoord.xy;
-    float angle = 6.2831853 * fract(52.9829189 * fract(dot(seed, vec2(0.06711056, 0.00583715))));
+    // Decorrelate the spiral from the denoiser's three-pixel lattice.
+    vec3 hash = fract(seed.xyx * vec3(0.1031, 0.1030, 0.0973));
+    hash += dot(hash, hash.yzx + 33.33);
+    float angle = 6.2831853 * fract((hash.x + hash.y) * hash.z);
     vec2 direction = vec2(cos(angle), sin(angle));
-    float phase = fract(dot(seed, vec2(0.75487767, 0.56984029)));
+    float phase = fract((hash.y + hash.z) * hash.x);
     vec2 center = vec2(getGBufferPixel()) + 0.5;
     vec4 sum = vec4(0.0);
     const int taps = 16;
@@ -66,6 +69,6 @@ void main() {
         sum.rgb += min(light, vec3(8.0)) * weight;
     }
     // One shared gain keeps history feedback bounded as the intensity rises.
-    incident = sum * min(2.0 * m_SsgiSettings.y / float(taps), 0.9 / max(sum.a, 0.001));
+    incident = sum * min(m_SsgiSettings.y * (2.0 / float(taps)), 0.9 / max(sum.a, 0.001));
     #endif
 }

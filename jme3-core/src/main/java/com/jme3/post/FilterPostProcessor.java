@@ -486,6 +486,10 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         normalTargets.clear();
         for (int index = 0; index <= lastFilterIndex; index++) {
             Filter filter = pipeline().get(index);
+            // Skip inactive entries before declaration, even with a later active filter.
+            if (!active(filter)) {
+                continue;
+            }
             graph.addExpansionPass("Filter[" + index + "]:" + filter.getName(), current -> {
                 if (active(filter)) {
                     if (prof != null) {

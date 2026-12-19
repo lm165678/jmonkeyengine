@@ -65,6 +65,7 @@ MaterialDef PBR Lighting {
         Boolean DeferredGiInLighting
         // GBufferPass and the Forward technique select these per draw.
         Boolean DeferredSdfGi
+        Int ForwardScreen
         Boolean ForwardSdfGi
         Int SdfGiFeatures
 
@@ -279,6 +280,7 @@ MaterialDef PBR Lighting {
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            FORWARD_SCREEN : ForwardScreen
             FORWARD_SDF_GI : ForwardSdfGi
             SDFGI_FEATURES : SdfGiFeatures
             GI_CAPTURE_SKY : GiCaptureSkyDepth

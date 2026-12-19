@@ -37,7 +37,7 @@ varying vec3 SpecularSum;
 
 #ifndef VERTEX_LIGHTING
   uniform vec4 g_LightDirection;
-#ifdef SDFGI_DIRECTIONAL_SHADOWS
+#if defined(SDFGI_DIRECTIONAL_SHADOWS) || (defined(FORWARD_SCREEN) && FORWARD_SCREEN >= 4)
   uniform vec4 g_LightColor;
   uniform vec4 g_LightPosition;
 #endif
@@ -113,6 +113,8 @@ uniform bool g_IsFirstLightPass;
 uniform vec3 g_CameraPosition;
 
 #import "Common/ShaderLib/TemporalFragment.glsllib"
+
+#import "Common/ShaderLib/ForwardScreen.glsllib"
 
 void main(){
     #ifdef TEMPORAL_VELOCITY
@@ -285,6 +287,13 @@ void main(){
        #endif
 
        vec2   light = computeLighting(normal, viewDir, lightDir.xyz, lightDir.w * spotFallOff, m_Shininess) ;
+       #if defined(FORWARD_SCREEN) && FORWARD_SCREEN >= 4
+           if (g_ContactLight && g_ShadowReceive) {
+               bool directional = g_LightColor.w < 0.5;
+               light *= forwardContact(giWorldPosition, giSurfaceNormal,
+                       directional ? -g_LightPosition.xyz : g_LightPosition.xyz - giWorldPosition, directional);
+           }
+       #endif
        #ifdef COLORRAMP
             diffuseColor.rgb  *= texture2D(m_ColorRamp, vec2(light.x, 0.0)).rgb;
             specularColor.rgb *= texture2D(m_ColorRamp, vec2(light.y, 0.0)).rgb;
@@ -333,6 +342,18 @@ void main(){
         }
     #endif
 
+    #ifdef FORWARD_SCREEN
+        if (g_IsFirstLightPass) {
+            #if (FORWARD_SCREEN & 1) != 0
+                gl_FragColor.rgb += forwardBounce(giWorldPosition, giSurfaceNormal) * giDiffuseReflectance * diffuseColor.rgb;
+            #endif
+            #if (FORWARD_SCREEN & 2) != 0
+                float screenRoughness = pow(2.0 / (max(m_Shininess, 0.0) + 2.0), 0.25);
+                gl_FragColor.rgb += forwardReflection(giWorldPosition, giSurfaceNormal, screenRoughness,
+                        SpecularSum * specularColor.rgb, screenPhongSpecular);
+            #endif
+        }
+    #endif
     // add fog after the lighting because shadows will cause the fog to darken
     // which just results in the geometry looking like it's changed color
     #ifdef USE_FOG

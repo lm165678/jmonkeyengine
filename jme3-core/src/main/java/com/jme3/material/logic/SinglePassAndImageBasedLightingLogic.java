@@ -199,7 +199,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
                         }
                     }
                 }
-                shadowIndices.setVector4InArray(rm.getShadowLightIndex(l), bakedBand, 0, 0, lightDataIndex / 3);
+                shadowIndices.setVector4InArray(rm.getShadowLightIndex(l), bakedBand, l.isContactShadows() ? 1 : 0, 0, lightDataIndex / 3);
                 lightData.setVector4InArray(color.getRed(),
                         color.getGreen(),
                         color.getBlue(),

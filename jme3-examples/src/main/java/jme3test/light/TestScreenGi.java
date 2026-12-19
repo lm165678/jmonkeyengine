@@ -20,14 +20,17 @@ import java.nio.ByteBuffer;
  * Run jme3test.light.TestScreenGi on GL 4.3 with eight MRTs. The camera
  * stays fixed and SSGIFilter cycles automatically, no input required.
  * This test opts into SSR Hi-Z. Set -Djme.hiz.fragment=true for fragment reduction
- * or -Dssgi.linear=true for the original full-resolution march.
+ * or -Dssgi.linear=true to disable Hi-Z. Also checks temporal SSR and
+ * graph membership with another filter still active.
+ * Add -Dssgi.forward=true for the Forward material history path or
+ * -Dssgi.mixed=true for a Forward floor under deferred lighting.
  * Verify with gradlew :jme3-examples:screenGiSmoke
  * or java -cp &lt;examples-runtime-classpath&gt; jme3test.light.TestScreenGi.
  */
 public final class TestScreenGi extends SimpleApplication {
     private final SSGIFilter gi = new SSGIFilter();
     private final ByteBuffer pixels = BufferUtils.createByteBuffer(320 * 180 * 4);
-    private final long[] red = new long[5];
+    private final long[] red = new long[8];
     private FrameBuffer target;
     private int frame;
 
@@ -56,6 +59,10 @@ public final class TestScreenGi extends SimpleApplication {
         material.setColor("BaseColor", new ColorRGBA(0.55f, 0.55f, 0.55f, 1));
         material.setFloat("Roughness", 0.12f);
         material.setFloat("Metallic", 0.45f);
+        if (Boolean.getBoolean("ssgi.mixed")) {
+            // 地板留在不透明队列，用非默认深度比较触发逐物体 Forward 回退。
+            material.getAdditionalRenderState().setDepthFunc(com.jme3.material.RenderState.TestFunction.Less);
+        }
         floor.setMaterial(material);
         rootNode.attachChild(floor);
         var box = new Geometry("Red wall", new Box(1, 1, 0.4f));
@@ -71,13 +78,18 @@ public final class TestScreenGi extends SimpleApplication {
         target.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.RGBA8));
         target.setDepthTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.Depth));
         viewPort.setOutputFrameBuffer(target);
-        viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
+        viewPort.setRenderPath(Boolean.getBoolean("ssgi.forward") ? RenderPath.Forward : RenderPath.TiledDeferredGPU);
         var fpp = new FilterPostProcessor(assetManager);
         fpp.setFrameBufferFormat(Image.Format.RGBA16F);
         // 第三步：测试中从历史深度计算 Hi-Z，关闭后保留普通追踪。
         gi.setHiZEnabled(!Boolean.getBoolean("ssgi.linear"));
         gi.setEnabled(false);
         fpp.addFilter(gi);
+        // 保留后续滤镜，检查关闭的前置效果不会注册空节点。
+        var shadows = new com.jme3.renderer.deferred.ScreenSpaceShadowFilter();
+        shadows.setEnabled(false);
+        fpp.addFilter(shadows);
+        fpp.addFilter(new com.jme3.post.filters.FXAAFilter());
         viewPort.addProcessor(fpp);
     }
 
@@ -88,22 +100,39 @@ public final class TestScreenGi extends SimpleApplication {
         }
         // 第四步：对比关闭、仅漫反射、仅反射、同时开启、恢复关闭。
         int stage = frame / 8 - 1;
+        String graph = renderManager.getViewPortFrameGraph(viewPort).describe();
+        boolean diffuse = stage == 1 || stage == 3;
+        boolean reflections = stage == 2 || stage == 3 || stage == 6;
+        boolean deferred = viewPort.getRenderPath() != RenderPath.Forward;
+        int denoise = gi.getDiffuseDenoisePasses();
+        if (graph.contains("SSGI/Trace") != (deferred && reflections)
+                || graph.contains("SSGI/Gather") != (deferred && diffuse)
+                || graph.contains("SSGI/Denoise") != (deferred && diffuse && denoise > 0)
+                || graph.contains("SSGI/Denoise2") != (deferred && diffuse && denoise == 3)
+                || graph.contains("SSGI") != (diffuse || reflections)
+                || graph.contains("Screen Space Shadow")) {
+            throw new AssertionError("Unexpected graph at stage " + stage + "\n" + graph);
+        }
         pixels.clear();
         renderer.readFrameBufferWithFormat(target, pixels, Image.Format.RGBA8);
         for (int i = 0; i < 320 * 75; i++) {
             red[stage] += (pixels.get(i * 4) & 255) - (pixels.get(i * 4 + 1) & 255);
         }
         System.out.println("Screen GI " + stage + " red=" + red[stage]);
-        if (stage == 4) {
-            if (red[1] <= red[0] || red[2] <= red[0] || red[3] <= red[0] || red[4] != red[0]) {
+        if (stage == 7) {
+            if (red[1] <= red[0] || red[2] <= red[0] || red[3] <= red[0] || red[4] != red[0]
+                    || red[5] != red[0] || red[6] <= red[0] || red[7] != red[0]) {
                 throw new AssertionError(java.util.Arrays.toString(red));
             }
             stop();
             return;
         }
-        gi.setDiffuseGI(stage != 1);
-        gi.setSpecularGI(stage != 0);
-        gi.setEnabled(stage != 3);
+        // 第五步：两项都关闭，再单独开启反射历史，最后关闭总开关。
+        gi.setDiffuseDenoisePasses(stage == 0 ? 0 : 3);
+        gi.setDiffuseGI(stage == 0 || stage == 2);
+        gi.setSpecularGI(stage == 1 || stage == 2 || stage == 5);
+        gi.setTemporalReflections(stage == 5);
+        gi.setEnabled(stage != 3 && stage != 6);
     }
 
     @Override

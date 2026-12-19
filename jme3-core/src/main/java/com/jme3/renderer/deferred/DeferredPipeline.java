@@ -668,24 +668,45 @@ public final class DeferredPipeline implements OpaquePipeline {
         }
         ResourceHandle<RenderTarget> diffuseGi;
         if ((batch.screenMode & 1) != 0) {
-            diffuseGi = graph.createResource(name + "SSGI/Diffuse",
-                    new RenderTargetDefinition(0.5f, 1, null, Image.Format.RGBA16F));
             ResourceHandle<RenderTarget> raw = graph.createResource(name + "SSGI/Incident",
                     new RenderTargetDefinition(0.5f, 1, null, Image.Format.RGBA16F));
             graph.addPass(name + "SSGI/Gather", context -> {
                 if (ready[0]) {
                     context.get(surfaces);
-                    lightingPass.gatherDiffuse(frame, context.get(raw), null);
+                    lightingPass.gatherScreen(frame, context.get(raw), null, false, 0);
                 }
             }).read(surfaces).write(raw);
-            graph.addPass(name + "SSGI/Denoise", context -> {
-                if (ready[0]) {
-                    context.get(surfaces);
-                    lightingPass.gatherDiffuse(frame, context.get(diffuseGi), context.get(raw).getColorTexture(0));
-                }
-            }).read(surfaces).read(raw).write(diffuseGi);
+            ResourceHandle<RenderTarget> filtered = raw;
+            for (int i = 0; i < batch.ssgi.getDiffuseDenoisePasses(); ++i) {
+                int stride = 3 << i;
+                ResourceHandle<RenderTarget> input = filtered;
+                ResourceHandle<RenderTarget> result = graph.createResource(name + "SSGI/Diffuse" + i,
+                        new RenderTargetDefinition(0.5f, 1, null, Image.Format.RGBA16F));
+                graph.addPass(name + "SSGI/Denoise" + i, context -> {
+                    if (ready[0]) {
+                        context.get(surfaces);
+                        lightingPass.gatherScreen(frame, context.get(result),
+                                context.get(input).getColorTexture(0), false, stride);
+                    }
+                }).read(surfaces).read(input).write(result);
+                filtered = result;
+            }
+            diffuseGi = filtered;
         } else {
             diffuseGi = null;
+        }
+        ResourceHandle<RenderTarget> trace;
+        if ((batch.screenMode & 2) != 0) {
+            trace = batch.ssgi.traceTarget(graph, name + "SSGI/Reflections", batchCount == 1);
+            graph.addPass(name + "SSGI/Trace", context -> {
+                if (ready[0]) {
+                    context.get(surfaces);
+                    lightingPass.gatherScreen(frame, context.get(trace), null, true, 0);
+                    batch.ssgi.traceComplete();
+                }
+            }).read(surfaces).write(trace);
+        } else {
+            trace = null;
         }
         FrameGraph.PassBuilder lighting = graph.addPass(name + "Lighting", context -> {
             if (ready[0]) {
@@ -694,6 +715,7 @@ public final class DeferredPipeline implements OpaquePipeline {
                 frame.resources.resolvedProbeGi = resolvedGi == null ? null : context.get(resolvedGi);
                 frame.resources.fallbackProbeGi = fallbackGi == null ? null : context.get(fallbackGi);
                 frame.resources.halfSdfGi = halfSdfGi == null ? null : context.get(halfSdfGi);
+                frame.resources.screenTrace = trace == null ? null : context.get(trace).getColorTexture(0);
                 frame.resources.screenDiffuse = diffuseGi == null ? null : context.get(diffuseGi).getColorTexture(0);
                 lightingPass.execute(frame);
                 deferredCount += batch.geometries.size();
@@ -701,6 +723,9 @@ public final class DeferredPipeline implements OpaquePipeline {
                     : frame.gpu ? RenderPath.TiledDeferredGPU : RenderPath.TiledDeferredCPU;
             }
         }).read(surfaces).write(output);
+        if (trace != null) {
+            lighting.read(trace);
+        }
         if (diffuseGi != null) {
             lighting.read(diffuseGi);
         }

@@ -1,0 +1,24 @@
+// Approximate a rough specular cone in the previous HDR image. Reject
+// unrelated depths and keep polished surfaces on the single-fetch path.
+vec3 coneColor(vec2 center, float z, vec3 light, float roughness, float distanceAlong, float focal) {
+    ivec2 size = textureSize(m_SsgiHistory, 0);
+    float radius = min(18.0, roughness * roughness * distanceAlong * focal * 0.32 / z);
+    if (radius < 0.75) {
+        return light;
+    }
+    vec3 sum = light * 2.0;
+    float total = 2.0;
+    vec2 direction = vec2(1.0, 0.0);
+    for (int i = 1; i <= 8; ++i) {
+        direction = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * direction;
+        vec2 uv = center + direction * (radius * sqrt(float(i) * 0.125)) / vec2(size);
+        if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
+            vec4 tap = texelFetch(m_SsgiHistory, ivec2(uv * vec2(size)), 0);
+            float dz = abs(tap.a - z);
+            float weight = 1.0 - smoothstep(0.02, 0.12, dz / z);
+            sum += tap.rgb * weight;
+            total += weight;
+        }
+    }
+    return sum / total;
+}

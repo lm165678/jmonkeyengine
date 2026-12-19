@@ -61,6 +61,8 @@ uniform vec3 g_CameraPosition;
 
 #import "Common/ShaderLib/TemporalFragment.glsllib"
 
+#import "Common/ShaderLib/ForwardScreen.glsllib"
+
 void main(){
     #ifdef TEMPORAL_VELOCITY
         outTemporalVelocity = temporalMotion();
@@ -138,6 +140,13 @@ void main(){
         #endif
         lightData0.rgb *= managedShadow(shadowIndex, wpos, surface.normal, g_ShadowReceive);
         vec4 lightData1 = g_LightData[i+1];
+        #if defined(FORWARD_SCREEN) && FORWARD_SCREEN >= 4
+            if (g_ShadowReceive && g_ShadowIndices[i / 3].z > 0.5) {
+                bool directional = lightData0.w < 0.5;
+                lightData0.rgb *= forwardContact(wpos, surface.normal,
+                        directional ? -lightData1.xyz : lightData1.xyz - wpos, directional);
+            }
+        #endif
 #ifdef SDFGI_DIRECTIONAL_SHADOWS
         if (lightData0.w < 0.5 && g_ShadowReceive) {
             lightData0.rgb *= sdfGiContact(wpos - g_CameraPosition, surface.normal, -lightData1.xyz);
@@ -184,7 +193,7 @@ void main(){
         // The local reflection binding supplies zero diffuse SH.
         surface.envLightContribution *= giSpecularWeight;
     #endif
-    #ifdef SCREEN_REFLECTION
+    #if defined(SCREEN_REFLECTION) || defined(FORWARD_SCREEN)
         vec3 screenEnvironment = surface.envLightContribution;
     #endif
     #ifdef ENVIRONMENT_LIGHTING
@@ -224,7 +233,7 @@ void main(){
                 sdfGiSkySpecular = skySpecular;
             #endif
             surface.envLightContribution += skySpecular;
-            #ifdef SCREEN_REFLECTION
+            #if defined(SCREEN_REFLECTION) || defined(FORWARD_SCREEN)
                 screenEnvironment += skySpecular;
             #endif
         }
@@ -252,6 +261,16 @@ void main(){
             }
         #else
             gl_FragColor.rgb += surface.envLightContribution;
+        #endif
+        #ifdef FORWARD_SCREEN
+            #if (FORWARD_SCREEN & 1) != 0
+                gl_FragColor.rgb += forwardBounce(wpos, surface.normal) * surface.diffuseColor * surface.ao.r;
+            #endif
+            #if (FORWARD_SCREEN & 2) != 0
+                float grazing = pow(1.0 - clamp(surface.NdotV, 0.0, 1.0), 5.0);
+                gl_FragColor.rgb += forwardReflection(wpos, surface.normal, surface.roughness,
+                        mix(surface.fZero, vec3(1.0), grazing), screenEnvironment);
+            #endif
         #endif
         gl_FragColor.rgb += surface.emission;
     }

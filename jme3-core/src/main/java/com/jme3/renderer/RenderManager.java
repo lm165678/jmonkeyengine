@@ -123,6 +123,12 @@ public class RenderManager {
                 || currentViewPort.isEnvironmentCapture() ? null : currentViewPort.getSdfGiLighting();
     }
 
+    /** Internal screen effects for ordinary material draws. Forced and capture passes opt out. */
+    public ViewPort getScreenEffectView() {
+        return currentViewPort == null || forcedTechnique != null || forcedMaterial != null
+                || currentViewPort.isEnvironmentCapture() ? null : currentViewPort;
+    }
+
     /** Internal terrain variant policy; captures keep their material settings. */
     public Boolean getTerrainDetailOverride() {
         return currentViewPort == null || currentViewPort.isEnvironmentCapture()

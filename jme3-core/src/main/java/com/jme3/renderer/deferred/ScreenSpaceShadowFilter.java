@@ -8,21 +8,25 @@ import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.FrameGraphFilter;
 import com.jme3.post.SceneProcessor;
 import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.Renderer;
 import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.framegraph.RenderTarget;
 import com.jme3.renderer.framegraph.ResourceHandle;
 import java.io.IOException;
 
 /**
- * Short contact rays against the current opaque deferred batch. The filter
+ * Contact rays use the current deferred batch or the previous depth for
+ * Forward materials. Forward requests depth on first use and falls back
+ * to managed shadows until valid history is available. The filter
  * gates direct light evaluation in Lighting, without a separate color pass.
  * Valid hits retain their strength up to the viewport edge. The last visible
  * surface can close a grazing contact within one step. Fully hidden casters
- * still need a shadow map. Forward and non-receivers retain normal lighting. Defaults
+ * still need a shadow map. Non-receivers retain normal lighting. Defaults
  * are 0.5 world units, 0.1 depth thickness, 12 steps and full strength.
  * Configure on the render thread. No shadow map or SSGI is required.
  * <pre>{@code
- * // 第一步：选择延迟渲染，将接触阴影加入后处理链。
+ * // 第一步：选择延迟渲染或 RenderPath.Forward，将接触阴影加入后处理链。
+ * // Forward 在无 SSGI 时按需保存上一帧深度，历史就绪前保留原阴影。
  * viewPort.setRenderPath(com.jme3.renderer.RenderPath.TiledDeferredGPU);
  * FilterPostProcessor fpp = new FilterPostProcessor(assetManager);
  * ScreenSpaceShadowFilter shadows = new ScreenSpaceShadowFilter();
@@ -35,6 +39,17 @@ import java.io.IOException;
  * }</pre>
  */
 public final class ScreenSpaceShadowFilter extends FrameGraphFilter {
+    private transient ViewPort view;
+    private transient RenderManager manager;
+    // Forward draws request history after FPP has selected this frame's output.
+    // Only capture once preFrame has secured a readable depth attachment.
+    private transient boolean demand;
+    private transient boolean armed;
+    private transient com.jme3.material.Material capture;
+    private transient RenderTarget depth;
+    private transient com.jme3.math.Matrix4f previous;
+    private static final com.jme3.renderer.framegraph.RenderTargetDefinition DEPTH =
+            new com.jme3.renderer.framegraph.RenderTargetDefinition(1f, 1, null, com.jme3.texture.Image.Format.R32F);
     private float length = 0.5f;
     private float thickness = 0.1f;
     private float strength = 1f;
@@ -103,16 +118,89 @@ public final class ScreenSpaceShadowFilter extends FrameGraphFilter {
 
     @Override
     protected boolean isPipelineActive() {
-        // Lighting consumes the settings. Do not redirect the viewport just for this filter.
-        return false;
+        if (view == null || processor.getNumSamples() > 1 || active(view) != this || SSGIFilter.active(view) != null) {
+            if (depth != null) {
+                releaseDepth();
+            }
+            return false;
+        }
+        return demand || armed;
     }
 
     @Override
     protected void initFilter(AssetManager assets, RenderManager manager, ViewPort vp, int width, int height) {
+        releaseDepth();
+        this.manager = manager;
+        view = vp;
+        capture = new com.jme3.material.Material(assets, "Common/MatDefs/Post/SsgiHistory.j3md");
+        capture.setBoolean("DepthOnly", true);
+    }
+
+    @Override
+    protected void preFrame(float tpf) {
+        armed = true;
+        demand = false;
+    }
+
+    boolean requestDepth() {
+        demand = true;
+        return armed && previous != null;
+    }
+
+    com.jme3.math.Matrix4f bindDepth(com.jme3.shader.Shader shader, int unit) {
+        DeferredProbeGiPass.texture(manager.getRenderer(), shader, "SsgiHistory", unit, depth.getColorTexture(0));
+        return previous;
+    }
+
+    @Override
+    protected boolean isRequiresDepthTexture() {
+        return isEnabled() && isPipelineActive();
+    }
+
+    private void releaseDepth() {
+        if (depth != null) {
+            DEPTH.destroy(depth);
+            depth = null;
+        }
+        previous = null;
+        demand = false;
+        armed = false;
+    }
+
+    @Override
+    public void setEnabled(boolean value) {
+        if (!value) {
+            releaseDepth();
+        }
+        super.setEnabled(value);
+    }
+
+    @Override
+    protected void cleanUpFilter(Renderer renderer) {
+        releaseDepth();
+        view = null;
+        manager = null;
     }
 
     @Override
     protected ResourceHandle<RenderTarget> build(FilterGraphContext context, ResourceHandle<RenderTarget> input) {
+        if (!armed) {
+            return input;
+        }
+        armed = false;
+        if (!demand) {
+            releaseDepth();
+            return input;
+        }
+        var camera = view.getCamera();
+        if (depth == null) {
+            depth = DEPTH.create(manager.getRenderer(), camera.getWidth(), camera.getHeight());
+        }
+        var projection = camera.getProjectionMatrix();
+        capture.setVector2("Projection", new com.jme3.math.Vector2f(projection.m22, projection.m23));
+        var output = context.getGraph().importResource(context.name("Depth"), RenderTarget.class, () -> depth);
+        context.draw("ForwardDepth", capture, input, output).sideEffect();
+        previous = camera.getViewProjectionMatrix().clone();
         return input;
     }
 

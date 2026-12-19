@@ -25,6 +25,7 @@ import java.nio.ByteBuffer;
  * Run jme3test.light.TestContactShadows on desktop GL 4.3. No input required.
  * gradlew :jme3-examples:contactShadowSmoke verifies the FPP gate and
  * Light.setContactShadows on three independent RGB lights with SSGI off.
+ * Add -Dssgi.forward=true for Forward depth history or -Dssgi.mixed=true for a Forward floor.
  * Use -Dssgi.vulkan=true with the Vulkan runtime to repeat on Vulkan.
  */
 public final class TestContactShadows extends SimpleApplication {
@@ -57,7 +58,7 @@ public final class TestContactShadows extends SimpleApplication {
         target.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.RGBA8));
         target.setDepthTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.Depth));
         viewPort.setOutputFrameBuffer(target);
-        viewPort.setRenderPath(RenderPath.TiledDeferredGPU);
+        viewPort.setRenderPath(Boolean.getBoolean("ssgi.forward") ? RenderPath.Forward : RenderPath.TiledDeferredGPU);
 
         // 第一步：在可接收阴影的地面上放一个小方块。
         Material material = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
@@ -65,12 +66,18 @@ public final class TestContactShadows extends SimpleApplication {
         material.setFloat("Roughness", 0.9f);
         Geometry floor = new Geometry("floor", new Box(4, 0.1f, 4));
         floor.setLocalTranslation(0, -0.1f, 0);
+        if (Boolean.getBoolean("ssgi.mixed")) {
+            // 地板留在不透明队列，用非默认深度比较触发逐物体 Forward 回退。
+            material.getAdditionalRenderState().setDepthFunc(com.jme3.material.RenderState.TestFunction.Less);
+        }
         floor.setMaterial(material);
         floor.setShadowMode(ShadowMode.Receive);
         rootNode.attachChild(floor);
         Geometry block = new Geometry("block", new Box(0.3f, 0.35f, 0.4f));
         block.setLocalTranslation(0, 0.35f, 0);
-        block.setMaterial(material);
+        Material caster = material.clone();
+        caster.getAdditionalRenderState().setDepthFunc(com.jme3.material.RenderState.TestFunction.LessOrEqual);
+        block.setMaterial(caster);
         rootNode.attachChild(block);
 
         // 第二步：三盏灯分别写入红绿蓝，独立验证遮挡。
@@ -92,6 +99,22 @@ public final class TestContactShadows extends SimpleApplication {
         }
         FilterPostProcessor fpp = new FilterPostProcessor(assetManager);
         fpp.addFilter(shadows);
+        if (viewPort.getRenderPath() == RenderPath.Forward || Boolean.getBoolean("ssgi.mixed")) {
+            // 保持相同的颜色缓冲格式，避免把切换 FPP 造成的量化差异算作逐灯串色。
+            fpp.addFilter(new com.jme3.post.FrameGraphFilter("KeepFormat") {
+                @Override
+                protected void initFilter(com.jme3.asset.AssetManager assets, com.jme3.renderer.RenderManager rm,
+                        com.jme3.renderer.ViewPort view, int width, int height) {
+                }
+
+                @Override
+                protected com.jme3.renderer.framegraph.ResourceHandle<com.jme3.renderer.framegraph.RenderTarget> build(
+                        com.jme3.post.FilterGraphContext context,
+                        com.jme3.renderer.framegraph.ResourceHandle<com.jme3.renderer.framegraph.RenderTarget> input) {
+                    return input;
+                }
+            });
+        }
         viewPort.addProcessor(fpp);
     }
 
@@ -101,6 +124,12 @@ public final class TestContactShadows extends SimpleApplication {
             return;
         }
         int stage = frame / 5 - 1;
+        String graph = renderManager.getViewPortFrameGraph(viewPort).describe();
+        boolean forwardDepth = (viewPort.getRenderPath() == RenderPath.Forward || Boolean.getBoolean("ssgi.mixed"))
+                && stage > 0 && stage < 4;
+        if (graph.contains("Screen Space Shadow") != forwardDepth || graph.contains("SSGI")) {
+            throw new AssertionError("Unexpected shadow graph at stage " + stage + "\n" + graph);
+        }
         pixels.clear();
         renderer.readFrameBufferWithFormat(target, pixels, Image.Format.RGBA8);
         for (int c = 0; c < lights.length; c++) {

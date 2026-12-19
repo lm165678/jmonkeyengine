@@ -157,16 +157,11 @@ final class DeferredLightingPass implements DeferredPass {
                         camera.getProjectionMatrix().m22, camera.getProjectionMatrix().m23));
             }
             int giUnit = temporalUnit + (temporal ? 1 : 0);
-            if ((screenMode & 4) != 0) {
-                frame.batch.ssgi.bindPyramid(shader, giUnit);
-                giUnit += 2;
-            }
             if ((screenMode & 1) != 0) {
                 DeferredProbeGiPass.texture(renderer, shader, "SsgiDiffuse", giUnit++, frame.resources.screenDiffuse);
             }
             if ((screenMode & 2) != 0) {
-                frame.batch.ssgi.bind(shader, giUnit++);
-                uniform(shader, "SsgiProjection", VarType.Matrix4, camera.getViewProjectionMatrix());
+                DeferredProbeGiPass.texture(renderer, shader, "SsgiTrace", giUnit++, frame.resources.screenTrace);
                 DeferredProbeGiPass.texture(renderer, shader, "SsgiEnvironment", giUnit++,
                         frame.resources.gbuffer.getColorTarget(frame.resources.gbuffer.getNumColorTargets() - 1).getTexture());
             }
@@ -200,11 +195,13 @@ final class DeferredLightingPass implements DeferredPass {
         }
     }
 
-    void gatherDiffuse(DeferredRenderContext frame, com.jme3.renderer.framegraph.RenderTarget output,
-            com.jme3.texture.Texture2D source) {
+    void gatherScreen(DeferredRenderContext frame, com.jme3.renderer.framegraph.RenderTarget output,
+            com.jme3.texture.Texture2D source, boolean trace, int stride) {
         Renderer renderer = frame.renderer;
         Camera camera = frame.camera();
-        Shader shader = frame.resources.diffuseGatherShader(source != null);
+        boolean pyramid = trace && (frame.batch.screenMode & 4) != 0;
+        boolean temporal = trace && frame.batch.ssgi.hasTraceHistory();
+        Shader shader = frame.resources.screenShader(source != null, trace, pyramid, temporal);
         renderer.setFrameBuffer(output.getFrameBuffer());
         try {
             frame.manager.setCamera(camera, false,
@@ -218,8 +215,18 @@ final class DeferredLightingPass implements DeferredPass {
             if (source == null) {
                 uniform(shader, "SsgiProjection", VarType.Matrix4, camera.getViewProjectionMatrix());
                 frame.batch.ssgi.bind(shader, 3);
+                if (trace) {
+                    uniform(shader, "CameraPosition", VarType.Vector3, camera.getLocation());
+                    if (pyramid) {
+                        frame.batch.ssgi.bindPyramid(shader, 4);
+                    }
+                    if (temporal) {
+                        frame.batch.ssgi.bindTraceHistory(shader, pyramid ? 6 : 4);
+                    }
+                }
             } else {
                 uniform(shader, "CameraPosition", VarType.Vector3, camera.getLocation());
+                uniform(shader, "FilterStride", VarType.Int, stride);
                 DeferredProbeGiPass.texture(renderer, shader, "SsgiDiffuse", 3, source);
             }
             renderer.prepareRenderState(gatherState);

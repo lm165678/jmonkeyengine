@@ -106,6 +106,8 @@ uniform vec3 g_CameraPosition;
 
 #import "Common/ShaderLib/TemporalFragment.glsllib"
 
+#import "Common/ShaderLib/ForwardScreen.glsllib"
+
 void main(){
     #ifdef TEMPORAL_VELOCITY
         outTemporalVelocity = temporalMotion();
@@ -414,6 +416,14 @@ void main(){
                 lightColor.rgb *= sdfGiContact(giWorldPosition - g_CameraPosition, giSurfaceNormal, sun);
             }
 #endif
+            #if defined(FORWARD_SCREEN) && FORWARD_SCREEN >= 4
+                if (g_ShadowReceive && g_ShadowIndices[i / 3].z > 0.5) {
+                    bool directional = lightColor.w < 0.5;
+                    vec3 vector = directional ? -lightData1.xyz : lightData1.xyz - vPos;
+                    lightColor.rgb *= forwardContact(giWorldPosition, giSurfaceNormal,
+                            transpose(mat3(g_ViewMatrix)) * vector, directional);
+                }
+            #endif
             lightColor.rgb *= managedShadow(g_ShadowIndices[i / 3].x, giWorldPosition, giSurfaceNormal, g_ShadowReceive);
             gl_FragColor.rgb += DiffuseSum2.rgb   * lightColor.rgb * diffuseColor.rgb  * vec3(light.x) +
                                 SpecularSum2.rgb * lightColor.rgb * specularColor.rgb * vec3(light.y);
@@ -445,6 +455,18 @@ void main(){
         }
     #endif
 
+    #ifdef FORWARD_SCREEN
+        if (g_IsFirstLightPass) {
+            #if (FORWARD_SCREEN & 1) != 0
+                gl_FragColor.rgb += forwardBounce(giWorldPosition, giSurfaceNormal) * giDiffuseReflectance * diffuseColor.rgb;
+            #endif
+            #if (FORWARD_SCREEN & 2) != 0
+                float screenRoughness = pow(2.0 / (max(m_Shininess, 0.0) + 2.0), 0.25);
+                gl_FragColor.rgb += forwardReflection(giWorldPosition, giSurfaceNormal, screenRoughness,
+                        SpecularSum * specularColor.rgb, screenPhongSpecular);
+            #endif
+        }
+    #endif
     // add fog after the lighting because shadows will cause the fog to darken
     // which just results in the geometry looking like it's changed color
     #ifdef USE_FOG
