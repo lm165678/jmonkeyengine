@@ -1,3 +1,26 @@
+## 2026-12-19 Temporal stability and specular filtering
+
+Engine dev_feature_opt_sdfgi e5f8421719b6 pairs with SDK master 16452e484b71.
+Refresh engine classes and shader resources together. SDK build stays with the user.
+
+FSR2 GL/Vulkan now uses six dispatches. Motion sanitization and reactivity are
+integrated into the consumers. Invalid motion reacts at the center, custom masks
+retain neighborhood processing. SPD resets its own counter. Static accumulation
+is boosted and depth rejection relaxed at low motion. Native TAA reuses the
+neighborhood for reconstruction, uses R32F depth and defaults to HDR weighting.
+PBR uses shared filtered roughness and optional JNV1 normals. Directional angle
+and point/spot radius broaden direct highlights only. Temporal SSR limits peaks.
+
+Isolated tests passed: TestFsr2Backend GL/Vulkan including masks and invalid
+motion, TestTemporalAA --verify and --verify-stability GL, TestScreenGi
+Forward/mixed/deferred on both backends including -Dssgi.normalVariance=true.
+TestScene5 Vulkan 1100x464 replay, FSR2 66.7%, green 8-bit consecutive frame
+mean absolute delta, 9 static canopy frames 3.18 to 0.64, after pan frames
+95-108 3.28 to 0.71. Native TAA fern 1.98 to 1.93, residual shimmer remains.
+1080p GL simple scene GPU timer final warm p50 FSR2 on 0.655 to 0.598 ms,
+off ~0.146 ms. No Windows presentation or SDK FPS result. Check camera motion,
+animated foliage and disocclusion trails on production assets next.
+
 ## 2026-12-19 Forward diffuse GI parity
 
 Engine dev_feature_opt_sdfgi cf07e59a98ee with SDK master f59764c39445.
