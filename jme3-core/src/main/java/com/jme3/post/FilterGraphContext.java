@@ -27,9 +27,16 @@ public final class FilterGraphContext {
     private final int width;
     private final int height;
     private final ResourceHandle<Texture2D> depth;
+    private final ResourceHandle<RenderTarget> preFogTarget;
 
     FilterGraphContext(FrameGraph graph, FilterPostProcessor processor, String prefix,
         int width, int height, ResourceHandle<Texture2D> depth) {
+        this(graph, processor, prefix, width, height, depth, null);
+    }
+
+    FilterGraphContext(FrameGraph graph, FilterPostProcessor processor, String prefix,
+            int width, int height, ResourceHandle<Texture2D> depth, ResourceHandle<RenderTarget> preFogTarget) {
+        this.preFogTarget = preFogTarget;
         this.graph = graph;
         this.processor = processor;
         this.prefix = prefix;
@@ -49,6 +56,26 @@ public final class FilterGraphContext {
      */
     public void drawResolved(Material material, Texture2D color, com.jme3.texture.FrameBuffer output) {
         processor.drawGraphMaterial(material, color, null, output);
+    }
+
+    /**
+     * Frame-local destination for a filter opting into the opaque surface blend.
+     * Draw with a separate input and blending enabled. The existing destination
+     * and scene depth are preserved. Never retain this handle between frames.
+     * <pre>{@code
+     * // 第一步：在 build 中用深度生成独立的遮蔽纹理 mask。
+     * var target = context.getPreFogTarget();
+     * // 第二步：有体积雾时用 Modulate 混合，避免读取正在写入的场景颜色。
+     * if (target != null) {
+     *     context.draw("Composite", modulate, mask, target).sideEffect();
+     *     return target;
+     * }
+     * // 第三步：关闭体积雾后，继续使用普通后处理合成。
+     * }</pre>
+     * @return write-only scene version, or null in the ordinary post chain
+     */
+    public ResourceHandle<RenderTarget> getPreFogTarget() {
+        return preFogTarget;
     }
 
     /** @return shared graph for custom compute/draw passes; do not execute/close it */
@@ -163,7 +190,7 @@ public final class FilterGraphContext {
                 material.setTexture(entry.getKey(), context.get(entry.getValue()).getColorTexture(0));
             }
             processor.drawGraphMaterial(material, context.get(input).getColorTexture(0),
-                needsDepth ? context.get(depth) : null, context.get(output).getFrameBuffer());
+                needsDepth ? context.get(depth) : null, context.get(output).getFrameBuffer(), output == preFogTarget);
         }).read(input, ResourceAccess.SAMPLED_TEXTURE).write(output, ResourceAccess.FRAMEBUFFER);
         if (needsDepth) {
             pass.read(depth, ResourceAccess.SAMPLED_TEXTURE);

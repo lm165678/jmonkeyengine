@@ -59,6 +59,7 @@ import com.jme3.material.TechniqueDef;
 import com.jme3.math.FastMath;
 import com.jme3.math.Matrix4f;
 import com.jme3.math.Vector2f;
+import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.SceneProcessor;
 import com.jme3.profile.AppProfiler;
 import com.jme3.profile.AppStep;
@@ -2457,6 +2458,13 @@ public class RenderManager {
                 }
                 if (fog.needsDepthResolve()) {
                     current.addPass("Fog.ResolveDepth", context -> fog.resolveDepth(vp, renderer)).sideEffect();
+                }
+                if (processors != null) {
+                    for (SceneProcessor processor : processors.getArray()) {
+                        if (processor instanceof FilterPostProcessor) {
+                            ((FilterPostProcessor) processor).appendBeforeVolumetricFog(current, vp);
+                        }
+                    }
                 }
                 current.addPass("Fog.ScatterAndIntegrate", context ->
                         fog.renderer().prepare(this, vp, fogSettings, currentShadows)).sideEffect();

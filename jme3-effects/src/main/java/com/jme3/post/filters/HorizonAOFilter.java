@@ -2,6 +2,7 @@ package com.jme3.post.filters;
 
 import com.jme3.export.*;
 import com.jme3.material.Material;
+import com.jme3.material.RenderState;
 import com.jme3.math.Vector2f;
 import com.jme3.post.FilterGraphContext;
 import com.jme3.renderer.framegraph.*;
@@ -16,13 +17,17 @@ import java.util.Map;
  * compatibility path AO multiplies scene color (including direct light), so keep
  * intensity modest when GI already supplies occlusion. Defaults radius1 world
  * unit, intensity.7, bias.1. Float-target fallback/bypass follows HDR filters.
+ * With a volumetric fog target, AO modulates opaque surfaces before in-scattering
+ * and transparency. Without that target or in diagnostic mode it runs at its
+ * configured post-chain position.
  * <pre>{@code
  * // 第一步：在 HDR FPP 最前面添加 AO，先于曝光/Bloom/Tonemap。
  * HorizonAOFilter ao = new HorizonAOFilter();
  * ao.setRadius(1f); // 根据模型世界尺度调整，而不是根据窗口大小调整
  * ao.setIntensity(.7f);
  * fpp.addFilter(ao);
- * // 第二步：应用线程显示纯 AO；后续效果自动旁路，曝光不会冲白预览。
+ * // 第二步：开启体积雾后自动在雾前合成，无需额外添加 AO 或复制场景颜色。
+ * // 应用线程显示纯 AO 时，后续效果自动旁路，曝光不会冲白预览。
  * ao.setShowOnly(true);
  * // 第三步：恢复合成或关闭效果；不修改后续效果的 enabled 状态。
  * ao.setShowOnly(false);
@@ -39,6 +44,7 @@ public class HorizonAOFilter extends HdrGraphFilter {
     private Material blurX;
     private Material blurY;
     private Material composite;
+    private Material modulate;
 
     public HorizonAOFilter() {
         super("HorizonAO");
@@ -80,6 +86,12 @@ public class HorizonAOFilter extends HdrGraphFilter {
         blurX = shader("AOBilateral");
         blurY = shader("AOBilateral");
         composite = shader("AOComposite");
+        modulate = null;
+    }
+
+    @Override
+    protected boolean blendsBeforeVolumetricFog() {
+        return format != null && !showOnly;
     }
 
     @Override
@@ -101,19 +113,30 @@ public class HorizonAOFilter extends HdrGraphFilter {
         blurY.setVector2("Direction", new Vector2f(0f, 1f / h));
         blurX.setFloat("Sharpness", 10f / radius);
         blurY.setFloat("Sharpness", 10f / radius);
-        composite.setMatrix4("InverseProjection", inverse);
-        composite.setVector2("AOSize", new Vector2f(w, h));
-        composite.setFloat("Sharpness", 10f / radius);
-        composite.setFloat("Intensity", intensity);
-        composite.setBoolean("ShowOnly", showOnly);
+        var target = context.getPreFogTarget();
+        if (target != null && modulate == null) {
+            modulate = shader("AOComposite");
+            modulate.setBoolean("Modulate", true);
+            modulate.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Modulate);
+        }
+        Material resolve = target == null ? composite : modulate;
+        resolve.setMatrix4("InverseProjection", inverse);
+        resolve.setVector2("AOSize", new Vector2f(w, h));
+        resolve.setFloat("Sharpness", 10f / radius);
+        resolve.setFloat("Intensity", intensity);
+        resolve.setBoolean("ShowOnly", showOnly);
         var ao = context.createColor("Occlusion", w, h, format);
         var horizontal = context.createColor("Horizontal", w, h, format);
         var vertical = context.createColor("Vertical", w, h, format);
-        var output = context.createColor("Composite", 1f, format);
         context.draw("HorizonSearch", evaluate, input, ao);
         context.draw("BilateralX", blurX, ao, horizontal);
         context.draw("BilateralY", blurY, horizontal, vertical);
-        context.draw("Composite", composite, input, output, Map.of("Occlusion", vertical));
+        if (target != null) {
+            context.draw("Composite", resolve, vertical, target).sideEffect();
+            return target;
+        }
+        var output = context.createColor("Composite", 1f, format);
+        context.draw("Composite", resolve, input, output, Map.of("Occlusion", vertical));
         return output;
     }
 

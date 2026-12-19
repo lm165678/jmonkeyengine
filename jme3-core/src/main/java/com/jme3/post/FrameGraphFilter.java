@@ -49,6 +49,17 @@ public abstract class FrameGraphFilter extends Filter {
     protected abstract ResourceHandle<RenderTarget> build(
         FilterGraphContext context, ResourceHandle<RenderTarget> input);
 
+    /**
+     * Opts a surface effect into blending on opaque scene color before fog.
+     * When {@link FilterGraphContext#getPreFogTarget()} is available, build
+     * must write that target without sampling it and return it. Otherwise
+     * build runs normally in the post chain. See HorizonAOFilter.
+     * @return true for a depth-driven surface blend, false by default
+     */
+    protected boolean blendsBeforeVolumetricFog() {
+        return false;
+    }
+
     @Override
     protected final Material getMaterial() {
         throw new UnsupportedOperationException("FrameGraphFilter declares materials in build()");

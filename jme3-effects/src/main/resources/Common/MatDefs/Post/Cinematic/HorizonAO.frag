@@ -25,24 +25,30 @@ vec3 aoViewPosition(vec2 center, float depth) {
 void main() {
     vec2 depthSize = vec2(getTextureSize(m_DepthTexture));
     vec2 depthTexelSize = 1.0 / depthSize;
-    vec2 center = depthTexelCenter(texCoord, depthSize, depthTexelSize);
+    // Half-res centers straddle depth texels on even axes. Interpolated UVs
+    // can round opposite ways for adjacent taps, collapsing the normal.
+    // Pick the depth pixel once, then offset its center by whole texels.
+    vec2 grid = ceil(depthSize * 0.5);
+    vec2 pixel = floor(texCoord * grid) * 2.0 + (depthSize - grid * 2.0 + 1.0);
+    vec2 center = (pixel + 0.5) * depthTexelSize;
     float centerDepth = sceneDepth(center);
     if (centerDepth >= 0.999999) {
         gl_FragColor = vec4(1.0, 65504.0, 0.0, 1.0);
         return;
     }
     vec3 p = aoViewPosition(center, centerDepth);
-    vec2 uv = clamp(texCoord, m_PixelSize, 1.0 - m_PixelSize);
-    vec2 leftUV = depthTexelCenter(uv - vec2(m_PixelSize.x, 0.0), depthSize, depthTexelSize);
-    vec2 rightUV = depthTexelCenter(uv + vec2(m_PixelSize.x, 0.0), depthSize, depthTexelSize);
-    vec2 downUV = depthTexelCenter(uv - vec2(0.0, m_PixelSize.y), depthSize, depthTexelSize);
-    vec2 upUV = depthTexelCenter(uv + vec2(0.0, m_PixelSize.y), depthSize, depthTexelSize);
+    vec2 low = max(center - depthTexelSize, 0.5 * depthTexelSize);
+    vec2 high = min(center + depthTexelSize, 1.0 - 0.5 * depthTexelSize);
+    vec2 leftUV = vec2(low.x, center.y);
+    vec2 rightUV = vec2(high.x, center.y);
+    vec2 downUV = vec2(center.x, low.y);
+    vec2 upUV = vec2(center.x, high.y);
     vec3 left = p - aoViewPosition(leftUV, sceneDepth(leftUV));
     vec3 right = aoViewPosition(rightUV, sceneDepth(rightUV)) - p;
     vec3 down = p - aoViewPosition(downUV, sceneDepth(downUV));
     vec3 up = aoViewPosition(upUV, sceneDepth(upUV)) - p;
-    vec3 dx = abs(left.z) < abs(right.z) ? left : right;
-    vec3 dy = abs(down.z) < abs(up.z) ? down : up;
+    vec3 dx = pixel.x > 0.0 && (pixel.x == depthSize.x - 1.0 || abs(left.z) < abs(right.z)) ? left : right;
+    vec3 dy = pixel.y > 0.0 && (pixel.y == depthSize.y - 1.0 || abs(down.z) < abs(up.z)) ? down : up;
     vec3 n = cross(dx, dy);
     n /= max(length(n), 0.000001);
     n *= dot(n, -p) < 0.0 ? -1.0 : 1.0;
@@ -61,7 +67,7 @@ void main() {
         float horizon = 0.0;
         for (int stepIndex = 1; stepIndex <= 4; stepIndex++) {
             float fraction = (float(stepIndex) - 0.5 + 0.5 * noise) / 4.0;
-            vec2 q = texCoord + ray * fraction * fraction;
+            vec2 q = center + ray * fraction * fraction;
             if (any(lessThan(q, m_PixelSize * 0.5)) || any(greaterThan(q, 1.0 - m_PixelSize * 0.5))) {
                 continue;
             }

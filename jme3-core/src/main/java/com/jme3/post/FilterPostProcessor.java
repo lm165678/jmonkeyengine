@@ -87,6 +87,7 @@ import java.util.List;
 public class FilterPostProcessor implements SceneProcessor, Savable {
 
     private FrameGraph filterGraph;
+    private Filter preFogFilter;
     private Material graphCopyMaterial;
     private static final String DEFERRED_NORMALS = "useDeferredNormals";
     private static final String SURFACE_HEADER = "SurfaceHeader";
@@ -430,6 +431,10 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
      * @param mat The `Material` to use for rendering the filter.
      */
     private void renderProcessing(Renderer r, FrameBuffer buff, Material mat) {
+        renderProcessing(r, buff, mat, false);
+    }
+
+    private void renderProcessing(Renderer r, FrameBuffer buff, Material mat, boolean preserveScene) {
         // Adjust camera and viewport based on target framebuffer
         if (buff == outputBuffer) {
             Camera camera = prepareProcessingCamera(cameraWidth, cameraHeight, left, right, bottom, top);
@@ -443,16 +448,18 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
             // Rendering to an intermediate framebuffer for a filter pass
             Camera camera = prepareProcessingCamera(logicalViewWidth, logicalViewHeight, 0f, 1f, 0f, 1f);
             renderManager.setCamera(camera, false, buff.getWidth(), buff.getHeight());
-            // Enable depth test/write for intermediate passes if material needs it
-            mat.getAdditionalRenderState().setDepthTest(true);
-            mat.getAdditionalRenderState().setDepthWrite(true);
+            // The fog target may still have the opaque depth attachment.
+            mat.getAdditionalRenderState().setDepthTest(!preserveScene);
+            mat.getAdditionalRenderState().setDepthWrite(!preserveScene);
         }
 
         fsQuad.setMaterial(mat);
         fsQuad.updateGeometricState();
 
         r.setFrameBuffer(buff);
-        r.clearBuffers(true, true, true); // Clear color, depth, and stencil buffers
+        if (!preserveScene) {
+            r.clearBuffers(true, true, true);
+        }
         renderManager.renderGeometry(fsQuad);
     }
 
@@ -609,6 +616,42 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         }).write(output).sideEffect();
     }
 
+    /**
+     * RenderManager hook during viewport graph expansion, after opaque depth is
+     * ready. Reuses the fog attachments for surface blends. Ordinary filters
+     * and diagnostic output stay in the post chain.
+     * @param graph current viewport graph
+     * @param viewport owner of the scene framebuffer
+     */
+    public void appendBeforeVolumetricFog(FrameGraph graph, ViewPort viewport) {
+        FrameBuffer source = viewport.getOutputFrameBuffer();
+        FrameBuffer target = viewport.getVolumetricFogCompositeTarget();
+        Texture2D sceneDepth = viewport.getVolumetricFogSceneDepth();
+        if (viewport != viewPort || source == null || (source != renderFrameBuffer && source != renderFrameBufferMS)
+                || target == null || sceneDepth == null || filterTexture == null || preFogFilter != null) {
+            return;
+        }
+        for (int i = 0; i <= lastFilterIndex; i++) {
+            Filter filter = pipeline().get(i);
+            if (!(filter instanceof FrameGraphFilter) || !filter.isEnabled() || filter.isDiagnosticOutput()
+                    || !((FrameGraphFilter) filter).blendsBeforeVolumetricFog() || !active(filter)
+                    || afterUpscaling(filter)) {
+                continue;
+            }
+            String prefix = "Filter[" + i + "]:" + filter.getName();
+            var depth = graph.importResource(prefix + "/Depth", Texture2D.class, () -> sceneDepth);
+            var color = graph.importResource(prefix + "/Opaque", RenderTarget.class,
+                    () -> RenderTarget.borrowed(target, filterTexture, sceneDepth));
+            var blended = graph.nextVersion(prefix + "/Blended", color);
+            var builder = new FilterGraphContext(graph, this, prefix, width, height, depth, blended);
+            if (((FrameGraphFilter) filter).build(builder, color) != blended) {
+                throw new IllegalStateException("Surface filter must blend into the pre-fog target");
+            }
+            preFogFilter = filter;
+            break;
+        }
+    }
+
     private void appendFilterChain(FrameGraph graph, Renderer renderer, FrameBuffer sceneFb) {
         ResourceHandle<RenderTarget> color = graph.importResource("SceneColor", RenderTarget.class,
             () -> RenderTarget.borrowed(sceneFb, filterTexture, depthTexture));
@@ -633,6 +676,11 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
                 continue;
             }
             String prefix = "Filter[" + i + "]:" + filter.getName();
+            if (filter == preFogFilter) {
+                // Still present the fogged scene when AO was the last filter.
+                graphOutput = true;
+                continue;
+            }
             ResourceHandle<RenderTarget> input = color;
             if (filter instanceof FrameGraphFilter) {
                 FilterGraphContext builder = new FilterGraphContext(graph, this, prefix, filterWidth(filter), filterHeight(filter), depth);
@@ -722,6 +770,11 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
     }
 
     void drawGraphMaterial(Material material, Texture2D input, Texture2D depth, FrameBuffer output) {
+        drawGraphMaterial(material, input, depth, output, false);
+    }
+
+    void drawGraphMaterial(Material material, Texture2D input, Texture2D depth, FrameBuffer output,
+            boolean preserveScene) {
         if (material.getMaterialDef().getMaterialParam("Texture") == null) {
             throw new IllegalArgumentException("Graph material must declare Texture");
         }
@@ -743,8 +796,11 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
         float oldBottom = camera.getViewPortBottom();
         float oldTop = camera.getViewPortTop();
         try {
-            renderProcessing(renderer, output, material);
+            renderProcessing(renderer, output, material, preserveScene);
         } finally {
+            if (preserveScene) {
+                renderer.setFrameBuffer(viewPort.getOutputFrameBuffer());
+            }
             if (output != outputBuffer) {
                 camera.resize(oldWidth, oldHeight, false);
                 camera.setViewPort(oldLeft, oldRight, oldBottom, oldTop);
@@ -888,6 +944,7 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
 
     @Override
     public void preFrame(float tpf) {
+        preFogFilter = null;
         // Diagnostic mode can change without changing a filter enabled flag.
         updateLastFilterIndex();
         float scale = upscalingStage == null ? 1 : upscalingStage.getRenderScale();
@@ -1017,6 +1074,7 @@ public class FilterPostProcessor implements SceneProcessor, Savable {
     @Override
     public void cleanup() {
         filterGraph = null;
+        preFogFilter = null;
         normals.clear();
         normalTargets.clear();
         if (viewPort != null) {

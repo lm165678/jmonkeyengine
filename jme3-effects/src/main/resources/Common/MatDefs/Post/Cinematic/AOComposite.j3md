@@ -11,12 +11,14 @@ MaterialDef AOComposite {
         Float Sharpness
         Float Intensity
         Boolean ShowOnly
+        Boolean Modulate
     }
     Technique {
         VertexShader GLSL300 GLSL150: Common/MatDefs/Post/Post.vert
         FragmentShader GLSL300 GLSL150: Common/MatDefs/Post/Cinematic/AOComposite.frag
         Defines {
             BOUND_DRAW_BUFFER: BoundDrawBuffer
+            AO_MODULATE: Modulate
             RESOLVE_MS: NumSamples
             RESOLVE_DEPTH_MS: NumSamplesDepth
         }
