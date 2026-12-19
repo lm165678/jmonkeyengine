@@ -1,3 +1,26 @@
+## 2026-12-19 Deferred SSGI first pass
+
+Pair engine dev_feature_opt_sdfgi ad43b18a1a66 with SDK master 4443af7b0450.
+Reload core classes, materials and shaders together. User builds the SDK.
+No VulkanDrv, SDFGI sampling, probe residency or project edits in this feature.
+
+- SSGIFilter before TAA, single-sample HDR, perspective opaque deferred
+  PBR and Lighting. Editor defaults off. Both lobes default on. The FPP
+  stores previous HDR and linear depth in RGBA16F. Lighting reprojects
+  hits with a depth check. Eight taps for bounce and local probe occlusion,
+  32 default SSR steps plus refinement. SSR needs one spare color target
+  for replaceable IBL and two free samplers. Forward and debug bypass.
+- Targeted Java 11 compile. TestScreenGi ran directly with assertions on
+  GL and Vulkan. Red excess changed separately and restored to 59400.
+  Repeat GL via gradlew :jme3-examples:screenGiSmoke. Vulkan TestLPV
+  replay with an in-memory FPP retained one 3375-probe page. Isolated
+  GL TestSdfGi variants verified Forward overlays and restore=0.0 with
+  both effects off or SSGI on after equal 18-frame warmups. Unequal
+  history can differ briefly after path changes. Logs in build/ssgi.
+- Current batch depth only. Full resolution, no dedicated Hi-Z, denoising,
+  object motion or separate direct-only history. Check feedback, moving
+  silhouettes, rough surfaces and Windows P0 performance before tuning.
+
 ## 2026-12-19 SDFGI receiver restored to the floor stripe version
 
 Pair local engine dev_feature_opt_sdfgi 1b0fa002f6e0 with SDK master
