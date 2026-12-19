@@ -1,3 +1,66 @@
+## 2026-12-19 SDFGI receiver continuity, linked sun and full atlas stalls
+
+Pair engine dev_feature_opt_sdfgi 21caab06396a with unchanged SDK master
+b0410498a97e (handoff 3df22a6e0af0). Refresh engine classes and resources
+together. User builds the SDK. No SDK build, launch, install, TestGame
+edits or VulkanDrv changes. Local diagnostic output is under
+`build/sdfgi-scroll/SDFGI-regression.html` and is not versioned.
+
+- Use matching quadratic tail rejection on both sides of a cell plane.
+  Use missing same-side light to gate sparse bounce recovery and voxel
+  transmission loss. This replaces the outer sky excess heuristic below.
+  No extra ray, sampler, atlas or pass. Visibility is still approximate.
+- Private captures of procedural and physical skies with a resolved
+  directional sun exclude the solar disk. Visible sky and atmospheric
+  scattering remain. The change includes reflection and GI captures.
+  Old linked environment maps refresh on load. Use Refresh maps in open
+  views and rebake stale static volumes separately. Narrow sky openings
+  restore first-band color. Positive SDFGI intensity now scales covered
+  diffuse sky and bounced light together. Default 1, zero releases the
+  field. Specular gain and direct lighting remain independent.
+- SurfaceAttributeAtlas now consumes sorted requests in priority order,
+  finds victims in reverse and resumes at budget-limited requests. When
+  saturated, repeated impossible requests no longer scan the allocator
+  and residents every frame. Smaller cards can still use gaps. Candidate
+  changes, priority reordering or a new byte budget trigger reassessment.
+  Missing cards and candidate overflow can still limit coverage.
+
+Checked with JDK 25 targeting Java 11. JUnit passed 44 environment and
+102 SDF tests, including full mixed-size atlas and changed byte budgets.
+TestSdfGi verified OpenGL, Vulkan four hits and cached four hits with
+zero restore difference. Vulkan partition bright/dark 255/6.0568,
+roof vertical/oblique 0/54.62 and sky covered/open/off 13.94/31.37/0.
+Vulkan Forward used the saved FPP, including exposure and grading, on
+TestSDFGI and TestSDFGI2. Also exercised TiledDeferredGPU.
+
+- Cornell camera (-1.1239, 5.7371, -0.3065). Green wall maximum
+  horizontal/vertical adjacent RGB8 differences 8/9 to 1/1 in the
+  180 by 198 rectangle at (580,90). Second camera box side vertical
+  7 to 1. Separate 160x Sponza leak diagnostic, rear basin 0.74 to
+  0.74 and right corner 3.04 to 3.66 in linear luminance times 1e6.
+- TestSDFGI2 saved 11:42:40, sun (-0.1160,-0.9757,0.1861), sky 0.5,
+  GI 3. At the matched courtyard view left/right wall blue means in
+  display RGB8 went from 76.5/94.0 to 119.9/139.3. TestScene6 streamed
+  volume reference 136.2/161.0 used aligned geometry, camera, sun and
+  FPP with dynamic receivers and no lightmaps. The volume contains
+  combined baked lighting. The deep arch interiors remain darker.
+  Two close sun directions from the clip (one approximated) changed
+  red SH0 from 0.156/0.330 to 0.152/0.155. No claim of all-angle parity.
+- TestScene5 at (-4.1102,4.9867,5.4916), approximate yaw sweep.
+  Newer on-disk scene with video settings, Vulkan TiledDeferredGPU
+  1616 by 696, original FPP, spacing 4.6875, cell 0.5859375, grid 128,
+  GPU mesh near, CPU cards far, cached bounces, 256 probes and 64 rays.
+  At four cards per frame the atlas filled after 784 frames. 3136
+  resident, 1016 missing, 5807 overflow. Median of 30 consecutive
+  60-frame means for frames 841 through 2640, offscreen wall 39.91 to
+  2.92 ms, CPU submission interval 39.76 to 2.75 ms, GPU about 1.53 ms
+  both ways. Frame 2650 PNG identical. Old allocator with far disabled
+  3.02 ms vs only cache disabled 79.55 ms for the window ending at 900.
+  No sustained slowdown in 12400 frames, horizontal motion or two
+  enable cycles. No readback during timing windows. Isolated rendering
+  reproduced the CPU regression but not the recorded 2.1 FPS minimum.
+  P0 Windows presentation and editor overhead remain separate checks.
+
 ## 2026-12-19 SDFGI scrolling and arch leak follow-up
 
 Pair engine dev_feature_opt_sdfgi dfcc4cdb9568 with unchanged SDK master
