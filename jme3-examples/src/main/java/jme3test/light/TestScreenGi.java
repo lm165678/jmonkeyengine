@@ -20,8 +20,9 @@ import java.nio.ByteBuffer;
  * Run jme3test.light.TestScreenGi on GL 4.3 with eight MRTs. The camera
  * stays fixed and SSGIFilter cycles automatically, no input required.
  * This test opts into SSR Hi-Z. Set -Djme.hiz.fragment=true for fragment reduction
- * or -Dssgi.linear=true to disable Hi-Z. Also checks temporal SSR and
- * graph membership with another filter still active.
+ * or -Dssgi.linear=true to disable Hi-Z. Deferred GI uses compute independently.
+ * Force its raster fallback with -Djme.ssgi.fragment=true. Both temporal
+ * switches and graph membership are checked with another filter still active.
  * Add -Dssgi.forward=true for the Forward material history path or
  * -Dssgi.mixed=true for a Forward floor under deferred lighting.
  * Verify with gradlew :jme3-examples:screenGiSmoke
@@ -131,6 +132,8 @@ public final class TestScreenGi extends SimpleApplication {
         gi.setDiffuseDenoisePasses(stage == 0 ? 0 : 3);
         gi.setDiffuseGI(stage == 0 || stage == 2);
         gi.setSpecularGI(stage == 1 || stage == 2 || stage == 5);
+        // 第六步：分别验证漫反射和镜面反射的历史，禁用时释放对应缓冲。
+        gi.setTemporalDiffuse(stage == 2);
         gi.setTemporalReflections(stage == 5);
         gi.setEnabled(stage != 3 && stage != 6);
     }

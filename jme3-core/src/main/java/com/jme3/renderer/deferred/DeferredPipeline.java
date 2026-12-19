@@ -57,6 +57,7 @@ import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.pipeline.OpaquePipeline;
 import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.renderer.framegraph.ResourceHandle;
+import com.jme3.renderer.framegraph.ResourceAccess;
 import com.jme3.renderer.framegraph.RenderTarget;
 import com.jme3.renderer.framegraph.RenderTargetDefinition;
 import com.jme3.texture.FrameBuffer;
@@ -666,16 +667,19 @@ public final class DeferredPipeline implements OpaquePipeline {
         } else {
             halfSdfGi = null;
         }
+        boolean screenCompute = (batch.screenMode & 3) != 0 && batch.ssgi.useCompute();
+        ResourceAccess screenWrite = screenCompute ? ResourceAccess.STORAGE_IMAGE : ResourceAccess.FRAMEBUFFER;
         ResourceHandle<RenderTarget> diffuseGi;
         if ((batch.screenMode & 1) != 0) {
-            ResourceHandle<RenderTarget> raw = graph.createResource(name + "SSGI/Incident",
-                    new RenderTargetDefinition(0.5f, 1, null, Image.Format.RGBA16F));
+            ResourceHandle<RenderTarget> raw = batch.ssgi.historyTarget(graph,
+                    name + "SSGI/Incident", batchCount == 1, false);
             graph.addPass(name + "SSGI/Gather", context -> {
                 if (ready[0]) {
                     context.get(surfaces);
-                    lightingPass.gatherScreen(frame, context.get(raw), null, false, 0);
+                    lightingPass.gatherScreen(frame, context.get(raw), null, false, 0, screenCompute);
+                    batch.ssgi.history(false).complete();
                 }
-            }).read(surfaces).write(raw);
+            }).read(surfaces).write(raw, screenWrite);
             ResourceHandle<RenderTarget> filtered = raw;
             for (int i = 0; i < batch.ssgi.getDiffuseDenoisePasses(); ++i) {
                 int stride = 3 << i;
@@ -686,9 +690,9 @@ public final class DeferredPipeline implements OpaquePipeline {
                     if (ready[0]) {
                         context.get(surfaces);
                         lightingPass.gatherScreen(frame, context.get(result),
-                                context.get(input).getColorTexture(0), false, stride);
+                                context.get(input).getColorTexture(0), false, stride, screenCompute);
                     }
-                }).read(surfaces).read(input).write(result);
+                }).read(surfaces).read(input, ResourceAccess.SAMPLED_TEXTURE).write(result, screenWrite);
                 filtered = result;
             }
             diffuseGi = filtered;
@@ -697,14 +701,14 @@ public final class DeferredPipeline implements OpaquePipeline {
         }
         ResourceHandle<RenderTarget> trace;
         if ((batch.screenMode & 2) != 0) {
-            trace = batch.ssgi.traceTarget(graph, name + "SSGI/Reflections", batchCount == 1);
+            trace = batch.ssgi.historyTarget(graph, name + "SSGI/Reflections", batchCount == 1, true);
             graph.addPass(name + "SSGI/Trace", context -> {
                 if (ready[0]) {
                     context.get(surfaces);
-                    lightingPass.gatherScreen(frame, context.get(trace), null, true, 0);
-                    batch.ssgi.traceComplete();
+                    lightingPass.gatherScreen(frame, context.get(trace), null, true, 0, screenCompute);
+                    batch.ssgi.history(true).complete();
                 }
-            }).read(surfaces).write(trace);
+            }).read(surfaces).write(trace, screenWrite);
         } else {
             trace = null;
         }
@@ -724,10 +728,10 @@ public final class DeferredPipeline implements OpaquePipeline {
             }
         }).read(surfaces).write(output);
         if (trace != null) {
-            lighting.read(trace);
+            lighting.read(trace, ResourceAccess.SAMPLED_TEXTURE);
         }
         if (diffuseGi != null) {
-            lighting.read(diffuseGi);
+            lighting.read(diffuseGi, ResourceAccess.SAMPLED_TEXTURE);
         }
         if (halfSdfGi != null) {
             lighting.read(halfSdfGi);

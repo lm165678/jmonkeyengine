@@ -1,0 +1,2 @@
+#define SSGI_COMPUTE
+#import "Common/ShaderLib/Deferred/SsgiDiffuse.glsllib"

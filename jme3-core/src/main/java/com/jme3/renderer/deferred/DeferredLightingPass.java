@@ -196,16 +196,18 @@ final class DeferredLightingPass implements DeferredPass {
     }
 
     void gatherScreen(DeferredRenderContext frame, com.jme3.renderer.framegraph.RenderTarget output,
-            com.jme3.texture.Texture2D source, boolean trace, int stride) {
+            com.jme3.texture.Texture2D source, boolean trace, int stride, boolean compute) {
         Renderer renderer = frame.renderer;
         Camera camera = frame.camera();
         boolean pyramid = trace && (frame.batch.screenMode & 4) != 0;
-        boolean temporal = trace && frame.batch.ssgi.hasTraceHistory();
-        Shader shader = frame.resources.screenShader(source != null, trace, pyramid, temporal);
-        renderer.setFrameBuffer(output.getFrameBuffer());
+        boolean temporal = source == null && frame.batch.ssgi.history(trace).valid();
+        Shader shader = frame.resources.screenShader(source != null, trace, pyramid, temporal, compute);
         try {
-            frame.manager.setCamera(camera, false,
-                    output.getFrameBuffer().getWidth(), output.getFrameBuffer().getHeight());
+            if (!compute) {
+                renderer.setFrameBuffer(output.getFrameBuffer());
+                frame.manager.setCamera(camera, false,
+                        output.getFrameBuffer().getWidth(), output.getFrameBuffer().getHeight());
+            }
             DeferredProbeGiPass.texture(renderer, shader, "gbuffer0", 0, frame.resources.targets[0]);
             DeferredProbeGiPass.texture(renderer, shader, "gbuffer1", 1, frame.resources.targets[1]);
             DeferredProbeGiPass.texture(renderer, shader, "gbufferDepth", 2, frame.resources.targets[5]);
@@ -220,8 +222,15 @@ final class DeferredLightingPass implements DeferredPass {
                     if (pyramid) {
                         frame.batch.ssgi.bindPyramid(shader, 4);
                     }
-                    if (temporal) {
-                        frame.batch.ssgi.bindTraceHistory(shader, pyramid ? 6 : 4);
+                }
+                if (temporal) {
+                    int unit = pyramid ? 6 : 4;
+                    frame.batch.ssgi.history(trace).bind(renderer, shader, unit);
+                    boolean motion = frame.resources.velocity != null;
+                    uniform(shader, "ScreenHasVelocity", VarType.Boolean, motion);
+                    uniform(shader, "ScreenVelocity", VarType.Int, motion ? unit + 1 : 0);
+                    if (motion) {
+                        bindTexture(renderer, unit + 1, frame.resources.velocity);
                     }
                 }
             } else {
@@ -229,12 +238,26 @@ final class DeferredLightingPass implements DeferredPass {
                 uniform(shader, "FilterStride", VarType.Int, stride);
                 DeferredProbeGiPass.texture(renderer, shader, "SsgiDiffuse", 3, source);
             }
-            renderer.prepareRenderState(gatherState);
-            renderer.prepareShader(shader);
-            renderer.renderMesh(frame.resources.quad, 0, 1, null);
+            if (compute) {
+                var image = new com.jme3.texture.TextureImage(output.getColorTexture(0),
+                        com.jme3.texture.TextureImage.Access.WriteOnly);
+                renderer.setTextureImage(7, image);
+                uniform(shader, "ScreenOutput", VarType.Int, 7);
+                renderer.prepareShader(shader);
+                renderer.dispatchCompute((output.getFrameBuffer().getWidth() + 7) / 8,
+                        (output.getFrameBuffer().getHeight() + 7) / 8, 1);
+            } else {
+                renderer.prepareRenderState(gatherState);
+                renderer.prepareShader(shader);
+                renderer.renderMesh(frame.resources.quad, 0, 1, null);
+            }
+        } catch (com.jme3.renderer.TextureUnitException error) {
+            throw new com.jme3.renderer.RendererException(error);
         } finally {
-            renderer.setFrameBuffer(frame.viewport.getOutputFrameBuffer());
-            frame.manager.setCamera(camera, false);
+            if (!compute) {
+                renderer.setFrameBuffer(frame.viewport.getOutputFrameBuffer());
+                frame.manager.setCamera(camera, false);
+            }
         }
     }
 

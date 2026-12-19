@@ -15,12 +15,16 @@ import java.io.IOException;
  * Screen-space bounce and reflections for Lighting and PBR. Forward draws
  * reproject previous scene color and depth in the material. Deferred opaque
  * draws trace against the current GBuffer. History misses retain base lighting.
+ * Deferred gather, denoising and trace use compute where available, independently
+ * of Hi-Z. Use -Djme.ssgi.fragment=true to force the fragment fallback.
  * Both lobes default on. Use a single-sample HDR FPP on a perspective camera.
- * Deferred diffuse GI uses half-resolution transient targets for gathering and
+ * Deferred diffuse GI uses half-resolution targets for gathering and
  * optional denoising only with valid history. Lighting reconstructs
  * it using the receiver depth and normal before applying the material response.
  * Deferred SSR traces at half resolution and resolves in Lighting. Optional reflection
- * history uses two alternating half-size buffers for single-batch views.
+ * and diffuse histories each use two alternating half-size buffers for single-batch views.
+ * Both histories default on. Reprojection uses camera matrices, previous depth and
+ * existing GBuffer velocity when available. Large displacements reject history.
  * Multi-batch views use spatial reconstruction to avoid mixing unrelated surfaces.
  * The first frame and missing hits retain the existing lighting.
  * Configure one instance per view on the render thread. History belongs to FPP.
@@ -37,7 +41,8 @@ import java.io.IOException;
  * gi.setHiZEnabled(true);
  * // 大半径下可增加延迟漫反射降噪次数，默认 1，设为 0 仅保留上采样。
  * gi.setDiffuseDenoisePasses(2);
- * // 可选：在渲染线程打开反射历史累积，传 false 恢复默认并释放历史。
+ * // 时间累积默认开启。可在渲染线程分别传 false 关闭并释放对应历史。
+ * gi.setTemporalDiffuse(true);
  * gi.setTemporalReflections(true);
  * fpp.addFilter(gi);
  * viewPort.addProcessor(fpp);
@@ -46,11 +51,66 @@ import java.io.IOException;
  */
 public final class SSGIFilter extends FrameGraphFilter {
     private boolean hiZ;
-    private boolean temporalReflections;
-    private transient RenderTarget priorTrace;
-    private transient RenderTarget nextTrace;
-    private transient boolean traceWritten;
-    private static final RenderTargetDefinition TRACE = new RenderTargetDefinition(
+    private boolean temporalDiffuse = true;
+    private boolean temporalReflections = true;
+    private final transient History diffuseHistory = new History();
+    private final transient History reflectionHistory = new History();
+
+    // Per-view ping-pong. Only publish a completed draw. Multiple batches
+    // have unrelated GBuffer surfaces and must never share a history.
+    static final class History {
+        private RenderTarget previous;
+        private RenderTarget next;
+        private boolean written;
+
+        ResourceHandle<RenderTarget> target(FrameGraph graph, String name, SSGIFilter owner, boolean enabled) {
+            if (!enabled) {
+                release();
+                return graph.createResource(name, HALF);
+            }
+            if (next == null) {
+                next = HALF.create(owner.renderer, owner.width, owner.height);
+            }
+            return graph.importResource(name, RenderTarget.class, () -> next);
+        }
+
+        boolean valid() {
+            return previous != null;
+        }
+
+        void bind(Renderer renderer, com.jme3.shader.Shader shader, int unit) {
+            DeferredProbeGiPass.texture(renderer, shader, "PreviousTrace", unit, previous.getColorTexture(0));
+        }
+
+        void complete() {
+            written = next != null;
+        }
+
+        void publish() {
+            if (!written) {
+                release();
+                return;
+            }
+            RenderTarget swap = previous;
+            previous = next;
+            next = swap;
+            written = false;
+        }
+
+        void release() {
+            if (previous != null) {
+                HALF.destroy(previous);
+                previous = null;
+            }
+            if (next != null) {
+                HALF.destroy(next);
+                next = null;
+            }
+            written = false;
+        }
+    }
+
+    private static final RenderTargetDefinition HALF = new RenderTargetDefinition(
             0.5f, 1, null, Image.Format.RGBA16F);
     private transient HiZPyramid pyramid;
     private transient AssetManager assets;
@@ -90,11 +150,11 @@ public final class SSGIFilter extends FrameGraphFilter {
         return hiZ;
     }
 
-    /** Enables depth-validated accumulation of SSR hits. Off by default. */
+    /** Enables depth-validated accumulation of SSR hits. On by default. */
     public void setTemporalReflections(boolean value) {
         temporalReflections = value;
         if (!value) {
-            releaseTrace();
+            reflectionHistory.release();
         }
     }
 
@@ -102,39 +162,25 @@ public final class SSGIFilter extends FrameGraphFilter {
         return temporalReflections;
     }
 
-    ResourceHandle<RenderTarget> traceTarget(FrameGraph graph, String name, boolean singleBatch) {
-        if (!temporalReflections || !singleBatch) {
-            releaseTrace();
-            return graph.createResource(name, TRACE);
+    /** Enables temporal reuse before deferred diffuse denoising. Defaults to true. */
+    public void setTemporalDiffuse(boolean value) {
+        temporalDiffuse = value;
+        if (!value) {
+            diffuseHistory.release();
         }
-        if (nextTrace == null) {
-            nextTrace = TRACE.create(renderer, width, height);
-        }
-        return graph.importResource(name, RenderTarget.class, () -> nextTrace);
     }
 
-    boolean hasTraceHistory() {
-        return priorTrace != null;
+    public boolean isTemporalDiffuse() {
+        return temporalDiffuse;
     }
 
-    void bindTraceHistory(com.jme3.shader.Shader shader, int unit) {
-        DeferredProbeGiPass.texture(renderer, shader, "PreviousTrace", unit, priorTrace.getColorTexture(0));
+    History history(boolean trace) {
+        return trace ? reflectionHistory : diffuseHistory;
     }
 
-    void traceComplete() {
-        traceWritten = nextTrace != null;
-    }
-
-    private void releaseTrace() {
-        if (priorTrace != null) {
-            TRACE.destroy(priorTrace);
-            priorTrace = null;
-        }
-        if (nextTrace != null) {
-            TRACE.destroy(nextTrace);
-            nextTrace = null;
-        }
-        traceWritten = false;
+    ResourceHandle<RenderTarget> historyTarget(FrameGraph graph, String name, boolean singleBatch, boolean trace) {
+        boolean enabled = singleBatch && (trace ? temporalReflections : temporalDiffuse);
+        return history(trace).target(graph, name, this, enabled);
     }
 
     public boolean isDiffuseGI() {
@@ -147,13 +193,16 @@ public final class SSGIFilter extends FrameGraphFilter {
 
     public void setDiffuseGI(boolean value) {
         diffuse = value;
+        if (!value) {
+            diffuseHistory.release();
+        }
         setEnabled(enabled);
     }
 
     public void setSpecularGI(boolean value) {
         specular = value;
         if (!value) {
-            releaseTrace();
+            reflectionHistory.release();
             releasePyramid();
         }
         setEnabled(enabled);
@@ -259,6 +308,12 @@ public final class SSGIFilter extends FrameGraphFilter {
         return null;
     }
 
+    boolean useCompute() {
+        var caps = renderer.getCaps();
+        return caps.contains(Caps.GLSL430) && (caps.contains(Caps.ComputeShader) || caps.contains(Caps.OpenGL43))
+                && !Boolean.getBoolean("jme.ssgi.fragment");
+    }
+
     int forwardMode() {
         return previous == null ? 0 : (diffuse ? 1 : 0) | (specular ? 2 : 0);
     }
@@ -330,14 +385,8 @@ public final class SSGIFilter extends FrameGraphFilter {
                 releasePyramid();
             }
             requested = false;
-            if (traceWritten && current != null) {
-                RenderTarget swap = priorTrace;
-                priorTrace = nextTrace;
-                nextTrace = swap;
-                traceWritten = false;
-            } else {
-                releaseTrace();
-            }
+            diffuseHistory.publish();
+            reflectionHistory.publish();
             previousInverse = null;
             previous = current;
             current = null;
@@ -354,7 +403,8 @@ public final class SSGIFilter extends FrameGraphFilter {
     }
 
     private void release() {
-        releaseTrace();
+        diffuseHistory.release();
+        reflectionHistory.release();
         releasePyramid();
         if (history != null) {
             definition.destroy(history);
@@ -375,7 +425,8 @@ public final class SSGIFilter extends FrameGraphFilter {
     public void write(JmeExporter exporter) throws IOException {
         super.write(exporter);
         var out = exporter.getCapsule(this);
-        out.write(temporalReflections, "temporalReflections", false);
+        out.write(temporalDiffuse, "temporalDiffuse", true);
+        out.write(temporalReflections, "temporalReflections", true);
         out.write(hiZ, "hiZ", false);
         out.write(diffuse, "diffuseGI", true);
         out.write(specular, "specularGI", true);
@@ -390,7 +441,8 @@ public final class SSGIFilter extends FrameGraphFilter {
     public void read(JmeImporter importer) throws IOException {
         super.read(importer);
         var in = importer.getCapsule(this);
-        temporalReflections = in.readBoolean("temporalReflections", false);
+        temporalDiffuse = in.readBoolean("temporalDiffuse", true);
+        temporalReflections = in.readBoolean("temporalReflections", true);
         hiZ = in.readBoolean("hiZ", false);
         diffuse = in.readBoolean("diffuseGI", true);
         specular = in.readBoolean("specularGI", true);

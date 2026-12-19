@@ -16,7 +16,9 @@ uniform vec2 Resolution;
 #import "Common/ShaderLib/Deferred/SurfaceNormals.glsllib"
 
 ivec2 getGBufferPixel() {
-    #ifdef GI_HALF_SAMPLE
+    #ifdef SSGI_COMPUTE
+    return ivec2(gl_GlobalInvocationID.xy) * 2;
+    #elif defined(GI_HALF_SAMPLE)
     return min(ivec2(gl_FragCoord.xy) * 2, ivec2(Resolution) - 1);
     #else
     return ivec2(gl_FragCoord.xy);

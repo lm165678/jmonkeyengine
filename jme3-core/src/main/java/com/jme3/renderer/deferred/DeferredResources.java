@@ -57,7 +57,7 @@ final class DeferredResources {
     Texture2D giReceivers;
     Texture2D screenDiffuse;
     Texture2D screenTrace;
-    private final Shader[] screenShaders = new Shader[6];
+    private final Shader[] screenShaders = new Shader[14];
     com.jme3.renderer.framegraph.RenderTarget resolvedProbeGi;
     com.jme3.renderer.framegraph.RenderTarget fallbackProbeGi;
     com.jme3.renderer.framegraph.RenderTarget halfSdfGi;
@@ -215,21 +215,26 @@ final class DeferredResources {
         return shader;
     }
 
-    Shader screenShader(boolean denoise, boolean trace, boolean pyramid, boolean temporal) {
+    Shader screenShader(boolean denoise, boolean trace, boolean pyramid, boolean temporal, boolean compute) {
         requireOpen();
-        int index = trace ? 2 + (pyramid ? 1 : 0) + (temporal ? 2 : 0) : (denoise ? 1 : 0);
+        int index = trace ? 2 + (pyramid ? 1 : 0) + (temporal ? 2 : 0) : (denoise ? 1 : temporal ? 6 : 0);
+        if (compute) {
+            index += 7;
+        }
         Shader shader = screenShaders[index];
         if (shader == null) {
             shader = new Shader();
-            String vertex = ROOT + "Fullscreen.vert";
-            String fragment = ROOT + (trace ? "SsgiTrace.frag" : "SsgiDiffuse.frag");
-            shader.addSource(Shader.ShaderType.Vertex, vertex,
-                    (String) assets.loadAsset(vertex), "", "GLSL330");
-            shader.addSource(Shader.ShaderType.Fragment, fragment,
-                    (String) assets.loadAsset(fragment), DeferredRenderContext.uniformDefines()
+            if (!compute) {
+                String vertex = ROOT + "Fullscreen.vert";
+                shader.addSource(Shader.ShaderType.Vertex, vertex,
+                        (String) assets.loadAsset(vertex), "", "GLSL330");
+            }
+            String path = ROOT + (trace ? "SsgiTrace" : "SsgiDiffuse") + (compute ? ".comp" : ".frag");
+            shader.addSource(compute ? Shader.ShaderType.Compute : Shader.ShaderType.Fragment, path,
+                    (String) assets.loadAsset(path), DeferredRenderContext.uniformDefines()
                             + (denoise ? "#define SSGI_FILTER\n" : "")
                             + (pyramid ? "#define SSGI_HIZ\n" : "")
-                            + (temporal ? "#define SSR_TEMPORAL\n" : ""), "GLSL330");
+                            + (temporal ? "#define SSGI_TEMPORAL\n" : ""), compute ? "GLSL430" : "GLSL330");
             screenShaders[index] = shader;
         }
         return shader;
