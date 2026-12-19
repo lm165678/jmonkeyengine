@@ -828,6 +828,10 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         boolean color = slot.equals("ColorMap") || slot.equals("BaseColorMap") || slot.equals("DiffuseMap");
         boolean mask = color && parameter != null && (needsAlpha(geometry) || variant.getParam(VtParams.MASKED_PAGES) != null);
         String target = mask ? VtParams.MASKED_PAGES : slot.equals("GiStaticLightmap") ? VtParams.INDIRECT_PAGES : slot;
+        // A shared atlas may contain both ordinary and JNV1 normals.
+        if (slot.equals("NormalMap") && original.getMaterialDef().getMaterialParam("NormalVariance") != null) {
+            variant.setBoolean("NormalVariance", texture != null && texture.getImage().hasNormalVariance());
+        }
         variant.setTexture(separateAtlases.getOrDefault(slot, target), asset.pool.texture);
         variant.setVector4(descriptors.get(slot), descriptor(asset, texture, flip));
         originals.put(geometry, original);

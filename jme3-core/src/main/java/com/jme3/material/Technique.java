@@ -245,7 +245,9 @@ public final class Technique {
         if (normalVarianceId != null) {
             MatParamTexture param = owner.getTextureParam("NormalMap");
             var image = param == null ? null : param.getTextureValue().getImage();
-            dynamicDefines.set(normalVarianceId, image != null && image.hasNormalVariance());
+            boolean virtualNormal = owner.getParam("VtNormalMap") != null
+                    && Boolean.TRUE.equals(owner.getParamValue("NormalVariance"));
+            dynamicDefines.set(normalVarianceId, virtualNormal || (image != null && image.hasNormalVariance()));
         }
         if (screenDefineId != null) {
             dynamicDefines.unset(screenDefineId);

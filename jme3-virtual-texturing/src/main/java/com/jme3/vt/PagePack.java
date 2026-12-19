@@ -41,13 +41,15 @@ public final class PagePack implements PageSource {
     private final FileChannel channel;
     private final PageLayout layout;
     private final boolean original;
+    private final boolean normalVariance;
     final int storedLevels;
 
-    private PagePack(FileChannel channel, PageLayout layout, int storedLevels, boolean original) {
+    private PagePack(FileChannel channel, PageLayout layout, int storedLevels, boolean original, boolean normalVariance) {
         this.channel = channel;
         this.layout = layout;
         this.storedLevels = storedLevels;
         this.original = original;
+        this.normalVariance = normalVariance;
     }
 
     public static Path path(Path source) {
@@ -93,7 +95,8 @@ public final class PagePack implements PageSource {
             if (channel.size() != HEADER + (long) stored * (layout.bytes + 4)) {
                 throw new IOException("Wrong VT pack length for " + source);
             }
-            return new PagePack(channel, layout, levels, magic == ORIGINAL);
+            return new PagePack(channel, layout, levels, magic == ORIGINAL,
+                    magic == MAGIC && layout.format == Image.Format.DXT5 && header.getInt(48) == 0x31564e4a);
         } catch (IOException | RuntimeException e) {
             channel.close();
             throw new IOException("Cannot open VT pack for " + source, e);
@@ -149,7 +152,10 @@ public final class PagePack implements PageSource {
                 throw new IOException("Cannot flip this BC format");
             }
         }
-        return new Image(layout.format, width, height, data, ColorSpace.sRGB);
+        Image image = new Image(layout.format, width, height, data,
+                normalVariance ? ColorSpace.Linear : ColorSpace.sRGB);
+        image.setNormalVariance(normalVariance);
+        return image;
     }
 
     @Override
@@ -322,9 +328,14 @@ public final class PagePack implements PageSource {
         try {
             try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(tmp)))) {
                 byte[] name = layout.format.name().getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-                out.write(ByteBuffer.allocate(HEADER).putLong(MAGIC).putLong(size).putLong(stamp)
+                ByteBuffer header = ByteBuffer.allocate(HEADER).putLong(MAGIC).putLong(size).putLong(stamp)
                         .putInt(layout.width).putInt(layout.height).putInt(name.length).put(name)
-                        .putInt(52, pageSize).putInt(56, tailMips).putInt(60, levels + (tailMips > 0 ? 1 : 0)).array());
+                        .putInt(52, pageSize).putInt(56, tailMips).putInt(60, levels + (tailMips > 0 ? 1 : 0));
+                // DXT5 leaves padding after its format name. Keep legacy readers compatible.
+                if (image.hasNormalVariance() && layout.format == Image.Format.DXT5) {
+                    header.putInt(48, 0x31564e4a);
+                }
+                out.write(header.array());
                 ByteBuffer input = image.getData(0).duplicate();
                 byte[] tile = new byte[layout.bytes];
                 CRC32 crc = new CRC32();

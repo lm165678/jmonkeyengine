@@ -142,6 +142,7 @@ public final class StreamedModel implements AutoCloseable {
             if (image.isGeneratedMipmapsRequired()) {
                 texture.setImage(new Image(image.getFormat(), image.getWidth(), image.getHeight(),
                         image.getData(0), image.getColorSpace()));
+                texture.getImage().setNormalVariance(image.hasNormalVariance());
             }
         }
 

@@ -88,7 +88,8 @@ public final class TextureCatalog {
     private boolean valid(String prefix, Path output) {
         String profile = entries.getProperty(prefix + "profile");
         if (!"compressonator-4.6.0:BC3:mips-full:cpu:v1".equals(profile)
-                && !"jsquish:BC3:mips-full:cpu:v1".equals(profile)) {
+                && !"jsquish:BC3:mips-full:cpu:v1".equals(profile)
+                && !"jsquish:BC3:jnv1:v1".equals(profile)) {
             return false;
         }
         String source = prefix + "source";
