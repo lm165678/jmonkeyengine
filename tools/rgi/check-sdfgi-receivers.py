@@ -7,6 +7,11 @@ from pathlib import Path
 from PIL import Image, ImageStat
 
 
+def crease_x(y):
+    # Projected wall/floor intersection at the dense p5 camera.
+    return ceil(608.62 + 0.54404 * y)
+
+
 def means(path, size, *regions):
     with Image.open(path) as image:
         if image.size != size or image.mode not in ("RGB", "RGBA"):
@@ -47,15 +52,65 @@ def check(args):
         # A correction confined to a single voxel can move the seam there.
         ratios = []
         troughs = []
+        profiles = []
         for y in range(308, 351):
-            x = ceil(608.62 + 0.54404 * y)
-            profile = [channel.getpixel((i, y)) for i in range(x - 4, x + 15)]
+            x = crease_x(y)
+            line = [channel.getpixel((i, y)) for i in range(x - 42, x + 15)]
+            profiles.append(line)
+            profile = line[38:]
             floor = sum(profile[:4]) / 4
             strips = [sum(profile[i:i + 4]) / 4 for i in range(4, 16)]
             ratios.append(strips[0] / max(floor, 1))
             troughs.append(strips[0] - min(strips))
         yield f"Wall to floor ratio ({min(ratios):.2f})", min(ratios) >= 0.6
         yield f"Offset wall dip ({max(troughs):.2f} levels)", max(troughs) <= 6
+
+        # Both sides may be equally dark. Align rows on the projected
+        # crease and compare it to the shadowed floor 40 pixels inside.
+        # A bright rim on the approach can also mask a narrow trough.
+        cross = [sum(column) / len(column) for column in zip(*profiles)]
+        inside = sum(cross[:4]) / 4
+        contact = sum(cross[40:44]) / 4
+        ratio = contact / max(inside, 1)
+        rise = max(cross[i] - min(cross[22:i]) for i in range(23, 41))
+        yield f"Crease to interior ratio ({ratio:.2f})", inside >= 32 and 0.48 <= ratio <= 0.85
+        yield f"Secondary floor rim ({max(0, rise):.2f} levels)", rise <= 2
+
+        # Measure a narrow dip relative to the darker of two nearby
+        # surfaces. A step from one surface to the other is allowed.
+        for start, end in [(220, 260), (260, 305), (305, 351)]:
+            depths = []
+            for y in range(start, end):
+                x = crease_x(y)
+                floor = sum(channel.getpixel((i, y)) for i in range(x - 12, x - 8)) / 4
+                wall = sum(channel.getpixel((i, y)) for i in range(x + 8, x + 12)) / 4
+                minimum = min(channel.getpixel((i, y)) for i in range(x - 3, x + 3))
+                depths.append(max(0, min(floor, wall) - minimum))
+            mean = sum(depths) / len(depths)
+            yield f"Crease dip at row {start} ({mean:.2f} levels)", mean <= 10 and max(depths) <= 15
+
+        # A parallel black line can sit below a brighter strip. Compare
+        # the local minimum with both shoulders, independent of the seam.
+        dips = []
+        for y in range(270, 351):
+            x = crease_x(y)
+            wall = [channel.getpixel((x + offset, y)) for offset in range(17)]
+            shoulder = min(sum(wall[4:7]), sum(wall[14:17])) / 3
+            dips.append(max(0, shoulder - min(wall[8:14])))
+        mean = sum(dips) / len(dips)
+        yield f"Parallel wall dip ({mean:.2f} levels)", mean <= 2 and max(dips) <= 6
+
+        # The same junction continues into direct light below the box.
+        # Keep the penumbra local, including its faint outer shoulder.
+        lit = []
+        for y in range(425, 561):
+            x = crease_x(y)
+            lit.append([channel.getpixel((i, y)) for i in range(x - 96, x)])
+        ramp = [sum(column) / len(column) for column in zip(*lit)]
+        interior = sum(ramp[:20]) / 20
+        width = sum(value < interior - 10 for value in ramp)
+        deep = sum(value < interior - 20 for value in ramp)
+        yield f"Lit floor falloff ({width} / {deep} px)", interior >= 160 and width <= 48 and deep <= 32
 
         # Follow the sloping front edge. Average clear of the silhouette
         # and compare to a local ramp so a smooth gradient is allowed.
