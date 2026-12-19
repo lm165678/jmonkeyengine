@@ -1,3 +1,33 @@
+## 2026-12-19 SDFGI receiver restored to the floor stripe version
+
+Pair local engine dev_feature_opt_sdfgi 1b0fa002f6e0 with SDK master
+6b1a994e7dbb (handoff 99602a0ec789). The user selected the right-hand
+image in SDFGI-bands.html (multi-sb1). SdfGi.glsllib, SDFGISettings.java
+and check-sdfgi-receivers.py match 72a024b4f54c. This supersedes the
+receiver changes in 7b14e6295b43 and fdbaf318fc90 below. Retained the
+separate scheduling documentation and baked probe work. Reload the shader
+resource and materials. The user owns SDK builds. No SDK build or launch,
+scene edits, default changes, Light Probe Volume or VulkanDrv changes.
+
+- Vulkan offscreen, saved FPP, TestSDFGI spacing 1, cell 0.25, voxel
+  occlusion enabled. Restored p5 floor dip 2.58, five-row step 7.39,
+  foot deviation 4.75 green levels. Only 2 pixels differed by one
+  level from multi-sb1/p5-lit.png. p6 matched exactly. All 14 white
+  box captures at spacing 1 and 2 differed by at most one level.
+- All 16 checks of the restored script passed. Use build/sdfgi-scroll/
+  real-multi-rollbackSB0 and real-multi-rollbackSB1 as box and dense.
+  TestSDFGI2 compared sp2-sb vs sp2-rollbackSB and cs-arc3-sb vs
+  cs-arc3-rollbackSB. The courtyard differed by at most two levels and
+  the two amplified arcade views matched. For TestScene5 compare
+  quiet-a1 vs rollbackSB-ship on the same 683-instance frozen copy
+  at frame 2651. These matched exactly. No timing or presentation test.
+- The original crease and fine box-foot ripples remain possible. The
+  later crease checks no longer apply to this requested baseline.
+  Local SDFGI-rollback.html compares seven isolated spacings from 0.75
+  to 2 at cell 0.25. In p5, 1.1 reduced foot deviation to 2.29 but
+  changed lighting in other views. No spacing override saved. Check
+  motion and other scenes before choosing project-specific settings.
+
 ## 2026-12-19 SDFGI wall and floor transitions
 
 Pair local engine fdbaf318fc90 on dev_feature_opt_sdfgi with unchanged
