@@ -16,7 +16,9 @@ import java.io.IOException;
 /**
  * Short contact rays against the current opaque deferred batch. The filter
  * gates direct light evaluation in Lighting, without a separate color pass.
- * Off-screen rays, Forward and non-receivers retain normal lighting. Defaults
+ * Valid hits retain their strength up to the viewport edge. The last visible
+ * surface can close a grazing contact within one step. Fully hidden casters
+ * still need a shadow map. Forward and non-receivers retain normal lighting. Defaults
  * are 0.5 world units, 0.1 depth thickness, 12 steps and full strength.
  * Configure on the render thread. No shadow map or SSGI is required.
  * <pre>{@code

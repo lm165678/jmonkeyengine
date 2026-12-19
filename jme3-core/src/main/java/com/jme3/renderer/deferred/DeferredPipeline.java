@@ -111,7 +111,7 @@ public final class DeferredPipeline implements OpaquePipeline {
     private final List<DeferredBatch> batches = new ArrayList<>();
     private final DeferredPass cullingPass = new LightCullingPass();
     private final DeferredPass surfacePass = new GBufferPass();
-    private final DeferredPass lightingPass = new DeferredLightingPass();
+    private final DeferredLightingPass lightingPass = new DeferredLightingPass();
     private final DeferredProbeGiPass probeGiPass = new DeferredProbeGiPass();
     private DeferredRenderContext frame;
     private FrameGraph graph;
@@ -666,6 +666,27 @@ public final class DeferredPipeline implements OpaquePipeline {
         } else {
             halfSdfGi = null;
         }
+        ResourceHandle<RenderTarget> diffuseGi;
+        if ((batch.screenMode & 1) != 0) {
+            diffuseGi = graph.createResource(name + "SSGI/Diffuse",
+                    new RenderTargetDefinition(0.5f, 1, null, Image.Format.RGBA16F));
+            ResourceHandle<RenderTarget> raw = graph.createResource(name + "SSGI/Incident",
+                    new RenderTargetDefinition(0.5f, 1, null, Image.Format.RGBA16F));
+            graph.addPass(name + "SSGI/Gather", context -> {
+                if (ready[0]) {
+                    context.get(surfaces);
+                    lightingPass.gatherDiffuse(frame, context.get(raw), null);
+                }
+            }).read(surfaces).write(raw);
+            graph.addPass(name + "SSGI/Denoise", context -> {
+                if (ready[0]) {
+                    context.get(surfaces);
+                    lightingPass.gatherDiffuse(frame, context.get(diffuseGi), context.get(raw).getColorTexture(0));
+                }
+            }).read(surfaces).read(raw).write(diffuseGi);
+        } else {
+            diffuseGi = null;
+        }
         FrameGraph.PassBuilder lighting = graph.addPass(name + "Lighting", context -> {
             if (ready[0]) {
                 context.get(surfaces);
@@ -673,12 +694,16 @@ public final class DeferredPipeline implements OpaquePipeline {
                 frame.resources.resolvedProbeGi = resolvedGi == null ? null : context.get(resolvedGi);
                 frame.resources.fallbackProbeGi = fallbackGi == null ? null : context.get(fallbackGi);
                 frame.resources.halfSdfGi = halfSdfGi == null ? null : context.get(halfSdfGi);
+                frame.resources.screenDiffuse = diffuseGi == null ? null : context.get(diffuseGi).getColorTexture(0);
                 lightingPass.execute(frame);
                 deferredCount += batch.geometries.size();
                 activePath = frame.untiled ? RenderPath.Deferred
                     : frame.gpu ? RenderPath.TiledDeferredGPU : RenderPath.TiledDeferredCPU;
             }
         }).read(surfaces).write(output);
+        if (diffuseGi != null) {
+            lighting.read(diffuseGi);
+        }
         if (halfSdfGi != null) {
             lighting.read(halfSdfGi);
         }

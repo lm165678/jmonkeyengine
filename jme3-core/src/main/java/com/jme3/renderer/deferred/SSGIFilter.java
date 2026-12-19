@@ -14,6 +14,9 @@ import java.io.IOException;
 /**
  * Screen-space bounce and reflections for opaque deferred Lighting and PBR.
  * Both lobes default on. Use a single-sample HDR FPP on a perspective camera.
+ * Diffuse GI gathers and denoises incident light in two transient half-resolution
+ * targets only when active with valid history. Lighting reconstructs
+ * it using the receiver depth and normal before applying the material response.
  * The first frame, missing hits and Forward retain the existing lighting.
  * Configure one instance per view on the render thread. History belongs to FPP.
  * <pre>{@code
@@ -183,9 +186,10 @@ public final class SSGIFilter extends FrameGraphFilter {
     }
 
     int mode(int attachments, int availableUnits) {
-        boolean reflections = specular && availableUnits >= 2
+        int reflectionUnits = availableUnits - (diffuse ? 1 : 0);
+        boolean reflections = specular && reflectionUnits >= 2
                 && renderer.getLimits().get(Limits.FrameBufferMrtAttachments) > attachments;
-        boolean accelerate = reflections && hiZ && availableUnits >= 4 && Math.max(width, height) > 8;
+        boolean accelerate = reflections && hiZ && reflectionUnits >= 4 && Math.max(width, height) > 8;
         requested |= accelerate;
         if (previous == null || availableUnits < 1) {
             return 0;

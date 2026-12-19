@@ -48,9 +48,13 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
 /** Composes the lit surfaces into the viewport while preserving scene depth. */
 final class DeferredLightingPass implements DeferredPass {
     private final RenderState lightingState = new RenderState();
+    private final RenderState gatherState = new RenderState();
     private final Matrix4f inverse = new Matrix4f();
     private final Vector2f resolution = new Vector2f();
     DeferredLightingPass() {
+        gatherState.setDepthTest(false);
+        gatherState.setDepthWrite(false);
+        gatherState.setFaceCullMode(RenderState.FaceCullMode.Off);
         lightingState.setDepthTest(true);
         lightingState.setDepthWrite(true);
         lightingState.setDepthFunc(RenderState.TestFunction.LessOrEqual);
@@ -157,13 +161,14 @@ final class DeferredLightingPass implements DeferredPass {
                 frame.batch.ssgi.bindPyramid(shader, giUnit);
                 giUnit += 2;
             }
-            if ((screenMode & 3) != 0) {
+            if ((screenMode & 1) != 0) {
+                DeferredProbeGiPass.texture(renderer, shader, "SsgiDiffuse", giUnit++, frame.resources.screenDiffuse);
+            }
+            if ((screenMode & 2) != 0) {
                 frame.batch.ssgi.bind(shader, giUnit++);
                 uniform(shader, "SsgiProjection", VarType.Matrix4, camera.getViewProjectionMatrix());
-                if ((screenMode & 2) != 0) {
-                    DeferredProbeGiPass.texture(renderer, shader, "SsgiEnvironment", giUnit++,
-                            frame.resources.gbuffer.getColorTarget(frame.resources.gbuffer.getNumColorTargets() - 1).getTexture());
-                }
+                DeferredProbeGiPass.texture(renderer, shader, "SsgiEnvironment", giUnit++,
+                        frame.resources.gbuffer.getColorTarget(frame.resources.gbuffer.getNumColorTargets() - 1).getTexture());
             }
             if (sdfGi != null) {
                 sdfGi.bind(renderer, shader, camera, frame.batch.sdfGiSky, giUnit);
@@ -194,6 +199,38 @@ final class DeferredLightingPass implements DeferredPass {
             }
         }
     }
+
+    void gatherDiffuse(DeferredRenderContext frame, com.jme3.renderer.framegraph.RenderTarget output,
+            com.jme3.texture.Texture2D source) {
+        Renderer renderer = frame.renderer;
+        Camera camera = frame.camera();
+        Shader shader = frame.resources.diffuseGatherShader(source != null);
+        renderer.setFrameBuffer(output.getFrameBuffer());
+        try {
+            frame.manager.setCamera(camera, false,
+                    output.getFrameBuffer().getWidth(), output.getFrameBuffer().getHeight());
+            DeferredProbeGiPass.texture(renderer, shader, "gbuffer0", 0, frame.resources.targets[0]);
+            DeferredProbeGiPass.texture(renderer, shader, "gbuffer1", 1, frame.resources.targets[1]);
+            DeferredProbeGiPass.texture(renderer, shader, "gbufferDepth", 2, frame.resources.targets[5]);
+            inverse.set(camera.getViewProjectionMatrix()).invertLocal();
+            uniform(shader, "InverseViewProjection", VarType.Matrix4, inverse);
+            uniform(shader, "Resolution", VarType.Vector2, resolution.set(camera.getWidth(), camera.getHeight()));
+            if (source == null) {
+                uniform(shader, "SsgiProjection", VarType.Matrix4, camera.getViewProjectionMatrix());
+                frame.batch.ssgi.bind(shader, 3);
+            } else {
+                uniform(shader, "CameraPosition", VarType.Vector3, camera.getLocation());
+                DeferredProbeGiPass.texture(renderer, shader, "SsgiDiffuse", 3, source);
+            }
+            renderer.prepareRenderState(gatherState);
+            renderer.prepareShader(shader);
+            renderer.renderMesh(frame.resources.quad, 0, 1, null);
+        } finally {
+            renderer.setFrameBuffer(frame.viewport.getOutputFrameBuffer());
+            frame.manager.setCamera(camera, false);
+        }
+    }
+
     private static void bindTexture(Renderer renderer, int unit, com.jme3.texture.Texture texture) {
         try {
             renderer.setTexture(unit, texture);

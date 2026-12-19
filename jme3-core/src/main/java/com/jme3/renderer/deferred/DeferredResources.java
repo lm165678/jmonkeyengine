@@ -55,6 +55,8 @@ final class DeferredResources {
     FrameBuffer gbuffer;
     Texture2D velocity;
     Texture2D giReceivers;
+    Texture2D screenDiffuse;
+    private final Shader[] diffuseShaders = new Shader[2];
     com.jme3.renderer.framegraph.RenderTarget resolvedProbeGi;
     com.jme3.renderer.framegraph.RenderTarget fallbackProbeGi;
     com.jme3.renderer.framegraph.RenderTarget halfSdfGi;
@@ -213,6 +215,24 @@ final class DeferredResources {
         return shader;
     }
 
+    Shader diffuseGatherShader(boolean denoise) {
+        requireOpen();
+        int index = denoise ? 1 : 0;
+        Shader diffuseGather = diffuseShaders[index];
+        if (diffuseGather == null) {
+            diffuseGather = new Shader();
+            String vertex = ROOT + "Fullscreen.vert";
+            String fragment = ROOT + "SsgiDiffuse.frag";
+            diffuseGather.addSource(Shader.ShaderType.Vertex, vertex,
+                    (String) assets.loadAsset(vertex), "", "GLSL330");
+            diffuseGather.addSource(Shader.ShaderType.Fragment, fragment,
+                    (String) assets.loadAsset(fragment), DeferredRenderContext.uniformDefines()
+                            + (denoise ? "#define SSGI_FILTER\n" : ""), "GLSL330");
+            diffuseShaders[index] = diffuseGather;
+        }
+        return diffuseGather;
+    }
+
     Shader sdfGiHalfShader(int features) {
         requireOpen();
         int variant = features & 1;
@@ -307,6 +327,7 @@ final class DeferredResources {
         gbuffer = null;
         velocity = null;
         giReceivers = null;
+        screenDiffuse = null;
         resolvedProbeGi = null;
         fallbackProbeGi = null;
         halfSdfGi = null;
@@ -333,6 +354,11 @@ final class DeferredResources {
         closed = true;
         releaseTargets();
         deleteLightingShaders();
+        for (Shader shader : diffuseShaders) {
+            if (shader != null) {
+                shader.dispose();
+            }
+        }
         for (Shader shader : sdfGiHalfShaders) {
             if (shader != null) {
                 shader.dispose();
