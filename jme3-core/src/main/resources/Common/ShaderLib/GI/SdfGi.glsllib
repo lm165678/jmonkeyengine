@@ -435,16 +435,12 @@ vec3 sdfGiPosition() {
 }
 #endif
 
-vec3 sdfGiSkyDiffuse(vec3 bands[9], vec3 normal, vec3 direction, float focus) {
+vec3 sdfGiSkyDiffuse(vec3 bands[9], vec3 normal, vec3 direction) {
     const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
     vec3 base = shNativeIrradiance(bands, normal);
     vec3 tint = shNativeIrradiance(bands, direction);
-    // The cosine kernel already reduced the first band to 2/3. A narrower
-    // opening has a larger first moment. Recover the missing directional
-    // color, leaving the second band filtered to avoid ringing.
-    vec3 first = bands[1] * direction.y + bands[2] * direction.z + bands[3] * direction.x;
-    float correction = max(0.0, 1.5 * min(focus, 1.0) - 1.0);
-    tint = max(vec3(0.0), tint + first * (3.14159265359 * correction));
+    // Use the same cosine-filtered sky color as baked probes. Boosting
+    // only the first SH band can skew the hue through narrow openings.
     // Limit amplification near SH cancellation. A black sky stays black.
     float energy = dot(base, luma);
     float tintEnergy = dot(tint, luma);
@@ -532,10 +528,10 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
         // once, fading back to ordinary IBL outside the cascade footprint.
         float diffuseSkyWeight = 1.0 - coverage + min(radiance.a, coverage) * m_SdfGiIntensity;
         #ifdef DEFERRED_SDF_GI
-            diffuse += sdfGiSkyDiffuse(m_SdfGiSky, normal, skyDirection, diffuseFocus)
+            diffuse += sdfGiSkyDiffuse(m_SdfGiSky, normal, skyDirection)
                     * (m_SdfGiSkyIntensity * diffuseSkyWeight);
         #elif defined(ENVIRONMENT_LIGHTING)
-            diffuse += sdfGiSkyDiffuse(g_SkySh, normal, skyDirection, diffuseFocus)
+            diffuse += sdfGiSkyDiffuse(g_SkySh, normal, skyDirection)
                     * (g_SkyIntensity * diffuseSkyWeight);
         #endif
     }
