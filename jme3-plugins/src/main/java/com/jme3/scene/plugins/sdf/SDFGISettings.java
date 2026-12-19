@@ -670,6 +670,9 @@ public final class SDFGISettings {
      * Sparse samples with unlit neighbours borrow diffuse light along the
      * surface. The same falloff applies across cell boundaries. Blocked
      * paths attenuate this estimate when same-side lighting is missing.
+     * With voxel visibility, well-connected neighbours reduce the influence
+     * of probes with neither sky nor diffuse return. At contacts, signed
+     * voxel faces reject sky from probes behind the adjoining surface.
      * Disable for a wider, smooth interpolation of same-side diffuse return
      * without cross-wall rejection. Light may cross thin dividers. Geometric
      * ray hits and sky occlusion still apply. Re-enable to restore

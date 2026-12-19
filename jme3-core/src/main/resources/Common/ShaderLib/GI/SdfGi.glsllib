@@ -145,9 +145,11 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     vec4 front = vec4(0.0);
     float darkWeight = 0.0;
     float weightSum = 0.0;
+    float skyWeightSum = 0.0;
     valid = 0.0;
     visibility = 0.0;
 #ifdef SDFGI_VOXEL_VISIBILITY
+    float emptyWeight = 0.0;
     vec3 dimensions = vec3(textureSize(m_SdfGiVoxels, 0));
     float side = dimensions.y - 2.0;
     vec3 address = (gridPosition + m_SdfGiWraps[level]) * (side / 16.0);
@@ -161,16 +163,31 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     plane *= inversesqrt(max(dot(plane, plane), 1e-6));
     vec4 lo = vec4(0.0);
     vec4 hi = vec4(0.0);
+    vec4 innerLo = vec4(1.0);
+    vec4 innerHi = vec4(1.0);
     for (int tap = 0; tap < 4; ++tap) {
         vec2 signXY = 2.0 * vec2(tap & 1, tap >> 1) - 1.0;
         vec3 d = vec3(signXY, signXY.x * signXY.y);
         vec3 tangent = d - plane * dot(d, plane);
         vec3 uv = (origin + mod(address + 0.75 * tangent, side)) * scale;
-        lo += textureLod(m_SdfGiVoxels, uv, 0.0);
-        hi += textureLod(m_SdfGiVoxels, uv + vec3(dimensions.y * scale.x, 0.0, 0.0), 0.0);
+        vec4 a = textureLod(m_SdfGiVoxels, uv, 0.0);
+        vec4 b = textureLod(m_SdfGiVoxels, uv + vec3(dimensions.y * scale.x, 0.0, 0.0), 0.0);
+        lo += a;
+        hi += b;
+        innerLo = min(innerLo, a);
+        innerHi = min(innerHi, b);
     }
     lo *= 0.25;
     hi *= 0.25;
+    vec3 centerUv = (origin + mod(address, side)) * scale;
+    centerUv.x += 2.0 * dimensions.y * scale.x;
+    // The tangent filter can straddle a second surface at a corner. Its
+    // signed coverage tells which probes lie beyond that surface. Ignore
+    // the receiver's own dominant voxel axis and legacy six-bit masks.
+    vec3 faces = textureLod(m_SdfGiVoxels, centerUv, 0.0).gba * 255.0;
+    vec3 tangentAxes = 1.0 - smoothstep(vec3(0.0), vec3(0.57735), abs(plane));
+    vec3 contact = (faces - 160.0) * (step(64.0, faces.x) / 95.0) * tangentAxes;
+    contact *= vec3(1.0, m_SdfGiLayout.y, 1.0);
 #endif
     // Even with path weights one dark probe can own the entire cell at a
     // grid node. Round each linear hat with the probe-volume quadratic
@@ -242,16 +259,38 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         float spatialWeight = trilinear + extra;
         bounce += sdfGiBounceSample(irradiance.rgb, spatialWeight, planeDistance, linearSum);
         float weight = frontWeight * probability;
-        // Count empty returns before interpolation. Fade over the first
-        // few FP16 subnormals so filtering a dark texel stays continuous.
         float peak = max(irradiance.r, max(irradiance.g, irradiance.b));
-        darkWeight += frontWeight * (1.0 - smoothstep(0.0, 1e-6, peak));
+        float skyWeight = weight;
+#ifdef SDFGI_VOXEL_VISIBILITY
+        // A probe that sees sky can legitimately have no bounced light.
+        peak = max(peak, irradiance.a);
+        // Reject broad exterior sky spilling over an adjoining face. A
+        // small aperture can be the sole source in a recess. Keep the
+        // original path filter for it and for light already bounced.
+        vec3 crossing = -contact * toProbe;
+        float penetration = max(crossing.x, max(crossing.y, crossing.z));
+        float exposed = smoothstep(0.125, 0.5, irradiance.a);
+        // A coarse face may also represent foliage. Limit only a path
+        // that nearly disappears at one edge of the four-tap footprint.
+        // Uniform visibility survives even at full face coverage.
+        float consistent = parity.z == 0 ? innerLo[channel] : innerHi[channel];
+        float limit = frontWeight * min(probability, 4.0 * consistent);
+        skyWeight = mix(weight, limit, exposed * smoothstep(0.0, 0.125, penetration));
+#endif
+        // Fade over the first few FP16 subnormals so filtering a dark
+        // texel stays continuous.
+        float empty = 1.0 - smoothstep(0.0, 1e-6, peak);
+        darkWeight += frontWeight * empty;
+#ifdef SDFGI_VOXEL_VISIBILITY
+        emptyWeight += weight * empty;
+#endif
         front += vec4(irradiance.rgb, 1.0) * frontWeight;
-        sum += irradiance * weight;
+        sum += vec4(irradiance.rgb * weight, irradiance.a * skyWeight);
         weightSum += weight;
+        skyWeightSum += skyWeight;
         squaredWeights += weight * weight;
         if (hasOpening) {
-            vec4 opening = texelFetch(m_SdfGiMetadata, tile + ivec2(64, 0), 0) * weight;
+            vec4 opening = texelFetch(m_SdfGiMetadata, tile + ivec2(64, 0), 0) * skyWeight;
             sky += opening;
             openingOffset += toProbe * opening.w;
         }
@@ -260,7 +299,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     // from the same probe. Project its solid angle at the receiver. Keep
     // the unshifted estimate for broad skies and distant reflections.
     openingOffset /= max(sky.w, 1e-6);
-    sky /= max(weightSum, 1e-6);
+    sky /= max(skyWeightSum, 1e-6);
     diffuseMoment = sky.xyz;
     float skySum = sum.a;
     if (hasOpening && sky.w > 0.0) {
@@ -275,7 +314,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         vec3 direction = delta * invR;
         float projected = 4.0 * sky.w * focus * max(0.0, dot(normal, direction));
         float estimate = min(1.0, projected * invR * invR);
-        skySum = mix(sum.a, estimate * weightSum, shift);
+        skySum = mix(sum.a, estimate * skyWeightSum, shift);
         diffuseMoment = mix(sky.xyz, direction * focus, shift);
     }
     // Projected area can be up to four times solid angle. Limit distant
@@ -349,13 +388,18 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     // to avoid normalizing tiny weights. Never recover occluded sky.
     float missing = 1.0 - confidence;
     float missing2 = missing * missing;
+    // An empty node can dominate an otherwise visible cell. Reduce its
+    // share only in the visible diffuse estimate, keeping at least 1/8
+    // of the weight to avoid normalizing a vanishing return to full light.
+    float emptyFraction = emptyWeight / max(weightSum, 1e-6);
+    sum.rgb /= 1.0 - 0.875 * emptyFraction * smoothstep(0.0, 1.0, confidence);
     vec4 filtered = (vec4(front.rgb * (missing2 * missing2), 0.0)
             + sum * ((1.0 + missing) * (1.0 + missing2))) / support;
     // The atlas already contains the fraction of visible sky. Normalize
     // over visible neighbours as in a separated probe volume. Fade only
     // when support collapses, without recovering sky from blocked probes.
     sky.a = min(filtered.a, hemisphere);
-    filtered.a = skySum / max(weightSum, 0.125 * support);
+    filtered.a = skySum / max(skyWeightSum, 0.125 * support);
     // Attenuate unsupported returns in blocked cells. Low path counts
     // alone would darken contacts twice when the front samples carry light.
     float openFraction = visibility / max(valid, 1e-6);

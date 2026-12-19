@@ -140,7 +140,11 @@ public final class SdfGiLighting {
      * that feature. Call before ViewPort.setSdfGiLighting. The producer owns the
      * circular distance textures (64 or 128 per axis) and updates their world
      * minima and spacing in place.
-     * The visibility volume packs eight filtered corner channels plus cell masks.
+     * The visibility volume packs eight filtered corner channels in two
+     * RGBA8 slabs. In the third slab, R holds the six-bit cell mask. GBA
+     * encode signed X/Y/Z face coverage as 160 + 95 * (positive - negative)
+     * in byte units. Repeat all three slabs into the wrap gutters. Legacy
+     * replicated masks (0..63) omit the extra contact test for sky light.
      * Only the distance sphere view requires a switch to the moments atlas.
      * <pre>{@code
      * // 第一步：发布前指定可见性纹理和三级阴影场，关闭时传 null。

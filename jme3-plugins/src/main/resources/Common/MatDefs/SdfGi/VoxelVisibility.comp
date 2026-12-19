@@ -175,10 +175,15 @@ void main() {
             hi[i] = receiverVisibility(start ^ (4 + i), face);
         }
     }
-    // The third slab carries the exact six-bit occupancy for the cell view.
+    // R keeps the exact mask for the cell view. GBA store filterable
+    // signed face coverage. Opposite faces cancel in ambiguous cells.
+    uvec3 bits = uvec3(1, 2, 4);
+    vec3 outward = vec3(notEqual(uvec3(face) & bits, uvec3(0)));
+    vec3 inward = vec3(notEqual(uvec3(face >> 3u) & bits, uvec3(0)));
+    // Reserve codes 0..63 for producers that replicated the original mask.
+    vec4 occupancy = vec4(float(face), vec3(160.0) + 95.0 * (outward - inward)) / 255.0;
     // Repeat the boundary texels for hardware trilinear filtering on all axes.
     ivec3 base = physical + ivec3(1, 1, 1 + m_Level * pitch);
-    imageStore(m_VoxelAtlas, base + ivec3(2 * pitch, 0, 0), vec4(float(face) / 255.0));
     ivec3 repeatOffset = size * (ivec3(equal(physical, ivec3(0))) - ivec3(equal(physical, ivec3(size - 1))));
     for (int z = 0; z <= int(repeatOffset.z != 0); ++z) {
         for (int y = 0; y <= int(repeatOffset.y != 0); ++y) {
@@ -186,6 +191,7 @@ void main() {
                 ivec3 address = base + ivec3(x, y, z) * repeatOffset;
                 imageStore(m_VoxelAtlas, address, lo);
                 imageStore(m_VoxelAtlas, address + ivec3(pitch, 0, 0), hi);
+                imageStore(m_VoxelAtlas, address + ivec3(2 * pitch, 0, 0), occupancy);
             }
         }
     }

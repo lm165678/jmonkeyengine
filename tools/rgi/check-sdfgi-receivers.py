@@ -1,0 +1,62 @@
+"""Check fixed-camera SDFGI PNGs from three independent scenes. See docs/SDFGI.md."""
+
+import argparse
+from pathlib import Path
+
+from PIL import Image, ImageStat
+
+
+def means(path, size, *regions):
+    with Image.open(path) as image:
+        if image.size != size or image.mode not in ("RGB", "RGBA"):
+            raise ValueError(f"{path} must be an RGB or RGBA capture of size {size}")
+        return [ImageStat.Stat(image.crop(box)).mean[:3] for box in regions]
+
+
+def check(args):
+    # Compare a band to its local background so a global gain cannot pass it.
+    size = (1212, 580)
+    wall, foot = means(args.box / "p2-lit.png", size,
+                       (520, 224, 534, 246), (520, 281, 534, 289))
+    side, base = means(args.box / "p3-lit.png", size,
+                       (503, 442, 525, 461), (503, 517, 525, 526))
+    seam, green = means(args.dense / "p4-lit.png", size,
+                        (543, 165, 550, 195), (566, 165, 573, 195))
+    far, band, near = means(args.dense / "p5-lit.png", size,
+                            (708, 285, 732, 299), (708, 336, 732, 354), (708, 390, 732, 404))
+    yield "Wall illuminated", wall[1] >= 32
+    yield "Wall foot blue excess", foot[2] <= wall[2] + 10
+    yield "Box base blue excess", base[2] <= side[2] + 10
+    yield "Second vertical seam", green[1] >= 32 and seam[1] >= 0.75 * green[1]
+    yield "Floor stripe", min(near[1], far[1]) >= 32 and band[1] >= 0.6 * min(near[1], far[1])
+
+    # Compare the two sides independently. Also guard the dim floor beside
+    # the basin, where a lost aperture is invisible in the whole-frame mean.
+    for name, pair, size, regions in [
+        ("Courtyard", args.sky, (1056, 454),
+         [(122, 98, 187, 138), (861, 132, 926, 172), (275, 298, 296, 322)]),
+        ("Arcade", args.arcade, (1060, 442),
+         [(365, 238, 475, 276), (640, 120, 658, 180), (612, 349, 647, 371)]),
+        ("Pillar", args.flight, (1616, 696), [(803, 397, 827, 418), (803, 433, 827, 454)]),
+    ]:
+        before, after = [means(path, size, *regions) for path in pair]
+        for box, reference, sample in zip(regions, before, after):
+            yield f"{name} {box}", all(abs(a - b) <= 2 + 0.05 * a
+                                       for a, b in zip(reference, sample))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--box", type=Path, required=True, help="spacing 2 captures")
+    parser.add_argument("--dense", type=Path, required=True, help="spacing 1 captures")
+    for option in ("--sky", "--arcade", "--flight"):
+        parser.add_argument(option, type=Path, required=True, nargs=2,
+                            metavar=("REFERENCE", "CANDIDATE"))
+    results = list(check(parser.parse_args()))
+    for label, passed in results:
+        print("PASS" if passed else "FAIL", label)
+    return int(not all(passed for _, passed in results))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
