@@ -671,16 +671,8 @@ public final class SDFGISettings {
      * surface. The same falloff applies across cell boundaries. Blocked
      * paths attenuate this estimate when same-side lighting is missing.
      * With voxel visibility, well-connected neighbours reduce the influence
-     * of probes with neither sky nor diffuse return. Where these empty
-     * probes dominate, the receiver can use the wider diffuse estimate
-     * if the inner paths still transmit their expected share of light.
-     * Near a second surface the receiver accounts for empty samples in
-     * the visible footprint. Paths visible across all four taps count
-     * against the nonempty area. Where the footprint straddles a second
-     * surface, visible returns can also prevent double attenuation.
-     * In partially blocked regions, reduce excessive brightness from
-     * probes that carry a disproportionate share of the diffuse light.
-     * Signed voxel faces reject sky from behind the adjoining surface.
+     * of probes with neither sky nor diffuse return. At contacts, signed
+     * voxel faces reject sky from probes behind the adjoining surface.
      * Disable for a wider, smooth interpolation of same-side diffuse return
      * without cross-wall rejection. Light may cross thin dividers. Geometric
      * ray hits and sky occlusion still apply. Re-enable to restore
