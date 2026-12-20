@@ -1,3 +1,28 @@
+## 2026-12-20 RayFlux optional sky intensity matching
+
+Engine dev_feature_opt_sdfgi a8e456113939 and SDK master be1519b1478a.
+Enable environment light and unified sky SH in RayFlux, then select Match
+legacy sky intensity (sdfgi.matchSkyIntensity, default false). The option
+retains 25% of primary escape radiance in the joint SH projection. Normalized
+receiver sky with the original visibility supplies 75% inside coverage.
+Surface hits, emission, specular visibility and outside IBL keep their weights.
+Disabled variants compile out both matching operations. A live mode change
+invalidates history. Changes to the parent option's default in the working
+tree were kept separate from these commits. VulkanDrv was untouched.
+
+113 sdf and 11 receiver tests passed, plus OpenGL and Vulkan roof smoke.
+Isolated SDK project and scene smoke passed for English and Chinese, including
+the paired revisions. No SDK build or launch. Verify in the user-built editor.
+The RayFlux-Matched-Sky.html local report compares Vulkan offscreen captures
+with scene post effects. At frame 190 mean absolute RGB differences to separate
+sky fell from 8.061 to 1.550 in TestSDFGI2 and 9.477 to 3.042 in TestScene5.
+The TestSDFGI sky-only seam darkens relative to ordinary unified sky. Leave
+matching off when smooth corners matter more. The disabled path matched 11/12
+captures exactly. At frame 585 in the asynchronous courtyard 322 pixels varied
+by one level. Eight disabled preprocessor comparisons matched. Six live test
+segments gave median GPU render times of 1.561 ms off and 1.556 ms on in
+the courtyard. P0 Windows presentation remains unmeasured.
+
 ## 2026-12-20 SDK attachment workflow backlog
 
 The [engine backlog](代办.md) tracks future SDK improvements for attaching
