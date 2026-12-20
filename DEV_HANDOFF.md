@@ -1,3 +1,30 @@
+## 2026-12-20 Asset Browser model import time
+
+Engine dev_feature_opt_sdfgi d4b367d89e6b pairs with SDK master 0b574feab614.
+LodGenerator indexes exact positions and maintains collapse order with a stable
+tie breaker. Isolated staged imports with source materials and UV2 or LOD work
+on multicore machines can encode DDS alongside mesh preparation. Only the
+detached sampler bindings go to the encoder. It stops before capture, physics,
+publication or staging cleanup. Direct project conversion stays sequential.
+No changes to import defaults, native codecs or texture quality.
+
+Isolated Windows x64 conversion with separate fresh copies of dead_tree_trunk_4k
+(101802 triangles and three 4K JPEGs) and the SDK render component measured
+109.255 s before and 59.005 s after, one run each. Included UV2, five LODs,
+SDF, surface bake and mesh collision. Excludes loading, dialogs, save/reload,
+publication and thumbnails. Reloaded the J3Os and verified identical SHA-256
+for the model and all three DDS files between runs. Without surface/physics,
+90.850 s became 52.453 s. DDS encoding and xatlas remain expensive. Concurrent
+work can increase peak memory. No historical release regression attribution.
+
+Four engine LodGeneratorTest cases passed. Isolated ModelConversionSmoke,
+InstanceImportSmoke, ExternalAssetImportSmoke and ModelTextureMappingSmoke
+passed. The latter passed three consecutive runs including failure propagation
+and cancellation after giving the standalone NetBeans interceptor a temp user
+directory. Isolated render logs include unrelated missing NetBeans action
+resources. Local logs are in engine build/tree-import. No full SDK build or
+launch. Verify interactive drag-to-publish time in the user-built SDK.
+
 ## 2026-12-20 RayFlux local mesh fallback and SDK transform rows
 
 Engine dev_feature_opt_sdfgi a65c4c589367 pairs with SDK master aa71d9abee82.
