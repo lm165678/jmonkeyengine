@@ -1,3 +1,21 @@
+## 2026-12-20 Properties divider follow-up
+
+SDK master d68f6598bf1f, compatible with engine dev_feature_opt_sdfgi
+955e2968340d and the subsequent b8b79f821c4b. No engine implementation change.
+The previous layout test used a placeholder instead of the NetBeans property
+sheet. Its description separator resized only the help area. When embedding
+Model Detail the SDK now hides that area on this sheet using the public API,
+leaving the continuous outer split with a centered visible grip. The native
+property popup can restore the description. No preference is written by this
+change. Divider position is retained across model card changes within the dock.
+
+Targeted javac and isolated ModelDetailScrollSmoke using the actual NbSheet
+and a populated PropertySheet. The old code failed with two dividers. The
+updated test dispatched mouse events to the component under the grip, checked
+live movement 190 pixels down and 250 up, model card restoration, and all
+240 layout combinations at FlatLaf 100% and 150%. Both runs passed. No full
+SDK build or launch, OS mouse automation or persistence across restarts.
+
 ## 2026-12-20 RayFlux history through sunset and local light edits
 
 Engine dev_feature_opt_sdfgi b8b79f821c4b pairs with SDK master 7a7264a2ea33.
