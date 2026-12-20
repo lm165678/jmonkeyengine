@@ -1,3 +1,27 @@
+## 2026-12-20 Physics preview and editor batching
+
+SDK master 87614dde5371 pairs with engine dev_feature_opt_sdfgi 955e2968340d.
+No engine code change. Scene Explorer and the viewport use the same action.
+On the scene thread, prepareSceneBatch checks all groups without touching
+the preview. First sceneRedo resets Play or Pause synchronously before
+building any outputs. Undo and redo stop a restarted preview as well.
+Cancel and rejected plans leave simulation intact. Unexpected runtime errors
+after the reset do not resume the old simulation. Detached imports do not
+reset editor physics.
+
+Batch accepts static collisions and rejects dynamic and kinematic bodies.
+Instance and ClusteredInstanceNode keep individual bodies. English and
+Chinese warnings identify the object and failed check or an example
+mismatching pair. Automatic instance searches still skip unmatched sources.
+
+Isolated InstanceBatchPhysicsSmoke passed all three modes in Play and Pause,
+including pose and velocity restoration, invalid later groups, collision
+transfer, rejection messages, undo and redo. InstanceSceneEditSmoke,
+InstanceEditingSmoke with Bullet, EditorPhysicsSmoke, InstanceImportSmoke
+and OpenGL/Vulkan InstanceViewerSmoke passed. JVM direct buffer release
+warnings persisted. No SDK build or launch. Actual popup layout and toolbar
+interaction in the full editor remain unverified.
+
 ## 2026-12-20 RayFlux moving light and cached bounces
 
 Engine dev_feature_opt_sdfgi 955e2968340d pairs with SDK master efaef82a4c09.
