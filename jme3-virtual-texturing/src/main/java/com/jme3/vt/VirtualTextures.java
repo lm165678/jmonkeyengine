@@ -18,6 +18,8 @@ import com.jme3.renderer.gpuscene.GpuScenePipeline;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.instancing.InstancedGeometry;
+import com.jme3.scene.instancing.InstancedNode;
 import com.jme3.shader.VarType;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Texture;
@@ -41,6 +43,18 @@ import java.util.logging.Logger;
  * Missing packs, unsupported materials and insufficient capabilities retain their
  * ordinary textures. Park before saving or baking the original scene. Close to
  * release the pools. The constructor performs no global registration.
+ * InstancedNode sources switch together without rebuilding the generated
+ * geometry. Discover the entire node. A partial batch or incompatible
+ * per-source lightmap variants keep the ordinary material.
+ * <pre>{@code
+ * // 第一步：在场景线程用共享材质完成实例分组。
+ * plants.instance();
+ * // 第二步：按整个节点发现页包，挂到绘制该节点的视口。
+ * vt.discover(plants, new TextureCatalog(assetRoot));
+ * vt.attach(viewPort);
+ * // 第三步：编辑或保存前调用 vt.park()，恢复预览用 vt.resume()。
+ * // 场景结构改变时关闭旧会话，再为新结构重新发现页包。
+ * }</pre>
  * Feedback rotates over screen pixels (four phases on misses, eight on
  * hits). Filtering is full resolution. Prefetch before bounded captures
  * where small features must be available on the first frame.
@@ -1123,11 +1137,53 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
         return cache.fitsDevice(renderer);
     }
 
-    // Masked or unsupported inputs still require the complete resident image.
+    // Cache only for one dependency scan. A batch can change between scans
+    // (e.g. LOD regrouping), but checking every member per slot is quadratic.
+    java.util.function.BiPredicate<Geometry, String> replacementCheck() {
+        Map<InstancedGeometry, Boolean> compatible = new IdentityHashMap<>();
+        return (geometry, slot) -> replaces(geometry, slot, compatible);
+    }
+
     boolean replaces(Geometry geometry, String slot) {
+        return replaces(geometry, slot, new IdentityHashMap<>());
+    }
+
+    // Masked or unsupported inputs still require the complete resident image.
+    private boolean replaces(Geometry geometry, String slot, Map<InstancedGeometry, Boolean> compatible) {
         Material material = replacement(geometry);
-        return material != null && descriptors.containsKey(slot) && material.getParam(descriptors.get(slot)) != null
-                && material.getParamValue(slot) != geometry.getMaterial().getParamValue(slot);
+        if (material == null || !descriptors.containsKey(slot) || material.getParam(descriptors.get(slot)) == null
+                || material.getParamValue(slot) == geometry.getMaterial().getParamValue(slot)) {
+            return false;
+        }
+        InstancedGeometry batch = instanceBatch(geometry);
+        return batch == null || compatible.computeIfAbsent(batch,
+                group -> sharedBinding(group, originals.get(geometry), material));
+    }
+
+    private static InstancedGeometry instanceBatch(Geometry geometry) {
+        if (geometry instanceof InstancedGeometry && geometry.getParent() instanceof InstancedNode) {
+            return (InstancedGeometry) geometry;
+        }
+        if (geometry.isGrouped()) {
+            for (Spatial parent = geometry.getParent(); parent != null; parent = parent.getParent()) {
+                if (parent instanceof InstancedNode) {
+                    InstancedGeometry batch = ((InstancedNode) parent).getInstanceBatch(geometry);
+                    if (batch != null) {
+                        return batch;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean sharedBinding(InstancedGeometry batch, Material original, Material variant) {
+        for (Geometry source : batch.getGeometries()) {
+            if (source != null && (originals.get(source) != original || replacement(source) != variant)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void switchMaterials(boolean enabled) {
@@ -1150,12 +1206,25 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
     }
 
     private void collectChanges(boolean enabled, java.util.function.BiConsumer<Geometry, Material> change) {
+        Set<InstancedGeometry> switched = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         for (Map.Entry<Geometry, Material> entry : originals.entrySet()) {
             Geometry geometry = entry.getKey();
+            // Packets are transient. A LOD change can replace them between
+            // discovery and activation. Resolve ownership from live sources.
+            if (geometry instanceof InstancedGeometry) {
+                continue;
+            }
             Material original = entry.getValue();
             Material variant = replacement(geometry);
-            if (geometry.getMaterial() == (enabled ? original : variant)) {
-                change.accept(geometry, enabled ? variant : original);
+            if (variant == null || geometry.getMaterial() != (enabled ? original : variant)) {
+                continue;
+            }
+            Material target = enabled ? variant : original;
+            InstancedGeometry batch = instanceBatch(geometry);
+            if (batch == null) {
+                change.accept(geometry, target);
+            } else if (switched.add(batch) && sharedBinding(batch, original, variant)) {
+                ((InstancedNode) batch.getParent()).replaceInstanceMaterial(batch, target);
             }
         }
     }

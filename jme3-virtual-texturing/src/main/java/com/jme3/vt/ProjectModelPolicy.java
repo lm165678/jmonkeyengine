@@ -98,6 +98,7 @@ final class ProjectModelPolicy implements ModelLoadPolicy {
         }
         Set<Texture> replaced = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<Texture> ordinary = Collections.newSetFromMap(new IdentityHashMap<>());
+        var replaces = vt.replacementCheck();
         model.depthFirstTraversal(spatial -> {
             if (spatial instanceof Geometry) {
                 Geometry geometry = (Geometry) spatial;
@@ -106,7 +107,7 @@ final class ProjectModelPolicy implements ModelLoadPolicy {
                         if (param.getValue() instanceof Texture) {
                             Texture texture = (Texture) param.getValue();
                             if (deferred.containsKey(texture)) {
-                                if (vt.replaces(geometry, param.getName())) {
+                                if (replaces.test(geometry, param.getName())) {
                                     replaced.add(texture);
                                 } else {
                                     ordinary.add(texture);

@@ -34,10 +34,16 @@ package com.jme3.scene.instancing;
 import com.jme3.asset.AssetManager;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.export.binary.BinaryExporter;
+import com.jme3.material.Material;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.shape.Quad;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Verifies that the {@link InstancedNode} class works correctly.
@@ -47,6 +53,40 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 public class InstancedNodeTest {
 
     private static final AssetManager assetManager = new DesktopAssetManager();
+
+    @Test
+    public void batchMaterialSwitchPreservesLookupAndRejectsCollisions() {
+        InstancedNode plants = new InstancedNode("plants");
+        Material original = new Material(new DesktopAssetManager(true), "Common/MatDefs/Misc/Unshaded.j3md");
+        original.setBoolean("UseInstancing", true);
+        Material target = original.clone();
+        Quad mesh = new Quad(1, 1);
+        Geometry first = new Geometry("first", mesh);
+        first.setMaterial(original);
+        Geometry second = new Geometry("second", mesh);
+        second.setMaterial(target);
+        plants.attachChild(first);
+        plants.attachChild(second);
+        plants.instance();
+        InstancedGeometry batch = plants.getInstanceBatch(first);
+        InstancedGeometry other = plants.getInstanceBatch(second);
+        assertFalse(plants.replaceInstanceMaterial(batch, target));
+        assertSame(original, first.getMaterial());
+        assertSame(original, batch.getMaterial());
+        second.removeFromParent();
+        assertFalse(plants.replaceInstanceMaterial(other, original));
+        assertTrue(plants.replaceInstanceMaterial(batch, target));
+        plants.attachChild(second);
+        plants.instance(second);
+        assertSame(batch, plants.getInstanceBatch(second));
+        assertTrue(plants.replaceInstanceMaterial(batch, original));
+        assertSame(original, second.getMaterial());
+        first.setMaterial(target);
+        assertSame(batch, plants.getInstanceBatch(second));
+        first.setMaterial(original);
+        assertSame(batch, plants.getInstanceBatch(first));
+        assertEquals(3, plants.getQuantity());
+    }
 
     /**
      * Test that InstancedNode serialization preserves the InstanceNodeControl.

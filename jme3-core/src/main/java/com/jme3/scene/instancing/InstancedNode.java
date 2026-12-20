@@ -256,6 +256,55 @@ public class InstancedNode extends GeometryGroupNode {
     }
 
     /**
+     * Switches the material of a complete instance batch on the scene thread.
+     * Use this for temporary whole-batch bindings such as virtual textures.
+     * Ordinary per-source edits still use Geometry.setMaterial and may regroup.
+     * The switch keeps the packet, its instance buffers and its scene membership
+     * intact. A detached packet or a conflicting target batch is left unchanged.
+     * <pre>{@code
+     * // 第一步：在场景线程找出源几何对应的批次，保留原材质。
+     * InstancedGeometry batch = plants.getInstanceBatch(source);
+     * Material original = batch.getMaterial();
+     * // 第二步：整个批次共用同一个开启 UseInstancing 的预览材质。
+     * if (plants.replaceInstanceMaterial(batch, preview)) {
+     *     // 第三步：预览结束后，在编辑或保存前恢复原材质。
+     *     plants.replaceInstanceMaterial(batch, original);
+     * }
+     * }</pre>
+     * @param batch generated batch owned by this node
+     * @param target compatible instanced material for all its sources
+     * @return true if the requested binding is in effect
+     */
+    public boolean replaceInstanceMaterial(InstancedGeometry batch, Material target) {
+        if (batch.getParent() != this || target == null
+                || !Boolean.TRUE.equals(target.getParamValue("UseInstancing"))) {
+            return false;
+        }
+        InstanceTypeKey previous = new InstanceTypeKey(batch.getMesh(), batch.getMaterial(), batch.getLodLevel());
+        if (instancesMap.get(previous) != batch) {
+            return false;
+        }
+        if (batch.getMaterial() == target) {
+            return true;
+        }
+        InstanceTypeKey next = new InstanceTypeKey(batch.getMesh(), target, batch.getLodLevel());
+        if (instancesMap.containsKey(next)) {
+            return false;
+        }
+        // Publish the new key first. Each source setter will look up the same
+        // packet instead of detaching the last source and freeing its buffers.
+        instancesMap.remove(previous);
+        instancesMap.put(next, batch);
+        batch.setMaterial(target);
+        for (Geometry source : batch.getGeometries()) {
+            if (source != null) {
+                source.setMaterial(target);
+            }
+        }
+        return true;
+    }
+
+    /**
      * Whether this node has only its built-in instance-buffer render control.
      * GPU Scene may skip that control and the complete child traversal when all
      * descendants are independently submitted. Extra application controls always

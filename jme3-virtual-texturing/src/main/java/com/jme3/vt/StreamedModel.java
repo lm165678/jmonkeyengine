@@ -200,6 +200,7 @@ public final class StreamedModel implements AutoCloseable {
 
     private void resolveDependencies() {
         Map<Texture, Boolean> eligible = new IdentityHashMap<>();
+        var replaces = vt.replacementCheck();
         scene.depthFirstTraversal(spatial -> {
             if (spatial instanceof Geometry) {
                 Geometry geometry = (Geometry) spatial;
@@ -210,7 +211,7 @@ public final class StreamedModel implements AutoCloseable {
                     if (param.getValue() instanceof Texture2D) {
                         Texture texture = (Texture) param.getValue();
                         if (loader.previews.contains(texture.getImage())) {
-                            eligible.merge(texture, vt.replaces(geometry, param.getName()), Boolean::logicalAnd);
+                            eligible.merge(texture, replaces.test(geometry, param.getName()), Boolean::logicalAnd);
                         }
                     }
                 }

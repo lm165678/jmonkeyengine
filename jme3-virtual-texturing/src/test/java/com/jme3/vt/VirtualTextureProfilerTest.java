@@ -12,6 +12,8 @@ import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.Node;
+import com.jme3.scene.instancing.InstancedNode;
 import com.jme3.scene.shape.Quad;
 import com.jme3.shader.bufferobject.BufferObject;
 import com.jme3.system.NullRenderer;
@@ -20,6 +22,7 @@ import com.jme3.texture.Texture2D;
 import com.jme3.texture.image.ColorSpace;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -173,11 +176,8 @@ class VirtualTextureProfilerTest {
         }
     }
 
-    private VirtualTextures session(boolean compute) {
-        Geometry wall = new Geometry("wall", new Quad(1, 1));
-        wall.setMaterial(new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md"));
-        VirtualTextures vt = new VirtualTextures(assets, 4, 2, compute);
-        vt.bind(wall, "ColorMap", new PageSource() {
+    private static PageSource pages() {
+        return new PageSource() {
             @Override
             public PageLayout layout() {
                 return new PageLayout(256, 256, Image.Format.RGBA8);
@@ -187,7 +187,14 @@ class VirtualTextureProfilerTest {
             public void read(int index, ByteBuffer destination) {
                 destination.position(destination.limit());
             }
-        }, ColorSpace.Linear);
+        };
+    }
+
+    private VirtualTextures session(boolean compute) {
+        Geometry wall = new Geometry("wall", new Quad(1, 1));
+        wall.setMaterial(new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md"));
+        VirtualTextures vt = new VirtualTextures(assets, 4, 2, compute);
+        vt.bind(wall, "ColorMap", pages(), ColorSpace.Linear);
         vt.warmFallback(1);
         vt.attach(view);
         vt.initialize(manager, view);
@@ -202,6 +209,96 @@ class VirtualTextureProfilerTest {
             Thread.sleep(1);
         }
         assertTrue(renderer.uploads > 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void instancedBindingsPreserveTheLiveBatchAcrossFrames(boolean preview) throws InterruptedException {
+        InstancedNode plants = new InstancedNode("plants");
+        Node group = new Node("nested");
+        Material original = new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md");
+        original.setBoolean("UseInstancing", true);
+        Geometry first = new Geometry("first", new Quad(1, 1));
+        first.setMaterial(original);
+        Geometry second = first.clone(false);
+        group.attachChild(first);
+        group.attachChild(second);
+        plants.attachChild(group);
+        plants.instance();
+        plants.updateGeometricState();
+        var batch = plants.getInstanceBatch(first);
+        var transforms = batch.getTransformUserInstanceData();
+        assertNotNull(transforms);
+        try (VirtualTextures vt = new VirtualTextures(assets, 4, 2, false)) {
+            var owners = new IdentityHashMap<Geometry, Geometry>();
+            Material snapshot = original.clone();
+            for (Geometry owner : List.of(first, second, batch)) {
+                Geometry proxy = new Geometry();
+                proxy.setMaterial(snapshot);
+                owners.put(proxy, owner);
+                vt.bind(preview ? proxy : owner, "ColorMap", pages(), ColorSpace.Linear);
+            }
+            if (preview) {
+                vt.adoptPreview(owners);
+            }
+            vt.warmFallback(1);
+            vt.attach(view);
+            vt.initialize(manager, view);
+            activate(vt);
+            Runnable draw = () -> {
+                assertNotSame(original, batch.getMaterial());
+                assertSame(batch.getMaterial(), first.getMaterial());
+                assertSame(batch.getMaterial(), second.getMaterial());
+                assertSame(batch, plants.getInstanceBatch(first));
+                assertSame(batch, plants.getInstanceBatch(second));
+                assertSame(transforms, batch.getTransformUserInstanceData());
+                plants.checkCulling(view.getCamera());
+                plants.runControlRender(manager, view);
+            };
+            for (int frame = 0; frame < 3; frame++) {
+                if (preview) {
+                    vt.renderPreview(draw);
+                } else {
+                    draw.run();
+                    vt.park();
+                }
+                assertSame(original, first.getMaterial());
+                assertSame(original, second.getMaterial());
+                assertSame(original, batch.getMaterial());
+                assertSame(transforms, batch.getTransformUserInstanceData());
+                plants.runControlRender(manager, view);
+                if (!preview) {
+                    vt.resume();
+                }
+            }
+        }
+        assertSame(original, batch.getMaterial());
+        assertSame(plants, batch.getParent());
+        assertEquals(2, plants.getQuantity());
+    }
+
+    @Test
+    void partialInstanceBindingKeepsOrdinaryTextures() throws InterruptedException {
+        InstancedNode plants = new InstancedNode("plants");
+        Geometry first = new Geometry("first", new Quad(1, 1));
+        Material original = new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md");
+        original.setBoolean("UseInstancing", true);
+        first.setMaterial(original);
+        plants.attachChild(first);
+        plants.attachChild(first.clone(false));
+        plants.instance();
+        var batch = plants.getInstanceBatch(first);
+        try (VirtualTextures vt = new VirtualTextures(assets, 4, 2, false)) {
+            vt.bind(first, "ColorMap", pages(), ColorSpace.Linear);
+            assertFalse(vt.replaces(first, "ColorMap"));
+            vt.warmFallback(1);
+            vt.attach(view);
+            vt.initialize(manager, view);
+            activate(vt);
+            assertSame(original, first.getMaterial());
+            assertSame(original, batch.getMaterial());
+            assertSame(batch, plants.getInstanceBatch(first));
+        }
     }
 
     @Test
