@@ -1,3 +1,68 @@
+## 2026-12-21 Resident instance transforms and managed shadow visibility
+
+Engine dev_feature_opt_sdfgi 4e89b3c3482b, compatible SDK master 56ce7c6736ba
+(implementation 1fd6c0becac2). The user owns the SDK rebuild. No SDK build,
+launch, TestGame edits, VulkanDrv changes or renderer cache default changes.
+Use updated jme3-core alongside the VT fix in 9f6f9f85bdcf.
+
+InstancedNode and ClusteredInstancedNode use dense transform slots independent
+of the camera. Moving a source marks its slot, removal fills the hole from
+the end. Capacity changes and returning from a custom predicate can repack.
+The legacy count is the submitted instance count. Its default visibility is
+conservative at batch or cluster level. Clusters refit changed leaves and
+ancestors. Custom CPU predicates still opt into per-view filtering. Manual
+packets without an owning node cannot rely on source transform callbacks.
+On the legacy path only the dirty matrix bytes are rewritten on CPU. Backend
+upload granularity remains driver dependent. GPU Scene uses sparse updates.
+
+Standard grouped LodControl at level zero can use GPU projected-size LOD.
+Adopted batches retain MDI across LODs of a mesh, avoiding cross-mesh packing
+for instanced sources. Ordinary geometry keeps the configured merge policy.
+Scene processors can inspect legacy packets without forcing preparation.
+A real legacy draw ensures the slots are current, even for shadow-only
+visibility. Managed indirect shadows cull against each light camera using a
+separate GPU output with the source packet's shadow LOD and PreShadow
+material. Sequential cascades reuse that scratch storage. GPU Scene off or
+unsupported uses conservative whole packets. No per-frame GPU readback.
+
+Validation on RTX 5080, Windows, JDK 25. Offline core instancing, gpuscene,
+shadow tests and jme3-virtual-texturing tests passed (129 total), examples
+compiled. OpenGL offscreen TestGpuSceneInstancedNode passed with 8192
+instances for --pbr, --clustered, --pbr --managed, and --pbr --managed
+--clustered. Both managed runs reported 10 indirect packets and identical
+frame 53 RGB to the reference across the switch. The example covers source
+edits, multiple cameras, GPU fallback, cloning and binary reload.
+
+Vulkan TiledDeferredGPU offscreen regression against 9f6f9f85bdcf at
+1386x614, saved post settings, project SDFGI, fixed 60Hz simulation. Each
+version warmed for 1400 frames and alternated 8 blocks of 400 measured frames
+after 48 frames of recovery. Sampled frames 60, 190, 585 and 4993.
+TestSDFGI.j3o (first fixture) 748.85 to 751.88 FPS, TestSDFGI2.j3o 458.35
+to 459.42, TestScene5.j3o 182.45 to 182.93. GI bound in all captures. 11/12
+pairs were byte identical in RGB8. Ship frame 4993 changed 19694 pixels,
+mean absolute error 0.0141/255, peak 24. Another run of the baseline differed
+by 19937 pixels with MAE 0.0146. None of these fixtures contain InstancedNode.
+See local build/foliage-ab/vtcheck/opt/compare.html and xt.log in its parent.
+
+GreenwayForest.j3o (98 nodes, 219 packets) measured at 1280x720 with VT,
+project GI, post, directional shadows and OpaqueAndMasked prepass. Each
+still/moving/returned segment sampled 108 frames after 264/55/55 warmup.
+GPU Scene enabled 14.52/13.74/14.99 to 99.63/74.44/79.79 FPS. Disabled
+13.15/13.14/13.40 to 93.13/69.13/98.76 FPS. Total legacy transform
+dataRevision increments 20088/20373/20088 to 0/0/0 in both modes. GPU
+registrations 3012 to 4276. Still-frame render wall median 68.25 to 9.62 ms
+with GPU Scene enabled while GPU timestamps rose from 4.74 to 7.01 ms.
+Without GPU Scene, still-frame triangles submitted rose from 28.25M to
+39.93M. These measurements include waits and are not additive. No Windows
+present or editor measurements. P0 presentation baseline still pending.
+An intermediate build adopting grouped LOD with cross-mesh packing took
+about 45 ms GPU. Keeping same-mesh indirect LOD draws cut this to about
+7-8 ms on this fixture. The specific GPU stall cause remains unproven.
+VT on/off twice switched 217 packets with zero material, buffer or GI
+eligibility mismatches. Forest GI logged 275-335 overflow on both revisions,
+a separate issue to investigate. Local results under build/foliage-ab/vtcheck
+(forest.html, forest.csv, forest4e89.log) and build/forest_work/sf-*.log.
+
 ## 2026-12-21 Instanced virtual textures and GreenwayForest diagnostics
 
 Engine dev_feature_opt_sdfgi 9f6f9f85bdcf, compatible SDK master 56ce7c6736ba
