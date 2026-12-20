@@ -1,3 +1,67 @@
+## 2026-12-21 Material capabilities and GI receiver cache
+
+Engine dev_feature_opt_sdfgi ffe45d28831d, compatible SDK master 56ce7c6736ba
+(implementation 1fd6c0becac2). Engine-only change on top of the separate
+foliage VT work. No VulkanDrv, shader, SDK or scene changes in this patch.
+Comparison baseline is 10e6ead3759d. The two class snapshots have identical
+rendering resources for the three test scenes. The optional foliage material
+is tested separately.
+
+MaterialDef records typed parameter declarations and TechniqueDef records
+GI define mappings during registration. Forward, Deferred, TiledDeferredCPU
+and TiledDeferredGPU consume shared flags, including negative cases. The
+material resolves receiver switches on first demand and after edits. Draws
+without inherited overrides share this state. Override lists track snapshot
+identity and relevant parameter revisions. Replacement of the first technique
+and removal via the live key set are supported. DeferredBatch reuses the
+rejected prefix and first eligible draw when writing the GBuffer.
+
+Per-view sampler budgets, actual volume bindings, sky compatibility, mobility
+and streamed maps remain live. Mutable entry sets or foreign map bindings
+can bypass notifications and therefore fall back to ordinary value reads.
+Read-only getParams traversal keeps the GI cache usable. No SDK build or launch.
+
+301 focused engine tests passed (153 core, 113 plugins, 35 Vulkan retained
+material tests). The shared receiver test covers 10,000 draws over 10 passes
+with zero repeated parameter/technique name lookups after initialization.
+An isolated CPU benchmark of 10,000 custom draw candidates, 100 materials
+and 75% acceptance took about 0.39 vs 0.16 ms per scan in both orders.
+Thread CPU medians over 13 groups of 200 scans, independent of GPU work.
+FoliageDeferredGiAcceptance passed full/half RayFlux and restoration
+across all four paths on Vulkan and OpenGL. The OpenGL probe run passed
+192 observations with the current foliage VT resources.
+
+Local build/foliage-ab/cap/compare.html and measurements.csv contain the
+three scenes and four paths. RTX 5080, Vulkan offscreen 1386 x 614, saved
+post effects, fixed 60 Hz simulation, no presentation, no FPS cap.
+Each version ran 2,400 timed frames per path in each of three rounds
+(before then after, reversed, and alternating 400-frame blocks with 32
+resume frames excluded). CPU render segment, GPU timestamps and wall FPS
+are separate. The alternating harness had two live processes, with only one
+timed process rendering at a time. Whole-frame rates varied substantially.
+For instance the same optimized room GPU-tiled run measured 434 and 844 FPS
+with GPU medians about 0.77 ms. Do not treat this as a 2x gain.
+
+Courtyard Forward GPU medians were 2.08 vs 3.67 ms in the alternating test.
+Isolated single-process ABBA controls (1,799 warmup and 4,800 timed frames
+each) measured 478.4, 499.4, 497.4 and 490.6 FPS with GPU medians between
+1.890 and 1.897 ms. GPU clock samples were 2812 to 2827 MHz. The slowdown
+did not reproduce consistently. Its cause remains unconfirmed.
+Room TiledDeferredCPU showed a 21.2% median relative drop across the
+three noisy rounds. Separate ABBA replay measured 947.9, 931.4, 989.2
+and 1062.6 FPS (1002.0 to 959.4 by total time, -4.2%). GPU medians were
+0.791 to 0.794 ms. Excluded another replay overlapping screenshot jobs.
+Keep the Windows P0 presentation baseline separate.
+
+Switching paths within one process yielded 63/108 exact RGB8 frame pairs
+at path frames 60, 190 and 585. First-path captures are more repeatable.
+34/36 fresh-start pairs matched exactly. At 585, courtyard TiledDeferredCPU
+differed in 252 pixels (max 2/255) and ship Deferred in 508 (max 11/255).
+Paths started independently for visual checks. For room and courtyard
+GPU-tiled, the first path of round one already met this condition.
+Earlier baseline-only repeat captures also differ. Do not claim bit-exact
+output for arbitrary histories or a guaranteed FPS improvement.
+
 ## 2026-12-21 Foliage VT and external woodland scene
 
 Engine dev_feature_opt_sdfgi b2d93373c5b0, SDK master 56ce7c6736ba
