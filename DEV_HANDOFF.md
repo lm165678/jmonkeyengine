@@ -1,3 +1,18 @@
+## 2026-12-20 RayFlux sky-only diagnostics
+
+Engine implementation 0eb0b13ab61f and SDK implementation dc589bddf8b8.
+No rendering changes. In an isolated Vulkan TiledDeferredGPU replay of
+TestSDFGI.j3o with SSGI, directional light and bounce occlusion off, switching
+IBL scheduling produced identical pixels. Using only the voxel visibility
+shader from before 72c1f2a18 raised the top seam's darkest sampled row
+from 26.2 to 76.9 in the green channel, with brighter edges. The right wall
+contrast barely changed. Historical shader comparisons used the current
+engine and scene post-processing, not complete historical engine builds.
+
+Pending review before implementation. Check sky and bounce weights separately.
+Retest sunlit white box, TestSDFGI2, spacecraft and thin-wall leakage before
+accepting a change. The roadmap's async compute notes are planning only.
+
 ## 2026-12-20 SDK material preview readback and viewer resume
 
 SDK master dc589bddf8b8, compatible with engine dev_feature_opt_sdfgi
@@ -1513,6 +1528,20 @@ Verification on this machine with Java 25
   dark blocks remain. Isolate direct shadows before tuning GI further. The
   floor seam and green wall shadow steps respond to directional shadow map
   range, resolution and bias. No scene shadow defaults changed.
+
+## 2026-12-17 GPU Scene CullAndCompact optimization plan
+
+[Profiling boundaries, optimization experiments and regression commands](docs/GPU_SCENE_CULL_AND_COMPACT.md)
+were documented against engine `58a07da633d8`. This is planning only. No runtime
+changes or new benchmark results. The compatible implementation pair remains
+engine `e5136f9a68ff` and SDK `b00c46ba7d2d`.
+
+- Measure each preparation round before changing the algorithm. Basic culling,
+  LOD selection and visible instance packing share a dispatch. Indirect command
+  compaction is optional and separate.
+- Compare full-batch Hi-Z retesting with candidate ID reuse. Check visibility
+  after disocclusion, instance history and fallback paths. Use the Windows P0
+  baseline to separate CPU submission, GPU rendering and presentation.
 
 ## 2026-12-17 SDFGI camera motion, thin walls and interleaved probe history
 
