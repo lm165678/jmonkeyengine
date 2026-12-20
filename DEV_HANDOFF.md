@@ -1,3 +1,46 @@
+## 2026-12-21 Instanced virtual textures and GreenwayForest diagnostics
+
+Engine dev_feature_opt_sdfgi 9f6f9f85bdcf, compatible SDK master 56ce7c6736ba
+(implementation 1fd6c0becac2). Refresh jme3-core and jme3-virtual-texturing
+together in the user-owned SDK build. No SDK build, launch, project asset or
+renderer default changes. The SDK's current generated engine libraries alone
+do not contain this fix.
+
+Changing the generated InstancedGeometry material separately from its sources
+could leave the old mesh/material/LOD key pointing at a detached packet after
+cleanup. VT now resolves live packets through their sources. InstancedNode
+rekeys a complete batch before material notifications, keeping buffers and
+the scene graph stable. Discover the entire InstancedNode and park before
+editing or saving. Incomplete batches and differing per-source VT variants
+keep ordinary bindings. Dependency checks memoize compatibility per scan.
+
+Offline :jme3-core:test --tests 'com.jme3.scene.instancing.*' and
+:jme3-virtual-texturing:test passed (29 + 54, no skips). Isolated GreenwayForest
+checks used local engine class overlays with existing SDK libraries, outside
+the editor. The original failure reproduced at updateInstances with 180 stale
+packets. Activation and restoration kept all 219 packets on 98 nodes, zero
+missing transform buffers. A Vulkan offscreen 280-frame run using the existing
+VirtualTexturePreview class switched 217 packets, parked twice, closed and
+reopened, with matching source materials and no stale packets. No onscreen SDK
+validation. Local diagnostic harness and logs are under build/forest_work.
+
+Fixed-camera 1280x720 Vulkan TiledDeferredGPU, GPU Scene, directional shadows,
+VT and OpaqueAndMasked. Of 312 material objects, 62 masked, zero blended.
+A sampled depth pass covered 157 opaque and 46 masked draws, all reusing
+depth in color. The optional retainedGeometry diagnostic counted 21600
+prepared binding checks over 36 frames. Freezing RenderManager time and Tpf
+increased full hits from 288 to 5125-5177 with similar median wall times
+(about 61-62 ms). A separate probe attributed all 445 prepared submission
+builds/frame to changed vertex input, including 346 shadow builds. Disabling
+shadows dropped builds to 99 but did not consistently reduce wall time.
+Inspect per-view instance input lifetime next. These counts are not GPU costs.
+The project SDFGI preview also showed transient work during reactivation.
+Do not extrapolate to Windows display performance without roadmap P0.
+
+General Vulkan preparedDraws and retainedGeometry have been opt-in since
+132fd9fc5. SceneDepth reuseDepth and reuseDepthInputs default on since
+1e594b88b and f86355c12. No running editor JVM was available for flag inspection.
+
 ## 2026-12-21 Targeted GI cache recheck
 
 Same engine snapshots 10e6ead3759d and ffe45d28831d, SDK 56ce7c6736ba.
