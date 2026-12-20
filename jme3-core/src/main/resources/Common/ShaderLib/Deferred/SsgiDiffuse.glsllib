@@ -38,40 +38,50 @@ void evaluateScreen() {
     vec2 center = vec2(getGBufferPixel()) + 0.5;
     vec4 sum = vec4(0.0);
     const int taps = 16;
-    for (int i = 0; i < taps; ++i) {
-        direction = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * direction;
-        float fraction = (float(i) + phase) / float(taps);
-        vec2 uv = (center + direction * (pixels * fraction)) / Resolution;
-        if (!screenInside(uv)) {
-            continue;
+    // Issue independent depth reads together before the dependent history
+    // lookups. Keep the spiral, falloff and accumulation in their original order.
+    const int groupSize = 4;
+    for (int base = 0; base < taps; base += groupSize) {
+        vec2 coords[groupSize];
+        float depths[groupSize];
+        for (int j = 0; j < groupSize; ++j) {
+            int i = base + j;
+            direction = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * direction;
+            float fraction = (float(i) + phase) / float(taps);
+            vec2 uv = (center + direction * (pixels * fraction)) / Resolution;
+            coords[j] = uv;
+            depths[j] = screenInside(uv) ? texelFetch(gbufferDepth, ivec2(uv * Resolution), 0).r : 1.0;
         }
-        ivec2 pixel = ivec2(uv * Resolution);
-        float depth = texelFetch(gbufferDepth, pixel, 0).r;
-        if (depth >= 1.0) {
-            continue;
+        for (int j = 0; j < groupSize; ++j) {
+            float depth = depths[j];
+            if (depth >= 1.0) {
+                continue;
+            }
+            vec2 uv = coords[j];
+            ivec2 pixel = ivec2(uv * Resolution);
+            vec3 q = screenPoint(pixel, depth);
+            vec3 delta = q - p;
+            float d2 = dot(delta, delta);
+            if (d2 < 0.00001 || d2 >= radius * radius) {
+                continue;
+            }
+            vec3 ray = delta * inversesqrt(d2);
+            float cosine = dot(normal, ray) - 0.04;
+            vec3 light;
+            if (cosine <= 0.0 || !screenRadiance(q, light)) {
+                continue;
+            }
+            float weight = cosine * (1.0 - d2 / (radius * radius));
+            weight *= smoothstep(0.0, 0.03, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
+            sum.a += weight;
+            int source = int(texelFetch(gbuffer0, pixel, 0).a);
+            if (source == SHADING_MODEL_PBR || source == SHADING_MODEL_LIGHTING) {
+                vec4 record = texelFetch(gbuffer1, pixel, 0);
+                vec3 n = source == SHADING_MODEL_PBR ? decodePbrNormal(record) : decodeLightingNormal(record);
+                weight *= screenEmitterWeight(n, ray);
+            }
+            sum.rgb += min(light, vec3(8.0)) * weight;
         }
-        vec3 q = screenPoint(pixel, depth);
-        vec3 delta = q - p;
-        float d2 = dot(delta, delta);
-        if (d2 < 0.00001 || d2 >= radius * radius) {
-            continue;
-        }
-        vec3 ray = delta * inversesqrt(d2);
-        float cosine = dot(normal, ray) - 0.04;
-        vec3 light;
-        if (cosine <= 0.0 || !screenRadiance(q, light)) {
-            continue;
-        }
-        float weight = cosine * (1.0 - d2 / (radius * radius));
-        weight *= smoothstep(0.0, 0.03, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
-        sum.a += weight;
-        int source = int(texelFetch(gbuffer0, pixel, 0).a);
-        if (source == SHADING_MODEL_PBR || source == SHADING_MODEL_LIGHTING) {
-            vec4 record = texelFetch(gbuffer1, pixel, 0);
-            vec3 n = source == SHADING_MODEL_PBR ? decodePbrNormal(record) : decodeLightingNormal(record);
-            weight *= screenEmitterWeight(n, ray);
-        }
-        sum.rgb += min(light, vec3(8.0)) * weight;
     }
     // One shared gain keeps history feedback bounded as the intensity rises.
     incident = sum * screenDiffuseGain(m_SsgiSettings.y, sum.a);

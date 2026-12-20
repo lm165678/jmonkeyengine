@@ -25,6 +25,8 @@ import java.io.IOException;
  * Diffuse GI defaults to half-resolution targets for gathering and
  * optional denoising only with valid history. Lighting reconstructs
  * it using the receiver depth and normal before applying the material response.
+ * The deferred gather issues its 16 depth samples in groups of four.
+ * The Lighting pass includes the cost of diffuse and reflection reconstruction.
  * Deferred SSR defaults to half resolution and resolves in Lighting. Optional reflection
  * and diffuse histories each use two alternating scaled buffers for single-batch views.
  * Both histories default on. Reprojection uses camera matrices, previous depth and

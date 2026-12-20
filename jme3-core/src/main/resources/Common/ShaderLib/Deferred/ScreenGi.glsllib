@@ -95,13 +95,12 @@ uniform int m_FilterStride;
 
 // Resolve incident light before applying the full-resolution material.
 // Reject samples off the receiver plane, including adjacent box faces.
-vec4 screenFilter(vec3 p, vec3 normal) {
+vec4 screenFilterKernel(vec3 p, vec3 normal, int scale) {
     ivec2 pixel = getGBufferPixel();
     ivec2 last = textureSize(m_SsgiDiffuse, 0) - 1;
     vec4 sum = vec4(0.0);
     float total = 0.0;
     float tolerance = max(0.003, length(p - CameraPosition) * 0.0025);
-    int scale = all(equal(last + 1, ivec2(Resolution))) ? 1 : 2;
     #ifdef SSGI_FILTER
         int stride = screenDiffuseStride(pixel / scale, m_FilterStride);
         const int end = 1;
@@ -116,22 +115,28 @@ vec4 screenFilter(vec3 p, vec3 normal) {
             vec2 offset = vec2(full - pixel) / float(scale * stride);
             float weight = screenDiffuseWeight(offset);
             vec4 sampleLight = texelFetch(m_SsgiDiffuse, samplePixel, 0);
-            // Only built-in Lighting and PBR samples carry nonnegative coverage
-            // and store their world normal in record 1.
-            if (sampleLight.a < 0.0) {
-                continue;
-            }
             float depth = texelFetch(gbufferDepth, full, 0).r;
+            vec3 n = texelFetch(gbuffer1, full, 0).xyz;
             vec3 q = screenPoint(full, depth);
             float error = abs(dot(q - p, normal));
             weight *= 1.0 - smoothstep(tolerance, tolerance * 3.0, error);
-            vec3 n = texelFetch(gbuffer1, full, 0).xyz;
             weight *= smoothstep(0.75, 0.98, dot(normal, n));
+            // Fetch all three records independently, then mask out invalid
+            // neighbors. Only Lighting and PBR supply a normal in record 1.
+            weight = sampleLight.a < 0.0 ? 0.0 : weight;
             sum += weight * sampleLight;
             total += weight;
         }
     }
     return sum / max(total, 0.001);
+}
+
+vec4 screenFilter(vec3 p, vec3 normal) {
+    // Keep loop bounds and texel strides constant within each resolution path.
+    if (all(equal(textureSize(m_SsgiDiffuse, 0), ivec2(Resolution)))) {
+        return screenFilterKernel(p, normal, 1);
+    }
+    return screenFilterKernel(p, normal, 2);
 }
 #endif
 
@@ -182,11 +187,15 @@ void screenReflect(vec3 p, vec3 normal, float roughness, vec3 reflectance) {
         return;
     }
     ivec2 base = pixel / 2;
-    vec4 coverage = vec4(texelFetch(m_SsgiTrace, base, 0).a,
-            texelFetch(m_SsgiTrace, min(base + ivec2(1, 0), last), 0).a,
-            texelFetch(m_SsgiTrace, min(base + ivec2(0, 1), last), 0).a,
-            texelFetch(m_SsgiTrace, min(base + ivec2(1), last), 0).a);
-    if (all(lessThanEqual(coverage, vec4(0.0)))) {
+    // Reuse the coverage taps when a hit needs bilateral reconstruction.
+    vec4 hits[4];
+    float coverage = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        ivec2 cell = min(base + ivec2(i & 1, i >> 1), last);
+        hits[i] = texelFetch(m_SsgiTrace, cell, 0);
+        coverage = max(coverage, hits[i].a);
+    }
+    if (coverage <= 0.0) {
         return;
     }
     float tolerance = max(0.002, length(p - CameraPosition) * 0.002);
@@ -198,7 +207,7 @@ void screenReflect(vec3 p, vec3 normal, float roughness, vec3 reflectance) {
         vec2 offset = abs(vec2(full - pixel));
         vec2 tent = 1.0 - 0.5 * offset;
         float weight = tent.x * tent.y;
-        vec4 sampleValue = texelFetch(m_SsgiTrace, cell, 0);
+        vec4 sampleValue = hits[i];
         if (weight <= 0.0 || sampleValue.a < 0.0) {
             continue;
         }
