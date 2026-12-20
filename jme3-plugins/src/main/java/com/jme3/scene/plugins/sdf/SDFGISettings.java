@@ -24,7 +24,7 @@ import java.util.logging.Logger;
  * settings.setBaseProbeSpacing(2f);
  * // 默认近景为 GPU 生成距离，CPU 保留六向卡片和第三级远景。
  * settings.setGpuDistanceField(true);
- * settings.setSurfaceCards(true);
+ * settings.setSurfaceCards(false); // 默认使用网格材质，设为 true 可优先使用烘焙卡片。
  * settings.setFarField(true);
  * settings.setAsyncFarField(true);
  * settings.setVoxelOcclusion(true);
@@ -76,7 +76,7 @@ public final class SDFGISettings {
     private boolean gpuDistanceField = true;
     private boolean asyncFarField = true;
     private boolean farField = true;
-    private boolean surfaceCards = true;
+    private boolean surfaceCards;
     private boolean sdfShadows;
     private float gpuTargetMs;
     private String worldIndex = "";
@@ -220,7 +220,7 @@ public final class SDFGISettings {
         settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
         settings.setLinkProbeSpacing(readSwitch(project, "sdfgi.linkProbeSpacing"));
         settings.setFarField(readSwitch(project, "sdfgi.farField", true));
-        settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", true));
+        settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", settings.isSurfaceCards()));
         settings.setGpuDistanceField(readSwitch(project, "sdfgi.gpuDistanceField", settings.gpuDistanceField));
         settings.setAsyncFarField(readSwitch(project, "sdfgi.asyncFarField", settings.asyncFarField));
         settings.setSdfShadows(readSwitch(project, "sdfgi.sdfShadows"));
@@ -414,16 +414,16 @@ public final class SDFGISettings {
         farField = value;
     }
 
-    /** @return whether GPU near hits should use the baked surface cards (default true) */
+    /** @return whether GPU near hits should use the baked surface cards (default false) */
     public boolean isSurfaceCards() {
         return surfaceCards;
     }
 
     /**
-     * GPU near fields prefer baked surface cards by default. For local scenes,
+     * Enable to prefer baked surface cards for GPU near hits. In local scenes,
      * unbaked opaque rigid meshes automatically use their own material. The
      * far field resumes when baked sources return. Explicit streaming indices
-     * retain proxy-backed card selection. False forces triangle colors and
+     * retain proxy-backed card selection. The default (false) uses colors and
      * emission from CPU-readable UV0 textures and material multipliers.
      * Mesh hits distinguish the direct diffuse response of Lighting.j3md
      * from the Lambert-normalized PBR response. CPU levels always use cards

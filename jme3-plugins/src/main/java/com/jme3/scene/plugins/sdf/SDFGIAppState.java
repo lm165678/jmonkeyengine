@@ -34,11 +34,11 @@ import java.util.logging.Logger;
  * {@link SdfVolume} and {@link SurfaceBakeData}, and PBRLighting or Lighting
  * receivers. Both Forward and deferred views share the same probe grid.
  * Forward draws, including alpha-blended surfaces, evaluate GI at full
- * resolution. GPU near fields trace resident opaque rigid meshes. In local
- * scenes the default prefers compatible baked cards and uses mesh material
- * for unbaked objects. A scene without card sources skips the CPU far level.
- * Streaming worlds with proxy cards retain their baked placement index.
- * Turning off near cards forces mesh material for all GPU near hits.
+ * resolution. GPU near fields trace resident opaque rigid meshes. Enabling
+ * near cards prefers compatible baked cards, with mesh material for unbaked
+ * local objects. Streaming worlds with near cards retain their proxy index.
+ * A scene without card sources skips the CPU far level.
+ * By default, all GPU near hits use mesh material.
  * This stores one UV0 sample per triangle, tinted by the material's diffuse
  * and emissive factors, with geometric normals. CPU-readable BC1/2/3 and
  * ImageRaster formats are sampled at snapshot time. Missing UVs or unsupported

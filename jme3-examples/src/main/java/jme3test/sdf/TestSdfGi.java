@@ -106,13 +106,13 @@ import javax.imageio.ImageIO;
  * for visibility. The default uses separate passes. Run
  * {@code gradlew :jme3-examples:sdfGiVulkanClipmap} for full-volume comparisons.
  * Add -Psdfgi.unbaked=true to verify GPU near hits without bakes while
- * keeping the card and far switches enabled. To force mesh color for all
- * near hits, use -Psdfgi.surfaceCards=false. This diagnostic pins its own
+ * using mesh colors by default. Add -Psdfgi.surfaceCards=true to test
+ * fallback with near cards enabled. This diagnostic pins its own
  * grid sizes so existing comparisons retain their original coverage.
  * Set -Psdfgi.visibilityGridSize=128 -Psdfgi.halfVisibility=true to resolve
  * a fine occupancy mask after coarse visibility propagation. Set
  * -Psdfgi.propagationCells=0 for full GPU distance propagation (default 6).
- * // 第一步：用 GPU 近场开启示例，调试贴图材质时关掉 surfaceCards。
+ * // 第一步：用 GPU 近场开启示例，默认从网格取材质，打开 surfaceCards 可优先使用卡片。
  * // 第二步：指定 visibilityGridSize=128，打开 halfVisibility 比较遮挡。
  * // 第三步：调节 updateFrames 与 convergenceFrames，设回 0 使用旧预算。
  * Add -Psdfgi.halfJumpFlood=true to try 64-cubed propagation with 128-cubed output.
@@ -540,7 +540,7 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setGpuTargetMs(Float.parseFloat(System.getProperty("sdfgi.gpuTargetMs", "0")));
         settings.setHalfResolution(Boolean.getBoolean("sdfgi.half"));
         settings.setGpuDistanceField(Boolean.getBoolean("sdfgi.gpuDistanceField"));
-        settings.setSurfaceCards(Boolean.parseBoolean(System.getProperty("sdfgi.surfaceCards", "true")));
+        settings.setSurfaceCards(Boolean.getBoolean("sdfgi.surfaceCards"));
         settings.setFarField(Boolean.parseBoolean(System.getProperty("sdfgi.farField", "true")));
         settings.setAsyncFarField(Boolean.getBoolean("sdfgi.asyncFarField"));
         settings.setVoxelOcclusion(Boolean.getBoolean("sdfgi.voxelOcclusion"));

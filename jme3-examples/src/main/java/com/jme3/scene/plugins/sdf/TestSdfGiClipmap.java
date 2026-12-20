@@ -51,7 +51,7 @@ import java.util.Arrays;
  * to include one probe interval of visibility, then {@code -Psdfgi.sharedVoxelization=true}
  * to compare the shared layout. Optional {@code sdfgi.model} and {@code sdfgi.assets}
  * load an external J3O with its usual runtime dependencies. Set
- * {@code sdfgi.surfaceCards=false} for mesh attributes. Timings exclude CPU
+ * {@code sdfgi.surfaceCards=true} to prefer baked cards. Timings exclude CPU
  * indexing, scene rendering, probe integration, readback and presentation.
  *
  * <pre>{@code
@@ -179,7 +179,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         options.setHalfVisibility(Boolean.getBoolean("sdfgi.halfVisibility"));
         options.setPropagationCells(Integer.getInteger("sdfgi.propagationCells", 6));
         options.setProbeCascades(1);
-        options.setSurfaceCards(Boolean.parseBoolean(System.getProperty("sdfgi.surfaceCards", "true")));
+        options.setSurfaceCards(Boolean.getBoolean("sdfgi.surfaceCards"));
         options.setVoxelOcclusion(includeVisibility);
         if (Boolean.getBoolean("sdfgi.sharedVoxelization")) {
             options.setSharedVoxelization(true);
