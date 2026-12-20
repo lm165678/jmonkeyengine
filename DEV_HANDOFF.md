@@ -1,3 +1,22 @@
+## 2026-12-20 Scene Composer instance transforms
+
+SDK master e3e02c834d29 with engine dev_feature_opt_sdfgi 0eb0b13ab61f.
+Only SDK code changed. Composer drags arrive after the early physics flush.
+Flush pending edits again before scene controls, and consume Minie's pending
+world pose on a detached node for offline or static parented world-space
+bodies. This avoids rewriting child offsets under rotation and nonuniform
+scale. Simulated dynamic bodies still drive their spatials. Scaling a group
+keeps each child's authored local scale and scales offsets about the pivot.
+
+Targeted javac and native Minie InstanceBatchPhysicsSmoke and EditorPhysicsSmoke
+passed, including INSTANCE and CLUSTERED edits, static preview, undo and redo.
+An isolated 1,000-frame check regrouped Box and Box Copy Copy from the
+ungrouped TestInstance1.j3o in memory. All three tool markers followed the
+pivot, local transforms stayed unchanged through J3O reload and its first
+logical update. No scene file was written. Existing saved drift is not
+automatically reversed. Live mouse dragging remains to check after the
+user's SDK build. No SDK build, installation or launch was performed.
+
 ## 2026-12-20 RayFlux sky-only diagnostics
 
 Engine implementation 0eb0b13ab61f and SDK implementation dc589bddf8b8.
