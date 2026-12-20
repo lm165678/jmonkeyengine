@@ -1,3 +1,47 @@
+## 2026-12-20 Foliage receivers, material tools and legacy sky settings
+
+Paired engine dev_feature_opt_sdfgi 10e6ead3759d and SDK master 1fd6c0becac2.
+These extend a8e456113939 and be1519b1478a including optional sky matching.
+New RayFlux configurations default to unified sky SH. Project snapshots
+with sdfgi.enabled and no sdfgi.unifiedSkySH retain separate sky. Explicit
+project and scene choices win. No user assets or VulkanDrv files changed.
+
+Material Browser Open targets a project .j3m without assigning it. Ok and
+double click still assign. Search properties filters all three material tabs.
+The SDK checks Texture2D GiStaticLightmap and Float GiLightmapAtlasInset.
+Direct and directional maps require their respective texture parameters.
+Custom shaders must implement the atlas sampling. Terrain uses grid UV2
+and a full-detail bake proxy. Wind uses the rest mesh for static lightmaps.
+
+Custom RayFlux receivers use the typed ForwardSdfGi or DeferredSdfGi
+switches and matching defines. The first eligible custom ID per deferred
+batch uses the PBR-compatible half guide. Other IDs can fall back to full
+sampling for invalid taps. Built-in receivers skip custom technique checks.
+Ray tracing, probe updates and bounce algorithms were unchanged.
+
+137 focused engine tests passed. The offscreen foliage card passed Vulkan
+and OpenGL across Forward, Deferred and both tiled paths, with full vs half
+within one RGB level and exact restoration. 24 OpenGL probe comparisons
+passed. Standalone SDK checks covered search, mock OpenCookie on the EDT,
+project and scene settings in English and Chinese, typed custom receivers
+without the optional library, native terrain recomposition and undo/redo.
+No SDK build or launch. Live editor verification remains with the SDK owner.
+
+Local build/foliage-ab/compare.html covers 83e94bdb3 vs 10e6ead3759d.
+Vulkan offscreen RTX 5080, TiledDeferredGPU, 1386 x 614, saved post effects.
+Against the first baseline, TestSDFGI, TestSDFGI2 and TestScene5 matched
+exactly at frames 60, 190 and 585 in both saved full mode and forced half
+mode with unified sky on. Repeat captures are not bit deterministic. At 585
+the baseline itself varied in the ship and courtyard. A separate courtyard
+repeat differed by at most one level in 151 pixels.
+
+After 2000 warmup frames and 4800 timed frames per run, room and ship FPS
+went from 931.6 to 951.8 and 262.0 to 265.4. Courtyard went from 578.7 to
+509.9, then 547.7 to 549.8 in reverse order. Combined 562.8 to 529.1 FPS
+remains a 6 percent gap despite similar GPU medians (1.506 to 1.501 ms).
+A two-process run and a run overlapping the vegetation test were excluded.
+Windows presentation and the remaining CPU variance need separate P0 checks.
+
 ## 2026-12-20 RayFlux optional sky intensity matching
 
 Engine dev_feature_opt_sdfgi a8e456113939 and SDK master be1519b1478a.
