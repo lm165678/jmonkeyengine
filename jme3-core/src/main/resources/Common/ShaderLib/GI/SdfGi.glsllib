@@ -580,6 +580,11 @@ bool sdfGiReconstruct(vec3 position, vec3 normal, bool useSky, out vec3 incident
     ivec2 odd = pixel & ivec2(1);
     if (all(equal(odd, ivec2(0)))) {
         vec4 tap = texelFetch(m_SdfGiHalfLight, base, 0);
+        // Other custom models may be absent from the half-resolution guide.
+        // Reject invalid taps here just as for the interpolated pixels below.
+        if (tap.a == 0.0 || (tap.a > 0.0) != useSky) {
+            return false;
+        }
         incident = tap.rgb;
         sdfGiSkyWeight = abs(tap.a) - 1.0;
         return true;

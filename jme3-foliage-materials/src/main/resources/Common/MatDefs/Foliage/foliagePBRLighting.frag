@@ -4,6 +4,7 @@
 #import "Common/ShaderLib/ManagedShadows.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/GI/SdfGi.glsllib"
 #import "Common/ShaderLib/DeferredSurface.glsllib"
 #import "Common/ShaderLib/SurfaceCapture.glsllib"
 #import "Common/ShaderLib/TransparentVolumetricFog.glsllib"
@@ -148,6 +149,11 @@ void main(){
         #endif
         lightData0.rgb *= managedShadow(shadowIndex, wpos, surface.normal, g_ShadowReceive);
         vec4 lightData1 = g_LightData[i+1];
+        #ifdef SDFGI_DIRECTIONAL_SHADOWS
+            if (lightData0.w < 0.5 && g_ShadowReceive) {
+                lightData0.rgb *= sdfGiContact(wpos - g_CameraPosition, surface.normal, -lightData1.xyz);
+            }
+        #endif
         vec4 lightData2 = g_LightData[i+2];
         // Thin-sheet single scattering, illuminated from the opposite hemisphere.
         Light foliageLight = PBRLightingUtils_newLight(vec4(lightData0.rgb, 1.0), lightData1.xyz,
@@ -170,7 +176,14 @@ void main(){
     prepareDeferredPbrIndirect(surface);
 
     vec3 volumeIrradiance = vec3(0.0);
-    #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT)
+    #ifdef FORWARD_SDF_GI
+        vec3 dynamicDiffuse = sdfGiForward(wpos - g_CameraPosition, surface.normal,
+                surface.diffuseColor * surface.ao.r, g_IsFirstLightPass);
+        if (m_SdfGiDebug != 0) {
+            gl_FragColor = vec4(dynamicDiffuse, surface.alpha);
+            return;
+        }
+    #elif (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI)
         volumeIrradiance = giSampleIrradiance(wpos, surface.normal, surface.geometryNormal);
     #endif
     #ifdef GI_FORWARD_SPECULAR_OCCLUSION
@@ -193,7 +206,7 @@ void main(){
             float skyHemisphere;
             vec3 skyMask = giCaptureSkyMask(wpos, surface.geometryNormal, surface.normal, skyHemisphere);
         #endif
-        #ifndef DEFERRED_GI_LIGHT
+        #if !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI) && !defined(FORWARD_SDF_GI)
         surface.envLightContribution += shLambertResponse(shNativeIrradiance(g_SkySh, giSkyDirection(surface.normal)),
                 surface.diffuseColor, surface.ao.r) * giSkyDiffuseWeight * g_SkyIntensity
                 #ifdef GI_CAPTURE_SKY
@@ -205,7 +218,7 @@ void main(){
         if (g_EnvironmentData.z > 0.5) {
             vec3 reflected = getSpecularDominantDir(surface.normal,
                     reflect(-surface.viewDir, surface.normal), surface.roughness * surface.roughness);
-            surface.envLightContribution += ApproximateSpecularIBLPolynomial(g_SkyMap,
+            vec3 skySpecular = ApproximateSpecularIBLPolynomial(g_SkyMap,
                     surface.specularColor, surface.roughness, surface.NdotV, reflected,
                     g_SkyMipCount) * g_SkyIntensity
                     #if defined(GI_ENVIRONMENT_SPECULAR) && !defined(DEFERRED_GI_LIGHT)
@@ -220,6 +233,11 @@ void main(){
                         * skyHemisphere
                     #endif
                     ;
+            #if defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI)
+                skySpecular *= sdfGiSkyReflection;
+                sdfGiSkySpecular = skySpecular;
+            #endif
+            surface.envLightContribution += skySpecular;
         }
     #endif
 
@@ -233,7 +251,9 @@ void main(){
     // Additional passes accumulate only their batch of direct lights.
     if (g_IsFirstLightPass) {
         gl_FragColor.rgb += surface.bakedLightContribution;
-        #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+        #ifdef FORWARD_SDF_GI
+            gl_FragColor.rgb += dynamicDiffuse;
+        #elif defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
             gl_FragColor.rgb += shLambertResponse(volumeIrradiance, surface.diffuseColor, surface.ao.r);
         #endif
         #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
@@ -314,7 +334,19 @@ void main(){
             // The batch identifies the light. Keep the original fog/exposure flags in alpha.
             outGBuffer2.a = bakedCoverage.x;
         #endif
-        #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
+        #ifdef DEFERRED_SDF_GI
+            // Share the PBR half-resolution guide. Normal length retains the
+            // thin-sheet response when record4.b is occupied by diffuse AO.
+            outGBuffer1.xyz = surface.normal * (1.0 + max(m_FoliageTransmission, 0.0));
+            outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
+            outGBuffer4.a = 3.0;
+            #ifdef ENVIRONMENT_LIGHTING
+                if (g_EnvironmentData.z > 0.5) {
+                    outGBuffer4.a = 7.0;
+                    outGBuffer2.a = sdfGiPackSky(sdfGiSkySpecular * transmission, gl_FragColor.rgb);
+                }
+            #endif
+        #elif defined(GI_DEFERRED_SPECULAR_PAYLOAD)
             if (deferredSpecularReceiver) {
                 // Keep the existing specular receiver layout, including raw
                 // roughness for specular AA. GI readers normalize record1.xyz;

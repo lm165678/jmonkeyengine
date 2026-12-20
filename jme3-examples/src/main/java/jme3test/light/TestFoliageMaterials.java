@@ -26,7 +26,15 @@ import java.util.Arrays;
  * 第二步：设置 BaseColorMap、AlphaDiscardThreshold、WindHeight，给实际网格预留风动包围范围。
  * Z-up 导入模型还需 WindHeightAxis=UNIT_Z；WindHeight/RootHeight 使用网格本地单位。
  * 第三步：向 FoliageWindState 注册共享材质，用全局渲染时钟驱动所有实例。
- * 第四步：可绑定普通 LightMap 或通过现有 GiProbeData API 绑定 GI，无需改动 PBRLighting。
+ * 第四步：静态接收物可使用烘焙 Lightmap，动态接收物可绑定 GiProbeData。
+ * 第五步：启用 RayFlux 时，未被上述数据覆盖的叶片自动接收视口的场。风动不会改变已烘焙的静止姿态。
+ * <pre>{@code
+ * // 在渲染线程临时使用已更新的 SdfGiLighting field，纹理由生产者持有。
+ * var previous = viewPort.getSdfGiLighting();
+ * viewPort.setSdfGiLighting(field);
+ * // 验证后恢复原绑定。默认没有绑定时，材质使用原有光照。
+ * viewPort.setSdfGiLighting(previous);
+ * }</pre>
  * Run: gradlew :jme3-examples:runExamples -Pexample=jme3test.light.TestFoliageMaterials
  * Verification: same command with {@code --args=--verify} for OpenGL.
  * Use {@code gradlew :jme3-examples:foliageVulkanSmoke} for Vulkan so the

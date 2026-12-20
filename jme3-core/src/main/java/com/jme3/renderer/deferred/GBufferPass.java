@@ -97,8 +97,8 @@ final class GBufferPass implements DeferredPass {
                 String previous = material.getActiveTechnique() == null
                     ? TechniqueDef.DEFAULT_TECHNIQUE_NAME
                     : material.getActiveTechnique().getDef().getName();
-                shadingIdOverride.setValue(frame.models.resolve(
-                    material.getMaterialDef(), frame.resources.getAssetManager()));
+                int shadingId = frame.models.resolve(material.getMaterialDef(), frame.resources.getAssetManager());
+                shadingIdOverride.setValue(shadingId);
                 rm.addForcedMatParam(shadingIdOverride);
                 boolean needsLightData = Boolean.TRUE.equals(parameter(geometry, "VertexLighting"))
                     || Boolean.TRUE.equals(parameter(geometry, "UseVertexColorsAsSunIntensity"))
@@ -114,7 +114,13 @@ final class GBufferPass implements DeferredPass {
                     giInLighting.setEnabled(probeGi.includes(geometry));
                 }
                 if (useSdfGi) {
-                    sdfGiInLighting.setEnabled(SdfGiLighting.accepts(geometry, frame.batch));
+                    boolean receiver = SdfGiLighting.accepts(geometry, frame.batch);
+                    sdfGiInLighting.setEnabled(receiver);
+                    // Automatic IDs belong to this registry, never assume a fixed custom ID.
+                    if (receiver && frame.batch.sdfGiCustomId < 0
+                            && material.getMaterialDef().getDeferredLightingShader() != null) {
+                        frame.batch.sdfGiCustomId = shadingId;
+                    }
                 }
                 boolean direct = frame.batch.directShadowId != null && geometry.getResidentDirectLightmap() != null;
                 com.jme3.material.RenderState oldState = rm.getForcedRenderState();

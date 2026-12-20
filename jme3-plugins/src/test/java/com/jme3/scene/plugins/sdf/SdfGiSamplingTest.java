@@ -32,11 +32,18 @@ public class SdfGiSamplingTest {
     }
 
     @Test
-    public void unifiedSkyIsOptInAndSceneOverrideCanRestoreSeparateShading() {
+    public void unifiedSkyDefaultsOnAndSceneOverrideCanRestoreSeparateShading() {
         Properties legacy = new Properties();
-        assertFalse(SDFGISettings.fromProperties(legacy).isUnifiedSkySH());
+        assertTrue(SDFGISettings.fromProperties(legacy).isUnifiedSkySH());
+        legacy.setProperty("sdfgi.enabled", "true");
+        SDFGISettings existing = SDFGISettings.fromProperties(legacy);
+        assertFalse(existing.isUnifiedSkySH());
+        Properties scene = new Properties();
+        scene.setProperty("sdfgi.unifiedSkySH", "true");
+        assertTrue(existing.withOverrides(scene).isUnifiedSkySH());
+        assertFalse(existing.isUnifiedSkySH());
         SDFGISettings project = new SDFGISettings();
-        project.setUnifiedSkySH(true);
+        assertTrue(project.isUnifiedSkySH());
         Properties saved = new Properties();
         project.writeTo(saved);
         SDFGISettings loaded = new SDFGISettings(SDFGISettings.fromProperties(saved));
@@ -45,6 +52,9 @@ public class SdfGiSamplingTest {
         local.setProperty("sdfgi.unifiedSkySH", "false");
         assertFalse(loaded.withOverrides(local).isUnifiedSkySH());
         assertTrue(loaded.withOverrides(legacy).isUnifiedSkySH());
+        project.setUnifiedSkySH(false);
+        project.writeTo(saved);
+        assertFalse(SDFGISettings.fromProperties(saved).isUnifiedSkySH());
     }
 
     @Test

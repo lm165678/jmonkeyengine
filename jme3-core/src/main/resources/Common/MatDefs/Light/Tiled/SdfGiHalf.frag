@@ -3,6 +3,8 @@
 #import "Common/ShaderLib/Deferred/GBuffer.glsllib"
 #import "Common/ShaderLib/GI/SdfGi.glsllib"
 
+// The selected custom receiver opts into PBR normals and flags under its registry-local ID.
+uniform int m_SdfGiCustomId;
 // Each built-in model owns its flags and normal decoder. Zero light alpha
 // is a rejected sample, never a black receiver.
 layout(location = 0) out vec4 outIncident;
@@ -14,7 +16,7 @@ void main() {
     int model = getShadingId();
     vec3 normal;
     bool useSky;
-    if (model == SHADING_MODEL_PBR) {
+    if (model == SHADING_MODEL_PBR || model == m_SdfGiCustomId) {
         int flags = int(getGBuffer4().a);
         if (flags != 3 && flags != 7) {
             return;

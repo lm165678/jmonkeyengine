@@ -103,8 +103,17 @@ wind.setWind(Vector3f.UNIT_X, 0.1f, 1f, 0.35f);
 普通 LightMap、动态 Probe GI、静态 GI Lightmap 使用原有参数/API；
 静态 Lightmap 对风动叶片仍是静态烘焙结果，不会自动重新烘焙。
 动态接收体按现有规则设置 Mobility.Dynamic。
-延迟路径自动分配独立 shading ID，私有 decoder 处理薄片透光，
-间接光在材质表面 pass 调用原有库；没有向原 PBR decoder 增加植被分支。
+延迟路径自动分配独立 shading ID，由植被自己的解码器处理薄片透光和 RayFlux。
+当视口提供有效的 RayFlux 场时，符合条件的材质在 Forward 或延迟光照阶段接收间接光。
+已驻留的静态 GI Lightmap 和动态接收体已绑定的 Probe GI 优先，避免重复叠加。
+关闭 RayFlux 或移除视口绑定即可恢复原有光照。风动不会触发静态贴图重烘焙。
+
+SDK 烘焙按材质定义中声明的参数类型筛选，项目无需安装植被库即可识别其他自定义材质。
+静态刚性网格需有法线，着色器需使用 UV2 读取双分区图集，并声明
+`Texture2D GiStaticLightmap` 和 `Float GiLightmapAtlasInset`。
+直射数据还需要 `Texture2D GiBakedDirect`。方向数据还需要
+`Texture2D GiDirectionalLightmap`、已绑定的 `Texture2D NormalMap`、UV0 和切线。
+仅在定义中声明参数不会替着色器实现采样。
 
 颜色、PreShadow、PostShadow、PreNormalPass、Glow、SurfaceCapture 共用风动与 Alpha 裁剪。
 TAA 基础 pass 输出与独立 DeformationVelocity 都使用当前/前帧姿态；

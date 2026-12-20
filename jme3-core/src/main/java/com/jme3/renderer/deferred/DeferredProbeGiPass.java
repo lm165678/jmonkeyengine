@@ -47,6 +47,7 @@ final class DeferredProbeGiPass {
             texture(renderer, shader, "gbuffer4", 2, frame.resources.targets[4]);
             texture(renderer, shader, "gbufferDepth", 3, frame.resources.targets[5]);
             uniform(shader, "Resolution", VarType.Vector2, resolution.set(camera.getWidth(), camera.getHeight()));
+            uniform(shader, "SdfGiCustomId", VarType.Int, frame.batch.sdfGiCustomId);
             frame.batch.sdfGi.bind(renderer, shader, camera, frame.batch.sdfGiSky, 4);
             renderer.prepareRenderState(state);
             renderer.prepareShader(shader);

@@ -91,6 +91,9 @@ MaterialDef Foliage PBR Lighting {
         // Internal renderer hooks. Applications leave these unset.
         Boolean DeferredGiPayload
         Boolean DeferredGiInLighting
+        Boolean DeferredSdfGi
+        Boolean ForwardSdfGi
+        Int SdfGiFeatures
 
 
 
@@ -294,6 +297,8 @@ MaterialDef Foliage PBR Lighting {
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             GI_CAPTURE_SKY : GiCaptureSkyDepth
+            FORWARD_SDF_GI : ForwardSdfGi
+            SDFGI_FEATURES : SdfGiFeatures
             BOUND_DRAW_BUFFER: BoundDrawBuffer
             BASECOLORMAP : BaseColorMap
             NORMALMAP : NormalMap
@@ -545,7 +550,8 @@ MaterialDef Foliage PBR Lighting {
     // VS: Common/MatDefs/Foliage/foliagePBRLighting.vert
     // FS: Common/MatDefs/Foliage/foliagePBRLighting.frag, compiled with DEFERRED_GBUFFER below.
     // Its custom DeferredLightingShader owns an automatically assigned shading ID.
-    // GI, Lightmap and IBL use the unchanged shared libraries in the surface pass.
+    // Live probes and RayFlux use the deferred receiver when eligible.
+    // Static UV2 lightmaps and fallback paths stay in the surface pass.
     // The foliage decoder adds direct lighting and thin-sheet transmission.
     Technique GBuffer {
         RenderState {
@@ -583,6 +589,7 @@ MaterialDef Foliage PBR Lighting {
             DEFERRED_GBUFFER
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting
+            DEFERRED_SDF_GI : DeferredSdfGi
 
 
             BOUND_DRAW_BUFFER: BoundDrawBuffer

@@ -365,10 +365,10 @@ public final class DeferredPipeline implements OpaquePipeline {
             var direct = geometry.getResidentDirectLightmap();
             String directId = null;
             if (direct != null) {
-                // Native PBR stores one band's UV2 coverage. Multi-band atlases need independent weights.
-                MaterialDef def = geometry.getMaterial().getMaterialDef();
-                if (direct.getDirectBandCount() != 1 || def.getShadingId() != 2
-                        || !"Common/MatDefs/Light/PBRLighting.j3md".equals(def.getAssetName())
+                // A single band fits the GBuffer when the writer handles baked direct coverage.
+                var writers = geometry.getMaterial().getMaterialDef().getTechniqueDefs(TechniqueDef.G_BUFFER);
+                if (direct.getDirectBandCount() != 1 || writers == null || writers.isEmpty()
+                        || !"BAKED_DIRECT_LIGHTMAP".equals(writers.get(0).getShaderParamDefine("GiBakedDirect"))
                         || GBufferPass.parameter(geometry, "DebugValuesMode") != null) {
                     forward.add(geometry);
                     continue;

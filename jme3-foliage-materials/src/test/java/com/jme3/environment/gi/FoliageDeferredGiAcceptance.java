@@ -11,6 +11,7 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderPath;
 import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.deferred.SdfGiLighting;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mobility;
 import com.jme3.scene.shape.Quad;
@@ -30,6 +31,8 @@ import java.util.ArrayList;
  * Compares material GI with deferred GI on identical front/back cutout cards,
  * including transmission, environment specular, specular AA and AO. Runs all
  * three deferred paths with full/half GI and specular occlusion off/on.
+ * Run again with -Dfoliage.rayFlux=true for a constant RayFlux field on
+ * Forward and deferred receivers, optionally with -Dfoliage.vulkan=true.
  * No saved scene is loaded or written. This is not an FPS benchmark.
  * <pre>{@code
  * // 第一步：编译 :jme3-foliage-materials:compileTestJava。
@@ -51,12 +54,16 @@ public final class FoliageDeferredGiAcceptance extends SimpleApplication {
     private byte[] reference;
     private int frame;
     private int observations;
+    private final boolean rayFlux = Boolean.getBoolean("foliage.rayFlux");
+    private SdfGiLighting fullField;
+    private SdfGiLighting halfField;
+    private byte[] unlitField;
 
     public static void main(String[] args) {
         FoliageDeferredGiAcceptance app = new FoliageDeferredGiAcceptance();
         AppSettings settings = new AppSettings(true);
         settings.setResolution(96, 96);
-        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        settings.setRenderer(Boolean.getBoolean("foliage.vulkan") ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setAudioRenderer(null);
         settings.setVSync(false);
         app.setSettings(settings);
@@ -109,6 +116,19 @@ public final class FoliageDeferredGiAcceptance extends SimpleApplication {
         sky.setShCoeffs(sh);
         sky.setReady(true);
         rootNode.addLight(sky);
+        if (rayFlux) {
+            card.setLocalTranslation(-1, -1, 0);
+            card.setMobility(Mobility.Static);
+            Texture2D radiance = constantAtlas(512, .12f, .26f, .11f, 1);
+            Texture2D moments = constantAtlas(512, 32, 1024, 0, 0);
+            Texture2D metadata = constantAtlas(64, 0, 0, 0, 1);
+            Vector3f[] origins = {new Vector3f(-8, -8, -8)};
+            fullField = new SdfGiLighting(radiance, moments, metadata, origins, 1, 1, .1f, 0);
+            halfField = new SdfGiLighting(radiance, moments, metadata, origins, 1, 1, .1f, 0, true);
+            fullField.setUnifiedSkySH(true);
+            halfField.setUnifiedSkySH(true);
+            return;
+        }
         GiProbeGrid grid = new GiProbeGrid(new Vector3f(-2, -2, -2),
                 new Vector3f(4, 4, 4), 2, 2, 2);
         float[][] coefficients = new float[8][27];
@@ -126,6 +146,17 @@ public final class FoliageDeferredGiAcceptance extends SimpleApplication {
         viewPort.setProbeGiObserver((batch, half, resolved) -> observations++);
     }
 
+    private static Texture2D constantAtlas(int side, float r, float g, float b, float a) {
+        ByteBuffer bytes = BufferUtils.createByteBuffer(side * side * 16);
+        while (bytes.hasRemaining()) {
+            bytes.putFloat(r).putFloat(g).putFloat(b).putFloat(a);
+        }
+        bytes.flip();
+        Texture2D atlas = new Texture2D(new Image(Image.Format.RGBA32F, side, side, bytes, ColorSpace.Linear));
+        atlas.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
+        return atlas;
+    }
+
     private Texture2D cutout() {
         ByteBuffer bytes = BufferUtils.createByteBuffer(16);
         bytes.putInt(0).putInt(-1).putInt(-1).putInt(-1).flip();
@@ -135,6 +166,13 @@ public final class FoliageDeferredGiAcceptance extends SimpleApplication {
     @Override
     public void simpleUpdate(float tpf) {
         if (frame % 8 != 0) {
+            return;
+        }
+        if (rayFlux) {
+            int path = frame / 32;
+            renderManager.setRenderPath(path == 0 ? RenderPath.Forward : PATHS[path - 1]);
+            int step = frame / 8 % 4;
+            viewPort.setSdfGiLighting(step == 1 ? fullField : step == 2 ? halfField : null);
             return;
         }
         int pair = frame / 16;
@@ -175,6 +213,10 @@ public final class FoliageDeferredGiAcceptance extends SimpleApplication {
         byte[] current = new byte[pixels.capacity()];
         pixels.rewind();
         pixels.get(current);
+        if (rayFlux) {
+            checkRayFlux(manager, current);
+            return;
+        }
         if (frame / 8 % 2 == 1) {
             reference = current;
             return;
@@ -198,6 +240,43 @@ public final class FoliageDeferredGiAcceptance extends SimpleApplication {
             }
             binding.close();
             System.out.println("FOLIAGE_DEFERRED_GI_PASS observations=" + observations);
+            stop();
+        }
+    }
+
+    private void checkRayFlux(RenderManager manager, byte[] current) {
+        int step = (frame / 8 - 1) % 4;
+        if (manager.getRenderPath() != RenderPath.Forward
+                && manager.getRenderPipeline(viewPort).getDeferredGeometryCount() == 0) {
+            throw new AssertionError("Unexpected Forward fallback for " + manager.getRenderPath());
+        }
+        if (step == 0) {
+            unlitField = current;
+            return;
+        }
+        int brighter = 0;
+        int worst = 0;
+        for (int i = 0; i < current.length; i += 4) {
+            if ((current[i + 1] & 255) > (unlitField[i + 1] & 255) + 3) {
+                brighter++;
+            }
+            if (step > 1) {
+                byte[] expected = step == 2 ? reference : unlitField;
+                for (int channel = i; channel < i + 4; channel++) {
+                    worst = Math.max(worst, Math.abs((current[channel] & 255) - (expected[channel] & 255)));
+                }
+            }
+        }
+        System.out.println("FOLIAGE_RAYFLUX " + manager.getRenderPath() + " step=" + step
+                + " brighter=" + brighter + " worst=" + worst);
+        if (step == 1) {
+            reference = current;
+        }
+        if ((step < 3 && brighter < 100) || worst > (step == 2 ? 2 : 0)) {
+            throw new AssertionError("Missing or inconsistent RayFlux lighting");
+        }
+        if (frame == 32 * (PATHS.length + 1)) {
+            System.out.println("FOLIAGE_RAYFLUX_PASS");
             stop();
         }
     }

@@ -91,7 +91,7 @@ public final class SDFGISettings {
     private int propagationCells = 6;
     private boolean useOcclusion = true;
     private boolean readSkyLight = true;
-    private boolean unifiedSkySH;
+    private boolean unifiedSkySH = true;
     private boolean matchSkyIntensity;
     private boolean cachedBounces = true;
     private int bounceCount = 1;
@@ -245,7 +245,9 @@ public final class SDFGISettings {
                 "sdfgi.propagationCells", String.valueOf(settings.propagationCells)).trim()));
         settings.setUseOcclusion(readSwitch(project, "sdfgi.useOcclusion", true));
         settings.setReadSkyLight(readSwitch(project, "sdfgi.readSkyLight", true));
-        settings.setUnifiedSkySH(readSwitch(project, "sdfgi.unifiedSkySH", false));
+        // Existing project snapshots always wrote sdfgi.enabled, even before the sky switch existed.
+        // Respect their separate sky until the user opts in. New configurations start unified.
+        settings.setUnifiedSkySH(readSwitch(project, "sdfgi.unifiedSkySH", project.getProperty("sdfgi.enabled") == null));
         settings.setMatchSkyIntensity(readSwitch(project, "sdfgi.matchSkyIntensity", false));
         settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces", settings.cachedBounces));
         settings.setBounceCount(Integer.parseInt(project.getProperty(
@@ -720,7 +722,11 @@ public final class SDFGISettings {
         readSkyLight = value;
     }
 
-    /** @return true to integrate escaping rays into probe RGB (default false) */
+    /**
+     * @return true to integrate escaping rays into probe RGB. New configurations
+     * default to true. Older project snapshots with sdfgi.enabled but no
+     * sdfgi.unifiedSkySH retain separate sky lighting until explicitly enabled.
+     */
     public boolean isUnifiedSkySH() {
         return unifiedSkySH;
     }

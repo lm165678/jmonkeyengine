@@ -12,6 +12,7 @@ import com.jme3.renderer.Renderer;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mobility;
 import com.jme3.scene.VertexBuffer.Type;
+import com.jme3.shader.VarType;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
@@ -29,7 +30,7 @@ import java.util.List;
  * render passes. Ownership of the returned texture and its storage passes to
  * the caller. RGB contains coverage-weighted irradiance. A bound static map
  * supplies the diffuse cache even where its probe coverage is incomplete.
- * Built-in PBR normal maps use UV0, tangents and the material's normal scale
+ * Materials with NormalMap and GiDirectionalLightmap use UV0, tangents and the material's normal scale
  * and convention. The bake captures a fixed normal without view-based parallax.
  * Targets up to 512 pixels per axis use four subtexel samples when the
  * renderer supports the larger temporary raster. Resolve averages only
@@ -242,7 +243,7 @@ public final class ProbeLightmapBaker {
         proxy.setLocalTransform(geometry.getWorldTransform().clone());
         proxy.setIgnoreTransform(geometry.isIgnoreTransform());
         Material bakeMaterial = new Material(assets, "Common/MatDefs/Light/ProbeLightmapBake.j3md");
-        bindPbrNormalMap(geometry, bakeMaterial);
+        bindSurfaceNormalMap(geometry, bakeMaterial);
         if (directional) {
             bakeMaterial.setBoolean("DirectionalIndirect", true);
         }
@@ -402,9 +403,16 @@ public final class ProbeLightmapBaker {
         }
     }
 
-    private static void bindPbrNormalMap(Geometry geometry, Material bakeMaterial) {
+    private static void bindSurfaceNormalMap(Geometry geometry, Material bakeMaterial) {
         Material source = geometry.getMaterial();
-        if (source == null || !"Common/MatDefs/Light/PBRLighting.j3md".equals(source.getMaterialDef().getAssetName())
+        if (source == null) {
+            return;
+        }
+        var definition = source.getMaterialDef();
+        var normal = definition.getMaterialParam("NormalMap");
+        var directional = definition.getMaterialParam("GiDirectionalLightmap");
+        if (normal == null || normal.getVarType() != VarType.Texture2D
+                || directional == null || directional.getVarType() != VarType.Texture2D
                 || geometry.getMesh().getBuffer(Type.Tangent) == null
                 || geometry.getMesh().getBuffer(Type.TexCoord) == null) {
             return;
@@ -422,10 +430,14 @@ public final class ProbeLightmapBaker {
 
     private static Object surfaceParameter(Geometry geometry, String name) {
         Material material = geometry.getMaterial();
+        var parameter = material.getMaterialDef().getMaterialParam(name);
+        if (parameter == null) {
+            return null;
+        }
         Object value = material.getParamValue(name);
         for (var override : geometry.getWorldMatParamOverrides()) {
             if (override.isEnabled() && override.getName().equals(name)
-                    && material.getMaterialDef().getMaterialParam(name).getVarType() == override.getVarType()) {
+                    && parameter.getVarType() == override.getVarType()) {
                 value = override.getValue();
             }
         }

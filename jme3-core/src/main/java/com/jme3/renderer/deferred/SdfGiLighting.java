@@ -9,6 +9,7 @@ import com.jme3.light.LightProbe;
 import com.jme3.material.MatParamOverride;
 import com.jme3.material.MaterialParams;
 import com.jme3.material.ShadingModel;
+import com.jme3.material.TechniqueDef;
 import com.jme3.math.Matrix4f;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
@@ -27,8 +28,11 @@ import java.util.Objects;
 import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
 
 /**
- * Render-thread publication of a rolling diffuse probe field for the built-in
- * Lighting and PBRLighting models in Forward and deferred views.
+ * Render-thread publication of a rolling diffuse probe field for Lighting,
+ * PBRLighting and custom receivers in Forward and deferred views.
+ * The default technique maps Boolean ForwardSdfGi to FORWARD_SDF_GI.
+ * The GBuffer technique maps Boolean DeferredSdfGi to DEFERRED_SDF_GI
+ * and supplies a matching lighting decoder for the receiver flags.
  * The producer owns the textures and must finish updating them before rendering
  * the viewport. The renderer copies the origins, borrows the textures and never
  * disposes them. Deferred vertex lighting, resident lightmaps and dynamic receivers with
@@ -339,11 +343,24 @@ public final class SdfGiLighting {
     private static boolean acceptsSurface(Geometry geometry, boolean deferred) {
         var definition = geometry.getMaterial().getMaterialDef();
         int model = definition.getShadingId();
-        if ((model != ShadingModel.PBRLighting.getId() && model != ShadingModel.Lighting.getId())
-                || (deferred && definition.getDeferredLightingShader() != null)
-                || definition.getMaterialParam(deferred ? MaterialParams.DEFERRED_SDF_GI
-                        : MaterialParams.FORWARD_SDF_GI) == null
-                || (deferred && model == ShadingModel.Lighting.getId()
+        String parameter = deferred ? MaterialParams.DEFERRED_SDF_GI : MaterialParams.FORWARD_SDF_GI;
+        var receiver = definition.getMaterialParam(parameter);
+        if (receiver == null || receiver.getVarType() != VarType.Boolean) {
+            return false;
+        }
+        // Only custom receivers need to prove that their technique consumes the switch.
+        boolean builtin = (model == ShadingModel.PBRLighting.getId() || model == ShadingModel.Lighting.getId())
+                && definition.getDeferredLightingShader() == null;
+        if (!builtin) {
+            String technique = deferred ? TechniqueDef.G_BUFFER : TechniqueDef.DEFAULT_TECHNIQUE_NAME;
+            var techniques = definition.getTechniqueDefs(technique);
+            String macro = deferred ? "DEFERRED_SDF_GI" : "FORWARD_SDF_GI";
+            if (techniques == null || techniques.isEmpty()
+                    || !macro.equals(techniques.get(0).getShaderParamDefine(parameter))) {
+                return false;
+            }
+        }
+        if ((deferred && model == ShadingModel.Lighting.getId()
                     && Boolean.TRUE.equals(GBufferPass.parameter(geometry, "VertexLighting")))
                 || geometry.getResidentProbeLightmap() != null
                 || GBufferPass.parameter(geometry, "GiStaticLightmap") != null

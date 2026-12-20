@@ -52,6 +52,7 @@ final class DeferredBatch {
     DeferredProbeGi probeGi;
     SdfGiLighting sdfGi;
     EnvironmentLight sdfGiSky;
+    int sdfGiCustomId = -1;
     SSGIFilter ssgi;
     int screenMode;
     boolean visualizeSdfGi;
@@ -67,6 +68,7 @@ final class DeferredBatch {
         probeGi = null;
         sdfGi = null;
         sdfGiSky = null;
+        sdfGiCustomId = -1;
         ssgi = null;
         screenMode = 0;
         visualizeSdfGi = false;
