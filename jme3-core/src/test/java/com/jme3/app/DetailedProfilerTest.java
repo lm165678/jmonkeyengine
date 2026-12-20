@@ -7,6 +7,7 @@ import com.jme3.input.dummy.DummyKeyInput;
 import com.jme3.input.dummy.DummyMouseInput;
 import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
+import com.jme3.math.ColorRGBA;
 import com.jme3.profile.AppStep;
 import com.jme3.profile.VpStep;
 import com.jme3.renderer.Camera;
@@ -114,14 +115,84 @@ public class DetailedProfilerTest {
         mouse.dispatch = () -> app.inputManager.onMouseMotionEvent(
                 new MouseMotionEvent(18, y, 0, 0, -120, -120));
         app.inputManager.update(0.016f);
+        state.update(0.016f);
+        Spatial highlight = state.getUiNode().getChild("ProfilerRowHighlight");
+        assertNotEquals(Spatial.CullHint.Always, highlight.getCullHint());
+        assertEquals(320f, highlight.getLocalScale().x, 0f);
+        assertEquals(y + 5 - 12, highlight.getWorldTranslation().y, 0f);
         assertNotNull(findText(state, "Count 9"));
         assertNotNull(findText(state, "Selected: 0.00ms / 0.00ms"));
         state.setEnabled(false);
+        assertEquals(Spatial.CullHint.Always, highlight.getCullHint());
         state.setEnabled(true);
         assertTrue(profiler.getMetrics().isEmpty());
         assertNull(name.getParent());
         assertNull(reading.getParent());
         assertNotNull(findText(state, "- Frame"));
+    }
+
+    @Test
+    public void hoverTracksVisibleRowsAcrossColumnsAndResize() {
+        SimpleApplication app = new SimpleApplication() {
+            @Override
+            public void simpleInitApp() {
+            }
+        };
+        app.cam = new Camera(1280, 720);
+        app.assetManager = new DesktopAssetManager(true);
+        DummyMouseInput mouse = new DummyMouseInput();
+        DummyKeyInput keyboard = new DummyKeyInput();
+        mouse.initialize();
+        keyboard.initialize();
+        app.inputManager = new InputManager(mouse, keyboard, null, null);
+        DetailedProfilerState state = new DetailedProfilerState();
+        state.initialize(app.getStateManager(), app);
+        DetailedProfiler profiler = (DetailedProfiler) app.getAppProfiler();
+        profiler.appStep(AppStep.BeginFrame);
+        profiler.metric("Memory", "Used", 42, "MiB");
+        state.update(1.1f);
+        state.postRender();
+        app.getGuiNode().updateLogicalState(0);
+        app.getGuiNode().updateGeometricState();
+
+        Spatial highlight = state.getUiNode().getChild("ProfilerRowHighlight");
+        BitmapText frame = findText(state, "- Frame");
+        float top = frame.getWorldTranslation().y;
+        BitmapText gpu = findText(state, "0.00ms");
+        assertEquals(top, gpu.getWorldTranslation().y, 0f);
+        assertEquals(ColorRGBA.DarkGray, gpu.getColor());
+        var cursor = app.inputManager.getCursorPosition();
+        for (int x : new int[]{643, 680, 1000, 1170, 1279}) {
+            cursor.set(x, top - 5);
+            state.update(0.016f);
+            assertNotEquals(Spatial.CullHint.Always, highlight.getCullHint());
+            assertEquals(640f, highlight.getWorldTranslation().x, 0f);
+            assertEquals(640f, highlight.getLocalScale().x, 0f);
+            assertEquals(top - 12, highlight.getWorldTranslation().y, 0f);
+            assertEquals(ColorRGBA.White, gpu.getColor());
+        }
+        float metricTop = findText(state, "Used").getWorldTranslation().y;
+        cursor.set(1170, metricTop - 1);
+        state.update(0.016f);
+        assertEquals(metricTop - 12, highlight.getWorldTranslation().y, 0f);
+        assertEquals(ColorRGBA.DarkGray, gpu.getColor());
+        app.inputManager.setCursorVisible(false);
+        state.update(0.016f);
+        assertEquals(Spatial.CullHint.Always, highlight.getCullHint());
+        app.inputManager.setCursorVisible(true);
+        for (int[] point : new int[][]{{639, (int) top - 1}, {700, 710}, {700, 10}, {1280, (int) top - 1}}) {
+            cursor.set(point[0], point[1]);
+            state.update(0.016f);
+            assertEquals(Spatial.CullHint.Always, highlight.getCullHint());
+        }
+        app.cam.resize(320, 240, false);
+        cursor.set(310, 125);
+        state.update(0.016f);
+        assertNotEquals(Spatial.CullHint.Always, highlight.getCullHint());
+        assertEquals(320f, highlight.getLocalScale().x, 0f);
+        assertEquals(findText(state, "- Memory").getWorldTranslation().y - 12,
+                highlight.getWorldTranslation().y, 0f);
+        assertNotNull(findText(state, "Selected: 0.00ms / 0.00ms"));
     }
 
     private BitmapText findText(DetailedProfilerState state, String text) {

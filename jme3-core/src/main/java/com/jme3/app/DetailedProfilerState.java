@@ -53,10 +53,11 @@ import java.util.*;
  * Created by Nehon on 25/01/2017.
  * FrameGraph passes appear automatically below their viewport while enabled.
  * The right-aligned panel uses up to 640 pixels. Long names stay on one
- * line so both timing columns remain readable.
+ * line so both timing columns remain readable. Hovering with a visible cursor
+ * highlights the entire row without changing the selection or its totals.
  * 第一步：在 simpleInitApp 中 stateManager.attach(new DetailedProfilerState())。
  * 第二步：按 F6 切换面板；展开 FrameGraph/Passes 查看各 Pass 的 CPU/GPU 时间。
- * 第三步：鼠标位于面板上时滚轮浏览长列表，点击阶段名称折叠子树。
+ * 第三步：鼠标悬停在名称或耗时上可高亮整行，移出列表取消高亮。滚轮浏览，点击名称折叠子树。
  * 第四步：上报 {@link com.jme3.profile.AppProfiler#metric} 后，点击列表顶部的指标组名可折叠该组。
  * Metrics show the latest sample at each refresh. They have no timing
  * checkboxes and never contribute to CPU, GPU or selection totals.
@@ -107,6 +108,10 @@ public class DetailedProfilerState extends BaseAppState {
     private double totalTimeGpu;
     private float gpuColumnWidth;
     private Geometry darkenStats;
+    private Geometry rowHighlight;
+    // One slot per visible row. Metric rows have no timings to brighten.
+    private final List<StatLineView> visibleTimings = new ArrayList<>();
+    private StatLineView hoveredTiming;
 
     private BitmapText frameLabel;
     private BitmapText cpuLabel;
@@ -145,6 +150,13 @@ public class DetailedProfilerState extends BaseAppState {
         darkenStats.setMaterial(mat);
 
         ui.attachChild(darkenStats);
+        Material highlight = mat.clone();
+        highlight.setColor("Color", new ColorRGBA(0.025f, 0.20f, 0.52f, 0.82f));
+        rowHighlight = new Geometry("ProfilerRowHighlight", new Quad(1, LINE_HEIGHT));
+        rowHighlight.setMaterial(highlight);
+        rowHighlight.setCullHint(Spatial.CullHint.Always);
+        ui.attachChild(rowHighlight);
+
         font = app.getAssetManager().loadFont("Interface/Fonts/Console.j3o");
         bigFont = app.getAssetManager().loadFont("Interface/Fonts/Default.j3o");
         gpuColumnWidth = font.getLineWidth("000.00ms") + PADDING;
@@ -198,6 +210,9 @@ public class DetailedProfilerState extends BaseAppState {
     protected void cleanup(Application app) {
         ui.detachAllChildren();
         InputManager manager = getApplication().getInputManager();
+        if (manager == null) {
+            return;
+        }
         manager.deleteMapping(TOGGLE_KEY);
         manager.deleteMapping(CLICK_KEY);
         manager.removeListener(inputListener);
@@ -214,6 +229,43 @@ public class DetailedProfilerState extends BaseAppState {
             resizePanel();
             layout();
         }
+        updateHover();
+    }
+
+    private void updateHover() {
+        InputManager input = getApplication().getInputManager();
+        if (input != null && input.isCursorVisible()) {
+            Vector2f cursor = input.getCursorPosition();
+            // Both metrics and timings use consecutive slots starting below the header.
+            float offset = viewHeight - headerHeight - cursor.y;
+            int row = (int) (offset / LINE_HEIGHT);
+            if (cursor.x >= ui.getLocalTranslation().x && cursor.x < viewWidth
+                    && offset >= 0 && row < visibleTimings.size()) {
+                int bottom = -headerHeight - (row + 1) * LINE_HEIGHT;
+                if (rowHighlight.getLocalTranslation().y != bottom) {
+                    // Draw above the panel (-1) and below its text (0).
+                    rowHighlight.setLocalTranslation(0, bottom, -0.5f);
+                }
+                setHoveredTiming(visibleTimings.get(row));
+                rowHighlight.setCullHint(Spatial.CullHint.Inherit);
+                return;
+            }
+        }
+        setHoveredTiming(null);
+        rowHighlight.setCullHint(Spatial.CullHint.Always);
+    }
+
+    private void setHoveredTiming(StatLineView timing) {
+        if (hoveredTiming == timing) {
+            return;
+        }
+        if (hoveredTiming != null) {
+            hoveredTiming.setHovered(false);
+        }
+        hoveredTiming = timing;
+        if (timing != null) {
+            timing.setHovered(true);
+        }
     }
 
     private void resizePanel() {
@@ -223,6 +275,7 @@ public class DetailedProfilerState extends BaseAppState {
         ui.setLocalTranslation(viewWidth - panelWidth, viewHeight, 0);
         darkenStats.setLocalScale(panelWidth, viewHeight, 1);
         darkenStats.setLocalTranslation(0, -viewHeight, -1);
+        rowHighlight.setLocalScale(panelWidth, 1, 1);
         frameLabel.setLocalTranslation(panelWidth / 2 - bigFont.getLineWidth(frameLabel.getText()), -PADDING, 0);
         cpuLabel.setLocalTranslation(panelWidth / 4 - bigFont.getLineWidth(cpuLabel.getText()) / 2,
                 -PADDING - 30, 0);
@@ -299,8 +352,11 @@ public class DetailedProfilerState extends BaseAppState {
         return metricRows.get(index);
     }
 
-    private int nextRowY() {
+    private int nextRowY(StatLineView timing) {
         int y = -((height - scrollRows) * LINE_HEIGHT + headerHeight);
+        if (rowVisibility(y) != Spatial.CullHint.Always) {
+            visibleTimings.add(timing);
+        }
         height++;
         return y;
     }
@@ -314,6 +370,8 @@ public class DetailedProfilerState extends BaseAppState {
         if (prof.getStats() == null) {
             return;
         }
+        setHoveredTiming(null);
+        visibleTimings.clear();
         height = 0;
         selectedValueCpu = 0;
         selectedValueGpu = 0;
@@ -400,6 +458,8 @@ public class DetailedProfilerState extends BaseAppState {
     @Override
     protected void onDisable() {
         getApplication().setAppProfiler(null);
+        setHoveredTiming(null);
+        rowHighlight.setCullHint(Spatial.CullHint.Always);
         ui.removeFromParent();
         prof.getMetrics().clear();
         if (!metricRows.isEmpty()) {
@@ -497,7 +557,7 @@ public class DetailedProfilerState extends BaseAppState {
                 value.setCullHint(Spatial.CullHint.Always);
                 return;
             }
-            int y = nextRowY();
+            int y = nextRowY(null);
             label.setCullHint(rowVisibility(y));
             value.setCullHint(header ? Spatial.CullHint.Always : rowVisibility(y));
             int left = header ? PADDING : 2 * PADDING;
@@ -522,6 +582,8 @@ public class DetailedProfilerState extends BaseAppState {
         private boolean expended = true;
         private boolean visible = true;
         private boolean selected = false;
+        private boolean dimCpu;
+        private boolean dimGpu;
         String text;
 
         Set<StatLineView> children = new LinkedHashSet<>();
@@ -575,15 +637,24 @@ public class DetailedProfilerState extends BaseAppState {
             }
         }
 
+        void setHovered(boolean hovered) {
+            // Preserve warning colors. Only dark gray timings lose contrast on blue.
+            ColorRGBA color = hovered ? ColorRGBA.White : ColorRGBA.DarkGray;
+            if (dimCpu) {
+                cpuText.setColor(color);
+            }
+            if (dimGpu) {
+                gpuText.setColor(color);
+            }
+        }
+
         public void layout(int indent) {
-
-            boolean insignificant;
             cpuText.setText(df.format(getMsFromNs(cpuValue)) + "ms /");
-            insignificant = setColor(cpuText, cpuValue, totalTimeCpu, !children.isEmpty(), expended);
+            dimCpu = setColor(cpuText, cpuValue, totalTimeCpu, !children.isEmpty(), expended);
             gpuText.setText(df.format(getMsFromNs(gpuValue)) + "ms");
-            insignificant &= setColor(gpuText, gpuValue, totalTimeGpu, !children.isEmpty(), expended);
+            dimGpu = setColor(gpuText, gpuValue, totalTimeGpu, !children.isEmpty(), expended);
 
-            if (insignificant && hideInsignificant) {
+            if (dimCpu && dimGpu && hideInsignificant) {
                 setVisible(false);
             }
 
@@ -599,7 +670,7 @@ public class DetailedProfilerState extends BaseAppState {
                 label.setColor(ColorRGBA.White);
             }
 
-            int y = nextRowY();
+            int y = nextRowY(this);
             Spatial.CullHint hint = rowVisibility(y);
             label.setCullHint(hint);
             cpuText.setCullHint(hint);

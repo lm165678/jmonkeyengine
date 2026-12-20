@@ -39,8 +39,10 @@ import java.util.Arrays;
  * That command also verifies FrameGraph CPU/GPU profiler paths on OpenGL 4.3
  * with timer-query support. Run main with --profile for the interactive overlay;
  * F6 toggles it and the mouse wheel over the panel scrolls the pass list.
+ * In --profile mode the mouse is free to highlight rows. Drag to rotate.
  * // 第一步：stateManager.attach(new DetailedProfilerState())。
  * // 第二步：按 2 或 3 切到 FrameGraph，展开 FrameGraph/Passes。
+ * // 第三步：悬停在任意一列，沿高亮背景对照阶段名称与 CPU、GPU 耗时。
  */
 public class TestFrameGraph extends RenderPathExample {
     private FrameGraph graph;
@@ -48,6 +50,9 @@ public class TestFrameGraph extends RenderPathExample {
     private com.jme3.app.DetailedProfiler smokeProfiler;
     @Override
     public void simpleInitApp() {
+        if (stateManager.getState(com.jme3.app.DetailedProfilerState.class) != null) {
+            flyCam.setDragToRotate(true);
+        }
         if (smoke) {
             smokeProfiler = new com.jme3.app.DetailedProfiler();
             smokeProfiler.setRenderer(renderer);
