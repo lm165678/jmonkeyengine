@@ -1,3 +1,25 @@
+## 2026-12-20 Properties live drags and Model Detail layout
+
+SDK master 7a7264a2ea33 pairs with engine dev_feature_opt_sdfgi 955e2968340d.
+No engine code change. Local Translation, Rotation and Scale drag previews
+coalesce pending values on the scene queue. Release commits one undo step.
+Esc, returning to the starting value and row removal cancel the preview.
+Model Detail uses one width-tracked scroll area for title, selected tab,
+actions and status in the lower Properties split. Bake/Regenerate UV2 and
+Cancel stack when the row is too narrow. Long labels may still ellipsize.
+
+Targeted javac and isolated diagnostics passed. TransformDragSmoke used
+Swing events and an isolated SceneApplication queue on native offscreen
+OpenGL and Vulkan. All three transforms changed pixels before release.
+Checked coalescing, one edit and dirty event, undo/redo and cancellation.
+The fixture bypasses SDK startup using Unsafe and reflective field setup,
+which warn on JDK 27. TransformRowsSmoke and PhysicsPanelLayoutSmoke passed.
+ModelDetailScrollSmoke exercised the actual split in a test TopComponent
+at widths 220/280/380/640 and heights 96/120/250/460/800, all six tabs,
+FlatLaf 100% and 150%. All 240 combinations passed including scrolling,
+button reachability and tab sizing. No SDK build or launch. Full docked
+interaction in a user-built SDK is still unverified.
+
 ## 2026-12-20 Physics preview and editor batching
 
 SDK master 87614dde5371 pairs with engine dev_feature_opt_sdfgi 955e2968340d.
