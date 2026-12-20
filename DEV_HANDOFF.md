@@ -1,3 +1,29 @@
+## 2026-12-20 Deferred SSGI texture access and reconstruction
+
+Engine dev_feature_opt_sdfgi c6dacae3b9b6 pairs with SDK master b3d5bde6cd47.
+Reload jme3-core shader resources. No SDK build, shader switches, quality
+setting changes, added passes or history buffers. The 16 diffuse samples issue
+depth reads in groups of four. Full/half reconstruction uses constant bounds,
+masks invalid neighbors after independent loads and reuses four SSR hits.
+Lighting includes both reconstructions, outside the SSGI profiler subtree.
+
+Local build/ssgi-fast/GiPerf.java compared 2162fd279c4f and the new shaders
+on RTX 5080, offscreen TiledDeferredGPU with isolated HDR FPP, SDFGI and fog
+off, SSGI radius 5, intensity 3, half resolution, three denoise passes, SSR
+and temporal on. TestSDFGI2.j3o Vulkan 2560x1440 at (-5.4531,2.7938,-1.4926)
+toward (.7505,-.042,.6595), FOV 45, near .01, far 500. Old/new then new/old,
+averaged seven non-overlapping 100-frame profiler windows per version after
+discarding the first 100 in each run. GPU sum 3.200 to 2.981 ms, SSGI 1.123
+to 1.095 ms, Lighting 1.150 to .963 ms. CPU profiler sum 2.794 to 2.706 ms.
+A second view's GPU sum went from 3.249 to 2.979 ms on Vulkan and 3.080
+to 2.943 ms on GL. Results include profiler overhead. No Windows presentation
+measurement or full game FPS claim. Check other GPUs before extrapolating.
+
+Static, pan and settled sRGB PNG comparisons including the Vulkan 1281x721
+TestSDFGI.j3o box had at most one code value delta per channel. GL second
+view matched exactly. TestScreenGi passed on Vulkan and OpenGL compute and
+fragment fallback and Vulkan mixed and Forward. No Forward shader changes.
+
 ## 2026-12-20 Detailed profiler row hover
 
 Engine dev_feature_opt_sdfgi 758476bbe5be pairs with SDK master b3d5bde6cd47.
