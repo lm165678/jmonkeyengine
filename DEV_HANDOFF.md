@@ -1,3 +1,33 @@
+## 2026-12-20 Instance motion capture, inspector selection and RayFlux defaults
+
+Engine dev_feature_opt_sdfgi 49cb877b04e3 pairs with SDK master efaef82a4c09.
+Motion fix 158926f74e37 and list selection 2ded6c812c1d are included.
+
+- TemporalScene skips non-drawn grouped sources and generated InstancedGeometry
+  during CPU pose capture. GPU Scene still registers native packet history.
+  Legacy draws without previous instance transforms do not supply velocity.
+  Standalone misuse of UseInstancing still fails validation.
+- Clicking Instance List rows publishes the actual source objects to the viewer
+  and explorer. The active row leads Ctrl selections. Table refreshes suppress
+  feedback and a scene change cancels pending row events.
+- RayFlux near surface cards default off for new settings and absent keys.
+  Existing explicit choices and CPU far cards are unchanged.
+
+Reproduced the Box exception before the fix with TestInstance1.j3o on Vulkan.
+Isolated offscreen runs using the SDK edits passed Instance, Clustered and
+Batch with undo and redo on TiledDeferredGPU and Forward with temporal active.
+The original boxes have controls and used the legacy instance path. Removing
+controls in memory confirmed GPU Scene ownership for both instance modes.
+The source asset was unchanged. The diagnostic JVM logged direct buffer
+cleanup warnings. No long-run memory or motion quality measurement was made.
+
+Engine tests passed for temporal, GPU Scene and instancing (61) and the SDF
+plugin (106). Examples compiled. Targeted SDK javac and isolated
+InstanceListSelectionSmoke, Vulkan InstanceViewerSmoke and English/Chinese
+project and scene settings checks passed. The list event test and outline
+pixel test ran separately. The user owns SDK builds. No SDK build or launch
+was performed. Full editor focus and gizmo interaction remain unverified.
+
 ## 2026-12-20 Asset Browser model import time
 
 Engine dev_feature_opt_sdfgi d4b367d89e6b pairs with SDK master 0b574feab614.
