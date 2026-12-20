@@ -3,13 +3,59 @@ package com.jme3.renderer.temporal;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.material.Material;
 import com.jme3.math.Matrix4f;
+import com.jme3.renderer.Camera;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
 import com.jme3.scene.*;
+import com.jme3.scene.instancing.ClusteredInstancedNode;
+import com.jme3.scene.instancing.InstancedNode;
+import com.jme3.scene.shape.Box;
+import com.jme3.system.NullRenderer;
 import com.jme3.util.BufferUtils;
 import java.nio.FloatBuffer;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TemporalPoseTest {
+    @Test
+    public void captureSkipsInstanceSourcesAndTheirDrawsButChecksStandaloneMeshes() {
+        DesktopAssetManager assets = new DesktopAssetManager(true);
+        Material material = new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md");
+        material.setBoolean("UseInstancing", true);
+        ViewPort view = new ViewPort("Test", new Camera(64, 64));
+        RenderManager manager = new RenderManager(new NullRenderer());
+        Node root = new Node();
+        view.attachScene(root);
+        Box mesh = new Box(1, 1, 1);
+        try (TemporalScene scene = new TemporalScene(assets, manager, view)) {
+            for (InstancedNode group : new InstancedNode[]{
+                    new InstancedNode("Instances"), new ClusteredInstancedNode("Clusters")}) {
+                root.attachChild(group);
+                Geometry first = new Geometry("Box", mesh);
+                first.setMaterial(material);
+                group.attachChild(first);
+                group.attachChild(first.clone(false));
+                group.instance();
+                root.updateGeometricState();
+                assertTrue(first.isGrouped());
+                assertNotNull(group.getInstanceBatch(first));
+                scene.captureScene();
+                group.removeFromParent();
+            }
+
+            Geometry standalone = new Geometry("Standalone", mesh);
+            standalone.setMaterial(material);
+            root.attachChild(standalone);
+            root.updateGeometricState();
+            try {
+                scene.captureScene();
+                fail("Standalone instancing has no motion history provider");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("Standalone"));
+            }
+        }
+    }
+
     @Test
     public void packedMorphAndHardwareSkinMatchModelPositions() {
         DesktopAssetManager assets = new DesktopAssetManager(true);

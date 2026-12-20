@@ -6,6 +6,7 @@ import com.jme3.math.*;
 import com.jme3.renderer.*;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.*;
+import com.jme3.scene.instancing.InstancedGeometry;
 import com.jme3.shader.VarType;
 import com.jme3.texture.*;
 import com.jme3.util.BufferUtils;
@@ -19,7 +20,9 @@ import java.util.*;
  * Main-pass MRT and separate opaque rendering share identical position snapshots.
  * Translucency uses a nearest alpha-tested motion layer, not blended velocities.
  * CPU position snapshots support built-in skinning/morphing on ordinary geometry.
- * GPU Scene packets keep native GPU-resident previous instance transforms.
+ * Grouped sources are not individual draws. GPU Scene registers their packets
+ * with native previous instance transforms after capture. Legacy instance draws
+ * lack previous transforms and cannot contribute a single CPU motion pose.
  * Applications use TemporalAAFilter, rather than invoking this internal lifecycle.
  */
 public final class TemporalScene implements AutoCloseable {
@@ -215,6 +218,11 @@ public final class TemporalScene implements AutoCloseable {
             }
         } else if (spatial instanceof Geometry) {
             Geometry geometry = (Geometry) spatial;
+            // A generated instanced draw represents many transforms. Capturing it or
+            // its hidden sources would also replay the wrong mesh in the velocity pass.
+            if (geometry.isGrouped() || geometry instanceof InstancedGeometry) {
+                return;
+            }
             var pipeline = manager.getPipeline(view);
             if (pipeline instanceof com.jme3.renderer.gpuscene.GpuScenePipeline
                     && ((com.jme3.renderer.gpuscene.GpuScenePipeline) pipeline).ownsTemporalGeometry(geometry)) {
