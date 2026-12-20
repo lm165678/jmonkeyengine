@@ -1,3 +1,53 @@
+## 2026-12-20 RayFlux moving light and cached bounces
+
+Engine dev_feature_opt_sdfgi 955e2968340d pairs with SDK master efaef82a4c09.
+No SDK or VulkanDrv changes. The SDK was neither built nor launched.
+
+- Continuous directional edits advance probe history by 1 to 3 revisions
+  using the largest direction chord. A cut advances by 17. Cache records
+  reuse placement.w for the light revision and fade after four steps,
+  expiring at sixteen. Cuts still invalidate the entire cache. Higher orders
+  need successive updates and can lag during a fast turn.
+- During motion and the next eight frames, refresh the visible fine corners
+  of a small bounded scene together when they fit the priority budget.
+  Otherwise keep the previous near-probe priority. The three settling
+  visits ramp history down to handle duplicate input poses. No new passes,
+  buffers or ray budget. Explicit uniform cycles keep their ordering.
+- 54 SdfGi/SDFGI plugin tests passed, including coverage from outside a room,
+  small budgets, and directional edits vs cuts.
+- Local isolated TestSDFGI.j3o replay used Vulkan TiledDeferredGPU, FOV 45,
+  camera (-0.1691, 3.6639, -7.3226), direction (-0.0232, 0.0142, 0.9996).
+  Enabled SDFGI and disabled SSGI including diffuse and specular in memory.
+  Verified the executed graph had no SSGI passes. Kept saved TAA, contact
+  shadows and exposure. Three cascades, pitch 2, voxel visibility, 256
+  probes x 64 rays, feedback 1, cached bounces. Baseline c4ac3286b.
+- For visual checks, turn the sun 1.95 radians about Y over 96 frames,
+  then hold. At 768x368 sample every other pixel. Mean absolute second
+  temporal difference in the upper back wall (8-bit sRGB, x 146..223,
+  y 55..77 at 384x184) for 1/2/3/4 bounces went from
+  1.987/2.104/2.236/2.313 to 0.934/0.712/0.632/0.602. This includes
+  legitimate lighting changes and is a local stability proxy only.
+  Four bounces with rotation every other frame over 64 frames dropped
+  from 19.466 to 0.683 in that region. A single 1.95 rad cut matched
+  all 133 sampled frames exactly. OpenGL Forward also completed a
+  four-bounce uncached smoke run without image comparison.
+- RTX 5080 offscreen 1920x1080, uncapped, no image readback. Fixed 60 Hz
+  simulation, 500 initial frames then discard the first 32 phases. Each
+  216-frame phase drops 30 frames. Sweep 1/2/3/4/4/3/2/1 bounces, each
+  holding, rotating 1.95 rad, holding and reversing. Two runs in opposite
+  build order, 1,488 measured frames per setting per motion state per build.
+  Rotating FPS old 805/819/835/825, new 825/817/815/827. Fixed FPS old
+  920/935/936/934, new 922/928/909/929. Moving four-bounce mean interval
+  1.212 to 1.210 ms, average phase p95 1.737 to 1.750 ms. Three bounces
+  lost 2.4% throughput in motion. Allow for run-to-run variation.
+- Separate asynchronous update timestamps with gpuTargetMs 16, verified
+  256 probes throughout the measured windows. Mean phase medians during
+  motion, old 0.0657/0.0726/0.0729/0.0715 ms and new
+  0.0670/0.0815/0.0801/0.0798 ms. These time the field update, not all
+  lighting or presentation. Offscreen FPS includes engine submission and
+  GPU backpressure. The Windows P0 presentation baseline and live SDK
+  drag behavior remain unmeasured. Do not extrapolate to large scenes.
+
 ## 2026-12-20 Instance motion capture, inspector selection and RayFlux defaults
 
 Engine dev_feature_opt_sdfgi 49cb877b04e3 pairs with SDK master efaef82a4c09.
