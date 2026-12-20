@@ -1,3 +1,33 @@
+## 2026-12-20 RayFlux unified sky SH
+
+Engine dev_feature_opt_sdfgi e79129410466 with SDK master 547f8c7fd861.
+Project Render or scene WorldSetting > RayFlux > Software Ray Tracing.
+Enable environment light and Unified sky SH (sdfgi.unifiedSkySH, default false).
+Scene overrides can force either value. A ready diffuse EnvironmentLight with
+SH9 and a prefiltered cube supplies directional radiance for confirmed probe
+misses. Probe RGB includes these rays and surface transport. Keep sky visibility
+for reflections and use ordinary diffuse IBL outside coverage. Missing input
+keeps separate sky. Live transitions invalidate probe history and cached
+bounces on the next unfrozen update. VulkanDrv and LPV were untouched.
+
+112 plugin sdf tests and OpenGL/Vulkan roof smoke passed. Reproduce with
+gradlew :jme3-examples:sdfGiVulkanSmoke -PsdfgiRoof=true "-Psdfgi.unifiedSkySH=true".
+Isolated project and scene settings smoke passed in English and Chinese.
+No SDK build or launch. Manual editor verification remains with the SDK owner.
+
+Vulkan offscreen, 1386 x 614, original scene exposure and tone mapping.
+TestSDFGI.j3o (sky only and sun), TestSDFGI2.j3o and TestScene5.j3o (ship)
+matched the pre-change build with the option off in 11/12 sampled frames.
+The asynchronous courtyard differed in 147 pixels by at most 2 levels at
+frame 585. Baseline repeats differed in 102 pixels. Synchronous far updates
+matched at frames 60, 190 and 585. After on then off in the sky-only room,
+frame 1800 differed by 0.420 RGB levels on average, max 4. With automatic
+exposure and TAA disabled it matched at 930, 1300 and 1800. Do not reset
+unrelated post effects. Inspect brighter ship shadows and courtyard tint
+before considering a default change. GPU render median delta was -0.0041
+to +0.0029 ms across the four runs. P0 Windows presentation remains unmeasured.
+Local interactive review artifact RayFlux-Unified-SH.html has 19 comparisons.
+
 ## 2026-12-20 Scene Composer instance transforms
 
 SDK master e3e02c834d29 with engine dev_feature_opt_sdfgi 0eb0b13ab61f.
