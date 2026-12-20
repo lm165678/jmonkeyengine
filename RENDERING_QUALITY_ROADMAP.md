@@ -112,6 +112,112 @@ Draw/Dispatch，OpenGLDrv 使用 PendingState 和原有应用状态缓存。
   resize与资源释放。按P0分别记录CPU提交、GPU各阶段与呈现，比较预热后的
   中位数和P95/P99；未证明收益时保持现有默认。
 
+### Vulkan 异步计算优化待办原文（2026-12-20）
+
+**当前 JME3 的 Vulkan 后端，Compute Shader 和 Graphics 共用同一条队列，没有实现独立的 Async Compute。**
+
+我检查了本地 `VulkanDrv` 和 GPUScene 实现。
+
+### 1. 当前 GPUScene Hi-Z 的执行方式
+
+| 功能 | 当前实现 |
+|---|---|
+| Hi-Z 遮挡剔除默认开启 | 否，可通过 `OccludersOnly` 等配置开启 |
+| Hi-Z 金字塔构建 | 优先 Compute Shader |
+| Hi-Z 降级方案 | Fragment Shader |
+| Frustum Culling | Compute Shader |
+| Hi-Z Occlusion Culling | Compute Shader |
+| Indirect Command 生成 | Compute Shader |
+| 独立异步计算队列 | ❌ 未实现 |
+| 默认 Hi-Z 模式 | `SAME_FRAME` |
+
+Hi-Z 构建已经支持一次 Dispatch 生成最多四级 Mipmap。
+
+## 2. Vulkan 不指定异步队列，就一定串行吗？
+
+**不一定完全串行，但当前 JME3 的实现存在较强的同步约束。**
+
+Vulkan 同一条队列上的指令可以存在执行重叠，实际并行程度取决于资源依赖、Pipeline Barrier 和硬件调度。[Vulkan 官方同步规范](https://docs.vulkan.org/spec/latest/chapters/synchronization.html)
+
+当前 `VulkanDrv` 只获取了一条同时支持 Graphics 和 Compute 的队列。
+
+```java
+int required = VK_QUEUE_GRAPHICS_BIT
+             | VK_QUEUE_COMPUTE_BIT;
+
+vkGetDeviceQueue(device, family, 0, handle);
+```
+
+而且每次 Dispatch 后都会自动执行：
+
+```java
+RGIResourceBarrier(RGIBarrier.STORAGE_BUFFER);
+```
+
+其同步源阶段覆盖：
+
+```java
+VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT
+    | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
+```
+
+这个 Barrier 范围比较宽，会限制图形与计算任务之间的执行重叠。
+
+## 3. 当前执行方式与异步计算的区别
+
+**当前 JME3**
+
+```text
+Graphics + Compute Queue
+
+[Depth PrePass]
+              [Hi-Z Build]
+                          [Hi-Z Cull]
+                                     [GBuffer]
+                                              [Lighting]
+```
+
+**支持 Async Compute 后，理论上可以这样调度**
+
+```text
+Graphics Queue
+[Depth PrePass][ Shadow Rendering ][GBuffer][Lighting]
+              ↓                   ↑
+Compute Queue
+              [Hi-Z Build][Cull]──┘
+```
+
+前提是 Shadow Rendering 不依赖这批主视口剔除结果，并且相关资源不存在冲突。
+
+另外，当前代码中的 `VulkanParallelRecorder` 属于 CPU 多线程命令录制，最终仍然提交到同一条 GPU 队列。
+
+## 4. 哪些功能适合 Async Compute？
+
+| 功能 | 并行潜力 |
+|---|---|
+| GPUScene Hi-Z Build | 高，可尝试与独立阴影绘制重叠 |
+| GPUScene Cull | 高 |
+| SDFGI 体素更新 | 高 |
+| SDFGI 探针更新 | 高 |
+| 天空 IBL / SH | 高 |
+| SSAO | 中，当前使用 Fragment Shader |
+| SSGI / SSR | 中 |
+| 体积雾计算 | 中 |
+| FSR2 | 较低，位于渲染链后段 |
+
+## 5. 我的建议
+
+如果后续要优化 Vulkan 的计算性能，我建议按照以下顺序进行：
+
+1. **优化现有 Pipeline Barrier 的同步范围**，减少不必要的 GPU 等待。
+2. 让 FrameGraph 明确声明资源读写依赖及 Pipeline Stage。
+3. 增加独立 Compute Queue，支持 Timeline Semaphore 同步。
+4. 根据硬件能力和实际性能决定是否启用 Async Compute。
+
+独立计算队列也可能因为 GPU 资源竞争和跨队列同步而降低性能，需要实测。
+
+目前仅检查了代码，没有修改 `VulkanDrv`。
+
 ## P0（最高优先级）：引擎帧率基线与 Windows 呈现开销
 
 后续只要排查帧率、优化底层渲染或比较引擎版本，先提醒检查本项。空场景也要经过窗口呈现。把应用更新、CPU 提交、GPU 渲染、共享资源同步、最终呈现和限帧拆开测量，避免把帧尾等待误算成场景或 shader 的开销。
