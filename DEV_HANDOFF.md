@@ -1,3 +1,38 @@
+## 2026-12-20 RayFlux history through sunset and local light edits
+
+Engine dev_feature_opt_sdfgi b8b79f821c4b pairs with SDK master 7a7264a2ea33.
+No SDK build or launch. No shader, pass, buffer or VulkanDrv changes.
+
+- The old 10% relative SH cut repeatedly rejected probe pairs as sky energy
+  approached zero. Account for diffuse energy of the linked sun, including
+  delayed SH. Age history by the largest normalized squared change using
+  ray density, spot cone, grid spacing, range and energy. These are reuse
+  heuristics. Rapid or discontinuous changes can still reject old samples.
+- All 58 selected SdfGi/SDFGI plugin tests passed. Vulkan TiledDeferredGPU
+  TestSDFGI.j3o, procedural sky and saved TAA, SSGI and both lobes off in
+  memory. Verified no executed SSGI passes. Camera (0.4459,4.6586,-7.5988)
+  facing (-0.0387,-0.0688,0.9969), FOV 45. Fixed 256 probes x 64 rays.
+- Compared with bffc8c48c at 768x368, rotating the saved sun toward the
+  horizon by 0.37 rad over 88 frames. With one and four cached bounces,
+  false cuts went from 16 to 0 each. Mean absolute second temporal RGB
+  difference on the tall box went from 3.012 to 0.499 and 5.395 to 0.326
+  respectively (8-bit sRGB, x 164..182 and y 91..117 at 384x184). Faster
+  0.76 rad / 52 frames from offset -0.26 rad, one bounce, 13 to 0 cuts.
+  Separate out-and-back checks of version changes, diagonal axis 29 to 0
+  and simultaneous point/spot edits 191 to 0. These last two measured
+  history classification only. Physical sky and live editor remain untested.
+- RTX 5080, Vulkan 1080p offscreen, 0.56 rad across the horizon and back,
+  GPU timestamps with target 16 ms, confirmed 256 probes. Separate process
+  runs varied substantially (e.g. new 3-bounce 547 vs 884 FPS). Additional
+  same-JVM diagnostic alternated the old and new classification functions
+  in the updated processor. Discarded 64 phases and first 30 of each 132
+  frames. Median of 8 rotating phase FPS, 1/2/3/4 bounces old 908/905/893/908,
+  new 894/898/884/914. Mean intervals old 1.199/1.128/1.193/1.232 ms, new
+  1.140/1.126/1.225/1.098 ms. Mean phase medians for field GPU updates
+  old 0.0674/0.0786/0.0811/0.0800 ms, new 0.0661/0.0794/0.0803/0.0803 ms.
+  No readback for FPS. Submission and GPU backpressure affect these timings.
+  Windows P0 presentation baseline still needs independent measurement.
+
 ## 2026-12-20 Properties live drags and Model Detail layout
 
 SDK master 7a7264a2ea33 pairs with engine dev_feature_opt_sdfgi 955e2968340d.
