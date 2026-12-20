@@ -43,8 +43,9 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
  * direction of escaping rays (XYZ, weighted by solid angle, zero if none)
  * and the fraction of visible solid angle (W) at X + 64. This optional
  * strip steers separate diffuse sky and attenuates reflections away from
- * openings. With unified sky SH, covered diffuse already includes sky and
- * the visibility channel still guides distant reflections.
+ * openings. With unified sky SH, covered diffuse includes the probe share
+ * of sky radiance. Matching adds only its complement at the receiver.
+ * The visibility channel still guides distant reflections.
  * A 64-wide producer retains normal-based lookup and scalar visibility.
  * Use linear color space and no mipmaps. The producer must invalidate recycled
  * slots before moving the window. The moments atlas can store the variance
@@ -105,6 +106,7 @@ public final class SdfGiLighting {
     private final Matrix4f inverse = new Matrix4f();
     private final float intensity;
     private boolean unifiedSkySH;
+    private boolean matchSkyIntensity;
     private final float normalBias;
     private final Vector3f probeLayout = new Vector3f(1f, 1f, 1f);
     private final int debugMode;
@@ -197,13 +199,31 @@ public final class SdfGiLighting {
      * @param integrated whether diffuse RGB includes sky radiance
      */
     public void setUnifiedSkySH(boolean integrated) {
+        setUnifiedSkySH(integrated, false);
+    }
+
+    /**
+     * Declare how the producer split diffuse sky between probes and receivers.
+     * Set on the render thread before publishing. The default is separate sky.
+     * <pre>{@code
+     * // 第一步：与更新探针时的模式一致。关闭匹配时传 false。
+     * lighting.setUnifiedSkySH(integrated, matchSkyIntensity);
+     * // 第二步：切换时使用重新生成的图集并发布新绑定。
+     * viewPort.setSdfGiLighting(lighting);
+     * }</pre>
+     * @param integrated whether RGB includes sky radiance
+     * @param match whether the receiver supplies the complementary sky share
+     *              defined in SdfGiSky.glsllib, ignored for separate sky
+     */
+    public void setUnifiedSkySH(boolean integrated, boolean match) {
         unifiedSkySH = integrated;
+        matchSkyIntensity = integrated && match;
     }
 
     /** Internal shader variant mask. Zero keeps the default three-sampler receiver. */
     public int features() {
         return (visibility == null ? 0 : 1) | (distance == null ? 0 : 2)
-                | (unifiedSkySH ? 4 : 0);
+                | (unifiedSkySH ? 4 : 0) | (matchSkyIntensity ? 8 : 0);
     }
 
     int units() {

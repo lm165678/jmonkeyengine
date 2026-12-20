@@ -33,6 +33,21 @@ public class SdfGiLightingTest {
     }
 
     @Test
+    public void skyMatchingIsAnIndependentUnifiedVariant() {
+        SdfGiLighting gi = field(1f, new Vector3f());
+        int units = gi.units();
+        gi.setUnifiedSkySH(false, true);
+        assertEquals(0, gi.features());
+        gi.setUnifiedSkySH(true, true);
+        assertEquals(12, gi.features());
+        assertEquals(units, gi.units());
+        gi.setUnifiedSkySH(true);
+        assertEquals(4, gi.features());
+        gi.setUnifiedSkySH(false);
+        assertEquals(0, gi.features());
+    }
+
+    @Test
     public void gridsUseSignedWorldSlotsAndCameraRelativeCoordinates() {
         Vector3f near = new Vector3f(-8.5f, -1.5f, 1000000.5f);
         SdfGiLighting gi = field(1f, near, new Vector3f(-9, -5, 999997));

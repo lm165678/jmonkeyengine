@@ -92,6 +92,7 @@ public final class SDFGISettings {
     private boolean useOcclusion = true;
     private boolean readSkyLight = true;
     private boolean unifiedSkySH;
+    private boolean matchSkyIntensity;
     private boolean cachedBounces = true;
     private int bounceCount = 1;
     private float bounceFeedback = 1f;
@@ -134,6 +135,7 @@ public final class SDFGISettings {
         useOcclusion = source.useOcclusion;
         readSkyLight = source.readSkyLight;
         unifiedSkySH = source.unifiedSkySH;
+        matchSkyIntensity = source.matchSkyIntensity;
         cachedBounces = source.cachedBounces;
         bounceCount = source.bounceCount;
         bounceFeedback = source.bounceFeedback;
@@ -244,6 +246,7 @@ public final class SDFGISettings {
         settings.setUseOcclusion(readSwitch(project, "sdfgi.useOcclusion", true));
         settings.setReadSkyLight(readSwitch(project, "sdfgi.readSkyLight", true));
         settings.setUnifiedSkySH(readSwitch(project, "sdfgi.unifiedSkySH", false));
+        settings.setMatchSkyIntensity(readSwitch(project, "sdfgi.matchSkyIntensity", false));
         settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces", settings.cachedBounces));
         settings.setBounceCount(Integer.parseInt(project.getProperty(
                 "sdfgi.bounceCount", String.valueOf(settings.bounceCount)).trim()));
@@ -311,6 +314,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.useOcclusion", String.valueOf(useOcclusion));
         project.setProperty("sdfgi.readSkyLight", String.valueOf(readSkyLight));
         project.setProperty("sdfgi.unifiedSkySH", String.valueOf(unifiedSkySH));
+        project.setProperty("sdfgi.matchSkyIntensity", String.valueOf(matchSkyIntensity));
         project.setProperty("sdfgi.cachedBounces", String.valueOf(cachedBounces));
         project.setProperty("sdfgi.bounceCount", String.valueOf(bounceCount));
         project.setProperty("sdfgi.bounceFeedback", String.valueOf(bounceFeedback));
@@ -742,6 +746,37 @@ public final class SDFGISettings {
      */
     public void setUnifiedSkySH(boolean value) {
         unifiedSkySH = value;
+    }
+
+    /** @return whether unified probes should approximate separate sky shading (default false) */
+    public boolean isMatchSkyIntensity() {
+        return matchSkyIntensity;
+    }
+
+    /**
+     * Match the normal-dependent brightness of separate sky shading in the probe
+     * atlas and receiver. Retain one quarter of the directional sky integral
+     * in probe RGB and use the separate normal-energy and opening-tint estimate
+     * for the remainder. This approximation leaves specular visibility, surface
+     * returns and emission at full weight.
+     * Ignored when unified sky is inactive. Apply on the render thread and allow
+     * probe history to converge after switching.
+     * <pre>{@code
+     * // 第一步：保留原配置，在渲染线程启用统一积分和环境光。
+     * SDFGISettings before = state.getEffectiveSettings();
+     * SDFGISettings live = new SDFGISettings(before);
+     * live.setReadSkyLight(true);
+     * live.setUnifiedSkySH(true);
+     * // 第二步：按探针方向匹配旧版天光强度。
+     * live.setMatchSkyIntensity(true);
+     * state.setSettings(live);
+     * // 第三步：取消匹配可恢复原统一积分，或在后续帧恢复整个配置。
+     * state.setSettings(before);
+     * }</pre>
+     * @param value requested mode, persisted as sdfgi.matchSkyIntensity
+     */
+    public void setMatchSkyIntensity(boolean value) {
+        matchSkyIntensity = value;
     }
 
     /** @return whether diffuse continuations use the previous probe cache (default true) */

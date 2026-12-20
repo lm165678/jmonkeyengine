@@ -15,6 +15,23 @@ import static org.junit.Assert.*;
 
 public class SdfGiSamplingTest {
     @Test
+    public void matchedSkyIsOptInAndIndependentOfParentModes() {
+        Properties saved = new Properties();
+        assertFalse(SDFGISettings.fromProperties(saved).isMatchSkyIntensity());
+        SDFGISettings original = new SDFGISettings();
+        original.setMatchSkyIntensity(true);
+        original.setUnifiedSkySH(false);
+        new SDFGISettings(original).writeTo(saved);
+        SDFGISettings restored = SDFGISettings.fromProperties(saved);
+        assertTrue(restored.isMatchSkyIntensity());
+        assertFalse(restored.isUnifiedSkySH());
+        Properties local = new Properties();
+        local.setProperty("sdfgi.matchSkyIntensity", "false");
+        assertFalse(restored.withOverrides(local).isMatchSkyIntensity());
+        assertTrue(restored.withOverrides(new Properties()).isMatchSkyIntensity());
+    }
+
+    @Test
     public void unifiedSkyIsOptInAndSceneOverrideCanRestoreSeparateShading() {
         Properties legacy = new Properties();
         assertFalse(SDFGISettings.fromProperties(legacy).isUnifiedSkySH());

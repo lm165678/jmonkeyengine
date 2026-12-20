@@ -9,6 +9,7 @@ float sdfGiPackSky(vec3 sky, vec3 base) {
 }
 #elif defined(DEFERRED_SDF_GI) || defined(FORWARD_SDF_GI)
 #import "Common/ShaderLib/GI/ProbeMath.glsllib"
+#import "Common/ShaderLib/GI/SdfGiSky.glsllib"
 #import "Common/ShaderLib/IrradianceSH.glsllib"
 
 uniform sampler2D m_SdfGiIrradiance;
@@ -526,7 +527,11 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
         skyDirection = normalize(mix(skyDirection, diffuseAxis, narrow));
         // Match a volume with baked sky. Scale the covered diffuse term
         // once, fading back to ordinary IBL outside the cascade footprint.
-        #if defined(SDFGI_FEATURES) && ((SDFGI_FEATURES & 4) != 0)
+        #if defined(SDFGI_FEATURES) && ((SDFGI_FEATURES & 8) != 0)
+            // Only the covered direct sky is split. Keep IBL outside intact.
+            float diffuseSkyWeight = 1.0 - coverage
+                    + min(radiance.a, coverage) * m_SdfGiIntensity * SDFGI_RECEIVER_SKY_SHARE;
+        #elif defined(SDFGI_FEATURES) && ((SDFGI_FEATURES & 4) != 0)
             // Probe RGB includes escaped rays. Only uncovered pixels need IBL.
             float diffuseSkyWeight = 1.0 - coverage;
         #else

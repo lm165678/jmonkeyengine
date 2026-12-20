@@ -42,6 +42,7 @@ import javax.imageio.ImageIO;
  * The default is TiledDeferredGPU with the saved exposure and post filters.
  * Add -Psdfgi.unifiedSkySH=true to integrate sky radiance into diffuse probes,
  * false for separate sky shading, or omit it to inherit the scene and project.
+ * Add -Psdfgi.matchSkyIntensity=true to match separate sky intensity in unified probes.
  * Use -Psdfgi.raw=true to bypass filters, -Psdfgi.forward=true for Forward,
  * or -Psdfgi.voxelOcclusion=false for moments. Direct Java execution accepts
  * the same system properties (-D) and --raw, --forward, --vulkan, --voxel or

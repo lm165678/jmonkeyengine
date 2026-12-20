@@ -45,6 +45,7 @@ final class SdfGiProcessor implements SceneProcessor {
     static final int LIGHT_CUT = 17;
     private SkySettings skySource;
     private TextureCubeMap integratedSky;
+    private boolean matchingSky;
     private DirectionalLight skySun;
     private final SDFGIAppState state;
     private final Spatial root;
@@ -120,6 +121,9 @@ final class SdfGiProcessor implements SceneProcessor {
         if (compute == null) {
             compute = new Material(assets, "Common/MatDefs/SdfGi/Update.j3md");
             compute.setBoolean("VoxelIrradiance", voxel);
+            if (matchingSky) {
+                compute.setBoolean("MatchSkyIntensity", true);
+            }
             compute.setFloat("BaseSpacing", state.settings().getBaseProbeSpacing());
             if (bounceCache != null) {
                 compute.setBoolean("CachedBounces", true);
@@ -358,7 +362,9 @@ final class SdfGiProcessor implements SceneProcessor {
         lightCount = 0;
         lightData[SKY_START + 3] = 0f;
         manager.getShadowManager(view).forEachSceneLight(this::collect);
-        if (hadIntegratedSky != (integratedSky != null)) {
+        boolean match = integratedSky != null && opts.isMatchSkyIntensity();
+        if (hadIntegratedSky != (integratedSky != null) || matchingSky != match) {
+            matchingSky = match;
             // Never expose an atlas to a receiver using the other RGB convention.
             unpublish();
             resetHistory();
@@ -655,7 +661,7 @@ final class SdfGiProcessor implements SceneProcessor {
                     (Texture2D) images[2].getTexture(), grid.origins, opts.getBaseProbeSpacing(),
                     publishedGain, publishedBias, publishedMode >= 8 ? 0 : publishedMode, publishedHalf);
             binding.setProbeLayout(opts.getYScale(), opts.isUseOcclusion());
-            binding.setUnifiedSkySH(integratedSky != null);
+            binding.setUnifiedSkySH(integratedSky != null, matchingSky);
             publishedVisibility = visibility;
             publishedShadows = opts.isSdfShadows();
             binding.setSpatialFields(visibility, publishedShadows ? scene.active : null, scene.grids());
@@ -715,7 +721,8 @@ final class SdfGiProcessor implements SceneProcessor {
                         + "^3" : ", moments")
                 + (state.settings().isUseOcclusion() ? "" : ", weighting off")
                 + (bounceCache == null ? "" : ", cached bounces")
-                + (integratedSky != null ? ", unified sky SH"
+                + (matchingSky ? ", unified sky SH (matched intensity)"
+                        : integratedSky != null ? ", unified sky SH"
                         : state.settings().isUnifiedSkySH() ? ", separate sky (no active sky input)" : "")
                 + (voxels == null || voxels.reason.isEmpty() ? "" : " fallback " + voxels.reason)
                 + (budget.lastMs < 0f ? "" : " GPU=" + budget.lastMs + " ms") + streaming;
@@ -752,6 +759,7 @@ final class SdfGiProcessor implements SceneProcessor {
 
     void release() {
         integratedSky = null;
+        matchingSky = false;
         unpublish();
         if (overlay != null) {
             overlay.close();

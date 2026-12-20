@@ -1,0 +1,5 @@
+// Matching favors the original normal-dependent sky while retaining a
+// directional SH contribution in the probe. The weights must sum to one.
+#if defined(MATCH_SKY_INTENSITY) || (defined(SDFGI_FEATURES) && ((SDFGI_FEATURES & 8) != 0))
+#define SDFGI_RECEIVER_SKY_SHARE 0.75
+#endif

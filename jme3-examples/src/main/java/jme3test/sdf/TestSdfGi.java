@@ -53,7 +53,8 @@ import javax.imageio.ImageIO;
  * -Psdfgi.bounceCount=3} or use {@code sdfGiSmoke} for OpenGL.
  * Test unified sky SH with a constant radiance cubemap and a movable roof:
  * {@code gradlew :jme3-examples:sdfGiVulkanSmoke -PsdfgiRoof=true "-Psdfgi.unifiedSkySH=true"}.
- * Requires Vulkan compute or use sdfGiSmoke on OpenGL 4.3. The roof test is
+ * Add {@code "-Psdfgi.matchSkyIntensity=true"} to test matching the separate
+ * sky intensity in unified probes. Requires Vulkan compute or use sdfGiSmoke on OpenGL 4.3. The roof test is
  * automatic and needs no keyboard input. Omitting unifiedSkySH restores
  * the original SH-only fixture with black specular faces.
  * <pre>{@code
@@ -61,6 +62,8 @@ import javax.imageio.ImageIO;
  * settings.setReadSkyLight(true);
  * // 第二步：开启统一积分，比较遮盖、开口和关闭环境光三种状态。
  * settings.setUnifiedSkySH(true);
+ * // 可选：按原天光强度写入探针。设为 false 恢复原统一积分。
+ * settings.setMatchSkyIntensity(true);
  * gi.setSettings(settings);
  * // 第三步：在后续帧关闭统一积分，恢复原路径并等待重新收敛。
  * settings.setUnifiedSkySH(false);
@@ -543,6 +546,7 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setReadSkyLight(Boolean.parseBoolean(System.getProperty("sdfgi.readSkyLight", "true")));
         settings.setBounceCount(Integer.getInteger("sdfgi.bounceCount", 0));
         settings.setCachedBounces(Boolean.getBoolean("sdfgi.cachedBounces"));
+        settings.setMatchSkyIntensity(Boolean.getBoolean("sdfgi.matchSkyIntensity"));
         settings.setUnifiedSkySH(Boolean.getBoolean("sdfgi.unifiedSkySH"));
         settings.setBounceFeedback(Float.parseFloat(System.getProperty("sdfgi.bounceFeedback", "1")));
         settings.setProbeBias(Float.parseFloat(System.getProperty("sdfgi.probeBias", "0")));

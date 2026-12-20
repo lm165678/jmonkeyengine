@@ -69,7 +69,7 @@ configurations {
         systemProperty 'com.jme3.BufferAllocatorImplementation', 'com.jme3.util.ReflectionAllocator'
         systemProperty 'sdfgi.half', project.findProperty('sdfgiHalf') ?: 'false'
         if (taskName == 'sdfGiDemo' || taskName == 'sdfGiSmoke' || taskName == 'sdfGiVulkanSmoke') {
-            ['cachedBounces', 'bounceCount', 'bounceFeedback', 'unifiedSkySH'].each { name ->
+            ['cachedBounces', 'bounceCount', 'bounceFeedback', 'unifiedSkySH', 'matchSkyIntensity'].each { name ->
                 if (project.hasProperty("sdfgi.$name")) {
                     systemProperty "sdfgi.$name", project.property("sdfgi.$name")
                 }

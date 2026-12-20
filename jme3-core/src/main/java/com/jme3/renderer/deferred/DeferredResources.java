@@ -66,7 +66,7 @@ final class DeferredResources {
     BufferObject gpuIndices;
     final Mesh quad = new Quad(1, 1);
     private final Map<Integer, Shader> lightingShaders = new java.util.HashMap<>();
-    private final Shader[] sdfGiHalfShaders = new Shader[4];
+    private final Shader[] sdfGiHalfShaders = new Shader[8];
     private final Shader[] probeGiShaders = new Shader[4];
     private Shader computeShader;
     private int gpuRecords;
@@ -181,7 +181,7 @@ final class DeferredResources {
             modelVersion = models.getVersion();
         }
         Map<Integer, String> customModels = models.getSources();
-        int variant = screenMode * 4096 + features * 512 + (gpu ? 1 : 0) + (probeGi ? 2 : 0) + (halfGi ? 4 : 0) + (bakedShadows ? 8 : 0)
+        int variant = screenMode * 8192 + features * 512 + (gpu ? 1 : 0) + (probeGi ? 2 : 0) + (halfGi ? 4 : 0) + (bakedShadows ? 8 : 0)
                 + (directLightmaps ? 16 : 0) + (specularOcclusion ? 32 : 0) + (environmentSpecular ? 64 : 0)
                 + (visualizeProbes ? 384 : sdfGi ? (halfSdfGi != null ? 256 : 128) : 0);
         Shader shader = lightingShaders.get(variant);
@@ -243,8 +243,8 @@ final class DeferredResources {
     Shader sdfGiHalfShader(int features) {
         requireOpen();
         // The half-resolution diffuse pass never traces contact shadows.
-        int diffuseFeatures = features & 5;
-        int variant = (features & 1) | ((features & 4) >> 1);
+        int diffuseFeatures = features & 13;
+        int variant = (features & 1) | ((features & 12) >> 1);
         Shader sdfGiHalfShader = sdfGiHalfShaders[variant];
         if (sdfGiHalfShader == null) {
             sdfGiHalfShader = new Shader();

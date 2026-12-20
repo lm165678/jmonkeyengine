@@ -1,5 +1,6 @@
 #import "Common/ShaderLib/SdfGiTrace.glsllib"
 #import "Common/ShaderLib/GI/ProbeMath.glsllib"
+#import "Common/ShaderLib/GI/SdfGiSky.glsllib"
 
 // One workgroup owns an entire tile, including the mirrored octahedral gutter.
 // Cross-level reads use only untouched parent records, never another writer.
@@ -414,6 +415,10 @@ void main() {
         // illumination, so keep escapes out of the continuation cache.
         if (!fill && hit.status == SDFGI_MISS) {
             flux = textureLod(m_UnifiedSky, dir, 2.0).rgb * jobs[24].w;
+#ifdef MATCH_SKY_INTENSITY
+            // Only the primary escape is shared with the receiver.
+            flux *= 1.0 - SDFGI_RECEIVER_SKY_SHARE;
+#endif
         }
 #endif
         rayFlux[i] = vec4(flux, hit.status == SDFGI_MISS ? 1.0 : 0.0) * solidAngle;
