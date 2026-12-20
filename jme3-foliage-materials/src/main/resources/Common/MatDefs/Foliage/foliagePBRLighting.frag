@@ -1,4 +1,5 @@
 #import "Common/ShaderLib/SceneDepthTests.glsllib"
+#import "Common/ShaderLib/VirtualTexture.glsllib"
 // Independent foliage entry point; shared PBR/GI libraries are unchanged.
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/ManagedShadows.glsllib"

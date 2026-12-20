@@ -126,6 +126,20 @@ Wind 节点为基础根部弯曲算子，完整材质还包含阵风、实例种
 SDK 检测到可选模块后加入节点列表；未安装模块不会出现无效节点。
 随包提供 White、FlatNormal、WindMask、Noise 四张原创小型基础纹理，不包含外部模型。
 
+## 植被虚拟纹理
+
+FoliagePBRLighting 的前向、GBuffer 和表面捕获路径可读取 BaseColorMap、
+NormalMap 和 MetallicRoughnessMap 的虚拟页。J3M 保留普通 DDS 路径，
+不保存临时 VT 参数。深度、阴影和运动通道继续使用常驻裁切遮罩。
+启用植被 VT 时需要同时更新材质定义和片段着色器。
+
+1. 在离线转换线程对每张 DDS 调用 `ProjectPagePacks.build(assetRoot, dds)`，
+   保留同目录的 `.dds.vt` 和 DDS 时间戳。用项目的 VT 设置决定是否自动启用。
+2. 在渲染线程把场景挂到根节点。由项目服务接管时无需额外创建 VT 会话。
+   手动预览的发现、挂载与关闭示例见 `TestVirtualTextures`。
+3. 未启用 VT 或没有匹配的页包时仍可使用普通纹理。手动会话可调用
+   `park()` 暂停、`resume()` 恢复，结束时在渲染线程调用 `close()`。
+
 ## 编译与验证
 
 用户负责 SDK 构建。本功能只增加可选导出项和 corelibs 依赖，

@@ -3,6 +3,19 @@ MaterialDef Foliage PBR Lighting {
 
     MaterialParameters {
         Boolean SceneDepthEqual
+        // Runtime VT bindings. Depth, motion and shadows retain the resident cutout.
+        Texture2D VtTable -LINEAR
+        ShaderStorageBufferObject VtFeedback
+        ShaderStorageBufferObject VtPageDebug
+        Boolean VtDirect
+        Boolean VtSparseHits
+        Int VtFeedbackFrames
+        Vector4 VtStack
+        Texture2D VtMaskedPages
+        Texture2D VtIndirectPages -LINEAR
+        Vector4 VtBaseColorMap
+        Vector4 VtNormalMap
+        Vector4 VtMetallicRoughnessMap
         // Global Time/Tpf drive animation; manual clocks are for controlled captures.
         Float FoliageTime : 0.0
         Float FoliagePreviousTime : 0.0
@@ -285,6 +298,16 @@ MaterialDef Foliage PBR Lighting {
 
         Defines {
             SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_ENABLED : VtTable
+            VT_PAGE_DEBUG : VtPageDebug
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            VT_BaseColorMap : VtBaseColorMap
+            VT_NormalMap : VtNormalMap
+            VT_MetallicRoughnessMap : VtMetallicRoughnessMap
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -576,6 +599,16 @@ MaterialDef Foliage PBR Lighting {
 
         Defines {
             SCENE_DEPTH_EQUAL : SceneDepthEqual
+            VT_ENABLED : VtTable
+            VT_PAGE_DEBUG : VtPageDebug
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            VT_BaseColorMap : VtBaseColorMap
+            VT_NormalMap : VtNormalMap
+            VT_MetallicRoughnessMap : VtMetallicRoughnessMap
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -673,6 +706,15 @@ MaterialDef Foliage PBR Lighting {
 
 
             SURFACE_CAPTURE
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            VT_BaseColorMap : VtBaseColorMap
+            VT_NormalMap : VtNormalMap
+            VT_MetallicRoughnessMap : VtMetallicRoughnessMap
             BOUND_DRAW_BUFFER: BoundDrawBuffer
             BASECOLORMAP : BaseColorMap
             NORMALMAP : NormalMap

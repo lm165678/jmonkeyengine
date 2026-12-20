@@ -5,6 +5,7 @@ import com.jme3.asset.AssetManager;
 import com.jme3.asset.TextureKey;
 import com.jme3.asset.plugins.FileLocator;
 import com.jme3.environment.baker.IBLGLEnvBakerLight;
+import com.jme3.foliage.FoliageMaterials;
 import com.jme3.input.KeyInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
@@ -45,6 +46,7 @@ import java.util.Arrays;
  * java -Dverify=true -Ddds=road.dds -DpoolSide=2 -DautoGrow=true -DmaxPoolSide=16 -DverifyGrowth=true jme3test.texture.TestVirtualTextures
  * java -Dverify=true -DpageOverlay=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
  * java -Dverify=true -DpageOverlay=true -Dpath=TiledDeferredGPU -Dmodel=PBRLighting -Dfxaa=true -Ddds=road.dds jme3test.texture.TestVirtualTextures
+ * java -Dverify=true -Dmodel=FoliagePBRLighting -Dpath=TiledDeferredGPU -Dstack=true -Ddds=leaf.dds jme3test.texture.TestVirtualTextures
  * java -Dverify=true -Ddds=road.dds -Dmodel=Custom jme3test.texture.TestVirtualTextures
  * java -Dverify=true -Ddds=road.dds -DasyncDiscovery=true jme3test.texture.TestVirtualTextures
  * }</pre>
@@ -55,6 +57,19 @@ import java.util.Arrays;
  * Add -DverifyBatches=true with a 4K DDS to partition the finest level
  * across a 16x16 pool, verify coverage and check budget release in 1200 frames.
  * Set -Dcompute=false for CPU feedback, -Dmodel=PBRLighting for PBR.
+ * For foliage use a cutout DDS with a visible center. To test all three
+ * maps, place normal.dds and orm.dds next to it and set -Dstack=true.
+ * <pre>{@code
+ * // 第一步：用原有植被材质绑定普通 DDS，保留透明裁切。
+ * Material leaves = FoliageMaterials.create(assets, FoliageMaterials.Kind.LEAF);
+ * leaves.setTexture("BaseColorMap", assets.loadTexture("leaf.dds"));
+ * quad.setMaterial(leaves);
+ * // 第二步：离线运行 PagePack.build 生成每张 DDS 的页包。
+ * // 第三步：在渲染线程发现资源并挂到主视口，缺少页包时保留常规采样。
+ * vt.discover(quad, new TextureCatalog(assetRoot));
+ * vt.attach(viewPort);
+ * // 第四步：退出预览时在渲染线程调用 vt.close() 恢复原材质。
+ * }</pre>
  * Add -Dprofile=true for F6 metrics. With a 4K DDS, use the growth command
  * above to require a resize. This fixture uses 16 pages per side and 64 MiB
  * unless overridden. It passes the same keys as VT/project.properties to
@@ -119,8 +134,13 @@ public final class TestVirtualTextures extends SimpleApplication {
         assets.registerLocator(file.getParent().toString(), FileLocator.class);
         String model = System.getProperty("model", "Unshaded");
         String path = model.equals("Unshaded") ? "Misc/" : "Light/";
-        Material material = new Material(assets, model.equals("Custom")
-                ? "MatDefs/VirtualTexture/Custom.j3md" : "Common/MatDefs/" + path + model + ".j3md");
+        Material material;
+        if (model.equals("FoliagePBRLighting")) {
+            material = FoliageMaterials.create(assets, FoliageMaterials.Kind.LEAF);
+        } else {
+            material = new Material(assets, model.equals("Custom")
+                    ? "MatDefs/VirtualTexture/Custom.j3md" : "Common/MatDefs/" + path + model + ".j3md");
+        }
         Texture texture = assets.loadTexture(new TextureKey(file.getFileName().toString(), false));
         texture.setWrap(Texture.WrapMode.Repeat);
         String slot = model.equals("Unshaded") ? "ColorMap" : model.equals("Lighting") ? "DiffuseMap" : "BaseColorMap";
