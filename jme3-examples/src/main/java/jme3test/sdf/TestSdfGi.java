@@ -51,6 +51,21 @@ import javax.imageio.ImageIO;
  * TestSdfGi exercises diffuse transport, atlas scrolling and restoration.
  * Run {@code gradlew :jme3-examples:sdfGiVulkanSmoke -Psdfgi.cachedBounces=true
  * -Psdfgi.bounceCount=3} or use {@code sdfGiSmoke} for OpenGL.
+ * Test unified sky SH with a constant radiance cubemap and a movable roof:
+ * {@code gradlew :jme3-examples:sdfGiVulkanSmoke -PsdfgiRoof=true "-Psdfgi.unifiedSkySH=true"}.
+ * Requires Vulkan compute or use sdfGiSmoke on OpenGL 4.3. The roof test is
+ * automatic and needs no keyboard input. Omitting unifiedSkySH restores
+ * the original SH-only fixture with black specular faces.
+ * <pre>{@code
+ * // 第一步：在渲染线程启用环境光并提供就绪的天空立方体贴图。
+ * settings.setReadSkyLight(true);
+ * // 第二步：开启统一积分，比较遮盖、开口和关闭环境光三种状态。
+ * settings.setUnifiedSkySH(true);
+ * gi.setSettings(settings);
+ * // 第三步：在后续帧关闭统一积分，恢复原路径并等待重新收敛。
+ * settings.setUnifiedSkySH(false);
+ * gi.setSettings(settings);
+ * }</pre>
  * Use {@code sdfGiDemo} to inspect interactively. Omit the
  * property to restore path tracing without allocating feedback buffers.
  * <pre>{@code
@@ -528,6 +543,7 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setReadSkyLight(Boolean.parseBoolean(System.getProperty("sdfgi.readSkyLight", "true")));
         settings.setBounceCount(Integer.getInteger("sdfgi.bounceCount", 0));
         settings.setCachedBounces(Boolean.getBoolean("sdfgi.cachedBounces"));
+        settings.setUnifiedSkySH(Boolean.getBoolean("sdfgi.unifiedSkySH"));
         settings.setBounceFeedback(Float.parseFloat(System.getProperty("sdfgi.bounceFeedback", "1")));
         settings.setProbeBias(Float.parseFloat(System.getProperty("sdfgi.probeBias", "0")));
         settings.setYScale(Float.parseFloat(System.getProperty("sdfgi.yScale", "1")));
@@ -580,8 +596,9 @@ public final class TestSdfGi extends SimpleApplication {
                 sun.setDirection(new Vector3f(-0.5f, -0.5f, -1f).normalizeLocal());
             } else if (roof && frame == 451) {
                 sun.setEnabled(false);
-                // Isolate diffuse SH. A ready environment still needs a
-                // valid cubemap, so supply black faces for the specular path.
+                // Unified integration reads directional radiance. Match the
+                // unit SH polynomial with white faces only in that test.
+                boolean unified = gi.getEffectiveSettings().isUnifiedSkySH();
                 testSky = new EnvironmentLight();
                 Vector3f[] coefficients = new Vector3f[9];
                 for (int i = 0; i < coefficients.length; i++) {
@@ -590,10 +607,14 @@ public final class TestSdfGi extends SimpleApplication {
                 coefficients[0].set(1f, 1f, 1f);
                 ArrayList<ByteBuffer> faces = new ArrayList<>();
                 for (int face = 0; face < 6; face++) {
-                    faces.add(BufferUtils.createByteBuffer(4));
+                    ByteBuffer texel = BufferUtils.createByteBuffer(4);
+                    if (unified) {
+                        texel.putInt(0, -1);
+                    }
+                    faces.add(texel);
                 }
-                Image black = new Image(Image.Format.RGBA8, 1, 1, 0, faces, ColorSpace.Linear);
-                TextureCubeMap specular = new TextureCubeMap(black);
+                Image skyImage = new Image(Image.Format.RGBA8, 1, 1, 0, faces, ColorSpace.Linear);
+                TextureCubeMap specular = new TextureCubeMap(skyImage);
                 specular.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
                 testSky.setPrefilteredMap(specular);
                 testSky.setNbMipMaps(1);

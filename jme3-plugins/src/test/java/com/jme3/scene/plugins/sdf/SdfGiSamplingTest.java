@@ -15,6 +15,22 @@ import static org.junit.Assert.*;
 
 public class SdfGiSamplingTest {
     @Test
+    public void unifiedSkyIsOptInAndSceneOverrideCanRestoreSeparateShading() {
+        Properties legacy = new Properties();
+        assertFalse(SDFGISettings.fromProperties(legacy).isUnifiedSkySH());
+        SDFGISettings project = new SDFGISettings();
+        project.setUnifiedSkySH(true);
+        Properties saved = new Properties();
+        project.writeTo(saved);
+        SDFGISettings loaded = new SDFGISettings(SDFGISettings.fromProperties(saved));
+        assertTrue(loaded.isUnifiedSkySH());
+        Properties local = new Properties();
+        local.setProperty("sdfgi.unifiedSkySH", "false");
+        assertFalse(loaded.withOverrides(local).isUnifiedSkySH());
+        assertTrue(loaded.withOverrides(legacy).isUnifiedSkySH());
+    }
+
+    @Test
     public void independentGridsAndCoverageRoundTrip() {
         SDFGISettings options = new SDFGISettings();
         assertTrue(options.isUseOcclusion());

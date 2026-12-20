@@ -91,6 +91,7 @@ public final class SDFGISettings {
     private int propagationCells = 6;
     private boolean useOcclusion = true;
     private boolean readSkyLight = true;
+    private boolean unifiedSkySH;
     private boolean cachedBounces = true;
     private int bounceCount = 1;
     private float bounceFeedback = 1f;
@@ -132,6 +133,7 @@ public final class SDFGISettings {
         propagationCells = source.propagationCells;
         useOcclusion = source.useOcclusion;
         readSkyLight = source.readSkyLight;
+        unifiedSkySH = source.unifiedSkySH;
         cachedBounces = source.cachedBounces;
         bounceCount = source.bounceCount;
         bounceFeedback = source.bounceFeedback;
@@ -241,6 +243,7 @@ public final class SDFGISettings {
                 "sdfgi.propagationCells", String.valueOf(settings.propagationCells)).trim()));
         settings.setUseOcclusion(readSwitch(project, "sdfgi.useOcclusion", true));
         settings.setReadSkyLight(readSwitch(project, "sdfgi.readSkyLight", true));
+        settings.setUnifiedSkySH(readSwitch(project, "sdfgi.unifiedSkySH", false));
         settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces", settings.cachedBounces));
         settings.setBounceCount(Integer.parseInt(project.getProperty(
                 "sdfgi.bounceCount", String.valueOf(settings.bounceCount)).trim()));
@@ -307,6 +310,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.propagationCells", String.valueOf(propagationCells));
         project.setProperty("sdfgi.useOcclusion", String.valueOf(useOcclusion));
         project.setProperty("sdfgi.readSkyLight", String.valueOf(readSkyLight));
+        project.setProperty("sdfgi.unifiedSkySH", String.valueOf(unifiedSkySH));
         project.setProperty("sdfgi.cachedBounces", String.valueOf(cachedBounces));
         project.setProperty("sdfgi.bounceCount", String.valueOf(bounceCount));
         project.setProperty("sdfgi.bounceFeedback", String.valueOf(bounceFeedback));
@@ -695,6 +699,7 @@ public final class SDFGISettings {
      * Include environment diffuse illumination at ray hits. The light must
      * be ready, enabled, diffuse-enabled and have positive intensity.
      * Direct sky visibility at receivers is independent of this switch.
+     * Disabling it also suspends unified integration and restores separate sky shading.
      * Narrow, grazing openings use an approximate one-spacing projection
      * at the receiver for diffuse sky only. Broad skies keep their probe
      * estimate and distant reflections use the original opening direction.
@@ -709,6 +714,34 @@ public final class SDFGISettings {
      */
     public void setReadSkyLight(boolean value) {
         readSkyLight = value;
+    }
+
+    /** @return true to integrate escaping rays into probe RGB (default false) */
+    public boolean isUnifiedSkySH() {
+        return unifiedSkySH;
+    }
+
+    /**
+     * Project directional sky radiance and surface returns together into SH9.
+     * Requires readSkyLight and a ready diffuse EnvironmentLight with a cubemap.
+     * Otherwise the separate receiver sky is retained. Specular visibility uses
+     * the original alpha. Sky changes now converge at the probe update rate.
+     * Apply on the render thread. Switching invalidates incompatible histories.
+     * <pre>{@code
+     * // 第一步：在应用线程保留原设置。
+     * SDFGISettings before = state.getEffectiveSettings();
+     * SDFGISettings live = new SDFGISettings(before);
+     * // 第二步：让逃逸射线的天光和反弹光一起积分，等待探针收敛。
+     * live.setReadSkyLight(true);
+     * live.setUnifiedSkySH(true);
+     * state.setSettings(live);
+     * // 第三步：在后续帧恢复原设置，重新积累探针。
+     * state.setSettings(before);
+     * }</pre>
+     * @param value requested mode, persisted as sdfgi.unifiedSkySH
+     */
+    public void setUnifiedSkySH(boolean value) {
+        unifiedSkySH = value;
     }
 
     /** @return whether diffuse continuations use the previous probe cache (default true) */

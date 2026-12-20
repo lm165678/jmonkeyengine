@@ -4,6 +4,7 @@ MaterialDef SDFGI probe update {
         Boolean MeshSurface
         Boolean MixedSurface
         Boolean VoxelIrradiance
+        TextureCubeMap UnifiedSky
         ShaderStorageBufferObject SdfSurfaces
         Vector3 SurfaceOrigin
         Texture3D SdfField0
@@ -52,6 +53,7 @@ MaterialDef SDFGI probe update {
             MESH_SURFACE : MeshSurface
             MIXED_SURFACE : MixedSurface
             VOXEL_IRRADIANCE : VoxelIrradiance
+            UNIFIED_SKY_SH : UnifiedSky
         }
     }
 }

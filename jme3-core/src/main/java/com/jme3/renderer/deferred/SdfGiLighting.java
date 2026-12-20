@@ -42,7 +42,9 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
  * one texel per tile. A 128-wide atlas additionally stores the mean unit
  * direction of escaping rays (XYZ, weighted by solid angle, zero if none)
  * and the fraction of visible solid angle (W) at X + 64. This optional
- * strip steers diffuse sky and attenuates reflections away from openings.
+ * strip steers separate diffuse sky and attenuates reflections away from
+ * openings. With unified sky SH, covered diffuse already includes sky and
+ * the visibility channel still guides distant reflections.
  * A 64-wide producer retains normal-based lookup and scalar visibility.
  * Use linear color space and no mipmaps. The producer must invalidate recycled
  * slots before moving the window. The moments atlas can store the variance
@@ -102,6 +104,7 @@ public final class SdfGiLighting {
     private final Matrix4f relativeView = new Matrix4f();
     private final Matrix4f inverse = new Matrix4f();
     private final float intensity;
+    private boolean unifiedSkySH;
     private final float normalBias;
     private final Vector3f probeLayout = new Vector3f(1f, 1f, 1f);
     private final int debugMode;
@@ -182,9 +185,25 @@ public final class SdfGiLighting {
         }
     }
 
+    /**
+     * Declare that the producer already integrated sky in the diffuse atlas.
+     * Default false. Set before publishing a new binding on the render thread.
+     * <pre>{@code
+     * // 第一步：使用与探针生产端相同的积分模式，独立天光模式传 false。
+     * lighting.setUnifiedSkySH(integrated);
+     * // 第二步：发布新图集，切换模式时重新生成探针并更换绑定。
+     * viewPort.setSdfGiLighting(lighting);
+     * }</pre>
+     * @param integrated whether diffuse RGB includes sky radiance
+     */
+    public void setUnifiedSkySH(boolean integrated) {
+        unifiedSkySH = integrated;
+    }
+
     /** Internal shader variant mask. Zero keeps the default three-sampler receiver. */
     public int features() {
-        return (visibility == null ? 0 : 1) | (distance == null ? 0 : 2);
+        return (visibility == null ? 0 : 1) | (distance == null ? 0 : 2)
+                | (unifiedSkySH ? 4 : 0);
     }
 
     int units() {
@@ -195,7 +214,7 @@ public final class SdfGiLighting {
      * Creates a binding without uploading data or changing texture filters.
      *
      * @param irradiance RGB stores cosine-convolved radiance (E/pi) excluding
-     * direct sky, alpha stores the visible fraction of diffuse sky
+     * direct sky by default (see setUnifiedSkySH), alpha stores the visible fraction of diffuse sky
      * @param moments RG stores mean distance and mean squared distance in grid units
      * @param metadata XYZ stores relocation in grid units, W is a validity stamp as described above
      * @param origins minimum world grid points of one to eight cascades, finest first

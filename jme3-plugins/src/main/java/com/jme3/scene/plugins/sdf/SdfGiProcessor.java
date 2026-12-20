@@ -28,6 +28,7 @@ import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.Texture3D;
+import com.jme3.texture.TextureCubeMap;
 import com.jme3.texture.TextureImage;
 import java.io.IOException;
 import java.nio.FloatBuffer;
@@ -43,6 +44,7 @@ final class SdfGiProcessor implements SceneProcessor {
     // Beyond Update.comp's 16-step window, including probes skipped on a cut.
     static final int LIGHT_CUT = 17;
     private SkySettings skySource;
+    private TextureCubeMap integratedSky;
     private DirectionalLight skySun;
     private final SDFGIAppState state;
     private final Spatial root;
@@ -203,6 +205,9 @@ final class SdfGiProcessor implements SceneProcessor {
                 lightData[offset + 2] = band.z;
             }
             lightData[SKY_START + 3] = sky.getIntensity();
+            if (state.settings().isUnifiedSkySH()) {
+                integratedSky = sky.getPrefilteredEnvMap();
+            }
             skySource = sky.getEffectiveSource();
             if (skySource != null && (skySource.getMode() == SkySettings.Mode.Procedural
                     || skySource.getMode() == SkySettings.Mode.PhysicalAtmosphere)) {
@@ -344,6 +349,8 @@ final class SdfGiProcessor implements SceneProcessor {
             // Earlier hits may have sampled incomplete card or local SDF pages.
             grid.discardProvisionalHistory();
         }
+        boolean hadIntegratedSky = integratedSky != null;
+        integratedSky = null;
         SkySettings oldSource = skySource;
         DirectionalLight oldSun = skySun;
         skySource = null;
@@ -351,6 +358,13 @@ final class SdfGiProcessor implements SceneProcessor {
         lightCount = 0;
         lightData[SKY_START + 3] = 0f;
         manager.getShadowManager(view).forEachSceneLight(this::collect);
+        if (hadIntegratedSky != (integratedSky != null)) {
+            // Never expose an atlas to a receiver using the other RGB convention.
+            unpublish();
+            resetHistory();
+            momentUpdate = null;
+            voxelUpdate = null;
+        }
         // A ray pair must not mix two transport settings, even when the
         // scene lights have stayed unchanged during a live settings edit.
         int signature = 31 * lightCount + opts.getBounceCount();
@@ -536,6 +550,9 @@ final class SdfGiProcessor implements SceneProcessor {
     private void dispatchProbes(SDFGISettings opts, Renderer renderer, int count, boolean moved, boolean frozen) {
         boolean voxel = useVoxelProducer();
         Material compute = updateMaterial(voxel);
+        if (integratedSky != null) {
+            compute.setTexture("UnifiedSky", integratedSky);
+        }
         // Never pair samples collected with incompatible quadrature.
         boolean accumulate = opts.getHysteresis() > 0f || opts.getConvergenceFrames() != 0;
         int rays = accumulate ? opts.getRaysPerProbe() : -opts.getRaysPerProbe();
@@ -638,6 +655,7 @@ final class SdfGiProcessor implements SceneProcessor {
                     (Texture2D) images[2].getTexture(), grid.origins, opts.getBaseProbeSpacing(),
                     publishedGain, publishedBias, publishedMode >= 8 ? 0 : publishedMode, publishedHalf);
             binding.setProbeLayout(opts.getYScale(), opts.isUseOcclusion());
+            binding.setUnifiedSkySH(integratedSky != null);
             publishedVisibility = visibility;
             publishedShadows = opts.isSdfShadows();
             binding.setSpatialFields(visibility, publishedShadows ? scene.active : null, scene.grids());
@@ -697,6 +715,8 @@ final class SdfGiProcessor implements SceneProcessor {
                         + "^3" : ", moments")
                 + (state.settings().isUseOcclusion() ? "" : ", weighting off")
                 + (bounceCache == null ? "" : ", cached bounces")
+                + (integratedSky != null ? ", unified sky SH"
+                        : state.settings().isUnifiedSkySH() ? ", separate sky (no active sky input)" : "")
                 + (voxels == null || voxels.reason.isEmpty() ? "" : " fallback " + voxels.reason)
                 + (budget.lastMs < 0f ? "" : " GPU=" + budget.lastMs + " ms") + streaming;
     }
@@ -731,6 +751,7 @@ final class SdfGiProcessor implements SceneProcessor {
     }
 
     void release() {
+        integratedSky = null;
         unpublish();
         if (overlay != null) {
             overlay.close();

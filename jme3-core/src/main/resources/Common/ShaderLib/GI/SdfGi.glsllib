@@ -18,7 +18,7 @@ uniform sampler3D m_SdfGiVoxels;
 #else
 uniform sampler2D m_SdfGiMoments;
 #endif
-#if defined(SDFGI_FEATURES) && SDFGI_FEATURES >= 2
+#if defined(SDFGI_FEATURES) && ((SDFGI_FEATURES & 2) != 0)
 #define SDFGI_DIRECTIONAL_SHADOWS
 uniform sampler3D m_SdfGiDistance0;
 uniform sampler3D m_SdfGiDistance1;
@@ -526,7 +526,12 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
         skyDirection = normalize(mix(skyDirection, diffuseAxis, narrow));
         // Match a volume with baked sky. Scale the covered diffuse term
         // once, fading back to ordinary IBL outside the cascade footprint.
-        float diffuseSkyWeight = 1.0 - coverage + min(radiance.a, coverage) * m_SdfGiIntensity;
+        #if defined(SDFGI_FEATURES) && ((SDFGI_FEATURES & 4) != 0)
+            // Probe RGB includes escaped rays. Only uncovered pixels need IBL.
+            float diffuseSkyWeight = 1.0 - coverage;
+        #else
+            float diffuseSkyWeight = 1.0 - coverage + min(radiance.a, coverage) * m_SdfGiIntensity;
+        #endif
         #ifdef DEFERRED_SDF_GI
             diffuse += sdfGiSkyDiffuse(m_SdfGiSky, normal, skyDirection)
                     * (m_SdfGiSkyIntensity * diffuseSkyWeight);

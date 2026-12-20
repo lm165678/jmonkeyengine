@@ -40,6 +40,8 @@ import javax.imageio.ImageIO;
  * gradlew :jme3-examples:sdfGiSceneReplay -Psdfgi.vulkan=true -Psdfgi.assets=../TestGame/assets -Psdfgi.model=Scenes/TestSDFGI2.j3o -Psdfgi.near=3.4576,5.5833,2.8036 -Psdfgi.dir=0.9802,-0.0517,0.1912 -Psdfgi.far=-6.1,5.5833,2.8036 -Psdfgi.spacing=1 -Psdfgi.voxelOcclusion=true
  * }</pre>
  * The default is TiledDeferredGPU with the saved exposure and post filters.
+ * Add -Psdfgi.unifiedSkySH=true to integrate sky radiance into diffuse probes,
+ * false for separate sky shading, or omit it to inherit the scene and project.
  * Use -Psdfgi.raw=true to bypass filters, -Psdfgi.forward=true for Forward,
  * or -Psdfgi.voxelOcclusion=false for moments. Direct Java execution accepts
  * the same system properties (-D) and --raw, --forward, --vulkan, --voxel or

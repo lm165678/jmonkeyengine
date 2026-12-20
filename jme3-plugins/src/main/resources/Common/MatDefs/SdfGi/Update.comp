@@ -25,6 +25,9 @@ uniform int m_Rays;
 uniform int m_MaxSteps;
 uniform int m_Lights;
 uniform int m_LightVersion;
+#ifdef UNIFIED_SKY_SH
+uniform samplerCube m_UnifiedSky;
+#endif
 
 shared float rayWeights[128];
 shared vec4 rayDepth[128];
@@ -405,6 +408,14 @@ void main() {
         float d = hit.status == SDFGI_MISS ? 6.0 : clamp(hit.distance / spacing, 0.0, 6.0);
 #endif
         rayDepth[i] = vec4(dir, hit.status == SDFGI_UNKNOWN ? -1.0 : d);
+#ifdef UNIFIED_SKY_SH
+        // Only verified escapes receive sky radiance. Use a filtered radiance
+        // mip, not the cosine-convolved diffuse SH. Hits already include sky
+        // illumination, so keep escapes out of the continuation cache.
+        if (!fill && hit.status == SDFGI_MISS) {
+            flux = textureLod(m_UnifiedSky, dir, 2.0).rgb * jobs[24].w;
+        }
+#endif
         rayFlux[i] = vec4(flux, hit.status == SDFGI_MISS ? 1.0 : 0.0) * solidAngle;
     }
     barrier();
