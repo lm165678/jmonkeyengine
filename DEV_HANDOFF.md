@@ -1,3 +1,9 @@
+## 2026-12-20 SDK attachment workflow backlog
+
+The [engine backlog](代办.md) tracks future SDK improvements for attaching
+AppStates through AppStateManager and Controls to selected Spatials.
+Planning only. No implementation or runtime tests in this change.
+
 ## 2026-12-20 RayFlux unified sky SH
 
 Engine dev_feature_opt_sdfgi e79129410466 with SDK master 547f8c7fd861.
