@@ -1,3 +1,30 @@
+## 2026-12-21 Foliage VT and external woodland scene
+
+Engine dev_feature_opt_sdfgi b2d93373c5b0, SDK master 56ce7c6736ba
+(unchanged). Include the matched FoliagePBRLighting definition and fragment
+shader in the next user-owned SDK build. Older foliage jars can read the
+same ordinary DDS materials but do not expose VT slots for foliage.
+
+Forward, GBuffer and SurfaceCapture now opt into the existing PBR virtual
+color, normal and metallic-roughness slots. Cutout coverage still uses
+the resident mask. TestVirtualTextures accepts -Dmodel=FoliagePBRLighting.
+An isolated offscreen check used its fixture with a three-map masked fir,
+verified active descriptors, zero failed pages and park restoration on
+OpenGL and Vulkan across Forward and TiledDeferredGPU. No SDK build or launch.
+
+The external GreenwayForest scene was generated with 16 model packs.
+Validated 72 per-variant SDF and surface pairs, 112 meshes with tangents,
+UV2 and LODs. The staged scene rendered on Vulkan TiledDeferredGPU with
+84 texture assets in 28 stacks and 924 uploads at frame 120, zero page
+failures. The project volume rounds write times, so the transferred DDS
+needed ProjectPagePacks.build at destination. All 84 packs reopened with
+identical payloads. No full editor, play-mode physics or performance test.
+
+An initial classic InstancedNode version hit a dirty root during VT material
+switching in the non-GPU-Scene pipeline. The delivered scene uses shared
+meshes and grouped grass patches without InstancedNode. The interaction of
+VT material switching with classic instance regrouping remains unresolved.
+
 ## 2026-12-20 Foliage receivers, material tools and legacy sky settings
 
 Paired engine dev_feature_opt_sdfgi 10e6ead3759d and SDK master 1fd6c0becac2.
