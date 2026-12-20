@@ -701,6 +701,10 @@ public final class SDFGISettings {
      * Escaping probe rays also steer diffuse sky color and reduce distant
      * reflections away from openings, without dimming local probes. Narrow
      * openings restore directional sky color while preserving luminance.
+     * When the sky follows a directional light, the history test accounts
+     * for that sun's diffuse energy as well as the projected sky. This keeps
+     * near-black sky updates from repeatedly discarding direct-light history.
+     * Static environment maps continue to use their own energy.
      * @param value requested read sky light
      */
     public void setReadSkyLight(boolean value) {
@@ -985,8 +989,11 @@ public final class SDFGISettings {
      * previous occupants. With history enabled, the first two visits on
      * a new strip may blend in settled, compatible coarser lighting for
      * display only. Small light steps may pair across up to 16 revisions
-     * at the same probe position. A directional change advances one to
-     * three revisions in roughly three-degree steps before becoming a cut.
+     * at the same probe position. A lighting edit advances one to sixteen
+     * revisions according to the largest relative change. Rotation uses the
+     * angular area per ray, limited by the spot cone. Local light travel
+     * uses probe spacing and reach. Changes spanning that footprint, light
+     * type changes and switching finite range on or off start a fresh pair.
      * Moving lights retain at most 70 percent filtered history. The next
      * three stationary visits cap it at 67.5, 57.5 and 47.5 percent. Streaming
      * pages discard raw hits and can retain up to 78 percent filtered SH

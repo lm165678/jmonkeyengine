@@ -1,6 +1,7 @@
 package com.jme3.scene.plugins.sdf;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.environment.sky.SkySettings;
 import com.jme3.light.DirectionalLight;
 import com.jme3.light.EnvironmentLight;
 import com.jme3.light.Light;
@@ -41,6 +42,8 @@ final class SdfGiProcessor implements SceneProcessor {
     private static final int LIGHT_FLOATS = SKY_START + 9 * 4;
     // Beyond Update.comp's 16-step window, including probes skipped on a cut.
     static final int LIGHT_CUT = 17;
+    private SkySettings skySource;
+    private DirectionalLight skySun;
     private final SDFGIAppState state;
     private final Spatial root;
     private final ViewPort view;
@@ -200,6 +203,11 @@ final class SdfGiProcessor implements SceneProcessor {
                 lightData[offset + 2] = band.z;
             }
             lightData[SKY_START + 3] = sky.getIntensity();
+            skySource = sky.getEffectiveSource();
+            if (skySource != null && (skySource.getMode() == SkySettings.Mode.Procedural
+                    || skySource.getMode() == SkySettings.Mode.PhysicalAtmosphere)) {
+                skySun = skySource.getResolvedSunLight();
+            }
             return;
         }
         if (!light.isEnabled() || lightCount >= LIGHTS) {
@@ -336,6 +344,10 @@ final class SdfGiProcessor implements SceneProcessor {
             // Earlier hits may have sampled incomplete card or local SDF pages.
             grid.discardProvisionalHistory();
         }
+        SkySettings oldSource = skySource;
+        DirectionalLight oldSun = skySun;
+        skySource = null;
+        skySun = null;
         lightCount = 0;
         lightData[SKY_START + 3] = 0f;
         manager.getShadowManager(view).forEachSceneLight(this::collect);
@@ -355,8 +367,11 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         if (signature != lightHash) {
             grid.lightChanged();
-            int step = previousTransport == transport
-                    ? lightingStep(previousLights, lightData, lightCount, opts.getBaseProbeSpacing()) : LIGHT_CUT;
+            int step = LIGHT_CUT;
+            if (previousTransport == transport && skySource == oldSource && skySun == oldSun) {
+                step = lightingStep(previousLights, lightData, lightCount,
+                        opts.getBaseProbeSpacing(), opts.getRaysPerProbe(), linkedSunEnergy());
+            }
             if (step != LIGHT_CUT) {
                 grid.trackMovingLight();
             }
@@ -392,37 +407,90 @@ final class SdfGiProcessor implements SceneProcessor {
         publish(moved);
     }
 
-    // A drag may deliver several small rotations in one render frame. Age
-    // history by the largest directional chord in roughly three-degree units,
-    // so a skipped input frame neither flushes all bounces nor prolongs them.
-    static int lightingStep(float[] previous, float[] current, int count, float spacing) {
-        int step = 1;
-        float positionLimit = 0.125f * spacing;
+    // Compare sky changes in diffuse radiance units. Near black, a tiny
+    // update in asynchronous SH can be a large fraction of sky alone.
+    // Only include the sun that actually drives this sky projection.
+    private float linkedSunEnergy() {
+        if (skySun == null) {
+            return 0f;
+        }
+        skySun.getEffectiveColor(color);
+        return (color.r * color.r + color.g * color.g + color.b * color.b) / (float) (Math.PI * Math.PI);
+    }
+
+    // Spend the shader's history window in proportion to the largest
+    // normalized squared change. Multiple edits in one frame do not stack.
+    static int lightingStep(float[] previous, float[] current, int count, float spacing,
+            int rays, float sunEnergy) {
+        // A spherical cap covering one ray's share of 4*pi has squared
+        // chord 4 / rays. Use the narrower beam footprint for a spotlight.
+        float rayChordSquared = 4f / rays;
+        float motion = 0f;
         for (int i = 0; i < count * 12; i += 12) {
-            if (previous[i + 3] != current[i + 3] || previous[i + 7] != current[i + 7]
-                    || previous[i + 11] != current[i + 11]
-                    || difference(previous, current, i + 8) > 0.0025f
-                    || !similarEnergy(previous, current, i + 4, 3)) {
+            float oldRange = previous[i + 3];
+            float range = current[i + 3];
+            if ((oldRange == 0f) != (range == 0f)) {
                 return LIGHT_CUT;
             }
+            motion = Math.max(motion, relativeChange(previous, current, i + 4, 3, 1f, 1f, 0f));
             float delta = difference(previous, current, i);
-            if (current[i + 3] == 0f) {
-                if (delta > 0.15f * 0.15f) {
+            if (range == 0f) {
+                motion = Math.max(motion, delta / rayChordSquared);
+                continue;
+            }
+
+            // Limit travel by both the probe cell and the light's reach.
+            // Zero authored range packs as MAX_VALUE for local lights.
+            float radius = Math.min(oldRange, range);
+            float distance = Math.min(radius, spacing);
+            if (delta > 0f) {
+                motion = Math.max(motion, delta / (distance * distance));
+            }
+            if (oldRange != range) {
+                if (oldRange == Float.MAX_VALUE || range == Float.MAX_VALUE) {
                     return LIGHT_CUT;
                 }
-                if (delta > 0.10f * 0.10f) {
-                    step = 3;
-                } else if (delta > 0.05f * 0.05f) {
-                    step = Math.max(step, 2);
-                }
-            } else if (delta > positionLimit * positionLimit) {
+                float resize = (range - oldRange) / radius;
+                motion = Math.max(motion, resize * resize);
+            }
+            boolean spot = current[i + 11] > -1f;
+            if (spot != (previous[i + 11] > -1f)) {
                 return LIGHT_CUT;
             }
+            if (spot) {
+                float rotation = difference(previous, current, i + 8);
+                float inner = coneChord(previous[i + 7], current[i + 7]);
+                float outer = coneChord(previous[i + 11], current[i + 11]);
+                float angle = Math.max(rotation, Math.max(inner, outer));
+                if (angle > 0f) {
+                    float beam = 2f * (1f - Math.max(previous[i + 11], current[i + 11]));
+                    motion = Math.max(motion, angle / Math.min(beam, rayChordSquared));
+                }
+            }
         }
-        float intensity = previous[SKY_START + 3];
-        boolean compatibleSky = Math.abs(intensity - current[SKY_START + 3]) <= 0.1f * intensity
-                && (intensity == 0f || similarEnergy(previous, current, SKY_START, LIGHT_FLOATS - SKY_START));
-        return compatibleSky ? step : LIGHT_CUT;
+        float before = previous[SKY_START + 3];
+        float after = current[SKY_START + 3];
+        if ((before == 0f) != (after == 0f)) {
+            return LIGHT_CUT;
+        }
+        if (after > 0f) {
+            motion = Math.max(motion, relativeChange(previous, current, SKY_START,
+                    LIGHT_FLOATS - SKY_START, before, after, sunEnergy));
+        }
+        if (!(motion < 1f)) {
+            return LIGHT_CUT;
+        }
+        return 1 + Math.round(motion * (LIGHT_CUT - 2));
+    }
+
+    // Compare the unit chords of the packed cone cosines without using acos.
+    private static float coneChord(float a, float b) {
+        if (a == b) {
+            return 0f;
+        }
+        float x = a - b;
+        float y = (float) (Math.sqrt(Math.max(0f, 1f - a * a)) - Math.sqrt(Math.max(0f, 1f - b * b)));
+        return x * x + y * y;
     }
 
     private static float difference(float[] a, float[] b, int i) {
@@ -432,18 +500,23 @@ final class SdfGiProcessor implements SceneProcessor {
         return x * x + y * y + z * z;
     }
 
-    private static boolean similarEnergy(float[] a, float[] b, int start, int length) {
-        float energy = 0f;
+    private static float relativeChange(float[] a, float[] b, int start, int length,
+            float before, float after, float sharedEnergy) {
+        float oldEnergy = 0f;
+        float newEnergy = 0f;
         float change = 0f;
         for (int i = start; i < start + length; i++) {
             if (i == SKY_START + 3) {
                 continue;
             }
-            float delta = a[i] - b[i];
+            float oldValue = a[i] * before;
+            float newValue = b[i] * after;
+            float delta = oldValue - newValue;
             change += delta * delta;
-            energy += a[i] * a[i];
+            oldEnergy += oldValue * oldValue;
+            newEnergy += newValue * newValue;
         }
-        return change <= 0.01f * energy;
+        return change == 0f ? 0f : change / (Math.max(oldEnergy, newEnergy) + sharedEnergy);
     }
 
     private boolean useVoxelProducer() {

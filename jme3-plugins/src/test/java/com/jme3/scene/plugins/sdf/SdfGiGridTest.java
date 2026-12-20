@@ -453,24 +453,112 @@ public class SdfGiGridTest {
         float[] next = old.clone();
         next[0] = 0.01f;
         next[96] = 0.151f;
-        assertEquals(1, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        assertEquals(1, SdfGiProcessor.lightingStep(old, next, 1, 4f, 64, 0f));
         next[0] = 0.075f;
-        assertEquals(2, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        assertEquals(2, SdfGiProcessor.lightingStep(old, next, 1, 4f, 64, 0f));
         next[0] = 0.125f;
-        assertEquals(3, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        assertEquals(5, SdfGiProcessor.lightingStep(old, next, 1, 4f, 64, 0f));
         next[0] = 0.5f;
-        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f, 64, 0f));
         next[0] = 0f;
         next[4] = 0f;
-        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f, 64, 0f));
         next[4] = 1f;
         next[96] = 0f;
-        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f, 64, 0f));
         next[96] = old[96];
         next[99] = 1.02f;
-        assertEquals(1, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        assertEquals(1, SdfGiProcessor.lightingStep(old, next, 1, 4f, 64, 0f));
         next[99] = 0f;
-        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f, 64, 0f));
+    }
+
+    @Test
+    public void skyProjectionCanCrossBlackAfterSunStops() {
+        float[] before = new float[8 * 12 + 9 * 4];
+        before[0] = 1f;
+        before[4] = 1f;
+        before[11] = -1f;
+        before[96] = 0.005f;
+        before[99] = 1f;
+        float[] after = before.clone();
+        // The SH readback can arrive after the last direction change.
+        after[96] = 0f;
+        assertEquals(1, SdfGiProcessor.lightingStep(before, after, 1, 2f, 64, 0.1f));
+        assertEquals(1, SdfGiProcessor.lightingStep(after, before, 1, 2f, 64, 0.1f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(before, after, 1, 2f, 64, 0f));
+        after[96] = 1f;
+        assertTrue(SdfGiProcessor.lightingStep(before, after, 1, 2f, 64, 0.1f) > 1);
+        after[99] = 0f;
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(before, after, 1, 2f, 64, 0.1f));
+    }
+
+    @Test
+    public void rotationUsesTheFullDirectionAndProbeRayDensity() {
+        for (int axis = 0; axis < 3; axis++) {
+            float[] before = new float[8 * 12 + 9 * 4];
+            before[axis] = 1f;
+            before[4] = 1f;
+            before[11] = -1f;
+            float[] after = before.clone();
+            after[axis] = (float) Math.cos(0.1);
+            after[(axis + 1) % 3] = (float) Math.sin(0.1);
+            int coarse = SdfGiProcessor.lightingStep(before, after, 1, 2f, 32, 0f);
+            int fine = SdfGiProcessor.lightingStep(before, after, 1, 2f, 128, 0f);
+            assertTrue(coarse < fine);
+            assertTrue(fine < SdfGiProcessor.LIGHT_CUT);
+            after[4] = 0.89f;
+            assertEquals(coarse, SdfGiProcessor.lightingStep(before, after, 1, 2f, 32, 0f));
+        }
+    }
+
+    @Test
+    public void pointLightMotionScalesWithReachAndProbeSpacing() {
+        float[] before = new float[8 * 12 + 9 * 4];
+        before[3] = 8f;
+        before[4] = 1f;
+        before[11] = -1f;
+        float[] after = before.clone();
+        after[0] = 0.1f;
+        after[1] = -0.1f;
+        after[2] = 0.1f;
+        after[3] = 8.2f;
+        assertEquals(1, SdfGiProcessor.lightingStep(before, after, 1, 2f, 64, 0f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(before, after, 1, 0.15f, 64, 0f));
+        after[3] = 12f;
+        assertEquals(5, SdfGiProcessor.lightingStep(before, after, 1, 2f, 64, 0f));
+        after[3] = Float.MAX_VALUE;
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(before, after, 1, 2f, 64, 0f));
+        before[3] = 0.15f;
+        after[3] = before[3];
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(before, after, 1, 2f, 64, 0f));
+    }
+
+    @Test
+    public void spotLightCanMoveTurnResizeAndAdjustBothConeEdges() {
+        float[] before = new float[8 * 12 + 9 * 4];
+        before[3] = 5f;
+        before[4] = 1f;
+        before[7] = (float) Math.cos(0.1);
+        before[9] = -1f;
+        before[11] = (float) Math.cos(0.3);
+        float[] after = before.clone();
+        after[2] = 0.05f;
+        after[3] = 4.9f;
+        after[7] = (float) Math.cos(0.11);
+        after[9] = (float) -Math.cos(0.02);
+        after[10] = (float) Math.sin(0.02);
+        after[11] = (float) Math.cos(0.31);
+        assertEquals(1, SdfGiProcessor.lightingStep(before, after, 1, 1f, 64, 0f));
+        after[11] = (float) Math.cos(0.7);
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(before, after, 1, 1f, 64, 0f));
+        after[11] = before[11];
+        after[7] = (float) Math.cos(0.25);
+        assertTrue(SdfGiProcessor.lightingStep(before, after, 1, 1f, 64, 0f) > 1);
+        after[7] = before[7];
+        after[9] = 0f;
+        after[10] = 1f;
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(before, after, 1, 1f, 64, 0f));
     }
 
     @Test
