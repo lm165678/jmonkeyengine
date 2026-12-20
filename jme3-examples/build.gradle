@@ -100,6 +100,15 @@ dependencies {
     implementation project(':jme3-foliage-materials')
     implementation project(':jme3-virtual-texturing')
 }
+tasks.register('foliageVulkanSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn classes, ':jme3-vulkan:classes'
+    classpath = sourceSets.main.runtimeClasspath + configurations.rgiVulkanRuntime
+    mainClass = 'jme3test.light.TestFoliageMaterials'
+    args '--verify', '--vulkan'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    workingDir rootProject.projectDir
+}
 tasks.register('rgiOpenGLResourceSmoke', JavaExec) {
     group = 'verification'
     dependsOn classes

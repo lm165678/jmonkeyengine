@@ -129,11 +129,18 @@ SDK 检测到可选模块后加入节点列表；未安装模块不会出现无�
 .\gradlew.bat :jme3-foliage-materials:test :jme3-foliage-materials:jar :jme3-examples:compileJava
 # 第二步：交互示例；去掉 --args 可自由查看。
 .\gradlew.bat :jme3-examples:runExamples -Pexample=jme3test.light.TestFoliageMaterials --args=--verify
-# 第三步：使用已有运行库做原生离屏检查，JDK 21+。
+# 第三步：使用 Vulkan 后端做离屏检查，需要支持计算着色器和存储缓冲区。
+.\gradlew.bat :jme3-examples:foliageVulkanSmoke
+# 第四步：使用已有运行库做原生离屏检查，JDK 21+。
 .\tools\verify-foliage.ps1 -JdkHome $env:JAVA_HOME
 ```
 
-验证脚本只编译隔离诊断类、启动引擎离屏 OpenGL，不构建或启动 SDK。
+示例默认使用 OpenGL 4.3。Vulkan 任务会加载可选后端并传入 --verify 和 --vulkan。
+验证模式使用角直径为 0.53° 的方向光，依次检查前向、延迟、CPU 分块和 GPU 分块渲染。
+植被前向着色器与核心 PBR 共用直接光照函数。引擎更新光源尺寸参数后，
+需同步更新 jme3-foliage-materials，已有 J3M 无需增加参数。
+
+PowerShell 验证脚本只编译隔离诊断类、启动引擎离屏 OpenGL，不构建或启动 SDK。
 默认复用同级 SDK 已构建的 libs/native-libs，也可传 LibraryDirectory、NativeDirectory。
 当前脚本的原生库默认目录针对 Windows x86_64，其他平台没有原生验收。
 日志写入 `build/foliage-verification/`。光照诊断比较有能量的实际 GPU 图像，

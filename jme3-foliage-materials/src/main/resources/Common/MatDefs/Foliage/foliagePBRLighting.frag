@@ -156,7 +156,7 @@ void main(){
         surface.directLightContribution += surface.diffuseColor * foliageLight.color.rgb * foliageLight.fallOff
                 * max(dot(-surface.normal, foliageLight.dir), 0.0) * max(m_FoliageTransmission, 0.0);
         PBRLightingUtils_computeDirectLightContribution(
-          lightData0, lightData1, lightData2,
+          lightData0, lightData1, lightData2, g_ShadowIndices[i / 3].w,
           #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
               diffuseWeight,
           #endif

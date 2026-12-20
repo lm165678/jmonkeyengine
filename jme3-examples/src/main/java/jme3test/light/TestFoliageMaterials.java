@@ -19,15 +19,18 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 /**
- * Optional, material-owned foliage shaders. Requires desktop OpenGL 3.3; GPU tiled
- * mode additionally requires compute/SSBO support (OpenGL 4.3).
+ * Optional, material-owned foliage shaders. Defaults to desktop OpenGL 4.3.
+ * Pass {@code --vulkan} to use the Vulkan backend instead. GPU tiled mode
+ * requires compute shaders and storage buffers.
  * 第一步：添加 jme3-foliage-materials 依赖，以 FoliageMaterials.create 创建叶片、草或树皮材质。
  * 第二步：设置 BaseColorMap、AlphaDiscardThreshold、WindHeight，给实际网格预留风动包围范围。
  * Z-up 导入模型还需 WindHeightAxis=UNIT_Z；WindHeight/RootHeight 使用网格本地单位。
  * 第三步：向 FoliageWindState 注册共享材质，用全局渲染时钟驱动所有实例。
  * 第四步：可绑定普通 LightMap 或通过现有 GiProbeData API 绑定 GI，无需改动 PBRLighting。
  * Run: gradlew :jme3-examples:runExamples -Pexample=jme3test.light.TestFoliageMaterials
- * Verification: same command with --args=--verify. No external model is required.
+ * Verification: same command with {@code --args=--verify} for OpenGL.
+ * Use {@code gradlew :jme3-examples:foliageVulkanSmoke} for Vulkan so the
+ * optional backend is on the classpath. No external model is required.
  * Interactive controls: ordinary fly camera; the sample shows one shared wind state.
  * Verification checks visible output on Forward/Deferred/CPU/GPU tiled paths and
  * exits nonzero on shader/lighting failure. It does not replace scene-specific GI,
@@ -49,9 +52,10 @@ public final class TestFoliageMaterials extends SimpleApplication {
 
     public static void main(String[] args) {
         boolean verify = Arrays.asList(args).contains("--verify");
+        boolean vulkan = Arrays.asList(args).contains("--vulkan");
         TestFoliageMaterials application = new TestFoliageMaterials(verify);
         AppSettings settings = new AppSettings(true);
-        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        settings.setRenderer(vulkan ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(verify ? 320 : 1280, verify ? 192 : 720);
         settings.setAudioRenderer(null);
         settings.setVSync(false);
@@ -82,6 +86,10 @@ public final class TestFoliageMaterials extends SimpleApplication {
         DirectionalLight sun = new DirectionalLight();
         sun.setDirection(new Vector3f(-0.2f, -0.5f, -1).normalizeLocal());
         sun.setColor(ColorRGBA.White.mult(2f));
+        if (verify) {
+            // Exercise the packed light source size used by the shared PBR helper.
+            sun.setSourceAngle(0.53f);
+        }
         rootNode.addLight(sun);
         viewPort.setGBufferObserver((batch, target) -> usedGBuffer = true);
         FoliageWindState wind = new FoliageWindState();
