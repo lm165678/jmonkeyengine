@@ -7,9 +7,7 @@ import com.jme3.light.Light;
 import com.jme3.light.LightList;
 import com.jme3.light.LightProbe;
 import com.jme3.material.MatParamOverride;
-import com.jme3.material.MaterialParams;
 import com.jme3.material.ShadingModel;
-import com.jme3.material.TechniqueDef;
 import com.jme3.math.Matrix4f;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
@@ -342,39 +340,12 @@ public final class SdfGiLighting {
 
     private static boolean acceptsSurface(Geometry geometry, boolean deferred) {
         var definition = geometry.getMaterial().getMaterialDef();
-        int model = definition.getShadingId();
-        String parameter = deferred ? MaterialParams.DEFERRED_SDF_GI : MaterialParams.FORWARD_SDF_GI;
-        var receiver = definition.getMaterialParam(parameter);
-        if (receiver == null || receiver.getVarType() != VarType.Boolean) {
+        if (!definition.supportsSdfGi(deferred) || geometry.getResidentProbeLightmap() != null) {
             return false;
         }
-        // Only custom receivers need to prove that their technique consumes the switch.
-        boolean builtin = (model == ShadingModel.PBRLighting.getId() || model == ShadingModel.Lighting.getId())
-                && definition.getDeferredLightingShader() == null;
-        if (!builtin) {
-            String technique = deferred ? TechniqueDef.G_BUFFER : TechniqueDef.DEFAULT_TECHNIQUE_NAME;
-            var techniques = definition.getTechniqueDefs(technique);
-            String macro = deferred ? "DEFERRED_SDF_GI" : "FORWARD_SDF_GI";
-            if (techniques == null || techniques.isEmpty()
-                    || !macro.equals(techniques.get(0).getShaderParamDefine(parameter))) {
-                return false;
-            }
-        }
-        if ((deferred && model == ShadingModel.Lighting.getId()
-                    && Boolean.TRUE.equals(GBufferPass.parameter(geometry, "VertexLighting")))
-                || geometry.getResidentProbeLightmap() != null
-                || GBufferPass.parameter(geometry, "GiStaticLightmap") != null
-                || GBufferPass.parameter(geometry, "DebugValuesMode") != null
-                || Boolean.TRUE.equals(GBufferPass.parameter(geometry, "GiBakeBounce"))) {
-            return false;
-        }
-        if (geometry.getMobility() != Mobility.Static
-                && Boolean.TRUE.equals(GBufferPass.parameter(geometry, "GiEnabled"))
-                && GBufferPass.parameter(geometry, "GiIrradiance") != null
-                && GBufferPass.parameter(geometry, "GiMoments") != null) {
-            return false;
-        }
-        return true;
+        var state = geometry.getGiReceiverState();
+        return state.allowsSdfGi(deferred, definition.getShadingId() == ShadingModel.Lighting.getId())
+                && (!state.hasProbes() || geometry.getMobility() == Mobility.Static);
     }
 
     static boolean accepts(Geometry geometry, DeferredBatch batch) {
@@ -401,8 +372,7 @@ public final class SdfGiLighting {
      * The render thread calls this after selecting the current viewport.
      */
     public boolean acceptsForward(Geometry geometry, RenderManager manager, LightList lights) {
-        if (intensity <= 0f || !acceptsSurface(geometry, false)
-                || GBufferPass.parameter(geometry, "GiCaptureSkyDepth") != null) {
+        if (intensity <= 0f || !acceptsSurface(geometry, false)) {
             return false;
         }
         int units = manager.getRenderer().getLimits().getOrDefault(Limits.FragmentTextureUnits, 0);

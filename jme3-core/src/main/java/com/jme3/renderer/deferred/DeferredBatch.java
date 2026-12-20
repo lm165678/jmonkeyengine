@@ -53,6 +53,7 @@ final class DeferredBatch {
     SdfGiLighting sdfGi;
     EnvironmentLight sdfGiSky;
     int sdfGiCustomId = -1;
+    private int firstSdfGiReceiver = -1;
     SSGIFilter ssgi;
     int screenMode;
     boolean visualizeSdfGi;
@@ -69,12 +70,32 @@ final class DeferredBatch {
         sdfGi = null;
         sdfGiSky = null;
         sdfGiCustomId = -1;
+        firstSdfGiReceiver = -1;
         ssgi = null;
         screenMode = 0;
         visualizeSdfGi = false;
         directShadowId = null;
         giSpecularOcclusionStrength = 1f;
         giSpecularOcclusionLuminance = 0.125f;
+    }
+
+    // The GBuffer consumes this same ordered list. Keep the rejected prefix
+    // and the first hit so the two stages evaluate each receiver only once.
+    void selectSdfGi(SdfGiLighting field) {
+        for (int i = 0; i < geometries.size(); i++) {
+            if (SdfGiLighting.accepts(geometries.get(i), this)) {
+                firstSdfGiReceiver = i;
+                sdfGi = field;
+                break;
+            }
+        }
+    }
+
+    boolean receivesSdfGi(int index, Geometry geometry) {
+        if (index <= firstSdfGiReceiver) {
+            return index == firstSdfGiReceiver;
+        }
+        return SdfGiLighting.accepts(geometry, this);
     }
 
     boolean matches(LightList list, Texture ramp, float strength, float luminance) {

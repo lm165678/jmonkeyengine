@@ -100,6 +100,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     private RenderState additionalState = null;
     private long contentRevision;
     private transient boolean trackedParameterValues;
+    private transient long giBindingsRevision = -1;
+    private transient GiReceiverState giReceiverState;
+    private transient int giBindingCount;
     private transient com.jme3.util.ChangeTracker inputChanges;
 
     /**
@@ -275,6 +278,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         try {
             Material mat = (Material) super.clone();
             mat.trackedParameterValues = false;
+            mat.giBindingsRevision = -1;
+            mat.giReceiverState = null;
             mat.inputChanges = null;
 
             if (additionalState != null) {
@@ -677,6 +682,33 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     private void inputsChanged() {
         if (inputChanges != null) {
             inputChanges.invalidateCoalesced();
+        }
+    }
+
+    /**
+     * Returns shared material switches before scene overrides. See
+     * {@link Geometry#getGiReceiverState()} for draw usage. Structural edits
+     * advance the map revision. An escaped entry set or a foreign binding
+     * can bypass setters, so it must use the conservative read path.
+     * @return the current material-only receiver switches
+     */
+    public GiReceiverState getGiReceiverState() {
+        long revision = paramValues.getBindingRevision();
+        if (revision < 0 || revision != giBindingsRevision || giBindingCount != paramValues.size()) {
+            giBindingsRevision = revision;
+            giBindingCount = paramValues.size();
+            giReceiverState = GiReceiverState.read(this, giReceiverState);
+        }
+        return giReceiverState;
+    }
+
+    void invalidateGiReceiverState() {
+        giBindingsRevision = -1;
+    }
+
+    void giParameterChanged(String name) {
+        if (giBindingsRevision >= 0 && GiReceiverState.flag(name) != 0) {
+            invalidateGiReceiverState();
         }
     }
 
@@ -1438,7 +1470,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         Shader shader = technique.makeCurrent(renderManager, overrides, renderManager.getForcedMatParams(),
                 lights, rendererCaps, geometry, mergedRenderState.getBlendMode());
         boolean bindless = false;
-        var direct = def.getMaterialParam("GiBakedDirect") == null ? null : geometry.getResidentDirectLightmap();
+        var direct = def.supportsBakedDirect() ? geometry.getResidentDirectLightmap() : null;
         if (direct == null && (bindlessTextures || (geometry.usesResidentProbeLightmap()
                 && renderManager.isGpuSceneBindlessEnabled()))) {
             // The same selectors that can safely use a derived GI shader can
@@ -1478,7 +1510,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         shader.getUniform("g_ShadowReceive").setValue(VarType.Boolean,
                 shadowMode == com.jme3.renderer.queue.RenderQueue.ShadowMode.Receive
                 || shadowMode == com.jme3.renderer.queue.RenderQueue.ShadowMode.CastAndReceive);
-        if (def.getMaterialParam("GiEnabled") != null) {
+        if (def.supportsProbeGi()) {
             Uniform staticReceiver = shader.getUniform("g_GiStaticReceiver");
             if (staticReceiver.getLocation() != ShaderVariable.LOC_NOT_DEFINED) {
                 staticReceiver.setValue(VarType.Boolean, geometry.getMobility() == Mobility.Static);
@@ -1604,6 +1636,8 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         }
 
         def = im.getAssetManager().loadAsset(new AssetKey<MaterialDef>(defName));
+        giBindingsRevision = -1;
+        giReceiverState = null;
         paramValues = new ListMap<String, MatParam>();
 
         // load the textures and update nextTexUnit

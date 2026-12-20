@@ -48,6 +48,7 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
     private static final long serialVersionUID = 4696182688754237293L;
     private transient long contentRevision;
     private transient boolean exposedMutableView;
+    private transient boolean exposedEntries;
     private transient HashMap<K, InputBinding<V>> mappingChanges;
     private transient ChangeTracker inputChanges;
 
@@ -224,6 +225,24 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
         }
     }
 
+    /**
+     * Owner-thread binding revision for consumers that also compare the size.
+     * Key and value views can remove mappings but cannot replace or add them.
+     * Once entries escape, setValue can replace bindings without changing size.
+     * <pre>{@code
+     * // 第一步：记录映射版本和元素数量。仅遍历 values 不会使这对数据失效。
+     * long version = map.getBindingRevision();
+     * int size = map.size();
+     * // 第二步：两者都一致时复用绑定。负版本表示必须重新查询。
+     * boolean reuse = version >= 0 && version == map.getBindingRevision() && size == map.size();
+     * // 第三步：重新查询后保存新版本和数量。值对象内部的修改需单独跟踪。
+     * }</pre>
+     * @return revision to pair with size, or a negative value for untracked replacements
+     */
+    public long getBindingRevision() {
+        return exposedEntries ? -1 : contentRevision;
+    }
+
     private void exposeMutableView() {
         if (!exposedMutableView) {
             exposedMutableView = true;
@@ -245,6 +264,7 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
 
     private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
         input.defaultReadObject();
+        exposedEntries = true;
         exposedMutableView = true;
     }
 
@@ -566,6 +586,7 @@ public final class ListMap<K, V> extends AbstractMap<K, V> implements Cloneable,
 
     @Override
     public Set<Entry<K, V>> entrySet() {
+        exposedEntries = true;
         exposeMutableView();
         return backingMap.entrySet();
 //        HashSet<Entry<K, V>> entrySet = new HashSet<Entry<K, V>>();

@@ -209,6 +209,17 @@ public class TechniqueDef implements Savable, Cloneable {
     private ArrayList<String> defineNames;
     private ArrayList<VarType> defineTypes;
     private HashMap<String, Integer> paramToDefineId;
+
+    // Track the actual mapping here, including programmatic edits after registration.
+    static final int FORWARD_SDF_GI = 1;
+    static final int DEFERRED_SDF_GI = 2;
+    static final int BAKED_DIRECT_LIGHTMAP = 4;
+    private int giDefines;
+
+    boolean mapsGiDefine(int flag) {
+        return (giDefines & flag) != 0;
+    }
+
     private final HashMap<DefineList, Shader> definesToShaderMap;
     private final IdentityHashMap<Shader, StaticGiShader> staticGiShaders;
 
@@ -522,6 +533,21 @@ public class TechniqueDef implements Savable, Cloneable {
         paramToDefineId.put(paramName, defineId);
         defineNames.add(defineName);
         defineTypes.add(paramType);
+        if (MaterialParams.FORWARD_SDF_GI.equals(paramName)) {
+            setGiDefine(FORWARD_SDF_GI, "FORWARD_SDF_GI".equals(defineName));
+        } else if (MaterialParams.DEFERRED_SDF_GI.equals(paramName)) {
+            setGiDefine(DEFERRED_SDF_GI, "DEFERRED_SDF_GI".equals(defineName));
+        } else if ("GiBakedDirect".equals(paramName)) {
+            setGiDefine(BAKED_DIRECT_LIGHTMAP, "BAKED_DIRECT_LIGHTMAP".equals(defineName));
+        }
+    }
+
+    private void setGiDefine(int flag, boolean enabled) {
+        if (enabled) {
+            giDefines |= flag;
+        } else {
+            giDefines &= ~flag;
+        }
     }
 
     /**
@@ -1037,6 +1063,7 @@ public class TechniqueDef implements Savable, Cloneable {
 
         clone.paramToDefineId = new HashMap<>(paramToDefineId.size());
         clone.paramToDefineId.putAll(paramToDefineId);
+        clone.giDefines = giDefines;
 
         if (shaderNodes != null) {
             clone.shaderNodes = new ArrayList<>();

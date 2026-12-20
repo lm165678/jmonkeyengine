@@ -95,6 +95,9 @@ public class MatParam implements Savable, Cloneable {
 
     /** Invalidates prepared dependents after a setter; subclasses must notify too. */
     protected final void notifyChanged() {
+        if (owner != null) {
+            owner.giParameterChanged(name);
+        }
         if (owner != null && owner.hasTrackedParameterValues()) {
             owner.parameterValueChanged(this);
         }

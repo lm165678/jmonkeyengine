@@ -31,21 +31,19 @@ final class DeferredProbeGi {
     private EnvironmentLight sky;
 
     static DeferredProbeGi select(DeferredBatch batch) {
-        DeferredProbeGi selected = new DeferredProbeGi();
+        DeferredProbeGi selected = null;
         for (Geometry geometry : batch.geometries) {
             var definition = geometry.getMaterial().getMaterialDef();
-            if (definition.getMaterialParam(MaterialParams.DEFERRED_GI_PAYLOAD) == null) {
+            if (!definition.hasDeferredGiPayload()) {
                 // Every draw must initialize the payload for the winning surface.
                 return null;
             }
-            if (geometry.getMobility() == Mobility.Static
-                    || !Boolean.TRUE.equals(GBufferPass.parameter(geometry, "GiEnabled"))
-                    || !(GBufferPass.parameter(geometry, "GiIrradiance") instanceof Texture)
-                    || !(GBufferPass.parameter(geometry, "GiMoments") instanceof Texture)
-                    || Boolean.TRUE.equals(GBufferPass.parameter(geometry, "GiBakeBounce"))
-                    || Boolean.TRUE.equals(GBufferPass.parameter(geometry, "VertexLighting"))
-                    || GBufferPass.parameter(geometry, "DebugValuesMode") != null) {
+            if (!geometry.getGiReceiverState().allowsDeferredProbes()
+                    || geometry.getMobility() == Mobility.Static) {
                 continue;
+            }
+            if (selected == null) {
+                selected = new DeferredProbeGi();
             }
             EnvironmentLight sky = null;
             for (Light light : geometry.getWorldLightList()) {
@@ -60,7 +58,7 @@ final class DeferredProbeGi {
                 selected.eligible.add(geometry);
             }
         }
-        return selected.eligible.isEmpty() ? null : selected;
+        return selected == null || selected.eligible.isEmpty() ? null : selected;
     }
 
     private static Texture texture(Geometry geometry, String name) {

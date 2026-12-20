@@ -79,6 +79,9 @@ public final class Technique {
     private final Integer normalVarianceId;
     private final Integer screenDefineId;
     private final Integer sdfGiFeaturesId;
+    private final Integer environmentDefine;
+    private final Integer bakedShadowDefine;
+    private final Integer directDefine;
 
     /**
      * Creates a new technique instance that implements the given
@@ -114,6 +117,9 @@ public final class Technique {
         normalVarianceId = def.getShaderParamDefineId("NormalVariance");
         screenDefineId = def.getShaderParamDefineId("ForwardScreen");
         this.forwardSdfGiDefineId = def.getShaderParamDefineId(MaterialParams.FORWARD_SDF_GI);
+        this.environmentDefine = def.getShaderParamDefineId("EnvironmentLighting");
+        this.bakedShadowDefine = def.getShaderParamDefineId("BakedDirectionalShadows");
+        this.directDefine = def.getShaderParamDefineId("GiBakedDirect");
     }
 
     /**
@@ -302,16 +308,13 @@ public final class Technique {
                 }
             }
         }
-        Integer environmentDefine = def.getShaderParamDefineId("EnvironmentLighting");
         if (environmentDefine != null && !com.jme3.environment.EnvironmentLighting.available(lights)) {
             dynamicDefines.set(environmentDefine, false);
         }
-        Integer bakedShadowDefine = def.getShaderParamDefineId("BakedDirectionalShadows");
         if (bakedShadowDefine != null) {
             boolean bakedShadows = renderManager.hasBakedShadowRecords();
             dynamicDefines.set(bakedShadowDefine, bakedShadows);
         }
-        Integer directDefine = def.getShaderParamDefineId("GiBakedDirect");
         if (directDefine != null && !renderManager.hasBakedDirectLighting()) {
             dynamicDefines.set(directDefine, false);
         }

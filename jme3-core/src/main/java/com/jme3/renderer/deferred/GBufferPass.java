@@ -92,7 +92,8 @@ final class GBufferPass implements DeferredPass {
             if (useSdfGi) {
                 rm.addForcedMatParam(sdfGiInLighting);
             }
-            for (Geometry geometry : frame.batch.geometries) {
+            for (int index = 0; index < frame.batch.geometries.size(); index++) {
+                Geometry geometry = frame.batch.geometries.get(index);
                 Material material = geometry.getMaterial();
                 String previous = material.getActiveTechnique() == null
                     ? TechniqueDef.DEFAULT_TECHNIQUE_NAME
@@ -100,12 +101,7 @@ final class GBufferPass implements DeferredPass {
                 int shadingId = frame.models.resolve(material.getMaterialDef(), frame.resources.getAssetManager());
                 shadingIdOverride.setValue(shadingId);
                 rm.addForcedMatParam(shadingIdOverride);
-                boolean needsLightData = Boolean.TRUE.equals(parameter(geometry, "VertexLighting"))
-                    || Boolean.TRUE.equals(parameter(geometry, "UseVertexColorsAsSunIntensity"))
-                    || parameter(geometry, "StaticSunIntensity") != null
-                    || Boolean.TRUE.equals(parameter(geometry, "UseVertexColorsAsSunExposure"))
-                    || parameter(geometry, "StaticSunExposure") != null
-                    || parameter(geometry, "SunLightExposureMap") != null;
+                boolean needsLightData = geometry.getGiReceiverState().needsLightData();
                 if (needsLightData) {
                     rm.addForcedMatParam(lightDataOverride);
                     rm.addForcedMatParam(lightCountOverride);
@@ -114,7 +110,7 @@ final class GBufferPass implements DeferredPass {
                     giInLighting.setEnabled(probeGi.includes(geometry));
                 }
                 if (useSdfGi) {
-                    boolean receiver = SdfGiLighting.accepts(geometry, frame.batch);
+                    boolean receiver = frame.batch.receivesSdfGi(index, geometry);
                     sdfGiInLighting.setEnabled(receiver);
                     // Automatic IDs belong to this registry, never assume a fixed custom ID.
                     if (receiver && frame.batch.sdfGiCustomId < 0

@@ -264,7 +264,7 @@ public final class DeferredPipeline implements OpaquePipeline {
         Material material = geometry.getMaterial();
         MaterialDef def = material.getMaterialDef();
         int id = models.resolve(def, assets);
-        if (id == 0 || !models.supports(id) || def.getTechniqueDefs(TechniqueDef.G_BUFFER) == null
+        if (id == 0 || !models.supports(id) || !def.hasGBufferTechnique()
             || material.isTransparent()) {
             return false;
         }
@@ -366,10 +366,9 @@ public final class DeferredPipeline implements OpaquePipeline {
             String directId = null;
             if (direct != null) {
                 // A single band fits the GBuffer when the writer handles baked direct coverage.
-                var writers = geometry.getMaterial().getMaterialDef().getTechniqueDefs(TechniqueDef.G_BUFFER);
-                if (direct.getDirectBandCount() != 1 || writers == null || writers.isEmpty()
-                        || !"BAKED_DIRECT_LIGHTMAP".equals(writers.get(0).getShaderParamDefine("GiBakedDirect"))
-                        || GBufferPass.parameter(geometry, "DebugValuesMode") != null) {
+                if (direct.getDirectBandCount() != 1
+                        || !geometry.getMaterial().getMaterialDef().supportsDeferredBakedDirect()
+                        || geometry.getGiReceiverState().debug()) {
                     forward.add(geometry);
                     continue;
                 }
@@ -491,7 +490,7 @@ public final class DeferredPipeline implements OpaquePipeline {
                     && (model == ShadingModel.Lighting.getId() || model == ShadingModel.PBRLighting.getId());
             boolean custom = definition.hasGBufferWorldNormal()
                     && (model > ShadingModel.Unshaded.getId() || definition.getDeferredLightingShader() != null);
-            if ((!builtIn && !custom) || Boolean.TRUE.equals(GBufferPass.parameter(geometry, "VertexLighting"))) {
+            if ((!builtIn && !custom) || geometry.getGiReceiverState().vertexLighting()) {
                 return false;
             }
         }
@@ -517,12 +516,7 @@ public final class DeferredPipeline implements OpaquePipeline {
                 batch.visualizeSdfGi = true;
                 batch.sdfGi = sdfGi;
             } else {
-                for (Geometry geometry : batch.geometries) {
-                    if (SdfGiLighting.accepts(geometry, batch)) {
-                        batch.sdfGi = sdfGi;
-                        break;
-                    }
-                }
+                batch.selectSdfGi(sdfGi);
             }
         }
         batch.ssgi = SSGIFilter.active(vp);

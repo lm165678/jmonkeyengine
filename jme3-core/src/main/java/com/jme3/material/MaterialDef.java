@@ -60,6 +60,19 @@ public class MaterialDef{
     private Map<String, MatParam> matParams;
     private boolean deformationVelocity;
 
+    // Shared by all Material instances. No global cache keyed by asset paths:
+    // two asset managers or a reloaded J3MD can have different declarations.
+    private int renderParameters;
+    private static final int GI_ENABLED = 1 << 3;
+    private static final int GI_PAYLOAD = 1 << 4;
+    private static final int GI_DIRECT = 1 << 5;
+    private static final int GI_LIGHTMAP = 1 << 6;
+    private static final int GI_ATLAS_INSET = 1 << 7;
+    private boolean builtInLighting;
+    private int techniqueCount;
+    private List<TechniqueDef> forwardTechniques;
+    private List<TechniqueDef> gBufferTechniques;
+
     /**
      * Serialization only. Do not use.
      */
@@ -160,6 +173,7 @@ public class MaterialDef{
         if (assetPath != null && (assetPath.trim().isEmpty() || assetPath.indexOf('\n') >= 0
                 || assetPath.indexOf('\r') >= 0)) throw new IllegalArgumentException("Invalid lighting asset path");
         deferredLightingShader = assetPath;
+        updateBuiltInLighting();
     }
 
     /**
@@ -194,6 +208,148 @@ public class MaterialDef{
             throw new IllegalArgumentException("ShadingId must be between 0 and 65535");
         }
         this.shadingId = shadingId;
+        updateBuiltInLighting();
+    }
+
+    private void updateBuiltInLighting() {
+        builtInLighting = deferredLightingShader == null
+                && (shadingId == ShadingModel.Lighting.getId() || shadingId == ShadingModel.PBRLighting.getId());
+    }
+
+    private void recordRenderParameter(String name, VarType type) {
+        int flag;
+        VarType required;
+        switch (name) {
+            case MaterialParams.FORWARD_SDF_GI:
+                flag = TechniqueDef.FORWARD_SDF_GI;
+                required = VarType.Boolean;
+                break;
+            case MaterialParams.DEFERRED_SDF_GI:
+                flag = TechniqueDef.DEFERRED_SDF_GI;
+                required = VarType.Boolean;
+                break;
+            case "GiStaticLightmap":
+                flag = GI_LIGHTMAP;
+                required = VarType.Texture2D;
+                break;
+            case "GiLightmapAtlasInset":
+                flag = GI_ATLAS_INSET;
+                required = VarType.Float;
+                break;
+            // Preserve the renderer's presence-only tests for older definitions.
+            case "GiEnabled":
+                renderParameters |= GI_ENABLED;
+                return;
+            case MaterialParams.DEFERRED_GI_PAYLOAD:
+                renderParameters |= GI_PAYLOAD;
+                return;
+            case "GiBakedDirect":
+                renderParameters |= GI_DIRECT;
+                return;
+            default:
+                return;
+        }
+        if (type == required) {
+            renderParameters |= flag;
+        } else {
+            renderParameters &= ~flag;
+        }
+    }
+
+    /**
+     * Declared rendering capabilities, independent of device limits and resident textures.
+     * <pre>{@code
+     * // 第一步：通过 AssetManager 加载材质，定义在加载时记录参数和技术。
+     * Material material = new Material(assets, "Common/MatDefs/Light/PBRLighting.j3md");
+     * // 第二步：在渲染线程读取共享定义的能力。未声明对应参数或技术时返回 false。
+     * MaterialDef definition = material.getMaterialDef();
+     * boolean deferred = definition.hasGBufferTechnique();
+     * boolean volume = definition.supportsProbeGi();
+     * boolean payload = definition.hasDeferredGiPayload();
+     * boolean atlas = definition.supportsProbeLightmapAtlas();
+     * boolean direct = definition.supportsBakedDirect();
+     * // 第三步：切换材质时直接使用新定义。切回原材质即可复用缓存。
+     * geometry.setMaterial(material);
+     * }</pre>
+     * @return whether a GBuffer technique has been registered
+     */
+    public boolean hasGBufferTechnique() {
+        refreshRemovedTechniques();
+        return gBufferTechniques != null;
+    }
+
+    /** @return whether the material declares the GiEnabled switch */
+    public boolean supportsProbeGi() {
+        return (renderParameters & GI_ENABLED) != 0;
+    }
+
+    /** @return whether the writer declares the deferred probe payload */
+    public boolean hasDeferredGiPayload() {
+        return (renderParameters & GI_PAYLOAD) != 0;
+    }
+
+    /** @return whether both typed parameters of a two-band probe atlas are present */
+    public boolean supportsProbeLightmapAtlas() {
+        return (renderParameters & (GI_LIGHTMAP | GI_ATLAS_INSET)) == (GI_LIGHTMAP | GI_ATLAS_INSET);
+    }
+
+    /** @return whether a direct lightmap binding is declared */
+    public boolean supportsBakedDirect() {
+        return (renderParameters & GI_DIRECT) != 0;
+    }
+
+    /**
+     * Tests the static RayFlux contract of this shared definition. Parameter
+     * types and define mappings are recorded during registration, including
+     * negative results. Custom receivers use the first technique as before.
+     * No geometry, viewport, probe or lightmap state is cached here.
+     * <pre>{@code
+     * // 第一步：加载材质时自动记录能力。共享同一个定义的实例无需逐物体注册。
+     * Material material = new Material(assets, "Common/MatDefs/Light/PBRLighting.j3md");
+     * // 第二步：在渲染线程查看两条路径的支持情况。未声明时返回 false。
+     * boolean forward = material.getMaterialDef().supportsSdfGi(false);
+     * boolean deferred = material.getMaterialDef().supportsSdfGi(true);
+     * // 第三步：替换或热重载后使用新材质的定义。恢复原材质也会恢复原能力。
+     * geometry.setMaterial(material);
+     * }</pre>
+     * @param deferred true for the GBuffer writer, false for Forward
+     * @return whether this definition can opt in to the requested path
+     */
+    public boolean supportsSdfGi(boolean deferred) {
+        int flag = deferred ? TechniqueDef.DEFERRED_SDF_GI : TechniqueDef.FORWARD_SDF_GI;
+        if ((renderParameters & flag) == 0) {
+            return false;
+        }
+        if (builtInLighting) {
+            return true;
+        }
+        refreshRemovedTechniques();
+        return mapsGiDefine(deferred ? gBufferTechniques : forwardTechniques, flag);
+    }
+
+    /**
+     * Tests the cached one-band direct-lightmap mapping on the GBuffer writer.
+     * For example, {@code material.getMaterialDef().supportsDeferredBakedDirect()}
+     * is false without that mapping, so the renderer keeps the Forward fallback.
+     * Registration and material replacement follow {@link #supportsSdfGi(boolean)}.
+     * @return true if the first GBuffer technique maps GiBakedDirect
+     */
+    public boolean supportsDeferredBakedDirect() {
+        refreshRemovedTechniques();
+        return mapsGiDefine(gBufferTechniques, TechniqueDef.BAKED_DIRECT_LIGHTMAP);
+    }
+
+    // getTechniqueDefsNames() exposes a live key set, which permits removal.
+    private void refreshRemovedTechniques() {
+        if (techniques.size() != techniqueCount) {
+            forwardTechniques = techniques.get(TechniqueDef.DEFAULT_TECHNIQUE_NAME);
+            gBufferTechniques = techniques.get(TechniqueDef.G_BUFFER);
+            techniqueCount = techniques.size();
+        }
+    }
+
+    private static boolean mapsGiDefine(List<TechniqueDef> variants, int flag) {
+        return variants != null && !variants.isEmpty() && variants.get(0).mapsGiDefine(flag);
     }
 
     /**
@@ -232,6 +388,7 @@ public class MaterialDef{
      */
     public void addMaterialParam(VarType type, String name, Object value) {
         matParams.put(name, new MatParam(type, name, value));
+        recordRenderParameter(name, type);
     }
     
     /**
@@ -245,6 +402,7 @@ public class MaterialDef{
      */
     public void addMaterialParamTexture(VarType type, String name, ColorSpace colorSpace,Texture value) {
         matParams.put(name, new MatParamTexture(type, name, value, colorSpace));
+        recordRenderParameter(name, type);
     }
     
     /**
@@ -286,6 +444,10 @@ public class MaterialDef{
             techniques.put(technique.getName(), list);
         }
         list.add(technique);
+        // Keep list references so replacements of the first variant stay visible.
+        techniqueCount = techniques.size();
+        forwardTechniques = techniques.get(TechniqueDef.DEFAULT_TECHNIQUE_NAME);
+        gBufferTechniques = techniques.get(TechniqueDef.G_BUFFER);
     }
 
     /**

@@ -39,6 +39,7 @@ import com.jme3.export.InputCapsule;
 import com.jme3.export.JmeExporter;
 import com.jme3.export.JmeImporter;
 import com.jme3.export.OutputCapsule;
+import com.jme3.material.GiReceiverState;
 import com.jme3.material.Material;
 import com.jme3.math.Matrix4f;
 import com.jme3.renderer.Camera;
@@ -92,6 +93,7 @@ public class Geometry extends Spatial {
         }
         return drawBindingChanges;
     }
+    private transient GiReceiverState.Overrides giOverrides;
     private transient com.jme3.material.MatParamOverride residentProbeLightmap;
     private transient com.jme3.material.MatParamOverride probeLightmapAtlasInset;
     private transient com.jme3.material.MatParamOverride probeDirectLightmap;
@@ -177,12 +179,38 @@ public class Geometry extends Spatial {
     /** @return the resident direct map control when this draw can sample UV2 */
     public com.jme3.environment.gi.ProbeLightmapControl getResidentDirectLightmap() {
         if (!usesResidentProbeLightmap() || mesh == null || mesh.getBuffer(VertexBuffer.Type.TexCoord2) == null
-                || material == null || material.getMaterialDef().getMaterialParam("GiBakedDirect") == null
+                || material == null || !material.getMaterialDef().supportsBakedDirect()
                 || getShadowMode() != ShadowMode.Receive && getShadowMode() != ShadowMode.CastAndReceive) {
             return null;
         }
         var maps = getControl(com.jme3.environment.gi.ProbeLightmapControl.class);
         return maps != null && maps.isEnabled() && maps.getDirectTexture() != null ? maps : null;
+    }
+
+    /**
+     * Returns the cached material switches after inherited overrides. Streamed
+     * lightmaps, mobility and visible lights are separate live draw inputs.
+     * Use on the scene owner thread after world overrides have propagated.
+     * <pre>{@code
+     * // 第一步：绑定材质并更新场景，未设置覆盖的物体直接共享材质的缓存。
+     * geometry.setMaterial(material);
+     * rootNode.updateGeometricState();
+     * // 第二步：读取当前开关。未绑定探针时返回 false。
+     * boolean probes = geometry.getGiReceiverState().hasProbes();
+     * // 第三步：切换或恢复材质时再次调用 setMaterial，无需手动刷新缓存。
+     * geometry.setMaterial(originalMaterial);
+     * }</pre>
+     * @return effective switches for this geometry's material
+     */
+    public GiReceiverState getGiReceiverState() {
+        if (worldOverrides.isEmpty()) {
+            giOverrides = null;
+            return material.getGiReceiverState();
+        }
+        if (giOverrides == null) {
+            giOverrides = new GiReceiverState.Overrides();
+        }
+        return giOverrides.resolve(material, worldOverrides);
     }
 
     @Override
@@ -744,6 +772,7 @@ public class Geometry extends Spatial {
     public void cloneFields(Cloner cloner, Object original) {
         drawBindingChanges = null;
         super.cloneFields(cloner, original);
+        giOverrides = null;
         residentProbeLightmap = null;
         probeLightmapAtlasInset = null;
         probeDirectLightmap = null;
