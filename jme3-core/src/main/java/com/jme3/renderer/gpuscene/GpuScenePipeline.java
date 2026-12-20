@@ -33,6 +33,10 @@ import java.util.*;
  * Their legacy packets are removed only after every source has been registered;
  * custom instance attributes, custom CPU predicates and incompatible groups retain
  * the original instanced draw. Main-view adoption never replaces shadow visibility.
+ * Grouped sources with the built-in LodControl at level zero can use GPU
+ * projected-size LOD. Their grouped source controls do not render individually.
+ * Adopted packets retain one mesh per batch, with indirect commands for its
+ * LODs. Cross-mesh packing remains available for ordinary geometry.
  * <pre>{@code
  * // 第一步：照常创建 InstancedNode，挂载模型并调用 instance()。
  * plants.instance();
@@ -40,7 +44,7 @@ import java.util.*;
  * pipeline.setEnabled(true);
  * // 第三步：使用原场景 API 编辑实例；无需解散或重新创建 InstancedNode。
  * plant.move(1, 0, 0);
- * // 第四步：关闭本管线恢复 CPU 过滤及原实例化提交，源模型保持不变。
+ * // 第四步：关闭本管线后恢复按批次提交，矩阵保留在固定槽位。
  * pipeline.setEnabled(false);
  * }</pre>
  * All methods are scene/render-thread only. Hierarchy and transform setters are
@@ -1112,11 +1116,21 @@ public final class GpuScenePipeline implements OpaquePipeline {
         commitTemporal();
     }
 
+    /**
+     * Scene-thread ownership check for InstancedNode. Processors may still
+     * need the packet in their queue. Defer its legacy transform writes until
+     * an actual fallback draw. See the class example for switching views.
+     * @param group generated packet
+     * @return whether GPU Scene has registered this packet's sources
+     */
+    public boolean ownsInstanceGroup(InstancedGeometry group) {
+        return isActive() && !rebuild && adoptedGroups.contains(group) && !structuralChanges.contains(group);
+    }
+
     @Override
     public boolean handlesSceneQueue(Spatial subtree) {
-        if (subtree instanceof InstancedGeometry && isActive() && !rebuild
-                && viewport.getProcessors().isEmpty() && adoptedGroups.contains(subtree)
-                && !structuralChanges.contains(subtree)) {
+        if (subtree instanceof InstancedGeometry && viewport != null && viewport.getProcessors().isEmpty()
+                && ownsInstanceGroup((InstancedGeometry) subtree)) {
             return true;
         }
         return isActive() && !rebuild && viewport.getProcessors().isEmpty()
@@ -1658,7 +1672,10 @@ public final class GpuScenePipeline implements OpaquePipeline {
     }
 
     private static boolean canSkipRenderControls(Spatial spatial) {
-        return spatial.getNumControls() == 0 || (spatial instanceof InstancedNode
+        return spatial.getNumControls() == 0
+                || (spatial instanceof Geometry && ((Geometry) spatial).isGrouped()
+                && supportsInstanceControls((Geometry) spatial))
+                || (spatial instanceof InstancedNode
                 && ((InstancedNode) spatial).hasOnlyInstanceRenderControl());
     }
 
@@ -1704,7 +1721,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             if (source == null) {
                 continue;
             }
-            if (!source.isGrouped() || !supportsGeometry(source, true) || source.getNumControls() != 0
+            if (!source.isGrouped() || !supportsGeometry(source, true) || !supportsInstanceControls(source)
                     || source.getMaterial() != group.getMaterial() || source.getMesh() != group.getMesh()
                     || source.getLodLevel() != group.getLodLevel()) {
                 return false;
@@ -1722,6 +1739,18 @@ public final class GpuScenePipeline implements OpaquePipeline {
             found = true;
         }
         return found;
+    }
+
+    private static boolean supportsInstanceControls(Geometry source) {
+        if (source.getNumControls() == 0) {
+            return true;
+        }
+        if (source.getNumControls() != 1 || source.getControl(0).getClass() != com.jme3.scene.control.LodControl.class
+                || source.getLodLevel() != 0) {
+            return false;
+        }
+        var lod = (com.jme3.scene.control.LodControl) source.getControl(0);
+        return lod.isEnabled() && lod.getDesktopStartLevel() == 0 && lod.getMobileStartLevel() == 0;
     }
 
     private void collectInstanceGroup(InstancedGeometry group) {
@@ -1790,7 +1819,8 @@ public final class GpuScenePipeline implements OpaquePipeline {
             if (canonical(representative.getMaterial()) == canonical(geometry.getMaterial())
                     && batch.instances.size() < 65536
                     && (representative.getMesh() == geometry.getMesh()
-                        || (multiDrawIndirect && meshMerging && MeshDrawPlan.compatible(representative.getMesh(), geometry.getMesh())))
+                        || (!instanceSource && !representative.isGrouped() && multiDrawIndirect && meshMerging
+                        && MeshDrawPlan.compatible(representative.getMesh(), geometry.getMesh())))
                     && batch.occluder == writesOcclusion
                     && batch.staticGiReceiver == staticGiReceiver
                     && batch.queryOcclusion == queriesOcclusion
@@ -2030,35 +2060,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
             boolean changed = !dirty.isEmpty();
             for (int i = dirty.nextSetBit(0); i >= 0; i = dirty.nextSetBit(i + 1)) {
                 Geometry geometry = instances.get(i);
-                Matrix4f world = geometry.getWorldMatrix();
-                int base = i * 20;
-                for (int column = 0; column < 4; column++) {
-                    for (int row = 0; row < 3; row++) {
-                        records[base + column * 4 + row] = world.get(row, column);
-                    }
-                }
-                com.jme3.bounding.BoundingVolume bound = geometry.getWorldBound();
-                Vector3f center = bound.getCenter();
-                // Pack the AABB into the unused affine row without growing either SSBO.
-                // Cull and TemporalCommit restore the row before publishing matrices.
-                if (bound instanceof BoundingBox) {
-                    ((BoundingBox) bound).getExtent(extent);
-                    records[base + 3] = extent.x;
-                    records[base + 7] = extent.y;
-                    records[base + 11] = extent.z;
-                    records[base + 19] = extent.length();
-                } else {
-                    records[base + 3] = -1f;
-                    records[base + 7] = 0f;
-                    records[base + 11] = 0f;
-                    records[base + 19] = ((BoundingSphere) bound).getRadius();
-                }
-                records[base + 15] = 1f;
-                records[base + 16] = center.x;
-                records[base + 17] = center.y;
-                records[base + 18] = center.z;
+                packRecord(geometry, records, i * 20, extent);
                 if (!initial) {
-                    proxy.expandBound(bound);
+                    proxy.expandBound(geometry.getWorldBound());
                 }
             }
             if (changed) {
@@ -2114,6 +2118,36 @@ public final class GpuScenePipeline implements OpaquePipeline {
             // SSBO output is consumed both as indirect commands and vertex attributes.
             manager.getRenderer().resourceBarrier(RGIBarrier.STORAGE_BUFFER | RGIBarrier.INDIRECT_COMMAND | RGIBarrier.VERTEX_BUFFER);
         }
+    }
+
+    // Main and shadow visibility use the same Cull.comp record format.
+    static void packRecord(Geometry geometry, float[] records, int base, Vector3f extent) {
+        Matrix4f world = geometry.getWorldMatrix();
+        for (int column = 0; column < 4; column++) {
+            for (int row = 0; row < 3; row++) {
+                records[base + column * 4 + row] = world.get(row, column);
+            }
+        }
+        com.jme3.bounding.BoundingVolume bound = geometry.getWorldBound();
+        Vector3f center = bound.getCenter();
+        // Pack the AABB into the unused affine row without growing either SSBO.
+        // Cull and TemporalCommit restore the row before publishing matrices.
+        if (bound instanceof BoundingBox) {
+            ((BoundingBox) bound).getExtent(extent);
+            records[base + 3] = extent.x;
+            records[base + 7] = extent.y;
+            records[base + 11] = extent.z;
+            records[base + 19] = extent.length();
+        } else {
+            records[base + 3] = -1f;
+            records[base + 7] = 0f;
+            records[base + 11] = 0f;
+            records[base + 19] = ((BoundingSphere) bound).getRadius();
+        }
+        records[base + 15] = 1f;
+        records[base + 16] = center.x;
+        records[base + 17] = center.y;
+        records[base + 18] = center.z;
     }
 
     private static BufferObject buffer(int binding) {

@@ -55,6 +55,67 @@ public class InstancedNodeTest {
     private static final AssetManager assetManager = new DesktopAssetManager();
 
     @Test
+    public void residentTransformsSurviveCameraMovementAndSwapRemoval() {
+        for (InstancedNode node : new InstancedNode[]{new InstancedNode("regular"), new ClusteredInstancedNode("tree")}) {
+            Material material = new Material(new DesktopAssetManager(true), "Common/MatDefs/Misc/Unshaded.j3md");
+            material.setBoolean("UseInstancing", true);
+            Quad mesh = new Quad(1, 1);
+            Geometry[] sources = new Geometry[3];
+            for (int i = 0; i < sources.length; i++) {
+                sources[i] = new Geometry("source" + i, mesh);
+                sources[i].setMaterial(material);
+                sources[i].setLocalTranslation(i, 0, -10);
+                node.attachChild(sources[i]);
+            }
+            node.instance();
+            node.updateGeometricState();
+            InstancedGeometry group = node.getInstanceBatch(sources[0]);
+            com.jme3.renderer.Camera camera = new com.jme3.renderer.Camera(32, 32);
+            group.updateInstances(camera);
+            var data = group.getTransformUserInstanceData();
+            var buffer = (java.nio.FloatBuffer) data.getData();
+            long revision = data.getDataRevision();
+            camera.setLocation(new com.jme3.math.Vector3f(900, 0, 0));
+            group.updateInstances(camera);
+            group.updateInstances(null);
+            assertEquals(revision, data.getDataRevision());
+            assertEquals(3, group.getNumVisibleInstances());
+            float[] before = new float[48];
+            buffer.duplicate().get(before);
+            int slot = InstancedNode.getGeometryStartIndex2(sources[1]);
+            sources[1].move(7, 0, 0);
+            node.updateGeometricState();
+            group.updateInstances(camera);
+            assertEquals(revision + 1, data.getDataRevision());
+            for (int i = 0; i < before.length; i++) {
+                assertEquals(i == slot * 16 + 12 ? 8f : before[i], buffer.get(i));
+            }
+            node.move(2, 0, 0);
+            node.updateGeometricState();
+            group.updateInstances(camera);
+            assertEquals(10f, buffer.get(slot * 16 + 12));
+            var original = InstancedGeometry.getInstanceCullingFunction();
+            try {
+                InstancedGeometry.setInstanceCullingFunction((cam, source) -> source != sources[0]);
+                group.updateInstances(camera);
+                assertEquals(1, group.getNumVisibleInstances());
+            } finally {
+                InstancedGeometry.setInstanceCullingFunction(original);
+            }
+            group.updateInstances(camera);
+            assertEquals(3, group.getNumVisibleInstances());
+            group.getGeometries()[0].removeFromParent();
+            node.updateGeometricState();
+            group.updateInstances(camera);
+            assertEquals(2, group.getNumVisibleInstances());
+            assertEquals(32, buffer.limit());
+            for (int i = 0; i < 2; i++) {
+                assertEquals(group.getGeometries()[i].getWorldTranslation().x, buffer.get(i * 16 + 12));
+            }
+        }
+    }
+
+    @Test
     public void batchMaterialSwitchPreservesLookupAndRejectsCollisions() {
         InstancedNode plants = new InstancedNode("plants");
         Material original = new Material(new DesktopAssetManager(true), "Common/MatDefs/Misc/Unshaded.j3md");

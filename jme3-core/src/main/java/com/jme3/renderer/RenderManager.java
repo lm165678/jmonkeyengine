@@ -74,6 +74,7 @@ import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.renderer.queue.RenderQueue.Bucket;
 import com.jme3.renderer.queue.RenderQueue.ShadowMode;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.instancing.InstancedGeometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -1573,6 +1574,9 @@ public class RenderManager {
             return;
         }
 
+        if (geom instanceof InstancedGeometry) {
+            ((InstancedGeometry) geom).prepareForDraw();
+        }
         this.renderer.pushDebugGroup(geom.getName());
         try (Renderer.GeometryScope sourceScope = forcedTechnique == null
                 ? renderer.beginGeometrySource(geom) : renderer.beginGeometrySource(geom, forcedTechnique);

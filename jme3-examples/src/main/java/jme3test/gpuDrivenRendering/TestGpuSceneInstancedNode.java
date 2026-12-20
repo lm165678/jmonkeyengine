@@ -28,7 +28,10 @@ import java.nio.ByteBuffer;
  * Real GPU/legacy InstancedNode parity and lifecycle regression. Entry: main;
  * run gradlew :jme3-examples:gpuInstancedNodeCheck or gpuInstancedNodePbrCheck.
  * Add -PgpuInstances=100000 for the larger correctness fixture. Pass --clustered
- * to main to exercise ClusteredInstancedNode with the same oracle. Requires OpenGL 4.3 and
+ * to main to exercise ClusteredInstancedNode with the same oracle. Add
+ * --managed to compare two GPU shadow cascades after a source edit against
+ * resident legacy draws. Run with --offscreen to omit the desktop window.
+ * Requires OpenGL 4.3 and
  * desktop rendering. Task gpuVegetationNodeCheck uses VegetationInstancedNode and
  * its stable placement IDs with the same oracle; its type references a procedural
  * demo model name and embeds the actual procedural meshes in the saved fixture.
@@ -55,7 +58,10 @@ import java.nio.ByteBuffer;
  * // 第三步：继续使用普通变换、增删和保存；关闭自动恢复传统实例化。
  * model.move(1, 0, 0);
  * renderManager.setGpuSceneEnabled(false);
- * // 第四步：退出场景正常 detach；不要保存管线临时 GPU 数据。
+ * // 第四步：启用 GPU Scene 时，托管阴影按光源和级联独立剔除。
+ * renderManager.setGpuSceneEnabled(true);
+ * renderManager.getShadowManager(viewPort).setIndirectDrawingEnabled(true);
+ * // 第五步：退出场景正常 detach；不要保存管线临时 GPU 数据。
  * plants.removeFromParent();
  * }</pre>
  */
@@ -63,6 +69,7 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
     private InstancedNode plants;
     private Geometry moved;
     private Geometry added;
+    private boolean managed;
     private GpuScenePipeline gpu;
     private ByteBuffer reference;
     private int legacyVisible;
@@ -90,6 +97,7 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
         TestGpuSceneInstancedNode app = new TestGpuSceneInstancedNode();
         app.pbr = java.util.Arrays.asList(args).contains("--pbr");
         app.clustered = java.util.Arrays.asList(args).contains("--clustered");
+        app.managed = java.util.Arrays.asList(args).contains("--managed");
         app.vegetation = java.util.Arrays.asList(args).contains("--vegetation");
         app.lightingBindings = java.util.Arrays.asList(args).contains("--lighting-bindings");
         app.probeVolume = java.util.Arrays.asList(args).contains("--probe-volume");
@@ -104,7 +112,11 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
         app.setSettings(settings);
         app.setShowSettings(false);
         app.setPauseOnLostFocus(false);
-        app.start();
+        if (java.util.Arrays.asList(args).contains("--offscreen")) {
+            app.start(com.jme3.system.JmeContext.Type.OffscreenSurface);
+        } else {
+            app.start();
+        }
     }
 
     @Override
@@ -112,7 +124,9 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
         if (TOTAL < VISIBLE || TOTAL % 2 != 0) {
             throw new IllegalArgumentException("Instance check count must be even and at least " + VISIBLE);
         }
-        flyCam.setEnabled(false);
+        if (flyCam != null) {
+            flyCam.setEnabled(false);
+        }
         setDisplayFps(false);
         setDisplayStatView(false);
         cam.setParallelProjection(true);
@@ -321,12 +335,25 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
             sun.setDirection(new Vector3f(-1, -2, -1).normalizeLocal());
             rootNode.addLight(sun);
             plants.setShadowMode(com.jme3.renderer.queue.RenderQueue.ShadowMode.CastAndReceive);
-            com.jme3.shadow.DirectionalLightShadowRenderer shadows =
-                    new com.jme3.shadow.DirectionalLightShadowRenderer(assetManager, 256, 1);
-            shadows.setLight(sun);
-            viewPort.addProcessor(shadows);
+            if (managed) {
+                sun.setCastShadow(true);
+                sun.getShadowSettings().setMapSize(256);
+                sun.getShadowSettings().setCascadeCount(2);
+                sun.getShadowSettings().setShadowDistance(50f);
+                renderManager.getShadowManager(viewPort).setEnabled(true);
+            } else {
+                com.jme3.shadow.DirectionalLightShadowRenderer shadows =
+                        new com.jme3.shadow.DirectionalLightShadowRenderer(assetManager, 256, 1);
+                shadows.setLight(sun);
+                viewPort.addProcessor(shadows);
+            }
+        } else if (frame == 51 && managed) {
+            plants.getChild(2).move(.5f, 0, 0);
         } else if (frame == 53) {
             gpu.setEnabled(false);
+            if (managed) {
+                renderManager.getShadowManager(viewPort).setIndirectDrawingEnabled(false);
+            }
         }
     }
 
@@ -426,14 +453,20 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
             if (frame == 42 || frame == 44) {
                 compare();
             }
-            if (frame == 44 && legacyVisibleCount() != cpuVisible(otherCamera)) {
-                throw new AssertionError("Second viewport failed to restore CPU instance filtering");
+            if (frame == 44 && legacyVisibleCount() != TOTAL) {
+                throw new AssertionError("Second viewport did not restore resident instance slots");
             }
             System.out.println("GPU_INSTANCED_NODE_MULTIVIEW frame=" + frame + " main="
                     + cpuVisible(cam) + " second=" + cpuVisible(otherCamera));
         }
         if (frame == 51) {
-            if (legacyVisibleCount() != cpuVisible(cam)) {
+            if (managed) {
+                int indirect = manager.getShadowManager(viewPort).getIndirectCasterCount();
+                if (indirect == 0) {
+                    throw new AssertionError("Managed shadows did not use indirect instance packets");
+                }
+                System.out.println("GPU_INSTANCED_SHADOW_PACKETS " + indirect);
+            } else if (legacyVisibleCount() != TOTAL) {
                 throw new AssertionError("Shadow processor viewport did not prepare legacy instance data");
             }
             reference = capture();

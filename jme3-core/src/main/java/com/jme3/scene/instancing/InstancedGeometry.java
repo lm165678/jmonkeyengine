@@ -78,6 +78,8 @@ public class InstancedGeometry extends Geometry {
     private int numVisibleInstances = 0;
     private Camera cam;
     private boolean customTransformData;
+    private transient java.util.BitSet dirtyTransforms = new java.util.BitSet();
+    private transient boolean resident;
 
     public InstancedGeometry() {
         super();
@@ -102,7 +104,9 @@ public class InstancedGeometry extends Geometry {
 
     /**
      * Set the function used for culling instances from being rendered.
-     * Default is {@link DefaultInstanceCullingFunction}.
+     * The default selects batch culling for InstancedNode. An explicit custom
+     * function opts into per-source CPU filtering. Restore the original function
+     * on the scene thread to resume stable slots.
      */
     public static void setInstanceCullingFunction(BiFunction<Camera, Geometry, Boolean> instanceCullingFunction) {
         InstancedGeometry.instanceCullingFunction = instanceCullingFunction;
@@ -141,6 +145,7 @@ public class InstancedGeometry extends Geometry {
      * {@link VertexBuffer#setInstanced(boolean) instanced}.
      */
     public void setGlobalUserInstanceData(VertexBuffer[] globalInstanceData) {
+        resident = false;
         this.globalInstanceData = globalInstanceData;
         updateAllInstanceData();
         notifySceneChanged(SceneChangeListener.Change.RENDERING);
@@ -152,6 +157,7 @@ public class InstancedGeometry extends Geometry {
      * @param transformInstanceData The transforms for each instance.
      */
     public void setTransformUserInstanceData(VertexBuffer transformInstanceData) {
+        resident = false;
         this.transformInstanceData = transformInstanceData;
         customTransformData = true;
         updateAllInstanceData();
@@ -230,6 +236,7 @@ public class InstancedGeometry extends Geometry {
             throw new IllegalArgumentException("maxNumInstances must be 1 or higher");
         }
 
+        resident = false;
         Geometry[] originalGeometries = geometries;
         this.geometries = new Geometry[maxNumInstances];
 
@@ -244,7 +251,7 @@ public class InstancedGeometry extends Geometry {
         } else if (transformInstanceData == null) {
             transformInstanceData = new VertexBuffer(Type.InstanceData);
             transformInstanceData.setInstanced(true);
-            transformInstanceData.setupData(Usage.Stream,
+            transformInstanceData.setupData(Usage.Dynamic,
                     INSTANCE_SIZE,
                     Format.Float,
                     BufferUtils.createFloatBuffer(geometries.length * INSTANCE_SIZE));
@@ -257,7 +264,7 @@ public class InstancedGeometry extends Geometry {
     }
 
     /**
-     * @return The number of instances are visible by camera.
+     * @return number submitted by the legacy draw, before hardware clipping
      */
     public int getNumVisibleInstances() {
         return numVisibleInstances;
@@ -267,30 +274,11 @@ public class InstancedGeometry extends Geometry {
      * @return The number of instances are in this {@link InstancedGeometry}
      */
     public int getNumInstances() {
-        int count = 0;
-        for (int i = 0; i < geometries.length; i++) {
-            if (geometries[i] != null) {
-                count++;
-            }
-        }
-        return count;
+        return firstUnusedIndex;
     }
 
     public boolean isEmpty() {
         return getNumInstances() == 0;
-    }
-
-    private void swap(int idx1, int idx2) {
-        Geometry g = geometries[idx1];
-        geometries[idx1] = geometries[idx2];
-        geometries[idx2] = g;
-
-        if (geometries[idx1] != null) {
-            InstancedNode.setGeometryStartIndex2(geometries[idx1], idx1);
-        }
-        if (geometries[idx2] != null) {
-            InstancedNode.setGeometryStartIndex2(geometries[idx2], idx2);
-        }
     }
 
     /**
@@ -301,47 +289,64 @@ public class InstancedGeometry extends Geometry {
         updateInstances(cam);
     }
 
+    void markTransformDirty(Geometry source) {
+        int slot = InstancedNode.getGeometryStartIndex2(source);
+        if (slot >= 0) {
+            dirtyTransforms.set(slot);
+        }
+    }
+
+    boolean usesStableSlots() {
+        return getParent() instanceof InstancedNode && (instanceCullingFunction == null
+                || instanceCullingFunction.getClass() == DefaultInstanceCullingFunction.class);
+    }
+
+    /**
+     * Render-thread hook before binding a legacy draw. A shadow camera may see
+     * a packet whose node never ran the main viewport's render control.
+     * Automatic for ordinary applications, see {@link InstancedNode}.
+     */
+    public void prepareForDraw() {
+        if (usesStableSlots() && (!resident || !dirtyTransforms.isEmpty() || firstUnusedIndex != numVisibleInstances)) {
+            updateInstances(null);
+        }
+    }
+
+    /**
+     * Updates an owned batch on the scene thread. The built-in policy keeps
+     * stable slots regardless of camera movement. Only storage changes or
+     * returning from a custom predicate require a complete repack. An explicit
+     * user predicate may depend on arbitrary external state and runs per view.
+     * See {@link InstancedNode} for usage.
+     * @param cam camera supplied to custom culling functions, or null
+     */
     public void updateInstances(Camera cam) {
+        boolean stable = usesStableSlots();
+        if (stable && resident) {
+            updateDirtyTransforms();
+            return;
+        }
+        resident = false;
         FloatBuffer fb = (FloatBuffer) transformInstanceData.getData();
         fb.limit(fb.capacity());
         fb.position(0);
 
         int numCulledGeometries = 0;
         TempVars vars = TempVars.get();
-        {
-            float[] temp = vars.matrixWrite;
-
+        try {
             for (int i = 0; i < firstUnusedIndex; i++) {
                 Geometry geom = geometries[i];
-
-                if (geom == null) {
-                    geom = geometries[firstUnusedIndex - 1];
-
-                    if (geom == null) {
-                        throw new AssertionError();
-                    }
-
-                    swap(i, firstUnusedIndex - 1);
-
-                    while (geometries[firstUnusedIndex -1] == null) {
-                        firstUnusedIndex--;
-                    }
+                if (!stable && cam != null && instanceCullingFunction != null
+                        && instanceCullingFunction.apply(cam, geom)) {
+                    numCulledGeometries++;
+                    continue;
                 }
-
-                if (cam != null && instanceCullingFunction != null) {
-                    boolean culled = instanceCullingFunction.apply(cam, geom);
-                    if (culled) {
-                        numCulledGeometries++;
-                        continue;
-                    }
-                }
-
-                Matrix4f worldMatrix = geom.getWorldMatrix();
-                updateInstance(worldMatrix, temp, 0, vars.tempMat3, vars.quat1);
-                fb.put(temp);
+                updateInstance(geom.getWorldMatrix(), vars.matrixWrite, 0, vars.tempMat3, vars.quat1);
+                fb.put(vars.matrixWrite);
             }
+        } finally {
+            vars.release();
         }
-        vars.release();
 
         fb.flip();
 
@@ -351,51 +356,48 @@ public class InstancedGeometry extends Geometry {
         }
 
         transformInstanceData.updateData(fb);
+        resident = stable;
+        dirtyTransforms.clear();
     }
 
-    /** Internal spatial-hierarchy path; candidates belong to this group and are unique. */
-    void updateCandidates(Camera camera, java.util.List<Geometry> candidates) {
+    private void updateDirtyTransforms() {
+        if (dirtyTransforms.isEmpty() && numVisibleInstances == firstUnusedIndex) {
+            return;
+        }
         FloatBuffer buffer = (FloatBuffer) transformInstanceData.getData();
-        buffer.clear();
+        buffer.limit(firstUnusedIndex * INSTANCE_SIZE);
         TempVars vars = TempVars.get();
-        int visible = 0;
         try {
-            for (Geometry geometry : candidates) {
-                if (camera != null && instanceCullingFunction != null && instanceCullingFunction.apply(camera, geometry)) {
-                    continue;
-                }
-                updateInstance(geometry.getWorldMatrix(), vars.matrixWrite, 0, vars.tempMat3, vars.quat1);
+            for (int slot = dirtyTransforms.nextSetBit(0); slot >= 0; slot = dirtyTransforms.nextSetBit(slot + 1)) {
+                updateInstance(geometries[slot].getWorldMatrix(), vars.matrixWrite, 0, vars.tempMat3, vars.quat1);
+                buffer.position(slot * INSTANCE_SIZE);
                 buffer.put(vars.matrixWrite);
-                visible++;
             }
         } finally {
+            buffer.position(0);
             vars.release();
         }
-        buffer.flip();
-        numVisibleInstances = visible;
-        transformInstanceData.updateData(buffer);
+        dirtyTransforms.clear();
+        if (numVisibleInstances == firstUnusedIndex) {
+            transformInstanceData.setUpdateNeeded();
+        } else {
+            numVisibleInstances = firstUnusedIndex;
+            transformInstanceData.updateData(buffer);
+        }
     }
 
     public void deleteInstance(Geometry geom) {
         int idx = InstancedNode.getGeometryStartIndex2(geom);
-        InstancedNode.setGeometryStartIndex2(geom, -1);
-
-        geometries[idx] = null;
-
-        if (idx == firstUnusedIndex - 1) {
-            // Deleting the last element.
-            // Move index back.
-            firstUnusedIndex--;
-            while (geometries[firstUnusedIndex] == null) {
-                firstUnusedIndex--;
-                if (firstUnusedIndex < 0) {
-                    break;
-                }
-            }
-            firstUnusedIndex++;
-        } else {
-            // Deleting element in the middle
+        int last = --firstUnusedIndex;
+        // Keep slots dense, even if only GPU-owned views render after this edit.
+        if (idx != last) {
+            geometries[idx] = geometries[last];
+            InstancedNode.setGeometryStartIndex2(geometries[idx], idx);
+            dirtyTransforms.set(idx);
         }
+        geometries[last] = null;
+        dirtyTransforms.clear(last);
+        InstancedNode.setGeometryStartIndex2(geom, -1);
         setBoundRefresh();
         notifySceneChanged(SceneChangeListener.Change.RENDERING);
     }
@@ -406,7 +408,7 @@ public class InstancedGeometry extends Geometry {
         }
 
         // Take an index from the end.
-        if (firstUnusedIndex + 1 >= geometries.length) {
+        if (firstUnusedIndex >= geometries.length) {
             // No more room.
             setMaxNumInstances(getMaxNumInstances() * 2);
         }
@@ -415,6 +417,7 @@ public class InstancedGeometry extends Geometry {
         firstUnusedIndex++;
 
         geometries[freeIndex] = geometry;
+        dirtyTransforms.set(freeIndex);
         InstancedNode.setGeometryStartIndex2(geometry, freeIndex);
         setBoundRefresh();
         notifySceneChanged(SceneChangeListener.Change.RENDERING);
@@ -469,7 +472,24 @@ public class InstancedGeometry extends Geometry {
     @Override
     public boolean checkCulling(Camera cam) {
         this.cam = cam;
-        return super.checkCulling(cam);
+        if (!super.checkCulling(cam)) {
+            return false;
+        }
+        if (cam == null || hasCustomInstanceData() || instanceCullingFunction == null
+                || instanceCullingFunction.getClass() != DefaultInstanceCullingFunction.class
+                || !(getParent() instanceof InstancedNode)) {
+            return true;
+        }
+        if (getParent() instanceof ClusteredInstancedNode) {
+            return ((ClusteredInstancedNode) getParent()).intersects(this, cam);
+        }
+        int previous = cam.getPlaneState();
+        try {
+            cam.setPlaneState(0);
+            return cam.contains(getWorldBound()) != FrustumIntersect.Outside;
+        } finally {
+            cam.setPlaneState(previous);
+        }
     }
 
     @Override
@@ -483,6 +503,8 @@ public class InstancedGeometry extends Geometry {
     @Override
     public void cloneFields(Cloner cloner, Object original) {
         super.cloneFields(cloner, original);
+        dirtyTransforms = new java.util.BitSet();
+        resident = false;
 
         this.globalInstanceData = cloner.clone(globalInstanceData);
         this.transformInstanceData = cloner.clone(transformInstanceData);

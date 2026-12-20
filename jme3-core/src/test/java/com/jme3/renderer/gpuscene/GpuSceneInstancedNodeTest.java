@@ -48,6 +48,18 @@ public class GpuSceneInstancedNodeTest {
     }
 
     @Test
+    public void groupedBuiltInLodCanUseProjectedSizeWithoutRunningItsRenderControl() {
+        InstancedNode node = plants();
+        Geometry source = (Geometry) node.getChild(0);
+        InstancedGeometry group = node.getInstanceBatch(source);
+        var lod = new com.jme3.scene.control.LodControl();
+        source.addControl(lod);
+        assertTrue(GpuScenePipeline.supportsInstanceGroup(group));
+        lod.setEnabled(false);
+        assertFalse(GpuScenePipeline.supportsInstanceGroup(group));
+    }
+
+    @Test
     public void oneUnsupportedSourceRejectsTheWholeGroupAndRestores() {
         InstancedNode node = plants();
         Geometry source = (Geometry) node.getChild(0);

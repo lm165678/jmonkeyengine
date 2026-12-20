@@ -107,6 +107,9 @@ public final class ShadowManager implements AutoCloseable {
         if (change == SceneChangeListener.Change.ATTACHED || change == SceneChangeListener.Change.DETACHING
                 || change == SceneChangeListener.Change.RENDERING) {
             catalogDirty = true;
+        } else if (indirectCasters != null && (change == SceneChangeListener.Change.TRANSFORM
+                || change == SceneChangeListener.Change.BOUNDS)) {
+            indirectCasters.markInstancesDirty(spatial);
         }
     };
     private final List<Slot> active = new ArrayList<>();
@@ -268,7 +271,9 @@ public final class ShadowManager implements AutoCloseable {
      * by default. Each shadow camera still fits and culls its own caster list.
      * Requires GPU Scene enabled and its backend capabilities (including
      * indirect drawing and shader storage); OpenGL 4.3 remains supported.
-     * Compatible alpha-tested
+     * Compatible InstancedNode batches use GPU frustum culling per shadow
+     * camera, independent of the main view and its LOD selection. Without
+     * indirect drawing their full resident packets are used. Other alpha-tested
      * casters batch by texture and cutoff. Animated, custom and otherwise
      * incompatible casters use their original technique.
      * Set on the render thread before drawing. The setting is viewport-local.

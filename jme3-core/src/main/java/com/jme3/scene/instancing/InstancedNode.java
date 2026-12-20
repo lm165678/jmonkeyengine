@@ -50,7 +50,8 @@ import java.util.Map;
 /**
  * Groups compatible geometry for instanced drawing. GPU Scene can consume the
  * same source instances without changing their scene ownership or persistence.
- * Unsupported groups and viewports retain CPU instance filtering. All mutations
+ * Standard legacy batches keep one transform slot per source. Camera movement
+ * does not repack matrices. Explicit custom predicates still run per view. All mutations
  * belong to the scene thread; GPU ownership is viewport-local and never saved.
  * <pre>{@code
  * // 第一步：使用普通材质和模型；为传统实例化路径开启材质声明。
@@ -67,6 +68,8 @@ import java.util.Map;
  * // 第四步：增删实例后调用 instance()；变换继续使用普通 Spatial setter。
  * plants.attachChild(thirdPlant);
  * plants.instance();
+ * // 第五步：在场景线程移动单个源对象，下一次准备只改动它的矩阵槽位。
+ * firstPlant.move(1f, 0f, 0f);
  * }</pre>
  */
 public class InstancedNode extends GeometryGroupNode {
@@ -224,6 +227,10 @@ public class InstancedNode extends GeometryGroupNode {
     private void renderFromControl(RenderManager manager, ViewPort viewport) {
         OpaquePipeline pipeline = manager.getPipeline(viewport);
         for (InstancedGeometry ig : instancesMap.values()) {
+            if (pipeline instanceof com.jme3.renderer.gpuscene.GpuScenePipeline && ig.usesStableSlots()
+                    && ((com.jme3.renderer.gpuscene.GpuScenePipeline) pipeline).ownsInstanceGroup(ig)) {
+                continue;
+            }
             if (pipeline == null || !pipeline.handlesSceneQueue(ig)) {
                 prepareInstances(ig, viewport.getCamera());
             }
@@ -232,9 +239,8 @@ public class InstancedNode extends GeometryGroupNode {
 
     /**
      * Prepares a legacy packet for this viewport. Adopted GPU Scene packets skip
-     * this hook entirely; processor/shadow and unsupported viewports still use it.
-     * Subclasses may conservatively reduce candidates but must preserve custom
-     * instance data and the configured instance predicate. Scene-thread only.
+     * this hook even with processors. Actual legacy shadow draws ensure their
+     * resident slots are current before binding. Scene-thread only.
      * @param group borrowed generated packet
      * @param camera current viewport camera
      */
@@ -494,7 +500,10 @@ public class InstancedNode extends GeometryGroupNode {
 
     @Override
     public void onTransformChange(Geometry geom) {
-        // Handled automatically
+        InstancedGeometry batch = igByGeom.get(geom);
+        if (batch != null) {
+            batch.markTransformDirty(geom);
+        }
     }
 
     @Override

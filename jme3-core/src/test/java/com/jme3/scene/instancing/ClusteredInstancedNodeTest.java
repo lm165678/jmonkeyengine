@@ -14,7 +14,7 @@ import java.io.ByteArrayOutputStream;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
-/** Independent per-source visibility oracle, including movement and derived-cache isolation. */
+/** Conservative cluster visibility and stable instance slots across camera changes. */
 public class ClusteredInstancedNodeTest {
     private ClusteredInstancedNode scene() {
         MaterialDef definition = new MaterialDef(null, "Cluster fixture");
@@ -58,8 +58,10 @@ public class ClusteredInstancedNodeTest {
         }
         camera.setPlaneState(37);
         node.prepareInstances(group, camera);
+        boolean submitted = group.checkCulling(camera);
         assertEquals("Candidate traversal must preserve the camera's mutable plane cache", 37, camera.getPlaneState());
-        assertEquals(expected, group.getNumVisibleInstances());
+        assertTrue("No visible source may be dropped", expected == 0 || submitted);
+        assertEquals(group.getNumInstances(), group.getNumVisibleInstances());
     }
 
     @Test
@@ -69,10 +71,16 @@ public class ClusteredInstancedNodeTest {
         assertVisible(node, camera);
         assertTrue(node.getLastCandidateCount() < 512);
         assertEquals(1, node.getHierarchyRebuildCount());
+        InstancedGeometry group = node.getInstanceBatch((Geometry) node.getChild(0));
+        long revision = group.getTransformUserInstanceData().getDataRevision();
         camera.setLocation(new Vector3f(125, 25, 0));
         camera.update();
         assertVisible(node, camera);
         assertEquals(1, node.getHierarchyRebuildCount());
+        camera.setLocation(new Vector3f(500, 0, 0));
+        camera.update();
+        assertFalse(group.checkCulling(camera));
+        assertEquals(revision, group.getTransformUserInstanceData().getDataRevision());
         node.setCpuClusterCullingEnabled(false);
         assertVisible(node, camera);
         assertEquals(0, node.getLastClusterTestCount());
@@ -87,13 +95,14 @@ public class ClusteredInstancedNodeTest {
         source.setLocalTranslation(0, 0, -20);
         node.updateGeometricState();
         assertVisible(node, camera);
-        assertEquals(65, node.getInstanceBatch(source).getNumVisibleInstances());
+        assertEquals(1, node.getHierarchyRebuildCount());
+        assertEquals(4096, node.getInstanceBatch(source).getNumVisibleInstances());
         source.removeFromParent();
         node.updateGeometricState();
         assertVisible(node, camera);
         node.setLeafCapacity(8);
         assertVisible(node, camera);
-        assertTrue(node.getHierarchyRebuildCount() >= 4);
+        assertEquals(3, node.getHierarchyRebuildCount());
     }
 
     @Test
@@ -123,9 +132,9 @@ public class ClusteredInstancedNodeTest {
         ((Geometry) copy.getChild(0)).setLocalTranslation(300, 0, -20);
         copy.updateGeometricState();
         assertVisible(copy, camera());
-        assertEquals(63, copy.getInstanceBatch((Geometry) copy.getChild(0)).getNumVisibleInstances());
+        assertEquals(4096, copy.getInstanceBatch((Geometry) copy.getChild(0)).getNumVisibleInstances());
         assertVisible(original, camera());
-        assertEquals(64, original.getInstanceBatch((Geometry) original.getChild(0)).getNumVisibleInstances());
+        assertEquals(4096, original.getInstanceBatch((Geometry) original.getChild(0)).getNumVisibleInstances());
     }
 
     @Test

@@ -42,6 +42,7 @@ public final class ShadowCasterBatch implements AutoCloseable {
     private final List<Group> groups = new ArrayList<>();
     private final Mesh packed = new Mesh();
     private final AssetManager assetManager;
+    private final ShadowInstanceBatch instances;
     private final Mesh[] casterMeshes;
     private final Material[] casterMaterials;
     private Renderer uploadRenderer;
@@ -74,6 +75,7 @@ public final class ShadowCasterBatch implements AutoCloseable {
 
     public ShadowCasterBatch(AssetManager assets, List<Geometry> casters) {
         assetManager = assets;
+        instances = new ShadowInstanceBatch(assets, casters);
         casterMeshes = new Mesh[casters.size()];
         casterMaterials = new Material[casters.size()];
         int vertices = 0;
@@ -150,7 +152,8 @@ public final class ShadowCasterBatch implements AutoCloseable {
      * @return whether the render thread can keep this batch for the new catalog
      */
     public boolean matchesCatalog(AssetManager assets, List<Geometry> casters) {
-        if (stale || assets != assetManager || casters.size() != casterMeshes.length) {
+        if (stale || assets != assetManager || casters.size() != casterMeshes.length
+                || !instances.matches(casters)) {
             return false;
         }
         for (int i = 0; i < casters.size(); i++) {
@@ -264,6 +267,13 @@ public final class ShadowCasterBatch implements AutoCloseable {
         return stale;
     }
 
+    /** Called by the owning ShadowManager on the scene thread for bound or transform changes. */
+    public void markInstancesDirty(com.jme3.scene.Spatial spatial) {
+        if (!instances.isEmpty()) {
+            instances.markDirty(spatial);
+        }
+    }
+
     /**
      * Draws compatible entries and leaves the rest in the queue, in their
      * original order, for the shadow renderer's usual PreShadow technique.
@@ -272,7 +282,8 @@ public final class ShadowCasterBatch implements AutoCloseable {
      * @return number of casters sent through indexed indirect drawing
      */
     public int draw(RenderManager manager, GeometryList casters, GeometryList fallback) {
-        if (groups.isEmpty() || casters.size() < 2) {
+        boolean drawInstances = instances.prepare(manager, casters);
+        if (!drawInstances && (groups.isEmpty() || casters.size() < 2)) {
             return 0;
         }
         for (Group group : groups) {
@@ -281,6 +292,10 @@ public final class ShadowCasterBatch implements AutoCloseable {
         int count = 0;
         for (int i = 0; i < casters.size(); i++) {
             Geometry geometry = casters.get(i);
+            if (drawInstances && instances.draw(manager, geometry)) {
+                count++;
+                continue;
+            }
             Mesh mesh = geometry.getMesh();
             Source source = sources.get(mesh);
             int lod = geometry.getLodLevel();
@@ -338,9 +353,12 @@ public final class ShadowCasterBatch implements AutoCloseable {
         if (uploadRenderer == null) {
             return;
         }
-        MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.Position));
-        MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.TexCoord));
-        MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.Index));
+        instances.release(uploadRenderer);
+        if (!sources.isEmpty()) {
+            MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.Position));
+            MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.TexCoord));
+            MeshDrawPlan.releaseBuffer(uploadRenderer, packed.getBuffer(Type.Index));
+        }
         for (Group group : groups) {
             MeshDrawPlan.releaseBuffer(uploadRenderer, group.commands);
             MeshDrawPlan.releaseBuffer(uploadRenderer, group.transforms);

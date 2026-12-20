@@ -19,8 +19,9 @@ import java.util.Map;
 /**
  * Instanced sources with a conservative CPU bounding hierarchy for legacy views.
  * Authored children, picking and material grouping remain those of InstancedNode.
- * The hierarchy is derived, never serialized, and rebuilt lazily after geometry
- * bounds/membership change. Camera movement only traverses the existing tree.
+ * The hierarchy is derived, never serialized, and rebuilt lazily after membership
+ * changes. Moving a source refits its leaf and ancestors. A camera hit
+ * submits the resident packet without copying or reordering its matrices.
  * GPU Scene adoption bypasses the hierarchy for its packets; fallback and shadow
  * views continue to prepare their own visible data. All mutations, cloning and
  * persistence require exclusive scene-thread ownership. No lighting changes.
@@ -49,7 +50,7 @@ public class ClusteredInstancedNode extends InstancedNode {
     private boolean cpuClusterCullingEnabled = true;
     private transient boolean hierarchyDirty = true;
     private transient Map<InstancedGeometry, Branch> hierarchies = new IdentityHashMap<>();
-    private transient List<Geometry> candidates = new ArrayList<>();
+    private transient Map<Geometry, Branch> leaves = new IdentityHashMap<>();
     private transient int lastClusterTestCount;
     private transient int lastCandidateCount;
     private transient long rebuildCount;
@@ -90,7 +91,7 @@ public class ClusteredInstancedNode extends InstancedNode {
         return lastClusterTestCount;
     }
 
-    /** @return last packet's candidate count, before individual filtering */
+    /** @return source count in the first intersecting leaf, zero if none */
     public int getLastCandidateCount() {
         return lastCandidateCount;
     }
@@ -100,41 +101,30 @@ public class ClusteredInstancedNode extends InstancedNode {
         return rebuildCount;
     }
 
-    @Override
-    protected void prepareInstances(InstancedGeometry group, Camera camera) {
+    boolean intersects(InstancedGeometry group, Camera camera) {
         lastClusterTestCount = 0;
         lastCandidateCount = 0;
-        var predicate = InstancedGeometry.getInstanceCullingFunction();
-        if (!cpuClusterCullingEnabled || camera == null || group.hasCustomInstanceData()
-                || predicate == null || predicate.getClass() != InstancedGeometry.DefaultInstanceCullingFunction.class) {
-            super.prepareInstances(group, camera);
-            return;
+        if (!cpuClusterCullingEnabled) {
+            return true;
         }
         if (hierarchyDirty) {
             rebuild();
         }
         Branch tree = hierarchies.get(group);
         if (tree == null) {
-            super.prepareInstances(group, camera);
-            return;
+            return true;
         }
-        candidates.clear();
         int savedPlaneState = camera.getPlaneState();
         try {
-            collect(tree, camera);
+            return intersects(tree, camera);
         } finally {
             camera.setPlaneState(savedPlaneState);
-        }
-        lastCandidateCount = candidates.size();
-        try {
-            group.updateCandidates(camera, candidates);
-        } finally {
-            candidates.clear();
         }
     }
 
     private void rebuild() {
         hierarchies.clear();
+        leaves.clear();
         Map<InstancedGeometry, List<Geometry>> sources = new IdentityHashMap<>();
         for (var entry : igByGeom.entrySet()) {
             sources.computeIfAbsent(entry.getValue(), key -> new ArrayList<>()).add(entry.getKey());
@@ -161,7 +151,11 @@ public class ClusteredInstancedNode extends InstancedNode {
             box.mergeLocal(sources.get(i).getWorldBound());
         }
         if (end - start <= leafCapacity) {
-            return new Branch(box, new ArrayList<>(sources.subList(start, end)), null, null);
+            Branch leaf = new Branch(box, new ArrayList<>(sources.subList(start, end)), null, null);
+            for (Geometry source : leaf.sources) {
+                leaves.put(source, leaf);
+            }
+            return leaf;
         }
         int axis = box.getXExtent() >= box.getYExtent() && box.getXExtent() >= box.getZExtent() ? 0
                 : box.getYExtent() >= box.getZExtent() ? 1 : 2;
@@ -170,18 +164,18 @@ public class ClusteredInstancedNode extends InstancedNode {
         return new Branch(box, null, build(sources, start, middle), build(sources, middle, end));
     }
 
-    private void collect(Branch branch, Camera camera) {
+    private boolean intersects(Branch branch, Camera camera) {
+        branch.refit();
         lastClusterTestCount++;
         camera.setPlaneState(0);
         if (camera.contains(branch.bounds) == Camera.FrustumIntersect.Outside) {
-            return;
+            return false;
         }
         if (branch.sources != null) {
-            candidates.addAll(branch.sources);
-        } else {
-            collect(branch.left, camera);
-            collect(branch.right, camera);
+            lastCandidateCount = branch.sources.size();
+            return true;
         }
+        return intersects(branch.left, camera) || intersects(branch.right, camera);
     }
 
     @Override
@@ -199,13 +193,21 @@ public class ClusteredInstancedNode extends InstancedNode {
     @Override
     public void onTransformChange(Geometry geometry) {
         super.onTransformChange(geometry);
-        invalidateHierarchy();
+        markBoundsDirty(geometry);
     }
 
     @Override
     public void onBoundChange(Geometry geometry) {
         super.onBoundChange(geometry);
-        invalidateHierarchy();
+        markBoundsDirty(geometry);
+    }
+
+    private void markBoundsDirty(Geometry geometry) {
+        if (!hierarchyDirty) {
+            for (Branch branch = leaves.get(geometry); branch != null && !branch.dirty; branch = branch.parent) {
+                branch.dirty = true;
+            }
+        }
     }
 
     @Override
@@ -230,6 +232,7 @@ public class ClusteredInstancedNode extends InstancedNode {
         // GPU-only operation may never rebuild: release removed source references now.
         if (hierarchies != null) {
             hierarchies.clear();
+            leaves.clear();
         }
         hierarchyDirty = true;
     }
@@ -242,7 +245,7 @@ public class ClusteredInstancedNode extends InstancedNode {
 
     private void resetHierarchy() {
         hierarchies = new IdentityHashMap<>();
-        candidates = new ArrayList<>();
+        leaves = new IdentityHashMap<>();
         hierarchyDirty = true;
         lastClusterTestCount = 0;
         lastCandidateCount = 0;
@@ -275,12 +278,40 @@ public class ClusteredInstancedNode extends InstancedNode {
         final List<Geometry> sources;
         final Branch left;
         final Branch right;
+        Branch parent;
+        boolean dirty;
 
         Branch(BoundingBox bounds, List<Geometry> sources, Branch left, Branch right) {
             this.bounds = bounds;
             this.sources = sources;
             this.left = left;
             this.right = right;
+            if (left != null) {
+                left.parent = this;
+                right.parent = this;
+            }
+        }
+
+        void refit() {
+            if (!dirty) {
+                return;
+            }
+            if (sources != null) {
+                BoundingVolume first = sources.get(0).getWorldBound();
+                bounds.setCenter(first.getCenter());
+                bounds.setXExtent(0);
+                bounds.setYExtent(0);
+                bounds.setZExtent(0);
+                for (Geometry source : sources) {
+                    bounds.mergeLocal(source.getWorldBound());
+                }
+            } else {
+                left.refit();
+                right.refit();
+                left.bounds.clone(bounds);
+                bounds.mergeLocal(right.bounds);
+            }
+            dirty = false;
         }
     }
 }
