@@ -1,3 +1,21 @@
+## 2026-12-21 Targeted GI cache recheck
+
+Same engine snapshots 10e6ead3759d and ffe45d28831d, SDK 56ce7c6736ba.
+Independent Vulkan startup with the previous camera, scene post effects and
+fixed timer matched exactly at frames 60, 190 and 585 for TestScene5 Deferred
+and TestSDFGI2 TiledDeferredCPU (6/6 RGB8). See local
+build/foliage-ab/cap/recheck/compare.html and compare.csv. The baseline
+captures repeated exactly. The optimized repeat changed 508 and 252 pixels
+respectively at frame 585 from its earlier run. Cause remains unproven.
+
+Separate diagnostic runs compared live uncached predicates against cached
+state for each material-bearing scene geometry every frame through 585,
+and checked RayFlux eligibility in the actual GBuffer loop against the old
+batch predicate. Zero mismatches for ship (400725 geometry frames, 5850
+draws) and courtyard (60840 geometry frames, 14625 draws). This is specific
+to these inputs and does not establish determinism for arbitrary histories.
+Diagnostics were confined to the ignored build directory.
+
 ## 2026-12-21 Material capabilities and GI receiver cache
 
 Engine dev_feature_opt_sdfgi ffe45d28831d, compatible SDK master 56ce7c6736ba
