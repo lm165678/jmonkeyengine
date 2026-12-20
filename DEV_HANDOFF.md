@@ -1,3 +1,36 @@
+## 2026-12-20 SDK material preview readback and viewer resume
+
+SDK master dc589bddf8b8, compatible with engine dev_feature_opt_sdfgi
+b8b79f821c4b and the following foliage revision 0eb0b13ab61f. No runtime
+engine or VulkanDrv changes. The SDK thumbnail processor now reads its RGBA8
+attachment as RGBA8 and converts to Swing ABGR without changing row order.
+The shader graph preview copy binds the built-in fallback to an unassigned
+texture mapped to the same node input. Explicit textures win. J3M preview
+retains unrelated cached assets. Closed or superseded requests are skipped,
+with cleanup after readback even on failure. Empty definition searches restore
+the current choice instead of treating the assets directory as a definition.
+
+Targeted javac and isolated MaterialReadbackSmoke passed on native Vulkan
+and OpenGL with the real SDK processor, Swing icon delivery, resize, PBR,
+cancellation and cache checks. Fragment output showed green fallback and
+red explicit texture without writing to the source material. With project
+assets and -Dpreview.definition=MatDefs/TestMatDef.j3md -Dpreview.expected=-1
+both backends produced identical 100x100 white sphere PNGs. The original
+Vulkan BGRA8 exception was reproduced. Testing only the RGBA fix first gave
+a black sphere on Vulkan because the sampled ColorMap was unset. FlatLaf
+definition search (window placed off desktop) and OpenGL preview DPI at
+1/1.25/1.5/2 passed. The older DPI test bypassed SDK image readback.
+
+Isolated Vulkan AWT TiledDeferredGPU with the fir tree and generated material
+measured about 521 ms first reload and 1392 ms first preview render including
+synchronization, then 1.2 and 6.1 ms warm. Presentation acknowledgments took
+6-11 ms from showing the panel AFTER preview work. These are wall times,
+not GPU timings or full editor close latencies. The multi-second blank
+interval in the video was not reproduced in isolation. In-flight rendering
+can still finish. No SDK build or launch. Pending full user-built SDK check
+of editor close during cold preview, tab activation, render queue and AWT
+first paint. Keep the P0 Windows presentation baseline separate.
+
 ## 2026-12-20 Foliage PBR direct light compatibility
 
 Engine dev_feature_opt_sdfgi 0eb0b13ab61f, compatible SDK master
