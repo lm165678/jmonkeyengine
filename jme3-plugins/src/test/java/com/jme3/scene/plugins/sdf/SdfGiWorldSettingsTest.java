@@ -25,12 +25,12 @@ public class SdfGiWorldSettingsTest {
     public final TemporaryFolder project = new TemporaryFolder();
 
     @Test
-    public void cachedOrdersAreOptInBoundedAndRestorable() {
+    public void cachedOrdersAreInactiveAtOneHitAndRestorable() {
         SDFGISettings defaults = SDFGISettings.fromProperties(new Properties());
-        assertFalse(defaults.isCachedBounces());
+        assertTrue(defaults.isCachedBounces());
         assertEquals(0, defaults.cachedOrders());
         Properties local = new Properties();
-        local.setProperty("sdfgi.cachedBounces", "true");
+        local.setProperty("sdfgi.bounceCount", "0");
         SDFGISettings live = defaults.withOverrides(local);
         assertEquals(1, live.cachedOrders());
         for (int hits = 1; hits <= 4; ++hits) {
@@ -45,7 +45,7 @@ public class SdfGiWorldSettingsTest {
         assertEquals(0, restored.cachedOrders());
         local.setProperty("sdfgi.cachedBounces", "false");
         assertEquals(0, live.withOverrides(local).cachedOrders());
-        assertFalse(defaults.isCachedBounces());
+        assertTrue(defaults.isCachedBounces());
         local.setProperty("sdfgi.cachedBounces", "typo");
         assertThrows(IllegalArgumentException.class, () -> defaults.withOverrides(local));
     }
@@ -57,6 +57,8 @@ public class SdfGiWorldSettingsTest {
         defaults.setBaseProbeSpacing(3f);
         defaults.setGpuDistanceField(true);
         defaults.setVoxelOcclusion(true);
+        defaults.setVisibilityGridSize(64);
+        defaults.setMinCellSize(0f);
         defaults.setSharedVoxelization(true);
         assertTrue(defaults.useSharedVoxelization());
         Properties local = new Properties();
@@ -119,8 +121,10 @@ public class SdfGiWorldSettingsTest {
     @Test
     public void independentDistanceLayoutValidatesAndRestoresInactiveValues() {
         SDFGISettings options = SDFGISettings.fromProperties(new Properties());
-        assertEquals(0f, options.getMinCellSize(), 0f);
-        assertEquals(64, options.getGpuGridSize());
+        assertEquals(0.5f, options.getMinCellSize(), 0f);
+        assertEquals(128, options.getGpuGridSize());
+        options.setGpuDistanceField(false);
+        options.setVisibilityGridSize(64);
         for (float value : new float[]{-1f, 0.015f, 65f, Float.NaN, Float.POSITIVE_INFINITY}) {
             assertThrows(IllegalArgumentException.class, () -> options.setMinCellSize(value));
         }
@@ -144,14 +148,14 @@ public class SdfGiWorldSettingsTest {
         loaded.setSharedVoxelization(false);
         assertEquals(0.125f, loaded.effectiveMinCellSize(), 0f);
         assertEquals(128, loaded.effectiveGpuGridSize());
-        assertEquals(1f, loaded.getBaseProbeSpacing(), 0f);
+        assertEquals(2f, loaded.getBaseProbeSpacing(), 0f);
         assertEquals(0.2f, loaded.getNormalBias(), 0f);
     }
 
     @Test
     public void distanceOverridesSurviveJ3oAndRevertToProjectOnUnload() throws IOException {
         Files.writeString(project.newFolder("Render").toPath().resolve("project.properties"),
-                "sdfgi.enabled=true\nsdfgi.gpuDistanceField=true\nsdfgi.minCellSize=0.25\n");
+                "sdfgi.enabled=true\nsdfgi.gpuDistanceField=true\nsdfgi.minCellSize=0.25\nsdfgi.gpuGridSize=64\n");
         Game game = new Game(project.getRoot().getPath());
         Properties overrides = new Properties();
         overrides.setProperty("sdfgi.minCellSize", "0.125");
@@ -198,7 +202,7 @@ public class SdfGiWorldSettingsTest {
         assertThrows(IllegalArgumentException.class, () -> world.setSdfGiOverrides(values));
         SDFGISettings baseline = new SDFGISettings();
         assertThrows(IllegalArgumentException.class, () -> baseline.withOverrides(local("NaN")));
-        assertEquals(1f, baseline.getBaseProbeSpacing(), 0f);
+        assertEquals(2f, baseline.getBaseProbeSpacing(), 0f);
     }
 
     @Test
@@ -309,7 +313,7 @@ public class SdfGiWorldSettingsTest {
         game.getRootNode().attachChild(scene);
         assertSame(manual, game.step());
         assertFalse(manual.isEnabled());
-        assertEquals(1f, manual.settings().getBaseProbeSpacing(), 0f);
+        assertEquals(2f, manual.settings().getBaseProbeSpacing(), 0f);
         game.getStateManager().cleanup();
     }
 }

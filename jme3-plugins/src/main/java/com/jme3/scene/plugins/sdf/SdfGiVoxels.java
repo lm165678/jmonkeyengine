@@ -69,14 +69,15 @@ final class SdfGiVoxels implements AutoCloseable {
     private final TextureImage[] distances = new TextureImage[2];
     private final Vector3f[] minima = new Vector3f[2];
     private final Vector3f[] history;
-    private final boolean attributes;
+    final boolean attributes;
+    private long cardRevision = -1;
     private Material jump;
     private Material visibility;
     private TextureImage atlas;
     private Geometry debug;
     private int debugLayout;
     private long revision = -1;
-    private SurfaceSceneIndex meshIndex;
+
     private final Vector3f center = new Vector3f(Float.NaN, 0, 0);
     private final IdentityHashMap<Spatial, GlobalDistanceField.Instance> nearRoots = new IdentityHashMap<>();
     private final ArrayList<Geometry> resident = new ArrayList<>();
@@ -86,12 +87,12 @@ final class SdfGiVoxels implements AutoCloseable {
     long uploaded;
     String reason = "";
 
-    SdfGiVoxels(AssetManager assets, RenderManager manager, SDFGISettings options) {
+    SdfGiVoxels(AssetManager assets, RenderManager manager, SDFGISettings options, boolean meshAttributes) {
         this.assets = assets;
         this.manager = manager;
         renderer = manager.getRenderer();
         history = new Vector3f[options.getProbeCascades()];
-        attributes = options.isGpuDistanceField() && !options.isSurfaceCards();
+        attributes = meshAttributes;
         shared = options.useSharedVoxelization();
         distanceSize = options.effectiveGpuGridSize();
         halfJump = options.useHalfJumpFlood();
@@ -247,7 +248,7 @@ final class SdfGiVoxels implements AutoCloseable {
         }
     }
 
-    private void copyMesh(Geometry geometry, FloatBuffer out) {
+    private void copyMesh(Geometry geometry, FloatBuffer out, boolean cardOwner) {
         Mesh mesh = geometry.getMesh();
         IndexBuffer indices = mesh.getIndicesAsList();
         FloatBuffer source = (FloatBuffer) mesh.getBuffer(VertexBuffer.Type.Position).getData();
@@ -283,12 +284,16 @@ final class SdfGiVoxels implements AutoCloseable {
                 if (corner == 0 && phong) {
                     channel = -1f - channel;
                 }
+                // Negative emission RGB tags a baked owner without widening the triangle record.
+                if (corner == 1 && cardOwner) {
+                    channel = -1f - channel;
+                }
                 out.put(point.x).put(point.y).put(point.z).put(channel);
             }
         }
     }
 
-    private boolean snapshot(Iterable<Spatial> sources) {
+    private boolean snapshot(Iterable<Spatial> sources, SurfaceAttributeAtlas cards) {
         count = 0;
         reason = "";
         Set<Geometry> seen = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -342,7 +347,7 @@ final class SdfGiVoxels implements AutoCloseable {
         boundsMax.set(Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY);
         Vector3f corner = new Vector3f();
         for (Geometry geometry : meshes) {
-            copyMesh(geometry, destination);
+            copyMesh(geometry, destination, cards != null && cards.covers(geometry));
             if (geometry.getWorldBound() instanceof BoundingBox) {
                 BoundingBox box = (BoundingBox) geometry.getWorldBound();
                 boundsMin.minLocal(box.getMin(corner));
@@ -381,28 +386,16 @@ final class SdfGiVoxels implements AutoCloseable {
                 && lo.z <= eye.z + extent && hi.z >= eye.z - extent;
     }
 
-    boolean prepare(GlobalDistanceField fields, Spatial root, Vector3f eye) {
+    boolean prepare(GlobalDistanceField fields, Vector3f eye, List<Spatial> selected, SurfaceAttributeAtlas cards) {
         uploaded = 0;
         rasterCells = 0;
         Iterable<Spatial> sources;
         if (attributes) {
-            float cell = Math.max(probeSpacing, fields.getCellSize(1));
-            if (meshIndex == null) {
-                meshIndex = new SurfaceSceneIndex(root, 16 * cell, null);
-            } else {
-                meshIndex.synchronize();
-            }
-            // The extra margin keeps the snapshot valid over small camera scrolls.
-            boolean stable = inputsUnchanged();
-            if (stable && meshIndex.getVisitedNodeCount() == 0 && center.distanceSquared(eye) < 64 * cell * cell) {
-                return count > 0;
-            }
-            center.set(eye);
-            List<Spatial> selected = meshIndex.query(eye, 72 * cell);
-            // Preserve seed IDs across a query refresh only for the same ordered meshes.
-            if (stable && count > 0 && resident.equals(selected)) {
+            long nextRevision = cards == null ? -1 : cards.instanceRevision();
+            if (cardRevision == nextRevision && count > 0 && resident.equals(selected) && inputsUnchanged()) {
                 return true;
             }
+            cardRevision = nextRevision;
             sources = selected;
         } else {
             // Keep meshless streamed proxies in the far CPU field. Only a
@@ -429,7 +422,7 @@ final class SdfGiVoxels implements AutoCloseable {
         }
         java.util.Arrays.fill(minima, null);
         java.util.Arrays.fill(history, null);
-        return snapshot(sources);
+        return snapshot(sources, cards);
     }
 
     int meshCount() {
@@ -880,9 +873,6 @@ final class SdfGiVoxels implements AutoCloseable {
 
     @Override
     public void close() {
-        if (meshIndex != null) {
-            meshIndex.close();
-        }
         blocks.close();
         for (BufferObject buffer : seeds) {
             if (buffer != null) {

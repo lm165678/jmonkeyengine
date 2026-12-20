@@ -258,8 +258,8 @@ final class SdfGiProcessor implements SceneProcessor {
         // up. Even during a switch its visibility must follow grid scrolls.
         boolean cells = opts.isVoxelOcclusion() || state.getDebugMode() == 8
                 || (binding != null && voxels != null && grid.needsMoments() && voxels.atlas() != null);
-        if (voxels == null && (cells || opts.isGpuDistanceField())) {
-            voxels = new SdfGiVoxels(assets, manager, opts);
+        if (state.isFrozen() && binding != null && cells && voxels == null) {
+            voxels = new SdfGiVoxels(assets, manager, opts, false);
         }
         if (!cells && !opts.isGpuDistanceField() && voxels != null) {
             voxels.close();
@@ -270,7 +270,7 @@ final class SdfGiProcessor implements SceneProcessor {
                 // A frozen GPU field owns the current mesh snapshot. A query
                 // at the new camera would invalidate its seed coordinates.
                 if (!scene.hasGpuDistance()) {
-                    scene.prepareFrozen(voxels, root, scene.probeCenter);
+                    scene.prepareFrozen(voxels, scene.probeCenter);
                 }
                 voxels.updateVisibility(grid.origins, opts.getBaseProbeSpacing());
             }
@@ -305,10 +305,23 @@ final class SdfGiProcessor implements SceneProcessor {
         if (stream != null) {
             stream.update(camera);
         }
-        scene.update(root, camera, renderer, stream == null ? null : stream.getRoot(), voxels, opts);
+        var proxies = stream == null ? null : stream.getRoot();
+        var dirty = scene.index(root, camera, renderer, proxies, opts);
+        boolean attributes = scene.needsMeshAttributes();
+        if (voxels != null && voxels.attributes != attributes) {
+            unpublish();
+            resetHistory();
+            voxels.close();
+            voxels = null;
+        }
+        if (voxels == null && (cells || opts.isGpuDistanceField())) {
+            voxels = new SdfGiVoxels(assets, manager, opts, attributes);
+        }
+        scene.updateIndexed(camera, renderer, proxies, voxels, opts, dirty);
         if (scene.getInstanceCount() == 0 || !scene.hasSurface()) {
             unpublish();
-            inactive = "Waiting for SDFGI geometry and surfaces"
+            inactive = (opts.isGpuDistanceField() ? "No usable near geometry or baked surfaces"
+                    : "Enable GPU near field or bake geometry and surfaces")
                     + (voxels == null || voxels.reason.isEmpty() ? "" : " (" + voxels.reason + ")");
             resetHistory();
             return;
@@ -569,7 +582,7 @@ final class SdfGiProcessor implements SceneProcessor {
             if (!state.settings().isGpuDistanceField()) {
                 return "Enable GPU near field to inspect its distance textures";
             }
-            if (state.getDebugMode() >= 10 && state.settings().isSurfaceCards()) {
+            if (state.getDebugMode() >= 10 && scene != null && !scene.needsMeshAttributes()) {
                 return "Disable Near surface cards to inspect GPU mesh attributes";
             }
             if (scene != null && !scene.hasGpuDistance()) {
@@ -584,7 +597,7 @@ final class SdfGiProcessor implements SceneProcessor {
         if (binding == null) {
             return inactive + streaming;
         }
-        return (state.isFrozen() ? "Frozen " : "SDFGI ") + grid.size() + "/" + grid.origins.length * SdfGiGrid.COUNT
+        return (state.isFrozen() ? "Frozen " : "RayFlux ") + grid.size() + "/" + grid.origins.length * SdfGiGrid.COUNT
                 + " scheduled, " + scene.getInstanceCount() + " instances, " + scene.getResidentCardCount()
                 + " cards, " + scene.getMissingCardCount() + " missing, " + scene.getCandidateOverflowCount()
                 + " overflow, " + scene.getUpdatedVoxelCount() + " voxels, " + scene.getUploadedBytes()

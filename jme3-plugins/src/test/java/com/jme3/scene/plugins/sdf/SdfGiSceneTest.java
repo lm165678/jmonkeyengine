@@ -251,6 +251,37 @@ public class SdfGiSceneTest {
     }
 
     @Test
+    public void localMeshFallbackTracksCardMembershipWithoutMutatingRequests() {
+        Node root = new Node();
+        Geometry spawn = new Geometry("Spawn", new Box(1, 1, 1));
+        Geometry baked = box(.25f);
+        Renderer renderer = new Imports().renderer();
+        SDFGISettings options = new SDFGISettings();
+        try (SdfGiScene scene = new SdfGiScene(.5f, 64)) {
+            root.attachChild(spawn);
+            root.updateGeometricState();
+            scene.index(root, Vector3f.ZERO, renderer, null, options);
+            assertTrue(scene.needsMeshAttributes());
+            root.attachChild(baked);
+            root.updateGeometricState();
+            scene.index(root, Vector3f.ZERO, renderer, null, options);
+            assertTrue(scene.needsMeshAttributes());
+            assertTrue(scene.wasReplaced());
+            spawn.removeFromParent();
+            root.updateGeometricState();
+            scene.index(root, Vector3f.ZERO, renderer, null, options);
+            assertFalse(scene.needsMeshAttributes());
+            root.attachChild(spawn);
+            root.updateGeometricState();
+            scene.index(root, Vector3f.ZERO, renderer, null, options);
+            assertTrue(scene.needsMeshAttributes());
+            assertTrue(options.isSurfaceCards());
+            assertTrue(options.isFarField());
+            assertTrue(options.isAsyncFarField());
+        }
+    }
+
+    @Test
     public void invalidateHistoryOnSamePositionSceneSwapButNotDuringRigidMotion() {
         Node root = new Node();
         Geometry first = box(.25f);

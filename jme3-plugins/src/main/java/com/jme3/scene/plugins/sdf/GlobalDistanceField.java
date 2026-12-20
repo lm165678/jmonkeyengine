@@ -235,6 +235,14 @@ public final class GlobalDistanceField implements AutoCloseable {
     void compose(Vector3f camera, Renderer renderer, List<Instance> dirty, int gpuLevels,
             boolean asyncFar, int activeLevels) {
         long compositionStart = System.nanoTime();
+        // Edits while only meshes are visible are not accumulated for a dormant far grid.
+        if (activeLevels < levels.length) {
+            levels[levels.length - 1].initialized = false;
+            if (pending != null) {
+                pending.cancel(false);
+                pending = null;
+            }
+        }
         for (int i = 0; i < activeLevels; i++) {
             Level level = levels[i];
             if (i < gpuLevels) {

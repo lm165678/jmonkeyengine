@@ -19,7 +19,11 @@ public class SdfGiSamplingTest {
         SDFGISettings options = new SDFGISettings();
         assertTrue(options.isUseOcclusion());
         assertEquals(6, options.getPropagationCells());
-        assertEquals(64, options.getVisibilityGridSize());
+        assertEquals(128, options.getVisibilityGridSize());
+        assertTrue(options.isHalfJumpFlood());
+        assertTrue(options.isHalfVisibility());
+        assertEquals(1, options.getBounceCount());
+        options.setVisibilityGridSize(64);
         assertEquals(256, options.updateBudget());
         options.setGpuDistanceField(true);
         options.setGpuGridSize(128);

@@ -9,7 +9,7 @@ layout(std430) readonly buffer m_SdfSurfaces {
 };
 uniform vec3 m_SurfaceOrigin;
 #endif
-#if !defined(MESH_SURFACE) || !defined(NEAR_ONLY)
+#if !defined(MESH_SURFACE) || !defined(NEAR_ONLY) || defined(MIXED_SURFACE)
 #define SDFGI_HAS_CARDS
 uniform sampler3D m_SdfLocal;
 uniform sampler2D m_SdfTable;
@@ -245,8 +245,9 @@ vec3 sdfGiRgb(float encoded) {
 }
 
 void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
-        inout SdfGiHit hit, out float planeOffset, out bool phong) {
+        inout SdfGiHit hit, out float planeOffset, out bool phong, out bool cardOwner) {
     phong = false;
+    cardOwner = false;
     bool first = cell == m_SdfGrid0.w;
     vec4 level = first ? m_SdfGrid0 : m_SdfGrid1;
     vec3 grid = (p - (level.xyz - m_SdfGrid2.xyz)) / cell;
@@ -274,7 +275,8 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
             vec4 material = surfaces[start + 1];
             phong = material.w > 0.5;
             hit.diffuse = sdfGiRgb(material.x);
-            hit.emission = sdfGiRgb(material.y) * material.z;
+            cardOwner = material.y < 0.0;
+            hit.emission = sdfGiRgb(cardOwner ? -1.0 - material.y : material.y) * material.z;
             hit.status = SDFGI_HIT;
         }
     }
@@ -283,7 +285,8 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
 void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
         inout SdfGiHit hit, out float planeOffset) {
     bool phong;
-    sdfGiMeshOwner(p, direction, cell, tolerance, hit, planeOffset, phong);
+    bool cardOwner;
+    sdfGiMeshOwner(p, direction, cell, tolerance, hit, planeOffset, phong, cardOwner);
 }
 #endif
 
@@ -298,8 +301,9 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
     bool refined = false;
     bool blocked = false;
 #ifdef MESH_SURFACE
+    bool cardOwner = false;
     if (cell <= m_SdfGrid1.w) {
-        sdfGiMeshOwner(p, direction, cell, 0.78, hit, planeOffset, phong);
+        sdfGiMeshOwner(p, direction, cell, 0.78, hit, planeOffset, phong, cardOwner);
         // The nearest seed carries a plane even beyond the triangle edge.
         // If its plane is much closer than the surface, keep marching to
         // the next owner. Keep the conservative near band for thin sheets.
@@ -312,9 +316,15 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
 #endif
 #ifdef SDFGI_HAS_CARDS
 #ifdef MESH_SURFACE
-    else
+    // A mesh-only hit must never borrow a card from another nearby surface.
+    if (cell > m_SdfGrid1.w || cardOwner)
 #endif
     {
+#ifdef MESH_SURFACE
+        hit.status = SDFGI_UNKNOWN;
+        phong = false;
+        planeOffset = 0.0;
+#endif
         // Only the card table is allowed to retain a nearby previous origin.
         // Global distance lookups, shadows and radiance still use the current grid.
         p += m_SdfTableOffset;

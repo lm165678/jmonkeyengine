@@ -22,17 +22,17 @@ import java.util.logging.Logger;
  * SDFGISettings settings = SDFGISettings.load(assetManager);
  * settings.setEnabled(true);
  * settings.setBaseProbeSpacing(2f);
- * // 可选：切换近景为 GPU 生成距离，CPU 保留六向卡片和第三级远景。
+ * // 默认近景为 GPU 生成距离，CPU 保留六向卡片和第三级远景。
  * settings.setGpuDistanceField(true);
  * settings.setSurfaceCards(true);
  * settings.setFarField(true);
  * settings.setAsyncFarField(true);
  * settings.setVoxelOcclusion(true);
- * // 可选：独立距离场设为每格 0.25 世界单位，GPU 近景每轴 128 格。
+ * // 默认独立距离场每格 0.5 世界单位，GPU 近景每轴 128 格。
  * settings.setSharedVoxelization(false);
- * settings.setMinCellSize(0.25f);
+ * settings.setMinCellSize(0.5f);
  * settings.setGpuGridSize(128);
- * // 可选：先在 64³ 传播，再按原始 128³ 表面精化。传 false 恢复全分辨率传播。
+ * // 默认先在 64³ 传播，再按原始 128³ 表面精化。传 false 恢复全分辨率传播。
  * settings.setHalfJumpFlood(true);
  * // 可选：独立设置遮挡，128³ 精细格保留方向，64³ 负责传播。
  * // 关闭时沿表面扩大反弹光采样，天光和镜面反射仍检查天空开口。传 true 恢复。
@@ -49,14 +49,14 @@ import java.util.logging.Logger;
  * // 关闭平行光也能单独测试天光。场景 EnvironmentLight 必须已就绪，
  * // 开启 Enabled 和 Diffuse enabled，并将强度设为正值。
  * settings.setReadSkyLight(true);
- * // 默认 0 限制第二次命中的步数。1 只计算首个命中。2 使用完整步数。
+ * // 默认只计算首个命中。改为 2 后启用第二次反弹缓存。
  * settings.setBounceCount(2);
  * settings.setBounceFeedback(0.33f);
  * settings.setIntensity(0.5f); // 覆盖区内的反弹光与漫反射天光减半。设回 1 恢复默认强度。
  * settings.setUpdateFrames(16); // 0 恢复每帧探针配额
  * settings.setConvergenceFrames(30); // 0 恢复历史权重
  * // 运行时通过应用线程调用 state.setSettings(settings)，布局变化会重建。
- * // 设回 0 和 64 恢复默认。启用共享体素化时保留设置并使用共享布局。
+ * // 设回 0.5 和 128 恢复默认。启用共享体素化时保留设置并使用共享布局。
  * settings.setSdfShadows(false);
  * // 第二步：保留原有渲染配置，写入 sdfgi.enabled、sdfgi.baseProbeSpacing 等键。
  * Properties project = new Properties();
@@ -71,10 +71,10 @@ import java.util.logging.Logger;
 public final class SDFGISettings {
     private boolean enabled;
     private boolean halfResolution;
-    private boolean voxelOcclusion;
+    private boolean voxelOcclusion = true;
     private boolean sharedVoxelization;
-    private boolean gpuDistanceField;
-    private boolean asyncFarField;
+    private boolean gpuDistanceField = true;
+    private boolean asyncFarField = true;
     private boolean farField = true;
     private boolean surfaceCards = true;
     private boolean sdfShadows;
@@ -82,17 +82,17 @@ public final class SDFGISettings {
     private String worldIndex = "";
     private int streamMiB = 128;
     private boolean linkProbeSpacing;
-    private float baseProbeSpacing = 1f;
-    private float minCellSize;
-    private int gpuGridSize = 64;
-    private boolean halfJumpFlood;
-    private int visibilityGridSize = 64;
-    private boolean halfVisibility;
+    private float baseProbeSpacing = 2f;
+    private float minCellSize = 0.5f;
+    private int gpuGridSize = 128;
+    private boolean halfJumpFlood = true;
+    private int visibilityGridSize = 128;
+    private boolean halfVisibility = true;
     private int propagationCells = 6;
     private boolean useOcclusion = true;
     private boolean readSkyLight = true;
-    private boolean cachedBounces;
-    private int bounceCount = 0;
+    private boolean cachedBounces = true;
+    private int bounceCount = 1;
     private float bounceFeedback = 1f;
     private float probeBias = 0f;
     private float yScale = 1f;
@@ -216,13 +216,13 @@ public final class SDFGISettings {
             throw new IllegalArgumentException("Invalid sdfgi.halfResolution");
         }
         settings.setHalfResolution(Boolean.parseBoolean(half));
-        settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion"));
+        settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion", settings.voxelOcclusion));
         settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
         settings.setLinkProbeSpacing(readSwitch(project, "sdfgi.linkProbeSpacing"));
         settings.setFarField(readSwitch(project, "sdfgi.farField", true));
         settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", true));
-        settings.setGpuDistanceField(readSwitch(project, "sdfgi.gpuDistanceField"));
-        settings.setAsyncFarField(readSwitch(project, "sdfgi.asyncFarField"));
+        settings.setGpuDistanceField(readSwitch(project, "sdfgi.gpuDistanceField", settings.gpuDistanceField));
+        settings.setAsyncFarField(readSwitch(project, "sdfgi.asyncFarField", settings.asyncFarField));
         settings.setSdfShadows(readSwitch(project, "sdfgi.sdfShadows"));
         settings.setGpuTargetMs(Float.parseFloat(project.getProperty("sdfgi.gpuTargetMs", "0").trim()));
         settings.setWorldIndex(project.getProperty("sdfgi.worldIndex", ""));
@@ -233,15 +233,15 @@ public final class SDFGISettings {
                 "sdfgi.minCellSize", String.valueOf(settings.minCellSize)).trim()));
         settings.setGpuGridSize(Integer.parseInt(project.getProperty(
                 "sdfgi.gpuGridSize", String.valueOf(settings.gpuGridSize)).trim()));
-        settings.setHalfJumpFlood(readSwitch(project, "sdfgi.halfJumpFlood"));
+        settings.setHalfJumpFlood(readSwitch(project, "sdfgi.halfJumpFlood", settings.halfJumpFlood));
         settings.setVisibilityGridSize(Integer.parseInt(project.getProperty(
                 "sdfgi.visibilityGridSize", String.valueOf(settings.visibilityGridSize)).trim()));
-        settings.setHalfVisibility(readSwitch(project, "sdfgi.halfVisibility", false));
+        settings.setHalfVisibility(readSwitch(project, "sdfgi.halfVisibility", settings.halfVisibility));
         settings.setPropagationCells(Integer.parseInt(project.getProperty(
                 "sdfgi.propagationCells", String.valueOf(settings.propagationCells)).trim()));
         settings.setUseOcclusion(readSwitch(project, "sdfgi.useOcclusion", true));
         settings.setReadSkyLight(readSwitch(project, "sdfgi.readSkyLight", true));
-        settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces"));
+        settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces", settings.cachedBounces));
         settings.setBounceCount(Integer.parseInt(project.getProperty(
                 "sdfgi.bounceCount", String.valueOf(settings.bounceCount)).trim()));
         settings.setBounceFeedback(Float.parseFloat(project.getProperty(
@@ -343,7 +343,7 @@ public final class SDFGISettings {
 
     /**
      * Selects local mesh voxel visibility instead of distance moments. Default
-     * false. See {@link SDFGIAppState#setVoxelOcclusion} for limits and usage.
+     * true. See {@link SDFGIAppState#setVoxelOcclusion} for limits and usage.
      */
     public void setVoxelOcclusion(boolean value) {
         voxelOcclusion = value;
@@ -372,14 +372,14 @@ public final class SDFGISettings {
                 && visibilityGridSize == 64 && yScale == 1f;
     }
 
-    /** @return the requested gpuDistanceField switch, false by default */
+    /** @return the requested gpuDistanceField switch, true by default */
     public boolean isGpuDistanceField() {
         return gpuDistanceField;
     }
 
     /**
-     * Use GPU jump flooding for resident rigid mesh data. Disabled by default.
-     * By default the independent closest grid targets 0.25 world units per
+     * Use GPU jump flooding for resident rigid mesh data. Enabled by default.
+     * With automatic sizing the independent closest grid targets 0.25 world units per
      * voxel, clamped to four through eight voxels per base probe spacing.
      * Each subsequent level doubles the span. CPU fallback and the optional
      * outer level use 64 cells per axis regardless of the GPU resolution.
@@ -390,7 +390,7 @@ public final class SDFGISettings {
         gpuDistanceField = value;
     }
 
-    /** @return the requested asyncFarField switch, false by default */
+    /** @return the requested asyncFarField switch, true by default */
     public boolean isAsyncFarField() {
         return asyncFarField;
     }
@@ -420,7 +420,10 @@ public final class SDFGISettings {
     }
 
     /**
-     * With GPU near fields, false selects low-frequency triangle colors and
+     * GPU near fields prefer baked surface cards by default. For local scenes,
+     * unbaked opaque rigid meshes automatically use their own material. The
+     * far field resumes when baked sources return. Explicit streaming indices
+     * retain proxy-backed card selection. False forces triangle colors and
      * emission from CPU-readable UV0 textures and material multipliers.
      * Mesh hits distinguish the direct diffuse response of Lighting.j3md
      * from the Lambert-normalized PBR response. CPU levels always use cards
@@ -508,7 +511,7 @@ public final class SDFGISettings {
 
     /**
      * Links horizontal probe spacing to eight distance cells. With automatic
-     * cell size, use 0.125 world units to keep the default spacing of one.
+     * cell size, use 0.125 world units for a spacing of one.
      * The shared grid has a different fixed ratio, so linking suspends sharing.
      * Disabling the link restores the saved spacing and sharing request.
      * Apply a changed snapshot on the application thread.
@@ -529,7 +532,7 @@ public final class SDFGISettings {
         linkProbeSpacing = value;
     }
 
-    /** Sets the saved manual spacing (default 1). Dormant while linked. */
+    /** Sets the saved manual spacing (default 2). Dormant while linked. */
     public void setBaseProbeSpacing(float value) {
         if (!Float.isFinite(value) || value < 0.125f || value > 128f) {
             throw new IllegalArgumentException("sdfgi.baseProbeSpacing must be in [0.125, 128]");
@@ -552,7 +555,7 @@ public final class SDFGISettings {
      * unless {@link #setLinkProbeSpacing(boolean)} links the horizontal spacing.
      * Apply the snapshot on the application thread as shown above.
      *
-     * @param value zero (default) or a finite value in [0.015625, 64]
+     * @param value zero for automatic sizing or a finite value in [0.015625, 64] (default 0.5)
      * @throws IllegalArgumentException if the value is outside this range
      */
     public void setMinCellSize(float value) {
@@ -580,7 +583,7 @@ public final class SDFGISettings {
      * times as many cells. CPU and shared layouts stay at 64 and retain the
      * request for later use. Applying a changed layout rebuilds the field.
      *
-     * @param value 64 (default) or 128
+     * @param value 64 or 128 (default)
      * @throws IllegalArgumentException if the value is unsupported
      */
     public void setGpuGridSize(int value) {
@@ -603,7 +606,7 @@ public final class SDFGISettings {
      * Propagate nearby seeds on a 64-cubed lattice before refining the independent
      * 128-cubed GPU fields. This can change the nearest seed at edges. Voxelization,
      * world coverage, visibility and the final distance textures retain their sizes.
-     * CPU, shared and 64-cubed fields ignore the request. The default is false.
+     * CPU, shared and 64-cubed fields ignore the request. The default is true.
      * Apply the settings between frames to rebuild the fields after a switch.
      * @param enabled true for coarse propagation, false for full-size jumps
      */
@@ -615,7 +618,7 @@ public final class SDFGISettings {
         return halfJumpFlood && effectiveGpuGridSize() == 128;
     }
 
-    /** @return visibility grid size (default 64) */
+    /** @return visibility grid size (default 128) */
     public int getVisibilityGridSize() {
         return visibilityGridSize;
     }
@@ -631,7 +634,7 @@ public final class SDFGISettings {
         visibilityGridSize = value;
     }
 
-    /** @return 64 → 128 visibility (default false) */
+    /** @return 64 → 128 visibility (default true) */
     public boolean isHalfVisibility() {
         return halfVisibility;
     }
@@ -704,7 +707,7 @@ public final class SDFGISettings {
         readSkyLight = value;
     }
 
-    /** @return whether diffuse continuations use the previous probe cache (default false) */
+    /** @return whether diffuse continuations use the previous probe cache (default true) */
     public boolean isCachedBounces() {
         return cachedBounces;
     }
@@ -744,7 +747,7 @@ public final class SDFGISettings {
         return bounceCount == 0 ? 1 : bounceCount - 1;
     }
 
-    /** @return bounces (default 0) */
+    /** @return bounces (default 1) */
     public int getBounceCount() {
         return bounceCount;
     }
@@ -752,7 +755,7 @@ public final class SDFGISettings {
     /**
      * With cached bounces, 0 or 2 requests one cached continuation, 1
      * requests none and 3-4 request two or three. In traced mode the
-     * default 0 estimates a second diffuse hit with at most 16 steps.
+     * automatic setting 0 estimates a second diffuse hit with at most 16 steps.
      * Values 1–4 allow that many hits with the full configured step budget
      * per segment. With 2-4 hits, the finest cascade averages two complementary
      * paths in the same probe update. Other levels and automatic mode use

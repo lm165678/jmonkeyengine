@@ -2,6 +2,7 @@ MaterialDef SDFGI probe update {
     MaterialParameters {
         Boolean NearOnly
         Boolean MeshSurface
+        Boolean MixedSurface
         Boolean VoxelIrradiance
         ShaderStorageBufferObject SdfSurfaces
         Vector3 SurfaceOrigin
@@ -49,6 +50,7 @@ MaterialDef SDFGI probe update {
             MULTI_BOUNCE : MultiBounce
             NEAR_ONLY : NearOnly
             MESH_SURFACE : MeshSurface
+            MIXED_SURFACE : MixedSurface
             VOXEL_IRRADIANCE : VoxelIrradiance
         }
     }

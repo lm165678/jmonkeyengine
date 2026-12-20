@@ -116,6 +116,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
     private int failures;
     private int[] queries;
     private Spatial profileScene;
+    private java.util.List<Spatial> profileMeshes;
     private final Vector4f profileGrid = new Vector4f();
     private final boolean profile = Boolean.getBoolean("sdfgi.profileScroll");
     private final boolean includeVisibility = Boolean.getBoolean("sdfgi.voxelOcclusion");
@@ -183,7 +184,14 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         if (Boolean.getBoolean("sdfgi.sharedVoxelization")) {
             options.setSharedVoxelization(true);
         }
-        live = new SdfGiVoxels(assetManager, renderManager, options);
+        live = new SdfGiVoxels(assetManager, renderManager, options, !options.isSurfaceCards());
+        if (live.attributes) {
+            // The profile scene is static. Keep index construction outside the timed scroll.
+            float cell = Math.max(options.getBaseProbeSpacing(), fields.getCellSize(1));
+            try (SurfaceSceneIndex index = new SurfaceSceneIndex(profileScene, 16 * cell, null)) {
+                profileMeshes = java.util.List.copyOf(index.query(Vector3f.ZERO, 72 * cell));
+            }
+        }
         queries = renderer.generateProfilingTasks(400);
     }
 
@@ -211,7 +219,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         // 第一步：在 0.5 单位的距离网格边界两侧往返，每次只新增 8 个切片。
         Vector3f eye = new Vector3f((step & 1) == 0 ? 3.75f : 4.25f, 2.25f, 0.25f);
         fields.index(profileScene, eye, null);
-        if (!live.prepare(fields, profileScene, eye)) {
+        if (!live.prepare(fields, eye, profileMeshes, null)) {
             throw new AssertionError("Missing GPU input: " + live.reason);
         }
         grid.move(eye);
@@ -274,11 +282,11 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         options.setSurfaceCards((variant & 2) == 0);
         options.setVoxelOcclusion(true);
         options.setSharedVoxelization(shared);
-        return new SdfGiVoxels(assetManager, renderManager, options);
+        return new SdfGiVoxels(assetManager, renderManager, options, !options.isSurfaceCards());
     }
 
     private void update(SdfGiVoxels source, Vector3f eye, String prefix) {
-        if (!source.prepare(fields, fixture, eye)) {
+        if (!source.prepare(fields, eye, java.util.List.of(fixture), null)) {
             throw new AssertionError("Missing GPU input: " + source.reason);
         }
         Material material = quad.getMaterial();

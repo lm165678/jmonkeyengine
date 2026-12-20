@@ -530,6 +530,19 @@ public final class SurfaceAttributeAtlas implements AutoCloseable {
         return residents.size();
     }
 
+    boolean hasSources() {
+        return !instances.isEmpty();
+    }
+
+    boolean covers(Spatial mesh) {
+        for (Spatial owner = mesh; owner != null; owner = owner.getParent()) {
+            if (instances.containsKey(owner)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     long instanceRevision() {
         return instanceRevision;
     }

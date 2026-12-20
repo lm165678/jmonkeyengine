@@ -105,8 +105,10 @@ import javax.imageio.ImageIO;
  * Add -Psdfgi.sharedVoxelization=true to reuse the two near-field voxel grids
  * for visibility. The default uses separate passes. Run
  * {@code gradlew :jme3-examples:sdfGiVulkanClipmap} for full-volume comparisons.
- * Add -Psdfgi.surfaceCards=false -Psdfgi.farField=false -Psdfgi.unbaked=true
- * to exercise resident mesh color and emission without any bakes.
+ * Add -Psdfgi.unbaked=true to verify GPU near hits without bakes while
+ * keeping the card and far switches enabled. To force mesh color for all
+ * near hits, use -Psdfgi.surfaceCards=false. This diagnostic pins its own
+ * grid sizes so existing comparisons retain their original coverage.
  * Set -Psdfgi.visibilityGridSize=128 -Psdfgi.halfVisibility=true to resolve
  * a fine occupancy mask after coarse visibility propagation. Set
  * -Psdfgi.propagationCells=0 for full GPU distance propagation (default 6).
@@ -139,10 +141,12 @@ import javax.imageio.ImageIO;
  * live.setConvergenceFrames(0);
  * live.setHysteresis(0.9f); // 设为 0 关闭历史和粗级过渡，恢复 0.9 使用默认平滑。
  * live.setGpuDistanceField(true);
+ * // 本地场景中，有烘焙卡片的物体优先使用卡片。新加入的无卡片网格使用自身材质。
  * live.setSurfaceCards(true);
  * live.setFarField(true);
  * live.setAsyncFarField(true);
  * live.setVoxelOcclusion(true);
+ * live.setVisibilityGridSize(64);
  * live.setSharedVoxelization(true); // 默认关闭。两个近景网格共用精细朝向数据，额外占用 4 MiB。
  * live.setSdfShadows(true); // 接收面还要启用 Receive 或 CastAndReceive
  * state.setSettings(live);

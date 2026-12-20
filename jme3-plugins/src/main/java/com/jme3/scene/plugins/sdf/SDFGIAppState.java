@@ -15,9 +15,9 @@ import java.util.logging.Logger;
 
 /**
  * Camera-centered software-traced dynamic diffuse lighting. The default
- * mode traces a short cosine-weighted continuation at diffuse hits. Set
- * {@link SDFGISettings#setBounceCount(int)} to 1 for just the first hit.
- * Optional {@link SDFGISettings#setCachedBounces(boolean)} replaces the
+ * mode uses the first hit only. Increase
+ * {@link SDFGISettings#setBounceCount(int)} to add diffuse continuations.
+ * By default {@link SDFGISettings#setCachedBounces(boolean)} replaces the
  * continuation with order-limited irradiance from completed probe batches.
  * Put jme3-plugins and its service provider on the runtime classpath. Set
  * {@code sdfgi.enabled=true} in Render/project.properties to attach this state
@@ -34,8 +34,11 @@ import java.util.logging.Logger;
  * {@link SdfVolume} and {@link SurfaceBakeData}, and PBRLighting or Lighting
  * receivers. Both Forward and deferred views share the same probe grid.
  * Forward draws, including alpha-blended surfaces, evaluate GI at full
- * resolution. Unbaked objects receive light. To also trace resident opaque
- * rigid meshes without bakes, select GPU near fields with surface cards off.
+ * resolution. GPU near fields trace resident opaque rigid meshes. In local
+ * scenes the default prefers compatible baked cards and uses mesh material
+ * for unbaked objects. A scene without card sources skips the CPU far level.
+ * Streaming worlds with proxy cards retain their baked placement index.
+ * Turning off near cards forces mesh material for all GPU near hits.
  * This stores one UV0 sample per triangle, tinted by the material's diffuse
  * and emissive factors, with geometric normals. CPU-readable BC1/2/3 and
  * ImageRaster formats are sampled at snapshot time. Missing UVs or unsupported
@@ -66,7 +69,7 @@ import java.util.logging.Logger;
  * gi.setMaxProbesPerFrame(256);
  * gi.setRaysPerProbe(64);
  * // 可选：分别开启体素可见性、GPU 距离场、异步远场和方向光 SDF 阴影。
- * // 同时开启时近两级由 GPU 生成，最远级用 CPU。默认全部关闭。
+ * // 同时开启时近两级由 GPU 生成，最远级用 CPU。默认仅关闭方向光距离场阴影。
  * SDFGISettings live = gi.getEffectiveSettings();
  * live.setVoxelOcclusion(true);
  * // 在渲染线程切换近景为 GPU 距离场，保留六向卡片和 CPU 远景。
@@ -281,7 +284,7 @@ public final class SDFGIAppState extends BaseAppState {
 
     /**
      * Enable runtime voxel visibility for rigid meshes of resident SDF roots.
-     * Disabled by default. Changed blocks (4 or 8 cells per axis, depending
+     * Enabled by default. Changed blocks (4 or 8 cells per axis, depending
      * on the configured visibility resolution) propagate visibility from
      * their corners through air. Solid cells receive from their facing side
      * only. The receiver still reads two filtered visibility texels per
@@ -328,6 +331,7 @@ public final class SDFGIAppState extends BaseAppState {
      * SDFGISettings trial = new SDFGISettings(saved);
      * trial.setGpuDistanceField(true);
      * trial.setVoxelOcclusion(true);
+     * trial.setVisibilityGridSize(64);
      * trial.setSharedVoxelization(true);
      * gi.setSettings(trial);
      * // 第三步：待探针收敛后单独关闭共享做对照，比较结束后再恢复原配置。

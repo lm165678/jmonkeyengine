@@ -23,9 +23,9 @@ public class SdfGiGridTest {
         assertFalse(source.isHalfResolution());
         assertTrue(source.isFarField());
         assertTrue(source.isSurfaceCards());
-        assertFalse(source.isAsyncFarField());
-        assertFalse(source.isGpuDistanceField());
-        assertFalse(source.isVoxelOcclusion());
+        assertTrue(source.isAsyncFarField());
+        assertTrue(source.isGpuDistanceField());
+        assertTrue(source.isVoxelOcclusion());
         assertFalse(source.isSharedVoxelization());
         assertFalse(source.isSdfShadows());
         source.setFarField(false);
@@ -33,9 +33,10 @@ public class SdfGiGridTest {
         source.setAsyncFarField(true);
         source.setGpuDistanceField(true);
         source.setVoxelOcclusion(true);
+        source.setVisibilityGridSize(64);
         source.setSharedVoxelization(true);
         source.setSdfShadows(true);
-        assertEquals(1f, source.getBaseProbeSpacing(), 0f);
+        assertEquals(2f, source.getBaseProbeSpacing(), 0f);
         source.setEnabled(true);
         source.setHalfResolution(true);
         source.setGpuTargetMs(1.2f);
@@ -79,6 +80,8 @@ public class SdfGiGridTest {
         SDFGISettings options = new SDFGISettings();
         options.setEnabled(true);
         options.setVoxelOcclusion(true);
+        options.setVisibilityGridSize(64);
+        options.setGpuDistanceField(false);
         options.setSharedVoxelization(true);
         assertFalse(options.useSharedVoxelization());
         options.setGpuDistanceField(true);
