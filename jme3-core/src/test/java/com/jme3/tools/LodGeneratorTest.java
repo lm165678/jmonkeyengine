@@ -42,6 +42,7 @@ import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
+import com.jme3.scene.mesh.IndexBuffer;
 import com.jme3.scene.shape.Sphere;
 import com.jme3.system.TestUtil;
 
@@ -64,6 +65,28 @@ public class LodGeneratorTest {
     public void testInit() {
         LodGenerator lod = new LodGenerator(sphere());
         assert true;
+    }
+
+    @Test
+    public void equalCostIslandsRetainInsertionOrder() {
+        Mesh mesh = new Mesh();
+        mesh.setBuffer(VertexBuffer.Type.Position, 3, new float[]{
+            0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0,
+            2, 0, 0, 3, 0, 0, 3, 1, 0, 2, 1, 0
+        });
+        mesh.setBuffer(VertexBuffer.Type.Index, 3, new int[]{
+            0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7
+        });
+        VertexBuffer[] levels = new LodGenerator(mesh).computeLods(
+                LodGenerator.TriangleReductionMethod.PROPORTIONAL, .25f, .5f);
+        assertArrayEquals(new int[]{4, 3, 2}, getBufferSizes(levels));
+        // Collapse the first island first, leaving the second one intact.
+        IndexBuffer indices = IndexBuffer.wrapIndexBuffer(levels[1].getDataReadOnly());
+        int[] second = new int[6];
+        for (int i = 0; i < second.length; i++) {
+            second[i] = indices.get(i + 3);
+        }
+        assertArrayEquals(new int[]{4, 5, 6, 4, 6, 7}, second);
     }
 
     /**

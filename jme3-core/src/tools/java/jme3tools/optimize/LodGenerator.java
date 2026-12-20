@@ -58,8 +58,8 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -81,8 +81,8 @@ import java.util.logging.Logger;
  * information can be found here http://www.melax.com/polychop
  * http://sajty.elementfx.com/progressivemesh/GSoC2012.pdf </p>
  *
- * <p>The algorithm sorts vertices according to their collapse cost in
- * ascending order. It collapses from the "cheapest" vertex to the more expensive.<br>
+ * <p>The generator indexes exact positions to detect seams and maintains a
+ * queue ordered by collapse cost. Equal costs follow insertion order.<br>
  * <strong>Usage: </strong><br>
  * <pre>
  *      LodGenerator lODGenerator = new LodGenerator(geometry);
@@ -103,7 +103,12 @@ public class LodGenerator {
     private Vector3f tmpV2 = new Vector3f();
     private boolean bestQuality = true;
     private int indexCount = 0;
-    private List<Vertex> collapseCostSet = new ArrayList<>();
+    // Preserve stable sort order for equal costs, including neighbors reinserted
+    // after a collapse. Remove a queued vertex before changing either key.
+    private long nextOrder;
+    private final SortedSet<Vertex> collapseCostSet = new TreeSet<>(
+            Comparator.comparingDouble((Vertex v) -> v.collapseCost)
+                    .thenComparingLong(v -> v.queueOrder));
     private float collapseCostLimit;
     private List<Triangle> triangleList;
     private List<Vertex> vertexList = new ArrayList<>();
@@ -173,6 +178,7 @@ public class LodGenerator {
     }
     
     private class Vertex {
+        long queueOrder;
         
         Vector3f position = new Vector3f();
         float collapseCost = UNINITIALIZED_COLLAPSE_COST;
@@ -293,6 +299,9 @@ public class LodGenerator {
         }
         FloatBuffer pos = (FloatBuffer) position.getDataReadOnly();
         pos.rewind();
+        // Positions are immutable during this pass. Keep the first vertex at
+        // each exact position and retain the separate indices across seams.
+        HashMap<Vector3f, Vertex> positions = new HashMap<>();
         
         while (pos.remaining() != 0) {
             Vertex v = new Vertex();
@@ -300,7 +309,7 @@ public class LodGenerator {
             v.position.setY(pos.get());
             v.position.setZ(pos.get());
             v.isSeam = false;
-            Vertex existingV = findSimilar(v);
+            Vertex existingV = positions.putIfAbsent(v.position, v);
             if (existingV != null) {
                 //vertex position already exists
                 existingV.isSeam = true;
@@ -311,15 +320,6 @@ public class LodGenerator {
             vertexLookup.add(v);
         }
         pos.rewind();
-    }
-    
-    private Vertex findSimilar(Vertex v) {
-        for (Vertex vertex : vertexList) {
-            if (vertex.position.equals(v.position)) {
-                return vertex;
-            }
-        }
-        return null;
     }
     
     private void gatherIndexData(Mesh mesh, List<Vertex> vertexLookup) {
@@ -390,6 +390,11 @@ public class LodGenerator {
             }
         }
        // assert (vertex.collapseCost != UNINITIALIZED_COLLAPSE_COST);
+        enqueue(vertex);
+    }
+
+    private void enqueue(Vertex vertex) {
+        vertex.queueOrder = ++nextOrder;
         collapseCostSet.add(vertex);
     }
     
@@ -548,26 +553,15 @@ public class LodGenerator {
         lods[0] = mesh.getBuffer(VertexBuffer.Type.Index);
         for (int curLod = 0; curLod < lodCount; curLod++) {
             int neededTriCount = calcLodTriCount(reductionMethod, reductionValues[curLod]);
-            while (neededTriCount < tricount) {
-                Collections.sort(collapseCostSet, collapseComparator);
-                Iterator<Vertex> it = collapseCostSet.iterator();
-                
-                if (it.hasNext()) {
-                    Vertex v = it.next();
-                    if (v.collapseCost < collapseCostLimit) {
-                        if (!collapse(v)) {
-                            logger.log(Level.FINE, "Couldn''t collapse vertex{0}", v.index);
-                        }
-                        // Collapse updates neighboring costs and can reorder the list.
-                        // Remove the actual source, not whichever vertex is now first.
-                        collapseCostSet.remove(v);
-                        
-                    } else {
-                        break;
-                    }
-                } else {
+            while (neededTriCount < tricount && !collapseCostSet.isEmpty()) {
+                Vertex v = collapseCostSet.first();
+                if (!(v.collapseCost < collapseCostLimit)) {
                     break;
                 }
+                if (!collapse(v)) {
+                    logger.log(Level.FINE, "Couldn''t collapse vertex{0}", v.index);
+                }
+                collapseCostSet.remove(v);
                 tricount = triangleList.size() - nbCollapsedTri;
             }
             logger.log(Level.FINE, "collapsed {0} tris", nbCollapsedTri);
@@ -864,7 +858,7 @@ public class LodGenerator {
             if (collapseCost != UNINITIALIZED_COLLAPSE_COST) {
                 vertex.collapseCost = collapseCost;
                 vertex.collapseTo = collapseTo;
-                collapseCostSet.add(vertex);
+                enqueue(vertex);
             }
         }
       //  assert (vertex.collapseCost != UNINITIALIZED_COLLAPSE_COST);
