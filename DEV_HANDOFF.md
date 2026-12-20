@@ -1,3 +1,22 @@
+## 2026-12-20 Foliage PBR direct light compatibility
+
+Engine dev_feature_opt_sdfgi 0eb0b13ab61f, compatible SDK master
+8946b3196bb8 (unchanged). Keep jme3-foliage-materials paired with core
+in the next user-managed SDK build. No new J3M parameter is required.
+The foliage forward pass now supplies the packed source size from
+g_ShadowIndices[i / 3].w to the shared direct light helper, including
+the overload with baked diffuse weight.
+
+An isolated Vulkan preview of an existing fir J3M reproduced the missing
+overload before the fix. With the fix the same material produced visible
+output on Forward, Deferred, TiledDeferredCPU and TiledDeferredGPU on both
+OpenGL and Vulkan. The module's four tests and all eleven checks in
+tools/verify-foliage.ps1 passed. TestFoliageMaterials verified 18 auxiliary
+techniques and four paths per backend with a nonzero sun angle. Run
+gradlew :jme3-examples:foliageVulkanSmoke for the Vulkan regression.
+No SDK build or editor launch. External glTF repairs were checked separately
+and do not update project J3O copies.
+
 ## 2026-12-20 Properties divider follow-up
 
 SDK master d68f6598bf1f, compatible with engine dev_feature_opt_sdfgi
