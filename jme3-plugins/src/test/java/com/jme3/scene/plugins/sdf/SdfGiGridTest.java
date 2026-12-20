@@ -410,6 +410,39 @@ public class SdfGiGridTest {
     }
 
     @Test
+    public void rotatingSunRefreshesSmallRoomTogetherFromOutside() {
+        SdfGiGrid grid = new SdfGiGrid(3, 0.5f);
+        grid.move(new Vector3f(-0.04f, 0.91f, -0.35f));
+        for (int i = 0; i < 6; i++) {
+            verify(grid, 4096);
+        }
+        Camera camera = new Camera(1280, 720);
+        camera.setFrustumPerspective(45f, 16f / 9f, 0.01f, 500f);
+        camera.setLocation(new Vector3f(-0.04f, 0.91f, -1.83f));
+        camera.lookAtDirection(Vector3f.UNIT_Z, Vector3f.UNIT_Y);
+        BoundingBox room = new BoundingBox(new Vector3f(0f, 0.91f, 0.7f), 0.695f, 0.686f, 0.7f);
+        for (int frame = 0; frame < 8; frame++) {
+            grid.lightChanged();
+            grid.trackMovingLight();
+            assertEquals(256, verify(grid, 256, camera, room));
+            BitSet slots = new BitSet();
+            for (int i = 0; i < 256; i++) {
+                slots.set((int) data.get(i * 4 + 3) & 16383);
+            }
+            // Include the back wall and its far interpolation corners.
+            for (int z = 0; z <= 4; z++) {
+                for (int y = 0; y <= 4; y++) {
+                    for (int x = -2; x <= 2; x++) {
+                        assertTrue(slots.get(SdfGiGrid.slot(x, y, z)));
+                    }
+                }
+            }
+            assertTrue(slots.nextSetBit(4096) >= 0);
+        }
+        assertEquals(1, verify(grid, 1, camera, room));
+    }
+
+    @Test
     public void smallSunStepsCanPairButLightCutsCannot() {
         float[] old = new float[8 * 12 + 9 * 4];
         old[1] = 1f;
@@ -420,20 +453,24 @@ public class SdfGiGridTest {
         float[] next = old.clone();
         next[0] = 0.01f;
         next[96] = 0.151f;
-        assertTrue(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        assertEquals(1, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        next[0] = 0.075f;
+        assertEquals(2, SdfGiProcessor.lightingStep(old, next, 1, 4f));
+        next[0] = 0.125f;
+        assertEquals(3, SdfGiProcessor.lightingStep(old, next, 1, 4f));
         next[0] = 0.5f;
-        assertFalse(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f));
         next[0] = 0f;
         next[4] = 0f;
-        assertFalse(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f));
         next[4] = 1f;
         next[96] = 0f;
-        assertFalse(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f));
         next[96] = old[96];
         next[99] = 1.02f;
-        assertTrue(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        assertEquals(1, SdfGiProcessor.lightingStep(old, next, 1, 4f));
         next[99] = 0f;
-        assertFalse(SdfGiProcessor.compatibleLighting(old, next, 1, 4f));
+        assertEquals(SdfGiProcessor.LIGHT_CUT, SdfGiProcessor.lightingStep(old, next, 1, 4f));
     }
 
     @Test

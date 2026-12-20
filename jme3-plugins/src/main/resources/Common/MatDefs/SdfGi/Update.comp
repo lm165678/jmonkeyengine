@@ -299,7 +299,10 @@ void main() {
                         lastBatch = header;
                         int remaining = int(header.x) >> 1;
                         settleVisits = max(0, remaining - 1);
-                        radianceHistory = remaining > 0 ? min(m_History, 0.45) : m_History;
+                        // Input events can skip a frame. Ramp out of motion
+                        // rather than dropping history at every duplicate pose.
+                        radianceHistory = remaining > 0
+                                ? min(m_MovingHistory, 0.375 + 0.1 * float(remaining)) : m_History;
                     } else if (age > 0 && age <= 16 && old.w > 0.0 && header.w != 0.0) {
                         // Preserve the complementary ray set while a light moves.
                         // Probes revisited less often need a shorter temporal tail.

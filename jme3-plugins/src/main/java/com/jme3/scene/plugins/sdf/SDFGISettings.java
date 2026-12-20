@@ -721,8 +721,10 @@ public final class SDFGISettings {
      * With three cascades and 256 updates, two hits add 1.5 MiB of history
      * and a 32 KiB batch. Four hits add 3.75 MiB and 80 KiB. Disabling
      * restores traced continuations with no cache or extra dispatch.
-     * A light change invalidates cached orders. Continuously changing
-     * lights can prevent the higher orders from converging.
+     * Each additional bounce reads the previous order from an earlier
+     * update. During gradual light changes, cached returns fade after four
+     * light revisions and expire at sixteen. Higher orders can lag during
+     * motion. Light cuts and transport changes invalidate all orders.
      * <pre>{@code
      * // 第一步：在应用更新线程保留当前配置。
      * SDFGISettings saved = state.getEffectiveSettings();
@@ -911,7 +913,9 @@ public final class SDFGISettings {
      * change, spare slots prioritize probes near visible surfaces for two
      * sweeps, leaving at least a quarter for ordinary circulation unless
      * missing moments need reconstruction. During continuous light changes,
-     * up to a quarter of the total budget goes to nearby visible probes first.
+     * refresh the visible finest-level corners of a bounded scene together
+     * if they fit within the remaining priority budget. Otherwise up to a
+     * quarter of the total budget goes to nearby visible probes first.
      * Explicit uniform update cycles keep their original order.
      * Clearing invalid tiles costs no rays.
      * <pre>{@code
@@ -981,8 +985,10 @@ public final class SDFGISettings {
      * previous occupants. With history enabled, the first two visits on
      * a new strip may blend in settled, compatible coarser lighting for
      * display only. Small light steps may pair across up to 16 revisions
-     * at the same probe position. Moving lights retain at most 70 percent
-     * filtered history, followed by three faster settling visits. Streaming
+     * at the same probe position. A directional change advances one to
+     * three revisions in roughly three-degree steps before becoming a cut.
+     * Moving lights retain at most 70 percent filtered history. The next
+     * three stationary visits cap it at 67.5, 57.5 and 47.5 percent. Streaming
      * pages discard raw hits and can retain up to 78 percent filtered SH
      * during motion. Cuts keep the 35 percent first-visit cap and use only
      * the new light on the next complete pair.

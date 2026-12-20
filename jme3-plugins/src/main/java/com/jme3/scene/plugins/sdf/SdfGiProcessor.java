@@ -39,6 +39,8 @@ final class SdfGiProcessor implements SceneProcessor {
     // Three vec4 records per punctual light followed by the nine diffuse sky bands.
     private static final int SKY_START = LIGHTS * 12;
     private static final int LIGHT_FLOATS = SKY_START + 9 * 4;
+    // Beyond Update.comp's 16-step window, including probes skipped on a cut.
+    static final int LIGHT_CUT = 17;
     private final SDFGIAppState state;
     private final Spatial root;
     private final ViewPort view;
@@ -353,17 +355,18 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         if (signature != lightHash) {
             grid.lightChanged();
-            if (bounceCache != null) {
-                bounceRevision++;
-            }
-            boolean continuous = previousTransport == transport
-                    && compatibleLighting(previousLights, lightData, lightCount, opts.getBaseProbeSpacing());
-            // Update.comp accepts at most 16 small edits between complementary
-            // batches. A cut must also reject probes skipped on the cut frame.
-            if (continuous) {
+            int step = previousTransport == transport
+                    ? lightingStep(previousLights, lightData, lightCount, opts.getBaseProbeSpacing()) : LIGHT_CUT;
+            if (step != LIGHT_CUT) {
                 grid.trackMovingLight();
             }
-            lightVersion += continuous ? 1 : 17;
+            lightVersion += step;
+            // The cache stores a separate light stamp per cell. Preserve
+            // recent orders across small steps, but never across a cut or
+            // the exact-float stamp rollover, even for unvisited slots.
+            if (bounceCache != null && (step == LIGHT_CUT || lightVersion >= (1 << 23))) {
+                bounceRevision++;
+            }
             if (lightVersion >= (1 << 23)) {
                 grid.discardProvisionalHistory();
                 lightVersion = 0;
@@ -389,22 +392,37 @@ final class SdfGiProcessor implements SceneProcessor {
         publish(moved);
     }
 
-    // Compare the packed lights without allocating or reading back probe data.
-    // Angular changes use the chord between unit vectors (about three degrees).
-    static boolean compatibleLighting(float[] previous, float[] current, int count, float spacing) {
+    // A drag may deliver several small rotations in one render frame. Age
+    // history by the largest directional chord in roughly three-degree units,
+    // so a skipped input frame neither flushes all bounces nor prolongs them.
+    static int lightingStep(float[] previous, float[] current, int count, float spacing) {
+        int step = 1;
+        float positionLimit = 0.125f * spacing;
         for (int i = 0; i < count * 12; i += 12) {
-            float limit = current[i + 3] == 0f ? 0.05f : 0.125f * spacing;
             if (previous[i + 3] != current[i + 3] || previous[i + 7] != current[i + 7]
                     || previous[i + 11] != current[i + 11]
-                    || difference(previous, current, i) > limit * limit
                     || difference(previous, current, i + 8) > 0.0025f
                     || !similarEnergy(previous, current, i + 4, 3)) {
-                return false;
+                return LIGHT_CUT;
+            }
+            float delta = difference(previous, current, i);
+            if (current[i + 3] == 0f) {
+                if (delta > 0.15f * 0.15f) {
+                    return LIGHT_CUT;
+                }
+                if (delta > 0.10f * 0.10f) {
+                    step = 3;
+                } else if (delta > 0.05f * 0.05f) {
+                    step = Math.max(step, 2);
+                }
+            } else if (delta > positionLimit * positionLimit) {
+                return LIGHT_CUT;
             }
         }
         float intensity = previous[SKY_START + 3];
-        return Math.abs(intensity - current[SKY_START + 3]) <= 0.1f * intensity
+        boolean compatibleSky = Math.abs(intensity - current[SKY_START + 3]) <= 0.1f * intensity
                 && (intensity == 0f || similarEnergy(previous, current, SKY_START, LIGHT_FLOATS - SKY_START));
+        return compatibleSky ? step : LIGHT_CUT;
     }
 
     private static float difference(float[] a, float[] b, int i) {

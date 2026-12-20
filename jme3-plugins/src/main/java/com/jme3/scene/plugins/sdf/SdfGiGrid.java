@@ -1,5 +1,6 @@
 package com.jme3.scene.plugins.sdf;
 
+import com.jme3.bounding.BoundingBox;
 import com.jme3.bounding.BoundingVolume;
 import com.jme3.math.Plane;
 import com.jme3.math.Vector3f;
@@ -281,7 +282,11 @@ final class SdfGiGrid {
         // behind the camera. Entering strips and missing moments still win.
         if (!uniformCycle && camera != null) {
             if (nearVisits > 0) {
-                scheduled += relightNear(queue, budget / 4 - scheduled, camera, bounds);
+                int covered = relightFootprint(queue, budget * 3 / 4 - scheduled, camera, bounds);
+                if (covered == 0) {
+                    covered = relightNear(queue, budget / 4 - scheduled, camera, bounds);
+                }
+                scheduled += covered;
             }
             scheduled += relight(queue, budget * 3 / 4 - scheduled, camera, bounds);
         }
@@ -375,6 +380,50 @@ final class SdfGiGrid {
                 }
             }
         }
+    }
+
+    // A camera outside a small scene can put the back wall beyond the
+    // camera-centered priority region. If the entire fine-level footprint
+    // fits, refresh its interpolation corners together instead of publishing
+    // neighboring probes from different points in the sun's rotation.
+    private int relightFootprint(FloatBuffer queue, int budget, Camera camera, BoundingVolume bounds) {
+        if (budget <= 0 || !(bounds instanceof BoundingBox)) {
+            return 0;
+        }
+        BoundingBox box = (BoundingBox) bounds;
+        Vector3f center = box.getCenter();
+        // Receiver normal bias is at most half a horizontal probe spacing.
+        float margin = 0.5f * spacing;
+        float pitchY = spacing * yScale;
+        int x0 = (int) Math.floor((center.x - box.getXExtent() - margin) / spacing);
+        int y0 = (int) Math.floor((center.y - box.getYExtent() - margin) / pitchY);
+        int z0 = (int) Math.floor((center.z - box.getZExtent() - margin) / spacing);
+        int x1 = (int) Math.ceil((center.x + box.getXExtent() + margin) / spacing);
+        int y1 = (int) Math.ceil((center.y + box.getYExtent() + margin) / pitchY);
+        int z1 = (int) Math.ceil((center.z + box.getZExtent() + margin) / spacing);
+        int[] min = minimum[0];
+        if (x0 < min[0] || y0 < min[1] || z0 < min[2]
+                || x1 >= min[0] + SIDE || y1 >= min[1] + SIDE || z1 >= min[2] + SIDE
+                || (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > budget) {
+            return 0;
+        }
+        int scheduled = 0;
+        for (int z = z0; z <= z1; z++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    int index = slot(x, y, z);
+                    if (!live.get(index) || written.get(index)) {
+                        continue;
+                    }
+                    probe.set(x * spacing, y * pitchY, z * spacing);
+                    if (mayContribute(camera, bounds, spacing)) {
+                        write(queue, index, 0, x, y, z);
+                        scheduled++;
+                    }
+                }
+            }
+        }
+        return scheduled;
     }
 
     private int relightNear(FloatBuffer queue, int budget, Camera camera, BoundingVolume bounds) {
