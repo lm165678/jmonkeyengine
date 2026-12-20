@@ -1,3 +1,36 @@
+## 2026-12-20 RayFlux local mesh fallback and SDK transform rows
+
+Engine dev_feature_opt_sdfgi a65c4c589367 pairs with SDK master aa71d9abee82.
+Use matching jme3-plugins code and shader resources. RayFlux uses Off or
+Software Ray Tracing in project and scene settings. Existing sdfgi keys,
+explicit overrides and the opt-in enable flag are preserved. New defaults
+include spacing 2, finest cell 0.5, distance and visibility 128 with 64 to
+128 propagation, GPU near, near cards, voxel visibility, async CPU far,
+and one bounce with caching selected. Hardware tracing remains future work.
+
+Near cards used to select only baked sources, leaving a Spawn-only scene
+waiting for geometry. Local GPU near now uses supported rigid opaque meshes
+where card coverage is absent. A mixed field tags baked hits for card sampling.
+Fully baked scenes retain the compact field. No baked sources means dormant
+CPU far updates without editing settings. Explicit streaming proxies with
+near cards still require baked data. Mixed fields store extra mesh attributes.
+No performance or full convergence comparison was run.
+
+Offline examples compilation and 106 sdf tests passed. Isolated TestInstance1
+with its saved settings went from no binding in lit and four debug modes to
+four meshes and zero cards on Vulkan tiled deferred. OpenGL Forward also
+bound all five views. TestSDFGI with an added mesh used 24 cards plus mesh
+and returned to cards after removal. TestSDFGI2 exercised the baked path.
+English and Chinese project/scene settings checks, render properties, scene
+layout, scene preview and isolated AWT OpenGL/Vulkan preview checks passed.
+
+The approved transform mockup is implemented for local Spatial properties.
+Header toggles each row, arrows step, drag commits once on release, and the
+clipboard accepts three numbers with optional brackets. Native editors remain
+for unsupported rows. Isolated TransformRowsSmoke passed including narrow
+layout, rotation and vector paste. Verify live selection and undo in the
+user-built SDK. No SDK build or launch, project changes or scene writes.
+
 ## 2026-12-20 Deferred SSGI texture access and reconstruction
 
 Engine dev_feature_opt_sdfgi c6dacae3b9b6 pairs with SDK master b3d5bde6cd47.
