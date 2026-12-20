@@ -1,3 +1,21 @@
+## 2026-12-20 Detailed profiler row hover
+
+Engine dev_feature_opt_sdfgi 758476bbe5be pairs with SDK master b3d5bde6cd47.
+No SDK, timing collection, rendering pipeline or shader changes.
+
+DetailedProfilerState highlights one visible timing or metric row across the
+panel. Only dim gray timings turn white on hover. The visible slot list is
+rebuilt during layout. Cursor lookup runs once per update and reuses one
+background quad. Moving off the list, hiding the cursor or disabling the
+overlay clears the highlight. TestFrameGraph --profile enables drag to rotate
+so the cursor can move freely. F6 still toggles the panel.
+
+Passed five DetailedProfilerTest cases via isolated JDK 25 compilation and
+JUnitCore. The offscreen TestFrameGraph check on Windows OpenGL 4.3 RTX 5080
+compared hovered and unhovered frames. The differences were confined to the
+640 x 12 RenderFrame and GBuffer rows respectively. Local captures are in
+build/profiler-hover. No Vulkan or interactive window verification this run.
+
 ## 2026-12-20 Horizon AO sampling and fog order
 
 Engine dev_feature_opt_sdfgi c7559715166b pairs with SDK master b3d5bde6cd47.
