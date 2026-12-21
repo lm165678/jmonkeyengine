@@ -27,6 +27,10 @@ import java.nio.ByteBuffer;
 /**
  * Real GPU/legacy InstancedNode parity and lifecycle regression. Entry: main;
  * run gradlew :jme3-examples:gpuInstancedNodeCheck or gpuInstancedNodePbrCheck.
+ * For managed shadows use --pbr --managed and optionally --clustered.
+ * The fixture includes an identical secondary index level to check command
+ * offsets against the direct reference. Use the JVM property
+ * {@code -DshadowLodBias=2} to force a coarser shadow threshold.
  * Add -PgpuInstances=100000 for the larger correctness fixture. Pass --clustered
  * to main to exercise ClusteredInstancedNode with the same oracle. Add
  * --managed to compare two GPU shadow cascades after a source edit against
@@ -61,7 +65,10 @@ import java.nio.ByteBuffer;
  * // 第四步：启用 GPU Scene 时，托管阴影按光源和级联独立剔除。
  * renderManager.setGpuSceneEnabled(true);
  * renderManager.getShadowManager(viewPort).setIndirectDrawingEnabled(true);
- * // 第五步：退出场景正常 detach；不要保存管线临时 GPU 数据。
+ * // 第五步：托管光源按独立阴影相机选择细节，不修改主视图。
+ * sun.getShadowSettings().setLodBias(1f);
+ * sun.getShadowSettings().setLodBias(0f);
+ * // 第六步：退出场景正常 detach；不要保存管线临时 GPU 数据。
  * plants.removeFromParent();
  * }</pre>
  */
@@ -139,6 +146,12 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
                 : clustered ? new com.jme3.scene.instancing.ClusteredInstancedNode("Spatial clusters")
                 : new InstancedNode("Vegetation-like groups");
         Mesh[] meshes = {new Box(.3f, .3f, .3f), new Box(.2f, .4f, .2f)};
+        if (managed) {
+            for (Mesh mesh : meshes) {
+                VertexBuffer indices = mesh.getBuffer(VertexBuffer.Type.Index);
+                mesh.setLodLevels(new VertexBuffer[]{indices, indices});
+            }
+        }
         if (lightingBindings) {
             for (Mesh mesh : meshes) {
                 java.nio.FloatBuffer uv = mesh.getFloatBuffer(VertexBuffer.Type.TexCoord).duplicate();
@@ -340,6 +353,7 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
                 sun.getShadowSettings().setMapSize(256);
                 sun.getShadowSettings().setCascadeCount(2);
                 sun.getShadowSettings().setShadowDistance(50f);
+                sun.getShadowSettings().setLodBias(Float.parseFloat(System.getProperty("shadowLodBias", "0")));
                 renderManager.getShadowManager(viewPort).setEnabled(true);
             } else {
                 com.jme3.shadow.DirectionalLightShadowRenderer shadows =

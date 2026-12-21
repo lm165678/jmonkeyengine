@@ -62,12 +62,15 @@ public class DefaultTechniqueDefLogic implements TechniqueDefLogic {
     }
 
     public static void renderMeshFromGeometry(Renderer renderer, Geometry geom) {
+        renderMeshFromGeometry(renderer, geom, geom.getLodLevel());
+    }
+
+    private static void renderMeshFromGeometry(Renderer renderer, Geometry geom, int lodLevel) {
         if (geom instanceof com.jme3.renderer.gpuscene.GpuSceneGeometry) {
             ((com.jme3.renderer.gpuscene.GpuSceneGeometry) geom).draw(renderer);
             return;
         }
         Mesh mesh = geom.getMesh();
-        int lodLevel = geom.getLodLevel();
         if (geom instanceof InstancedGeometry) {
             InstancedGeometry instGeom = (InstancedGeometry) geom;
             int numVisibleInstances = instGeom.getNumVisibleInstances();
@@ -104,6 +107,8 @@ public class DefaultTechniqueDefLogic implements TechniqueDefLogic {
     public void render(RenderManager renderManager, Shader shader, Geometry geometry, LightList lights, BindUnits lastBindUnits) {
         Renderer renderer = renderManager.getRenderer();
         renderer.prepareShader(shader);
-        renderMeshFromGeometry(renderer, geometry);
+        int level = geometry instanceof com.jme3.renderer.gpuscene.GpuSceneGeometry
+                ? geometry.getLodLevel() : renderManager.getDrawLod(geometry);
+        renderMeshFromGeometry(renderer, geometry, level);
     }
 }

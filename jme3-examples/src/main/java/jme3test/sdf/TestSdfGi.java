@@ -94,6 +94,15 @@ import javax.imageio.ImageIO;
  * P switches between Forward and TiledDeferredGPU. T toggles two unbaked
  * 50% alpha receivers. Both paths support depth-tested probe markers (5-7).
  * In voxel mode, leave mode 7 active while the moment atlas fills in batches.
+ * Test GPU mesh LOD with the normal --verify run and JVM options
+ * {@code -Dsdfgi.nearBudgetPolicy=Prioritize -Dsdfgi.voxelLodBias=1}.
+ * <pre>{@code
+ * // 第一步：默认只开启 GPU 近场，超预算时先降级再按优先级保留完整物体。
+ * settings.setNearBudgetPolicy(SDFGISettings.NearBudgetPolicy.Prioritize);
+ * // 第二步：在自动选择后再降一级，改回 0 仅取消额外偏移。
+ * settings.setVoxelLodBias(1);
+ * settings.setVoxelLodBias(0);
+ * }</pre>
  * For isolated timing, pass --bench and optionally --gpu or --window.
  * For an unconfigured project, --project-off measures only one disabled stage.
  * The sdfGiBenchmark task takes -PsdfgiBackend=Vulkan, -PsdfgiWindow=true
@@ -561,7 +570,10 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setHalfResolution(Boolean.getBoolean("sdfgi.half"));
         settings.setGpuDistanceField(Boolean.getBoolean("sdfgi.gpuDistanceField"));
         settings.setSurfaceCards(Boolean.getBoolean("sdfgi.surfaceCards"));
-        settings.setFarField(Boolean.parseBoolean(System.getProperty("sdfgi.farField", "true")));
+        settings.setFarField(Boolean.getBoolean("sdfgi.farField"));
+        settings.setNearBudgetPolicy(SDFGISettings.NearBudgetPolicy.valueOf(
+                System.getProperty("sdfgi.nearBudgetPolicy", "Prioritize")));
+        settings.setVoxelLodBias(Integer.getInteger("sdfgi.voxelLodBias", 0));
         settings.setAsyncFarField(Boolean.getBoolean("sdfgi.asyncFarField"));
         settings.setVoxelOcclusion(Boolean.getBoolean("sdfgi.voxelOcclusion"));
         settings.setSharedVoxelization(Boolean.getBoolean("sdfgi.sharedVoxelization"));

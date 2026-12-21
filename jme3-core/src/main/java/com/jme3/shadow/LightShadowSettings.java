@@ -33,6 +33,7 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
     private float shadowDistance = 200;
     private float depthBias = 0.001f;
     private float normalBias = 0.02f;
+    private float lodBias;
     private int filterRadius = 1;
     private float strength = 1f;
 
@@ -109,6 +110,35 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
         normalBias = bias;
     }
 
+    /** Returns the shadow-only projected-size bias in stops, zero for existing assets. */
+    public float getLodBias() {
+        return lodBias;
+    }
+
+    /**
+     * Adjusts managed shadow LOD for every cascade or cube face of this light.
+     * Each shadow camera measures caster diameter in its own texels. A bias of
+     * +1 halves the effective diameter, -1 doubles it. This is a continuous
+     * scale adjustment, not an integer mesh index. With zero bias the normal
+     * 80/30/10/3 texel thresholds apply. A single-level mesh is unchanged.
+     * GPU Scene selects per instance. Direct instance draws use the whole
+     * packet bound. Baked maps and legacy processors are unaffected.
+     * <pre>{@code
+     * // 第一步：在渲染线程为这盏灯的所有级联设置偏移，随灯保存。
+     * sun.getShadowSettings().setLodBias(1f);
+     * // 第二步：负值保留更多细节，设回零恢复标准投影阈值。
+     * sun.getShadowSettings().setLodBias(-0.5f);
+     * sun.getShadowSettings().setLodBias(0f);
+     * }</pre>
+     * @param bias finite bias from -8 to 8
+     */
+    public void setLodBias(float bias) {
+        if (!Float.isFinite(bias) || bias < -8 || bias > 8) {
+            throw new IllegalArgumentException("Shadow LOD bias must be finite and in -8..8");
+        }
+        lodBias = bias;
+    }
+
     private static void checkBias(float bias) {
         if (!Float.isFinite(bias) || bias < 0) {
             throw new IllegalArgumentException("Nonnegative finite bias required");
@@ -178,6 +208,7 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
         out.write(shadowDistance, "shadowDistance", 200);
         out.write(depthBias, "depthBias", 0.001f);
         out.write(normalBias, "normalBias", 0.02f);
+        out.write(lodBias, "lodBias", 0f);
         out.write(filterRadius, "filterRadius", 1);
         out.write(strength, "strength", 1f);
     }
@@ -193,6 +224,7 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
             setShadowDistance(in.readFloat("shadowDistance", 200));
             setDepthBias(in.readFloat("depthBias", 0.001f));
             setNormalBias(in.readFloat("normalBias", 0.02f));
+            setLodBias(in.readFloat("lodBias", 0f));
             setFilterRadius(in.readInt("filterRadius", 1));
             setStrength(in.readFloat("strength", 1f));
         } catch (IllegalArgumentException error) {

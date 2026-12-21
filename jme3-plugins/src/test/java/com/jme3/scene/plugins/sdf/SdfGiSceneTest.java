@@ -258,6 +258,7 @@ public class SdfGiSceneTest {
         Renderer renderer = new Imports().renderer();
         SDFGISettings options = new SDFGISettings();
         options.setSurfaceCards(true);
+        options.setFarField(true);
         try (SdfGiScene scene = new SdfGiScene(.5f, 64)) {
             root.attachChild(spawn);
             root.updateGeometricState();

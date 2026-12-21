@@ -18,6 +18,41 @@ import static org.junit.Assert.*;
 
 public class ShadowManagerTest {
     @Test
+    public void shadowCameraAndBiasChooseDetailWithoutChangingSource() {
+        Camera camera = new Camera(512, 512);
+        camera.setParallelProjection(true);
+        camera.setFrustum(1, 500, -10, 10, 10, -10);
+        Box box = new Box(1, 1, 1);
+        VertexBuffer index = box.getBuffer(VertexBuffer.Type.Index);
+        box.setLodLevels(new VertexBuffer[]{index, index, index});
+        Geometry g = new Geometry("test", box);
+        g.setLocalTranslation(0, 0, 20);
+        g.updateGeometricState();
+        assertEquals(0, ShadowManager.shadowLevel(g, camera, ShadowManager.shadowScale(camera, 0)));
+        assertEquals(1, ShadowManager.shadowLevel(g, camera, ShadowManager.shadowScale(camera, 1)));
+        camera.setFrustum(1, 500, -40, 40, 40, -40);
+        assertEquals(2, ShadowManager.shadowLevel(g, camera, ShadowManager.shadowScale(camera, 0)));
+        assertEquals(1, ShadowManager.shadowLevel(g, camera, ShadowManager.shadowScale(camera, -1)));
+        camera.setFrustumPerspective(90, 1, 1, 500);
+        assertEquals(1, ShadowManager.shadowLevel(g, camera, ShadowManager.shadowScale(camera, 0)));
+        assertEquals(0, g.getLodLevel());
+    }
+
+    @Test
+    public void shadowBiasRoundTripsAndIsLocalToTheLight() throws java.io.IOException {
+        DirectionalLight sun = new DirectionalLight();
+        assertEquals(0f, sun.getShadowSettings().getLodBias(), 0f);
+        sun.getShadowSettings().setLodBias(1.5f);
+        var bytes = new java.io.ByteArrayOutputStream();
+        new com.jme3.export.binary.BinaryExporter().save(sun, bytes);
+        var restored = (DirectionalLight) new com.jme3.export.binary.BinaryImporter().load(bytes.toByteArray());
+        assertEquals(1.5f, restored.getShadowSettings().getLodBias(), 0f);
+        restored.getShadowSettings().setLodBias(-1f);
+        assertEquals(1.5f, sun.getShadowSettings().getLodBias(), 0f);
+        assertThrows(IllegalArgumentException.class, () -> sun.getShadowSettings().setLodBias(Float.NaN));
+    }
+
+    @Test
     public void previewRestorationReusesCasterBuffersAndCloseRetiresImportsOnce() {
         DesktopAssetManager assets = new DesktopAssetManager(true);
         Material material = new Material(assets, "Common/MatDefs/Light/PBRLighting.j3md");

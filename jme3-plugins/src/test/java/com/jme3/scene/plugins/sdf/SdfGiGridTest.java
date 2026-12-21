@@ -21,7 +21,7 @@ public class SdfGiGridTest {
         SDFGISettings source = SDFGISettings.fromProperties(p);
         assertFalse(source.isEnabled());
         assertFalse(source.isHalfResolution());
-        assertTrue(source.isFarField());
+        assertFalse(source.isFarField());
         assertFalse(new SDFGISettings().isSurfaceCards());
         assertFalse(source.isSurfaceCards());
         assertTrue(source.isAsyncFarField());

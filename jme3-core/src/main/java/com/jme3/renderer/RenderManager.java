@@ -109,6 +109,16 @@ public class RenderManager {
     private com.jme3.renderer.temporal.TemporalScene currentTemporal;
     private final java.util.Map<ViewPort, com.jme3.shadow.ShadowManager> shadowManagers = new java.util.IdentityHashMap<>();
     private com.jme3.shadow.ShadowManager currentShadows;
+
+    /**
+     * Returns the mesh index level for a direct draw on the render thread.
+     * Only managed shadow cameras override the source level, without changing
+     * scene state. GPU visibility packets own their own indirect LOD commands.
+     * @see com.jme3.shadow.LightShadowSettings#setLodBias(float)
+     */
+    public int getDrawLod(Geometry geometry) {
+        return currentShadows == null ? geometry.getLodLevel() : currentShadows.getCasterLod(geometry);
+    }
     private ViewPort currentViewPort;
     private DepthPrePass forwardDepth;
     private final Vector2f giSpecularRoughness = new Vector2f();

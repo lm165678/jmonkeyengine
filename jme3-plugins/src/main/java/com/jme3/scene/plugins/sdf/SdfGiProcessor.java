@@ -337,9 +337,10 @@ final class SdfGiProcessor implements SceneProcessor {
             voxels = new SdfGiVoxels(assets, manager, opts, attributes);
         }
         scene.updateIndexed(camera, renderer, proxies, voxels, opts, dirty);
-        if (scene.getInstanceCount() == 0 || !scene.hasSurface()) {
+        if ((opts.isGpuDistanceField() && !scene.hasGpuDistance())
+                || scene.getInstanceCount() == 0 || !scene.hasSurface()) {
             unpublish();
-            inactive = (opts.isGpuDistanceField() ? "No usable near geometry or baked surfaces"
+            inactive = (opts.isGpuDistanceField() ? "GPU near field unavailable"
                     : "Enable GPU near field or bake geometry and surfaces")
                     + (voxels == null || voxels.reason.isEmpty() ? "" : " (" + voxels.reason + ")");
             resetHistory();
@@ -724,6 +725,7 @@ final class SdfGiProcessor implements SceneProcessor {
                 + (matchingSky ? ", unified sky SH (matched intensity)"
                         : integratedSky != null ? ", unified sky SH"
                         : state.settings().isUnifiedSkySH() ? ", separate sky (no active sky input)" : "")
+                + (voxels == null ? "" : voxels.budgetStatus)
                 + (voxels == null || voxels.reason.isEmpty() ? "" : " fallback " + voxels.reason)
                 + (budget.lastMs < 0f ? "" : " GPU=" + budget.lastMs + " ms") + streaming;
     }

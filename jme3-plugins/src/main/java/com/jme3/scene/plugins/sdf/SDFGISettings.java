@@ -22,7 +22,7 @@ import java.util.logging.Logger;
  * SDFGISettings settings = SDFGISettings.load(assetManager);
  * settings.setEnabled(true);
  * settings.setBaseProbeSpacing(2f);
- * // 默认近景为 GPU 生成距离，CPU 保留六向卡片和第三级远景。
+ * // 默认近景为 GPU 生成距离，CPU 卡片和远景需要手动开启。
  * settings.setGpuDistanceField(true);
  * settings.setSurfaceCards(false); // 默认使用网格材质，设为 true 可优先使用烘焙卡片。
  * settings.setFarField(true);
@@ -69,13 +69,25 @@ import java.util.logging.Logger;
  * }</pre>
  */
 public final class SDFGISettings {
+    /** Whole-mesh admission when the near voxel input exceeds 1,048,576 triangles. */
+    public enum NearBudgetPolicy {
+        /** Reject an over-budget GPU snapshot without switching to CPU. */
+        Reject,
+        /** Simplify distant geometry first, reject if all levels still exceed the budget. */
+        ReduceLod,
+        /** Also omit lower-priority whole geometries if necessary. May remove occluders. */
+        Prioritize
+    }
+
+    private NearBudgetPolicy nearBudgetPolicy = NearBudgetPolicy.Prioritize;
+    private int voxelLodBias;
     private boolean enabled;
     private boolean halfResolution;
     private boolean voxelOcclusion = true;
     private boolean sharedVoxelization;
     private boolean gpuDistanceField = true;
     private boolean asyncFarField = true;
-    private boolean farField = true;
+    private boolean farField;
     private boolean surfaceCards;
     private boolean sdfShadows;
     private float gpuTargetMs;
@@ -120,6 +132,8 @@ public final class SDFGISettings {
         asyncFarField = source.asyncFarField;
         farField = source.farField;
         surfaceCards = source.surfaceCards;
+        nearBudgetPolicy = source.nearBudgetPolicy;
+        voxelLodBias = source.voxelLodBias;
         sdfShadows = source.sdfShadows;
         gpuTargetMs = source.gpuTargetMs;
         worldIndex = source.worldIndex;
@@ -223,8 +237,11 @@ public final class SDFGISettings {
         settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion", settings.voxelOcclusion));
         settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
         settings.setLinkProbeSpacing(readSwitch(project, "sdfgi.linkProbeSpacing"));
-        settings.setFarField(readSwitch(project, "sdfgi.farField", true));
+        settings.setFarField(readSwitch(project, "sdfgi.farField", false));
         settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", settings.isSurfaceCards()));
+        settings.setNearBudgetPolicy(NearBudgetPolicy.valueOf(project.getProperty(
+                "sdfgi.nearBudgetPolicy", NearBudgetPolicy.Prioritize.name()).trim()));
+        settings.setVoxelLodBias(Integer.parseInt(project.getProperty("sdfgi.voxelLodBias", "0").trim()));
         settings.setGpuDistanceField(readSwitch(project, "sdfgi.gpuDistanceField", settings.gpuDistanceField));
         settings.setAsyncFarField(readSwitch(project, "sdfgi.asyncFarField", settings.asyncFarField));
         settings.setSdfShadows(readSwitch(project, "sdfgi.sdfShadows"));
@@ -299,6 +316,8 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.sharedVoxelization", String.valueOf(sharedVoxelization));
         project.setProperty("sdfgi.farField", String.valueOf(farField));
         project.setProperty("sdfgi.surfaceCards", String.valueOf(surfaceCards));
+        project.setProperty("sdfgi.nearBudgetPolicy", nearBudgetPolicy.name());
+        project.setProperty("sdfgi.voxelLodBias", Integer.toString(voxelLodBias));
         project.setProperty("sdfgi.gpuDistanceField", String.valueOf(gpuDistanceField));
         project.setProperty("sdfgi.asyncFarField", String.valueOf(asyncFarField));
         project.setProperty("sdfgi.sdfShadows", String.valueOf(sdfShadows));
@@ -391,7 +410,7 @@ public final class SDFGISettings {
      * Use GPU jump flooding for resident rigid mesh data. Enabled by default.
      * With automatic sizing the independent closest grid targets 0.25 world units per
      * voxel, clamped to four through eight voxels per base probe spacing.
-     * Each subsequent level doubles the span. CPU fallback and the optional
+     * Each subsequent level doubles the span. Explicit CPU mode and the optional
      * outer level use 64 cells per axis regardless of the GPU resolution.
      * Shared voxelization keeps the two-to-one visibility layout.
      * See {@link SDFGIAppState} for switching and fallback.
@@ -414,7 +433,7 @@ public final class SDFGISettings {
     }
 
 
-    /** @return whether the outer CPU cascade and its cards are requested (default true) */
+    /** @return whether the optional CPU far field and its cards are requested (default false) */
     public boolean isFarField() {
         return farField;
     }
@@ -441,6 +460,53 @@ public final class SDFGISettings {
      */
     public void setSurfaceCards(boolean value) {
         surfaceCards = value;
+    }
+
+    /** @return the near triangle policy, Prioritize by default */
+    public NearBudgetPolicy getNearBudgetPolicy() {
+        return nearBudgetPolicy;
+    }
+
+    /**
+     * Selects how the voxel snapshot handles excess triangles. ReduceLod and Prioritize
+     * first simplify distant meshes. No GPU failure starts CPU near composition. CPU distance fields need available
+     * baked surfaces for lighting. Prioritize can omit geometry and cause
+     * light leaks, especially with large meshes that have no LODs.
+     * Changes to a live view must be applied on the render thread.
+     * <pre>{@code
+     * // 第一步：复制当前配置，保留其他渲染参数。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings trial = new SDFGISettings(saved);
+     * // 第二步：仅为体素化选择较粗的索引，超预算时优先保留近处的完整物体。
+     * trial.setVoxelLodBias(1);
+     * trial.setNearBudgetPolicy(SDFGISettings.NearBudgetPolicy.Prioritize);
+     * gi.setSettings(trial);
+     * // 第三步：观察状态和遮挡后恢复原配置。
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param policy non-null strategy, stored as sdfgi.nearBudgetPolicy
+     */
+    public void setNearBudgetPolicy(NearBudgetPolicy policy) {
+        nearBudgetPolicy = java.util.Objects.requireNonNull(policy);
+    }
+
+    /** @return the requested minimum voxel LOD, zero by default */
+    public int getVoxelLodBias() {
+        return voxelLodBias;
+    }
+
+    /**
+     * Zero retains the original base mesh. Positive values request the
+     * additional levels after automatic selection, clamped to the last usable LOD.
+     * No draw packet, source mesh or Geometry LOD is changed.
+     * @param bias nonnegative integer, stored as sdfgi.voxelLodBias
+     * @see #setNearBudgetPolicy(NearBudgetPolicy)
+     */
+    public void setVoxelLodBias(int bias) {
+        if (bias < 0) {
+            throw new IllegalArgumentException("Negative voxel LOD bias");
+        }
+        voxelLodBias = bias;
     }
 
     /** @return the requested sdfShadows switch, false by default */

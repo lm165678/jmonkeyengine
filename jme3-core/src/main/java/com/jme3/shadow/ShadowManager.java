@@ -103,6 +103,9 @@ public final class ShadowManager implements AutoCloseable {
     private ShadowCasterBatch indirectCasters;
     private boolean indirectDrawing = true;
     private int indirectCasterCount;
+    private static final float[] SHADOW_LODS = com.jme3.renderer.gpuscene.GpuScenePipeline.getDefaultWorldLodThresholds();
+    private Camera casterCamera;
+    private float casterScale;
     private final SceneChangeListener catalogListener = (spatial, change) -> {
         if (change == SceneChangeListener.Change.ATTACHED || change == SceneChangeListener.Change.DETACHING
                 || change == SceneChangeListener.Change.RENDERING) {
@@ -311,6 +314,57 @@ public final class ShadowManager implements AutoCloseable {
         }
     }
 
+    static float shadowScale(Camera camera, float bias) {
+        Matrix4f projection = camera.getProjectionMatrix();
+        float horizontal = camera.getWidth() * Math.abs(projection.m00);
+        float vertical = camera.getHeight() * Math.abs(projection.m11);
+        return Math.max(horizontal, vertical) * .5f * (float) Math.pow(2, -bias);
+    }
+
+    // Match Cull.comp's projected sphere diameter. Direct instancing uses
+    // the conservative packet bound without walking its individual sources.
+    static int shadowLevel(Geometry geometry, Camera camera, float scale) {
+        int levels = geometry.getMesh().getNumLodLevels();
+        var bound = geometry.getWorldBound();
+        if (levels < 2 || bound == null) {
+            return geometry.getLodLevel();
+        }
+        float radius;
+        if (bound instanceof com.jme3.bounding.BoundingBox) {
+            var box = (com.jme3.bounding.BoundingBox) bound;
+            radius = FastMath.sqrt(box.getXExtent() * box.getXExtent()
+                    + box.getYExtent() * box.getYExtent() + box.getZExtent() * box.getZExtent());
+        } else if (bound instanceof com.jme3.bounding.BoundingSphere) {
+            radius = ((com.jme3.bounding.BoundingSphere) bound).getRadius();
+        } else {
+            return geometry.getLodLevel();
+        }
+        float diameter = 2f * radius * scale;
+        if (!camera.isParallelProjection()) {
+            Vector3f p = bound.getCenter();
+            Matrix4f view = camera.getViewMatrix();
+            float depth = -(view.m20 * p.x + view.m21 * p.y + view.m22 * p.z + view.m23);
+            if (depth <= radius) {
+                return 0;
+            }
+            diameter /= depth - radius;
+        }
+        int level = 0;
+        while (level < SHADOW_LODS.length && level + 1 < levels && diameter < SHADOW_LODS[level]) {
+            level++;
+        }
+        return level;
+    }
+
+    /**
+     * Render-thread draw selection for the current managed light only.
+     * Outside a shadow pass the original Geometry LOD is returned.
+     * @see LightShadowSettings#setLodBias(float)
+     */
+    public int getCasterLod(Geometry geometry) {
+        return casterCamera == null ? geometry.getLodLevel() : shadowLevel(geometry, casterCamera, casterScale);
+    }
+
     void renderCasters(AbstractShadowRenderer source, GeometryList visible, Camera camera) {
         GeometryList eligible = visible;
         var baked = bakedRenderers.get(source);
@@ -324,9 +378,13 @@ public final class ShadowManager implements AutoCloseable {
             eligible = unbakedCasters;
         }
         try {
-            if (indirectCasters != null && manager.getRenderFilter() == null
-                    && !ShadowCasterBatch.hasShadowOverrides(manager.getForcedMatParams())) {
-                int drawn = indirectCasters.draw(manager, eligible, fallbackCasters);
+            float scale = shadowScale(camera, preferences(legacyLight(source)).getLodBias());
+            boolean indirect = indirectCasters != null && manager.getRenderFilter() == null
+                    && !ShadowCasterBatch.hasShadowOverrides(manager.getForcedMatParams());
+            casterCamera = camera;
+            casterScale = scale;
+            if (indirect) {
+                int drawn = indirectCasters.draw(manager, eligible, fallbackCasters, scale);
                 if (drawn > 0) {
                     indirectCasterCount += drawn;
                     if (fallbackCasters.size() != 0) {
@@ -337,6 +395,7 @@ public final class ShadowManager implements AutoCloseable {
             }
             viewport.getQueue().renderShadowQueue(eligible, manager, camera, true);
         } finally {
+            casterCamera = null;
             fallbackCasters.clear();
             unbakedCasters.clear();
             visible.clear();

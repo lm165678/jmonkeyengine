@@ -264,7 +264,7 @@ public final class ShadowCasterBatch implements AutoCloseable {
     }
 
     public boolean isStale() {
-        return stale;
+        return stale || instances.isStale();
     }
 
     /** Called by the owning ShadowManager on the scene thread for bound or transform changes. */
@@ -282,7 +282,19 @@ public final class ShadowCasterBatch implements AutoCloseable {
      * @return number of casters sent through indexed indirect drawing
      */
     public int draw(RenderManager manager, GeometryList casters, GeometryList fallback) {
-        boolean drawInstances = instances.prepare(manager, casters);
+        var camera = manager.getCurrentCamera();
+        return draw(manager, casters, fallback, camera == null ? 0f
+                : camera.getHeight() * Math.abs(camera.getProjectionMatrix().m11) * .5f);
+    }
+
+    /**
+     * ShadowManager entry point. On the render thread, pass the current light
+     * camera's projection scale including its LOD bias. Only the projected
+     * size test changes. Visibility uses the unmodified light frustum.
+     * @see com.jme3.shadow.LightShadowSettings#setLodBias(float)
+     */
+    public int draw(RenderManager manager, GeometryList casters, GeometryList fallback, float projectionScale) {
+        boolean drawInstances = instances.prepare(manager, casters, projectionScale);
         if (!drawInstances && (groups.isEmpty() || casters.size() < 2)) {
             return 0;
         }
@@ -298,7 +310,7 @@ public final class ShadowCasterBatch implements AutoCloseable {
             }
             Mesh mesh = geometry.getMesh();
             Source source = sources.get(mesh);
-            int lod = geometry.getLodLevel();
+            int lod = manager.getDrawLod(geometry);
             if (source == null || mesh.getMode() != Mesh.Mode.Triangles || !eligible(geometry)) {
                 fallback.add(geometry);
                 continue;

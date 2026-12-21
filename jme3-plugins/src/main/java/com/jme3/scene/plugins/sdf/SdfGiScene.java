@@ -160,8 +160,10 @@ public final class SdfGiScene implements AutoCloseable {
         boolean previousMixed = mixed;
         nearOnly = options != null && !options.isFarField();
         int levels = nearOnly ? 2 : 3;
-        List<GlobalDistanceField.Instance> dirty = fields.index(root, camera, proxyRoot, levels);
-        if (options == null || options.isSurfaceCards() || !nearOnly) {
+        boolean meshOnly = options != null && options.isGpuDistanceField() && nearOnly && !options.isSurfaceCards();
+        List<GlobalDistanceField.Instance> dirty = meshOnly ? java.util.Collections.emptyList()
+                : fields.index(root, camera, proxyRoot, levels);
+        if (!meshOnly) {
             cards.updateTrace(root, camera, renderer, fields.candidates());
         }
         if (options != null && options.isGpuDistanceField()) {
@@ -216,6 +218,11 @@ public final class SdfGiScene implements AutoCloseable {
         boolean ready = voxels != null && voxels.prepare(fields, camera, meshes, mixed ? cards : null);
         gpu = ready && options.isGpuDistanceField() ? voxels : null;
         meshSurface = gpu != null && needsMeshAttributes();
+        if (options != null && options.isGpuDistanceField() && !ready) {
+            // A missing GPU snapshot is not permission to upload CPU distance fields.
+            bytes = 0;
+            return;
+        }
         probeCenter.set(camera);
         boolean fit = gpu != null && !options.useSharedVoxelization() && proxyRoot == null
                 && Vector3f.isValidVector(gpu.boundsMin()) && Vector3f.isValidVector(gpu.boundsMax());

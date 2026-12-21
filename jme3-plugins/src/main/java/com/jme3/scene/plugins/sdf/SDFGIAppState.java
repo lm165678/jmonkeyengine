@@ -37,7 +37,9 @@ import java.util.logging.Logger;
  * resolution. GPU near fields trace resident opaque rigid meshes. Enabling
  * near cards prefers compatible baked cards, with mesh material for unbaked
  * local objects. Streaming worlds with near cards retain their proxy index.
- * A scene without card sources skips the CPU far level.
+ * CPU far composition is opt-in. A scene without card sources skips it.
+ * A rejected GPU near snapshot disables the GI receiver until a valid
+ * snapshot is available. It never starts CPU near composition automatically.
  * By default, all GPU near hits use mesh material.
  * This stores one UV0 sample per triangle, tinted by the material's diffuse
  * and emissive factors, with geometric normals. CPU-readable BC1/2/3 and
@@ -178,6 +180,8 @@ public final class SDFGIAppState extends BaseAppState {
                 || value.useHalfJumpFlood() != settings.useHalfJumpFlood()
                 || value.isGpuDistanceField() != settings.isGpuDistanceField()
                 || value.isSurfaceCards() != settings.isSurfaceCards()
+                || value.getNearBudgetPolicy() != settings.getNearBudgetPolicy()
+                || value.getVoxelLodBias() != settings.getVoxelLodBias()
                 || value.useSharedVoxelization() != settings.useSharedVoxelization()
                 || value.isFarField() != settings.isFarField()
                 || value.isAsyncFarField() != settings.isAsyncFarField()

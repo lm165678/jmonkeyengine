@@ -86,8 +86,17 @@ final class SdfGiVoxels implements AutoCloseable {
     private int count;
     long uploaded;
     String reason = "";
+    String budgetStatus = "";
+    private final SDFGISettings.NearBudgetPolicy policy;
+    private final int lodBias;
+    private final List<Spatial> candidates = new ArrayList<>();
+    private final Vector3f priorityCenter = new Vector3f();
+    private boolean limited;
+
 
     SdfGiVoxels(AssetManager assets, RenderManager manager, SDFGISettings options, boolean meshAttributes) {
+        policy = options.getNearBudgetPolicy();
+        lodBias = options.getVoxelLodBias();
         this.assets = assets;
         this.manager = manager;
         renderer = manager.getRenderer();
@@ -160,11 +169,21 @@ final class SdfGiVoxels implements AutoCloseable {
         private final long uvRevision;
         private final boolean phong;
         private final int triangles;
+        private final int level;
+        private final VertexBuffer lodIndex;
+        private final long lodRevision;
         private final float[] color = new float[3];
         private Material material;
         private long revision;
 
         MeshInput(Geometry geometry) {
+            this(geometry, 0);
+        }
+
+        MeshInput(Geometry geometry, int level) {
+            this.level = level;
+            lodIndex = level == 0 ? null : geometry.getMesh().getLodLevel(level);
+            lodRevision = lodIndex == null ? 0 : lodIndex.getDataRevision();
             Mesh mesh = geometry.getMesh();
             transform = geometry.getWorldTransform().clone();
             positions = mesh.getBuffer(VertexBuffer.Type.Position);
@@ -189,6 +208,10 @@ final class SdfGiVoxels implements AutoCloseable {
 
         boolean matches(Geometry geometry, float[] scratch) {
             Mesh mesh = geometry.getMesh();
+            if (level != 0 && (mesh.getNumLodLevels() <= level || mesh.getLodLevel(level) != lodIndex
+                    || lodIndex.getDataRevision() != lodRevision)) {
+                return false;
+            }
             if (mesh.getBuffer(VertexBuffer.Type.Position) != positions
                     || mesh.getBuffer(VertexBuffer.Type.Index) != indices
                     || positions.getDataRevision() != positionRevision
@@ -248,9 +271,9 @@ final class SdfGiVoxels implements AutoCloseable {
         }
     }
 
-    private void copyMesh(Geometry geometry, FloatBuffer out, boolean cardOwner) {
+    private void copyMesh(Geometry geometry, FloatBuffer out, boolean cardOwner, SdfGiMeshBudget.Entry entry) {
         Mesh mesh = geometry.getMesh();
-        IndexBuffer indices = mesh.getIndicesAsList();
+        IndexBuffer indices = entry == null ? mesh.getIndicesAsList() : entry.indices();
         FloatBuffer source = (FloatBuffer) mesh.getBuffer(VertexBuffer.Type.Position).getData();
         int stride = mesh.getBuffer(VertexBuffer.Type.Position).getNumComponents();
         Vector3f point = new Vector3f();
@@ -261,14 +284,15 @@ final class SdfGiVoxels implements AutoCloseable {
         SdfGiAlbedo albedo = null;
         SdfGiAlbedo emission = null;
         if (attributes) {
-            MeshInput input = new MeshInput(geometry);
+            MeshInput input = new MeshInput(geometry, entry == null ? 0 : entry.level);
             inputs.add(input);
             payload = input.color;
             phong = input.phong;
             albedo = SdfGiAlbedo.create(input.baseMap, input.uv);
             emission = SdfGiAlbedo.create(input.emissionMap, input.uv, input.alphaPower);
         }
-        for (int i = 0; i < mesh.getTriangleCount(); i++) {
+        int triangleCount = entry == null ? mesh.getTriangleCount() : entry.triangles;
+        for (int i = 0; i < triangleCount; i++) {
             for (int corner = 0; corner < 3; corner++) {
                 int offset = stride * indices.get(i * 3 + (flip ? 2 - corner : corner));
                 point.set(source.get(offset), source.get(offset + 1), source.get(offset + 2));
@@ -293,7 +317,9 @@ final class SdfGiVoxels implements AutoCloseable {
         }
     }
 
-    private boolean snapshot(Iterable<Spatial> sources, SurfaceAttributeAtlas cards) {
+    private boolean snapshot(Iterable<Spatial> sources, SurfaceAttributeAtlas cards, Vector3f eye) {
+        budgetStatus = "";
+        limited = false;
         count = 0;
         reason = "";
         Set<Geometry> seen = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -325,6 +351,19 @@ final class SdfGiVoxels implements AutoCloseable {
             }
             size += mesh.getTriangleCount();
         }
+        SdfGiMeshBudget plan = null;
+        if (lodBias != 0 || size > LIMIT) {
+            plan = new SdfGiMeshBudget(meshes, eye, LIMIT, policy, lodBias);
+            limited = plan.omitted != 0 || plan.reduced != 0 && size > LIMIT;
+            priorityCenter.set(eye);
+            budgetStatus = ", triangles " + size + " -> " + plan.triangles
+                    + ", reduced " + plan.reduced + ", omitted " + plan.omitted;
+            meshes.clear();
+            for (SdfGiMeshBudget.Entry entry : plan.accepted) {
+                meshes.add(entry.geometry);
+            }
+            size = plan.triangles;
+        }
         if (size == 0 || size > LIMIT) {
             reason = size == 0 ? "empty" : "triangle budget";
             return false;
@@ -346,8 +385,10 @@ final class SdfGiVoxels implements AutoCloseable {
         boundsMin.set(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY);
         boundsMax.set(Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY);
         Vector3f corner = new Vector3f();
-        for (Geometry geometry : meshes) {
-            copyMesh(geometry, destination, cards != null && cards.covers(geometry));
+        for (int i = 0; i < meshes.size(); i++) {
+            Geometry geometry = meshes.get(i);
+            copyMesh(geometry, destination, cards != null && cards.covers(geometry),
+                    plan == null ? null : plan.accepted.get(i));
             if (geometry.getWorldBound() instanceof BoundingBox) {
                 BoundingBox box = (BoundingBox) geometry.getWorldBound();
                 boundsMin.minLocal(box.getMin(corner));
@@ -390,17 +431,23 @@ final class SdfGiVoxels implements AutoCloseable {
         uploaded = 0;
         rasterCells = 0;
         Iterable<Spatial> sources;
+        float cell = Math.max(probeSpacing, fields.getCellSize(1));
+        // Retain the same priority order during small movements. Revisit it
+        // before the eye moves half the near window, even in a static catalog.
+        boolean reprioritize = limited && priorityCenter.distanceSquared(eye) >= 256f * cell * cell;
         if (attributes) {
             long nextRevision = cards == null ? -1 : cards.instanceRevision();
-            if (cardRevision == nextRevision && count > 0 && resident.equals(selected) && inputsUnchanged()) {
+            if (!reprioritize && cardRevision == nextRevision && count > 0
+                    && candidates.equals(selected) && inputsUnchanged()) {
                 return true;
             }
+            candidates.clear();
+            candidates.addAll(selected);
             cardRevision = nextRevision;
             sources = selected;
         } else {
             // Keep meshless streamed proxies in the far CPU field. Only a
             // proxy overlapping the rolling near window needs CPU fallback.
-            float cell = Math.max(probeSpacing, fields.getCellSize(1));
             boolean stable = revision == fields.instanceRevision();
             if (stable && center.distanceSquared(eye) < 64 * cell * cell) {
                 return count > 0;
@@ -413,7 +460,7 @@ final class SdfGiVoxels implements AutoCloseable {
                     next.put(candidate, fields.snapshotOf(candidate));
                 }
             }
-            if (nearRoots.equals(next)) {
+            if (!reprioritize && nearRoots.equals(next)) {
                 return count > 0;
             }
             nearRoots.clear();
@@ -422,7 +469,7 @@ final class SdfGiVoxels implements AutoCloseable {
         }
         java.util.Arrays.fill(minima, null);
         java.util.Arrays.fill(history, null);
-        return snapshot(sources, cards);
+        return snapshot(sources, cards, eye);
     }
 
     int meshCount() {
@@ -873,6 +920,7 @@ final class SdfGiVoxels implements AutoCloseable {
 
     @Override
     public void close() {
+        candidates.clear();
         blocks.close();
         for (BufferObject buffer : seeds) {
             if (buffer != null) {
