@@ -1,3 +1,28 @@
+## 2026-12-21 TestScene5 frame 4993 repeatability
+
+Engine 8a7c2e0957aa vs 6d17aa671f1d, corresponding SDK revisions
+99febb91c867 and 51fe56c13fa1.
+No engine, SDK or scene changes. Vulkan offscreen TiledDeferredGPU, 1386x614.
+Replaying the saved settings on both builds matched the archived frame 60.
+Both reported TemporalAA enabled but bypassed, FSR2 active at scale 0.667,
+and temporal diffuse GI and reflections active. The native TAA pass did
+not run. No Windows presentation measurements (roadmap P0).
+
+Of 28,364 changed RGB8 pixels at 4993, 25,015 differed by just one level
+at most. 253 of the 278 with peak channel error >=10 fell in the cockpit
+region [670,918) x [140,275). Across the two original runs, old vs old
+changed 26,718 and new vs new 28,561. All 278 locations also varied in at
+least one same-version comparison. One paired run per setting gave 428
+changed pixels without SSGI, 853 without SSR, 411 without diffuse GI,
+1,300 without SSR temporal accumulation and 11,360 without RayFlux.
+Disabling FSR2 and native AA together left 1,020 differences, all one level.
+This also changed the internal resolution from 924x410 to 1386x614.
+Counts compare builds with identical settings within each pair. These runs
+implicate history-dependent reflections but do not identify the earliest
+divergent pass. Compare intermediate images before reconstruction and
+before SSR history blending to isolate the first divergence. Local results
+in build/foliage-ab/vtcheck/ship-analysis/compare.html.
+
 ## 2026-12-21 Shadow camera LOD and RayFlux triangle batches
 
 Engine dev_feature_opt_sdfgi 6d17aa671f1d (includes 9817e7c932b2 and
