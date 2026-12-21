@@ -168,6 +168,19 @@ final class MeshDrawPlan implements AutoCloseable {
         packed.updateBound();
     }
 
+    // Only visibility storage is shared. firstIndex and baseVertex still address
+    // this plan's own mesh, even when the adjacent draw has another vertex format.
+    void writeVisibilityLayout(int[] draws, int[] ranges, int firstDraw, int firstInstance, int firstVisible) {
+        System.arraycopy(drawData, 0, draws, firstDraw * 4, drawData.length);
+        for (int i = 3; i < drawData.length; i += 4) {
+            draws[firstDraw * 4 + i] += firstVisible;
+        }
+        System.arraycopy(instanceData, 0, ranges, firstInstance * 2, instanceData.length);
+        for (int i = 0; i < instanceData.length; i += 2) {
+            ranges[firstInstance * 2 + i] += firstDraw;
+        }
+    }
+
     private static VertexBuffer indices(Mesh mesh, int lod) {
         return mesh.getNumLodLevels() == 0 ? mesh.getBuffer(VertexBuffer.Type.Index) : mesh.getLodLevel(lod);
     }

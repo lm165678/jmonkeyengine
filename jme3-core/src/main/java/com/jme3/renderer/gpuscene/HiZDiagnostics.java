@@ -43,14 +43,14 @@ final class HiZDiagnostics implements AutoCloseable {
         }
     }
 
-    void snapshot(BufferObject commands, int count, boolean afterCulling, boolean occluder) {
+    void snapshot(BufferObject commands, int firstDraw, int count, boolean afterCulling, boolean occluder) {
         if (!capturing) {
             return;
         }
         if (bytes.capacity() < count * 20) {
             bytes = BufferUtils.createByteBuffer(count * 20);
         }
-        BufferReadback request = renderer.requestBufferReadback(commands, 0, count * 20);
+        BufferReadback request = renderer.requestBufferReadback(commands, firstDraw * 20L, count * 20);
         if (afterCulling) {
             after.add(request);
         } else {
@@ -60,9 +60,9 @@ final class HiZDiagnostics implements AutoCloseable {
         }
     }
 
-    void snapshotDepth(BufferObject commands, int count) {
+    void snapshotDepth(BufferObject commands, int firstDraw, int count) {
         if (capturing) {
-            depth.add(renderer.requestBufferReadback(commands, 0, count * 20));
+            depth.add(renderer.requestBufferReadback(commands, firstDraw * 20L, count * 20));
         }
     }
 

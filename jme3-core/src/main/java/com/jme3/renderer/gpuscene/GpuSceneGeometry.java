@@ -14,8 +14,8 @@ import java.util.List;
  * is owned by the pipeline; the attribute view must never be disposed independently.
  */
 public final class GpuSceneGeometry extends Geometry {
-    private final BufferObject commands;
-    private final BufferObject transforms;
+    private BufferObject commands;
+    private BufferObject transforms;
     private final VertexBuffer attribute = new VertexBuffer(VertexBuffer.Type.InstanceData);
     private final VertexBuffer[] attributes = {attribute};
     private final VertexBuffer previousAttribute = new VertexBuffer(VertexBuffer.Type.PreviousInstanceData);
@@ -28,7 +28,7 @@ public final class GpuSceneGeometry extends Geometry {
     }
 
     private final int lod;
-    private final int commandIndex;
+    private int commandIndex;
     private int[] vertexCounts;
     private int multiDrawCount;
     private BufferObject compacted;
@@ -40,11 +40,19 @@ public final class GpuSceneGeometry extends Geometry {
     }
 
     GpuSceneGeometry(Geometry source, BufferObject commands, BufferObject transforms, int lod, int commandIndex) {
-        super(source.getName() + " GPU instances", source.getMesh());
+        this(source, lod);
+        bindVisibility(commands, transforms, commandIndex);
+    }
+
+    void bindVisibility(BufferObject commands, BufferObject transforms, int commandIndex) {
         this.commands = commands;
         this.transforms = transforms;
-        this.lod = lod;
         this.commandIndex = commandIndex;
+    }
+
+    GpuSceneGeometry(Geometry source, int lod) {
+        super(source.getName() + " GPU instances", source.getMesh());
+        this.lod = lod;
         setIgnoreTransform(true);
         setShadowMode(source.getShadowMode());
         setMobility(source.getMobility());
@@ -117,7 +125,8 @@ public final class GpuSceneGeometry extends Geometry {
             renderer.renderMeshCompactedIndirect(getMesh(), compacted, drawCount, commands,
                     multiDrawCount, drawAttributes, vertexCounts);
         } else if (multiDrawCount > 0) {
-            renderer.renderMeshMultiDrawIndirect(getMesh(), commands, 0, multiDrawCount, drawAttributes, vertexCounts);
+            renderer.renderMeshMultiDrawIndirect(getMesh(), commands, commandIndex * 20L, multiDrawCount,
+                    drawAttributes, vertexCounts);
         } else {
             renderer.renderMeshIndirect(getMesh(), lod, commands, commandIndex * 20L, drawAttributes);
         }

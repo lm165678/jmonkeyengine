@@ -1,6 +1,7 @@
 package com.jme3.renderer.gpuscene;
 
 import com.jme3.renderer.rgi.RGIBarrier;
+import com.jme3.renderer.framegraph.PackedBufferData;
 
 import com.jme3.asset.AssetManager;
 import com.jme3.bounding.BoundingBox;
@@ -37,14 +38,20 @@ import java.util.*;
  * projected-size LOD. Their grouped source controls do not render individually.
  * Adopted packets retain one mesh per batch, with indirect commands for its
  * LODs. Cross-mesh packing remains available for ordinary geometry.
+ * Compatible draw batches share bounded GPU visibility dispatches by default.
+ * This does not combine mesh or material bindings. Command compaction keeps
+ * one dispatch per batch. With neither Hi-Z nor temporal history, unchanged
+ * views reuse their last results. Camera changes and source edits are automatic.
  * <pre>{@code
  * // 第一步：照常创建 InstancedNode，挂载模型并调用 instance()。
  * plants.instance();
  * // 第二步：启用本管线，兼容组自动进入 GPU 逐实例剔除。
  * pipeline.setEnabled(true);
- * // 第三步：使用原场景 API 编辑实例；无需解散或重新创建 InstancedNode。
+ * // 第三步：移动相机会重新剔除，共享计算不要求合并网格或材质。
+ * viewPort.getCamera().setLocation(new Vector3f(0, 3, 8));
+ * // 第四步：使用原场景 API 编辑实例；无需解散或重新创建 InstancedNode。
  * plant.move(1, 0, 0);
- * // 第四步：关闭本管线后恢复按批次提交，矩阵保留在固定槽位。
+ * // 第五步：关闭本管线后恢复按批次提交，矩阵保留在固定槽位。
  * pipeline.setEnabled(false);
  * }</pre>
  * All methods are scene/render-thread only. Hierarchy and transform setters are
@@ -113,6 +120,8 @@ public final class GpuScenePipeline implements OpaquePipeline {
     private final Spatial root;
     private final OpaquePipeline shading;
     private final List<Batch> batches = new ArrayList<>();
+    private final List<VisibilityDispatch> dispatches = new ArrayList<>();
+    private final VisibilityInputs visibilityInputs = new VisibilityInputs();
     private final Set<Geometry> handled = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Geometry, Batch> owners = new IdentityHashMap<>();
     private final Set<Spatial> ownedSubtrees = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -901,11 +910,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
             if (batch.plan == null) {
                 continue;
             }
-            if (batch.compact == null) {
+            if (batch.dispatch.compact == null) {
                 total += batch.proxies.size();
             } else {
                 bytes.clear();
-                manager.getRenderer().readBufferData(batch.drawCount, 0, bytes);
+                manager.getRenderer().readBufferData(batch.dispatch.drawCount, 0, bytes);
                 total += bytes.getInt(0);
             }
         }
@@ -953,7 +962,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             bytes.clear();
             for (int level = 0; level < batch.proxies.size(); level++) {
                 bytes.clear();
-                manager.getRenderer().readBufferData(batch.commands, level * 20L, bytes);
+                manager.getRenderer().readBufferData(batch.dispatch.commands, (batch.firstDraw + level) * 20L, bytes);
                 count += (long) bytes.getInt(4) * (triangles ? bytes.getInt(0) / 3 : 1);
             }
         }
@@ -1155,9 +1164,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
         if (!isActive() || viewport.getTemporalScene() == null) {
             return;
         }
-        for (Batch batch : batches) {
-            if (batch.temporalCommit != null) {
-                batch.temporalCommit.dispatchCompute(manager, (batch.instances.size() + 63) / 64, 1, 1);
+        for (VisibilityDispatch dispatch : dispatches) {
+            if (dispatch.temporalCommit != null) {
+                dispatch.temporalCommit.dispatchCompute(manager, (dispatch.count + 63) / 64, 1, 1);
             }
         }
         manager.getRenderer().resourceBarrier(RGIBarrier.STORAGE_BUFFER);
@@ -1172,8 +1181,8 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
         temporalFrame++;
         if (viewport.getTemporalScene() == null) {
-            for (Batch batch : batches) {
-                batch.releaseTemporal();
+            for (VisibilityDispatch dispatch : dispatches) {
+                dispatch.releaseTemporal();
             }
         }
         // Frozen culling still needs fresh motion attributes.
@@ -1253,8 +1262,14 @@ public final class GpuScenePipeline implements OpaquePipeline {
         manager.setCamera(viewport.getCamera(), false,
                 viewport.getRenderTargetWidth(), viewport.getRenderTargetHeight());
         manager.setWorldMatrix(Matrix4f.IDENTITY);
-        for (Batch batch : batches) {
-            batch.prepare(false);
+        initializeDispatches();
+        Camera cameraForCull = viewport.getCamera();
+        boolean reuse = visibilityInputs.update(cameraForCull, viewport.getRenderTargetHeight(),
+                frustum, maxDistance, minPixels, !useOcclusion() && viewport.getTemporalScene() == null);
+        for (VisibilityDispatch dispatch : dispatches) {
+            if (!reuse || !dispatch.initialized || dispatch.hasChanges()) {
+                dispatch.prepare(false);
+            }
         }
         if (useOcclusion() && !batches.isEmpty()) {
             if (hizDiagnosticsEnabled && hizDiagnostics == null) {
@@ -1263,7 +1278,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             if (hizDiagnostics != null) {
                 hizDiagnostics.beginSample(freezeCulling);
                 for (Batch batch : batches) {
-                    hizDiagnostics.snapshot(batch.commands, batch.proxies.size(), false,
+                    hizDiagnostics.snapshot(batch.dispatch.commands, batch.firstDraw, batch.proxies.size(), false,
                             batch.occluder && batch.proxy.getMaterial().getMaterialDef().getTechniqueDefs("PreShadow") != null);
                 }
             }
@@ -1276,9 +1291,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
                         && hiZMode == HiZMode.HISTORY_TWO_PHASE && historyValid
                         && hiz != null && hiz.width == viewport.getRenderTargetWidth() && hiz.height == viewport.getRenderTargetHeight();
                 if (useHistory) {
-                    for (Batch batch : batches) {
-                        if (batch.occluder && batch.queryOcclusion) {
-                            batch.prepare(true, historyViewProjection);
+                    for (VisibilityDispatch dispatch : dispatches) {
+                        if (dispatch.occluder && dispatch.queryOcclusion) {
+                            dispatch.prepare(true, historyViewProjection);
                         }
                     }
                 }
@@ -1289,7 +1304,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
             if (hizDiagnostics != null) {
                 for (Batch batch : batches) {
-                    hizDiagnostics.snapshotDepth(batch.commands, batch.proxies.size());
+                    hizDiagnostics.snapshotDepth(batch.dispatch.commands, batch.firstDraw, batch.proxies.size());
                 }
             }
             if (viewport.getDepthPrePass() != null) {
@@ -1303,11 +1318,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 hizDiagnostics.start(2);
             }
             try {
-                for (Batch batch : batches) {
+                for (VisibilityDispatch dispatch : dispatches) {
                     // Query-exempt batches keep the first cull and LOD results.
                     // Leave their command buffers intact.
-                    if (batch.queryOcclusion) {
-                        batch.prepare(true);
+                    if (dispatch.queryOcclusion) {
+                        dispatch.prepare(true);
                     }
                 }
             } finally {
@@ -1317,7 +1332,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
             if (hizDiagnostics != null) {
                 for (Batch batch : batches) {
-                    hizDiagnostics.snapshot(batch.commands, batch.proxies.size(), true, false);
+                    hizDiagnostics.snapshot(batch.dispatch.commands, batch.firstDraw, batch.proxies.size(), true, false);
                 }
                 hizDiagnostics.finishSample();
             }
@@ -1506,6 +1521,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
             batches.set(position, replacement);
         }
+        dispatches.removeIf(dispatch -> dispatch.members.isEmpty());
         refreshOwnership();
         structuralChanges.clear();
         changedBatches.clear();
@@ -1862,6 +1878,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             batch.release();
         }
         batches.clear();
+        dispatches.clear();
         ownershipChanges.clear();
         structuralChanges.clear();
         changedBatches.clear();
@@ -1892,8 +1909,25 @@ public final class GpuScenePipeline implements OpaquePipeline {
         viewport = null;
     }
 
+    // Group compute work only. Draw batching, material binding and mesh storage
+    // stay independent. Seal a group on first use so later registration cannot
+    // move an existing indirect command or invalidate its temporal history.
+    private void initializeDispatches() {
+        VisibilityDispatch pending = null;
+        for (Batch batch : batches) {
+            if (batch.dispatch != null) {
+                continue;
+            }
+            batch.initializeDraws();
+            if (pending == null || !pending.accepts(batch)) {
+                pending = new VisibilityDispatch(batch);
+                dispatches.add(pending);
+            }
+            pending.add(batch);
+        }
+    }
+
     private final class Batch {
-        final Geometry source;
         MeshDrawPlan plan;
 
         int drawPacketCount() {
@@ -1907,6 +1941,95 @@ public final class GpuScenePipeline implements OpaquePipeline {
         final List<Geometry> instances = new ArrayList<>();
         final Map<Geometry, Integer> indices = new IdentityHashMap<>();
         final BitSet dirty = new BitSet();
+        final List<GpuSceneGeometry> proxies = new ArrayList<>();
+        GpuSceneGeometry proxy;
+        VisibilityDispatch dispatch;
+        int firstDraw;
+        int firstInstance;
+
+        Batch(Geometry source, boolean occluder, boolean queryOcclusion) {
+            this.occluder = occluder;
+            this.queryOcclusion = queryOcclusion;
+            this.staticGiReceiver = source.getMobility() == com.jme3.scene.Mobility.Static;
+        }
+
+        void release() {
+            Renderer renderer = manager == null ? null : manager.getRenderer();
+            if (dispatch != null) {
+                dispatch.remove(this, renderer);
+            }
+            if (plan != null) {
+                plan.release(renderer);
+            }
+        }
+
+        private void initializeDraws() {
+            batchBuildCount++;
+            plan = new MeshDrawPlan(instances, lodThresholds.length + 1, multiDrawIndirect);
+            for (int draw = 0; draw < plan.sources.size(); draw++) {
+                GpuSceneGeometry packet = new GpuSceneGeometry(plan.sources.get(draw), plan.lods.get(draw));
+                packet.getMaterial().setBindlessTextures(bindlessTextures);
+                proxies.add(packet);
+            }
+            proxy = proxies.get(0);
+            if (multiDrawIndirect) {
+                proxy.enableMultiDraw(plan.packed, proxies.size(), plan.vertexCounts);
+            }
+        }
+    }
+
+    // Only inputs read by the non-temporal, non-Hi-Z cull matter here.
+    // Geometry dirtiness stays local to each dispatch. LOD/layout changes
+    // allocate new dispatches and therefore always initialize new outputs.
+    static final class VisibilityInputs {
+        private final Matrix4f viewProjection = new Matrix4f();
+        private final Matrix4f view = new Matrix4f();
+        private final Vector3f position = new Vector3f();
+        private boolean valid;
+        private boolean parallel;
+        private boolean frustum;
+        private float maxDistance;
+        private float minPixels;
+        private float projectionScale;
+
+        boolean update(Camera camera, int height, boolean testFrustum, float distance, float pixels, boolean cacheable) {
+            if (!cacheable) {
+                valid = false;
+                return false;
+            }
+            float scale = height * Math.abs(camera.getProjectionMatrix().m11) * .5f;
+            if (valid && parallel == camera.isParallelProjection() && frustum == testFrustum
+                    && distance == maxDistance && pixels == minPixels && scale == projectionScale
+                    && position.equals(camera.getLocation()) && view.equals(camera.getViewMatrix())
+                    && viewProjection.equals(camera.getViewProjectionMatrix())) {
+                return true;
+            }
+            viewProjection.set(camera.getViewProjectionMatrix());
+            view.set(camera.getViewMatrix());
+            position.set(camera.getLocation());
+            projectionScale = scale;
+            parallel = camera.isParallelProjection();
+            frustum = testFrustum;
+            maxDistance = distance;
+            minPixels = pixels;
+            valid = true;
+            return false;
+        }
+    }
+
+    private final class VisibilityDispatch {
+        // Bound unused capacity when an independently edited batch leaves.
+        private static final int MAX_BATCHES = 64;
+        private static final int MAX_INSTANCES = 4096;
+        private static final int MAX_DRAWS = 1024;
+
+        final List<Batch> members = new ArrayList<>();
+        final boolean occluder;
+        final boolean queryOcclusion;
+        final boolean compactCommands;
+        int count;
+        int totalDraws;
+        int capacity;
         final BufferObject data = buffer(0);
         final BufferObject visible = buffer(1);
         final BufferObject commands = buffer(2);
@@ -1920,6 +2043,33 @@ public final class GpuScenePipeline implements OpaquePipeline {
         BufferObject previousVisible;
         Material temporalCommit;
 
+        VisibilityDispatch(Batch first) {
+            occluder = first.occluder;
+            queryOcclusion = first.queryOcclusion;
+            compactCommands = multiDrawIndirect && commandCompaction
+                    && manager.getRenderer().getCaps().contains(Caps.IndirectDrawCount);
+        }
+
+        boolean accepts(Batch batch) {
+            return !compactCommands
+                    && batch.occluder == occluder && batch.queryOcclusion == queryOcclusion
+                    && members.size() < MAX_BATCHES && count + batch.instances.size() <= MAX_INSTANCES
+                    && totalDraws + batch.proxies.size() <= MAX_DRAWS;
+        }
+
+        void add(Batch batch) {
+            batch.dispatch = this;
+            batch.firstDraw = totalDraws;
+            batch.firstInstance = count;
+            members.add(batch);
+            for (GpuSceneGeometry packet : batch.proxies) {
+                packet.bindVisibility(commands, visible, totalDraws);
+                totalDraws++;
+            }
+            count += batch.instances.size();
+            capacity = Math.addExact(capacity, batch.plan.visibleCapacity);
+        }
+
         void prepareTemporal(boolean useHiZ, Matrix4f occlusionProjection) {
             boolean active = viewport.getTemporalScene() != null;
             cull.setBoolean("Temporal", active);
@@ -1930,16 +2080,18 @@ public final class GpuScenePipeline implements OpaquePipeline {
             if (temporalHistory == null) {
                 temporalHistory = buffer(6);
                 previousVisible = buffer(7);
-                com.jme3.renderer.framegraph.PackedBufferData.set(temporalHistory, new int[instances.size() * 20]);
-                com.jme3.renderer.framegraph.PackedBufferData.set(previousVisible, new int[plan.visibleCapacity * 16]);
+                PackedBufferData.set(temporalHistory, new int[count * 20]);
+                PackedBufferData.set(previousVisible, new int[capacity * 16]);
                 cull.setShaderStorageBufferObject("TemporalHistory", temporalHistory);
                 cull.setShaderStorageBufferObject("PreviousVisible", previousVisible);
                 temporalCommit = new Material(assets, "Common/MatDefs/GpuScene/TemporalCommit.j3md");
                 temporalCommit.setShaderStorageBufferObject("Instances", data);
                 temporalCommit.setShaderStorageBufferObject("TemporalHistory", temporalHistory);
-                temporalCommit.setInt("Count", instances.size());
-                for (GpuSceneGeometry packet : proxies) {
-                    packet.setTemporalTransforms(previousVisible);
+                temporalCommit.setInt("Count", count);
+                for (Batch batch : members) {
+                    for (GpuSceneGeometry packet : batch.proxies) {
+                        packet.setTemporalTransforms(previousVisible);
+                    }
                 }
             }
             cull.setInt("TemporalFrame", temporalFrame);
@@ -1957,8 +2109,10 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 temporalCommit = null;
                 cull.clearParam("TemporalHistory");
                 cull.clearParam("PreviousVisible");
-                for (GpuSceneGeometry packet : proxies) {
-                    packet.setTemporalTransforms(null);
+                for (Batch batch : members) {
+                    for (GpuSceneGeometry packet : batch.proxies) {
+                        packet.setTemporalTransforms(null);
+                    }
                 }
             }
         }
@@ -1966,22 +2120,18 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
         final Material cull = new Material(assets, "Common/MatDefs/GpuScene/Cull.j3md");
         final Material update = new Material(assets, "Common/MatDefs/GpuScene/Update.j3md");
-        GpuSceneGeometry proxy;
-        final List<GpuSceneGeometry> proxies = new ArrayList<>();
         final Vector3f extent = new Vector3f();
-        float[] records;
+        boolean initialized;
         float[] updateRecords;
 
-        Batch(Geometry source, boolean occluder, boolean queryOcclusion) {
-            this.source = source;
-            this.occluder = occluder;
-            this.queryOcclusion = queryOcclusion;
-            this.staticGiReceiver = source.getMobility() == com.jme3.scene.Mobility.Static;
-        }
-
-        void release() {
+        void remove(Batch batch, Renderer renderer) {
+            members.remove(batch);
+            // Leave the vacated output range unsubmitted. It owns no Geometry
+            // references. Survivors retain their offsets, data and history.
+            if (!members.isEmpty()) {
+                return;
+            }
             releaseTemporal();
-            Renderer renderer = manager == null ? null : manager.getRenderer();
             MeshDrawPlan.releaseBuffer(renderer, data);
             MeshDrawPlan.releaseBuffer(renderer, visible);
             MeshDrawPlan.releaseBuffer(renderer, commands);
@@ -1990,45 +2140,41 @@ public final class GpuScenePipeline implements OpaquePipeline {
             MeshDrawPlan.releaseBuffer(renderer, instanceDraws);
             MeshDrawPlan.releaseBuffer(renderer, compacted);
             MeshDrawPlan.releaseBuffer(renderer, drawCount);
-            if (plan != null) {
-                plan.release(renderer);
-            }
         }
 
-        private void initializeDraws() {
-            batchBuildCount++;
-            plan = new MeshDrawPlan(instances, lodThresholds.length + 1, multiDrawIndirect);
-
-
-
-            com.jme3.renderer.framegraph.PackedBufferData.set(commands, new int[plan.sources.size() * 5]);
-
-
-
-            com.jme3.renderer.framegraph.PackedBufferData.set(drawMetadata, plan.drawData);
-            com.jme3.renderer.framegraph.PackedBufferData.set(instanceDraws, plan.instanceData);
-            for (int draw = 0; draw < plan.sources.size(); draw++) {
-                GpuSceneGeometry geometry = new GpuSceneGeometry(plan.sources.get(draw), commands, visible, plan.lods.get(draw), draw);
-                geometry.getMaterial().setBindlessTextures(bindlessTextures);
-                proxies.add(geometry);
-            }
-            proxy = proxies.get(0);
-            if (multiDrawIndirect) {
-                proxy.enableMultiDraw(plan.packed, proxies.size(), plan.vertexCounts);
-                if (commandCompaction && manager.getRenderer().getCaps().contains(Caps.IndirectDrawCount)) {
-                    compact = new Material(assets, "Common/MatDefs/GpuScene/Compact.j3md");
-
-                    com.jme3.renderer.framegraph.PackedBufferData.set(compacted, new int[proxies.size() * 5]);
-
-                    com.jme3.renderer.framegraph.PackedBufferData.set(drawCount, new int[1]);
-                    compact.setShaderStorageBufferObject("Commands", commands);
-                    compact.setShaderStorageBufferObject("Compacted", compacted);
-                    compact.setShaderStorageBufferObject("DrawCount", drawCount);
-                    compact.setInt("Capacity", proxies.size());
-                    proxy.enableCompaction(compacted, drawCount);
+        private void initialize() {
+            int[] metadata = new int[totalDraws * 4];
+            int[] ranges = new int[count * 2];
+            float[] records = new float[count * 20];
+            int firstVisible = 0;
+            for (Batch batch : members) {
+                batch.plan.writeVisibilityLayout(metadata, ranges, batch.firstDraw, batch.firstInstance, firstVisible);
+                firstVisible += batch.plan.visibleCapacity;
+                for (int i = 0; i < batch.instances.size(); i++) {
+                    packRecord(batch.instances.get(i), records, (batch.firstInstance + i) * 20, extent);
                 }
+                batch.proxy.refresh(batch.instances);
+                for (int level = 1; level < batch.proxies.size(); level++) {
+                    batch.proxies.get(level).shareBoundsAndLights(batch.proxy);
+                }
+                batch.dirty.clear();
             }
-            cull.setInt("DrawCount", proxies.size());
+            PackedBufferData.set(commands, new int[totalDraws * 5]);
+            PackedBufferData.set(drawMetadata, metadata);
+            PackedBufferData.set(instanceDraws, ranges);
+            PackedBufferData.set(visible, new int[Math.multiplyExact(capacity, 16)]);
+            PackedBufferData.set(data, records);
+            if (compactCommands) {
+                compact = new Material(assets, "Common/MatDefs/GpuScene/Compact.j3md");
+                PackedBufferData.set(compacted, new int[totalDraws * 5]);
+                PackedBufferData.set(drawCount, new int[1]);
+                compact.setShaderStorageBufferObject("Commands", commands);
+                compact.setShaderStorageBufferObject("Compacted", compacted);
+                compact.setShaderStorageBufferObject("DrawCount", drawCount);
+                compact.setInt("Capacity", totalDraws);
+                members.get(0).proxy.enableCompaction(compacted, drawCount);
+            }
+            cull.setInt("DrawCount", totalDraws);
             cull.setParam("LodThresholds", VarType.FloatArray, Arrays.copyOf(lodThresholds, 8));
             cull.setShaderStorageBufferObject("Instances", data);
             cull.setShaderStorageBufferObject("Visible", visible);
@@ -2039,55 +2185,53 @@ public final class GpuScenePipeline implements OpaquePipeline {
             update.setShaderStorageBufferObject("Updates", updates);
         }
 
+        boolean hasChanges() {
+            for (Batch batch : members) {
+                if (!batch.dirty.isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void uploadChanges() {
+            int changed = 0;
+            for (Batch batch : members) {
+                changed += batch.dirty.cardinality();
+            }
+            if (changed == 0) {
+                return;
+            }
+            if (updateRecords == null || updateRecords.length != changed * 21) {
+                updateRecords = new float[changed * 21];
+            }
+            int offset = 0;
+            for (Batch batch : members) {
+                BitSet dirty = batch.dirty;
+                for (int i = dirty.nextSetBit(0); i >= 0; i = dirty.nextSetBit(i + 1)) {
+                    Geometry geometry = batch.instances.get(i);
+                    updateRecords[offset] = batch.firstInstance + i;
+                    packRecord(geometry, updateRecords, offset + 1, extent);
+                    batch.proxy.expandBound(geometry.getWorldBound());
+                    offset += 21;
+                }
+                dirty.clear();
+            }
+            PackedBufferData.set(updates, updateRecords);
+            update.setInt("UpdateCount", changed);
+            update.dispatchCompute(manager, (changed + 63) / 64, 1, 1);
+        }
+
         void prepare(boolean useHiZ) {
             prepare(useHiZ, viewport.getCamera().getViewProjectionMatrix());
         }
 
         void prepare(boolean useHiZ, Matrix4f occlusionViewProjection) {
-            if (plan == null) {
-                initializeDraws();
-            }
-            int count = instances.size();
-            boolean initial = records == null;
-            if (initial) {
-                if (count > 16777216) {
-                    throw new IllegalStateException("Instance batch exceeds exact update-index range");
-                }
-                records = new float[count * 20];
-                com.jme3.renderer.framegraph.PackedBufferData.set(visible, new int[Math.multiplyExact(plan.visibleCapacity, 16)]);
-                dirty.set(0, count);
-            }
-            boolean changed = !dirty.isEmpty();
-            for (int i = dirty.nextSetBit(0); i >= 0; i = dirty.nextSetBit(i + 1)) {
-                Geometry geometry = instances.get(i);
-                packRecord(geometry, records, i * 20, extent);
-                if (!initial) {
-                    proxy.expandBound(geometry.getWorldBound());
-                }
-            }
-            if (changed) {
-                if (initial) {
-                    com.jme3.renderer.framegraph.PackedBufferData.set(data, records);
-                    proxy.refresh(instances);
-                    for (int level = 1; level < proxies.size(); level++) {
-                        proxies.get(level).shareBoundsAndLights(proxy);
-                    }
-                } else {
-                    int updateCount = dirty.cardinality();
-                    if (updateRecords == null || updateRecords.length != updateCount * 21) {
-                        updateRecords = new float[updateCount * 21];
-                    }
-                    int target = 0;
-                    for (int i = dirty.nextSetBit(0); i >= 0; i = dirty.nextSetBit(i + 1)) {
-                        updateRecords[target] = i;
-                        System.arraycopy(records, i * 20, updateRecords, target + 1, 20);
-                        target += 21;
-                    }
-                    com.jme3.renderer.framegraph.PackedBufferData.set(updates, updateRecords);
-                    update.setInt("UpdateCount", updateCount);
-                    update.dispatchCompute(manager, (updateCount + 63) / 64, 1, 1);
-                }
-                dirty.clear();
+            if (!initialized) {
+                initialize();
+                initialized = true;
+            } else {
+                uploadChanges();
             }
             Camera camera = viewport.getCamera();
             prepareTemporal(useHiZ, occlusionViewProjection);
@@ -2106,14 +2250,14 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 hiz.bind(cull);
             }
             cull.setBoolean("Reset", true);
-            cull.dispatchCompute(manager, (proxies.size() + 63) / 64, 1, 1);
+            cull.dispatchCompute(manager, (totalDraws + 63) / 64, 1, 1);
             cull.setBoolean("Reset", false);
             cull.dispatchCompute(manager, (count + 63) / 64, 1, 1);
             if (compact != null) {
                 compact.setBoolean("Reset", true);
                 compact.dispatchCompute(manager, 1, 1, 1);
                 compact.setBoolean("Reset", false);
-                compact.dispatchCompute(manager, (proxies.size() + 63) / 64, 1, 1);
+                compact.dispatchCompute(manager, (totalDraws + 63) / 64, 1, 1);
             }
             // SSBO output is consumed both as indirect commands and vertex attributes.
             manager.getRenderer().resourceBarrier(RGIBarrier.STORAGE_BUFFER | RGIBarrier.INDIRECT_COMMAND | RGIBarrier.VERTEX_BUFFER);
