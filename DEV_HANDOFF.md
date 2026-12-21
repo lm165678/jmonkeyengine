@@ -1,3 +1,29 @@
+## 2026-12-22 GreenwayForest performance and TestSDFGI2 VT diagnosis
+
+Diagnostics only. Engine 6d17aa671f1d, SDK cluster already built locally
+(SDK source 40d540553, last editor render changes 51fe56c13fa1). No SDK
+build or launch. The user requested analysis before implementation.
+
+An isolated subclass of TestGame Main used its original scene loading and
+updates, saved settings, Windows Vulkan RTX 5080, vsync off, 165 warmup and
+300 timed frames. At 1920x1080 the same starting view gave 7.65 FPS with
+SDK open and 84.29 after the user closed it. GPU scope medians were 126.48
+and 6.70 ms. nbexec64 held about 12 GiB dedicated. Strong evidence for
+memory pressure, no eviction trace or proof of a leak. Moving after close
+gave 68.58 FPS at 1920x1080 and 66.64 at 1386x614. Time outside update
+includes window work and does not isolate presentation. The earlier 107.90
+FPS used a separate offscreen preview harness and an earlier scene save.
+
+TestSDFGI2 isolated Vulkan TiledDeferredGPU, SSGI disabled. With a fixed
+light and camera, the VT preview replaced the base texture on 89 of 103
+geometries. SdfGiAlbedo read all-black samples on those 89 while their
+original materials yielded zero black sets. RayFlux remained bound. SDK
+edit tasks park VT and expose the original materials. Resuming VT lost
+most bounce light. Investigate preserving source textures for GI snapshot
+sampling without changing VT drawing. No fix or game-wide validation yet.
+Local artifacts under build/forest_work in main-check, hold, inspect and
+VT-RayFlux-comparison.html.
+
 ## 2026-12-21 TestScene5 frame 4993 repeatability
 
 Engine 8a7c2e0957aa vs 6d17aa671f1d, corresponding SDK revisions
