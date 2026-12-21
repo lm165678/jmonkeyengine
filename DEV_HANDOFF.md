@@ -1,3 +1,55 @@
+## 2026-12-21 GPU Scene visibility dispatches and forest diagnostics
+
+Engine dev_feature_opt_sdfgi 8a7c2e0957aa, compatible SDK master 99febb91c867.
+No changes to VulkanDrv, RayFlux, PBR, TestGame assets or renderer defaults.
+The user owns the SDK build. No SDK launch, packaging or installation.
+
+GPU Scene shares visibility computation across compatible draw batches, with
+independent mesh/material bindings and rebased command and instance offsets.
+Groups normally stop at 64 batches, 4096 objects or 1024 commands. A larger
+single batch stays intact. Command compaction uses dedicated dispatches.
+A vacated range may still consume compute until its last sibling retires,
+but is neither drawn nor counted. Unchanged non-temporal views without Hi-Z
+can reuse visibility. Camera motion, layout changes and sparse edits update
+the affected results. No new application setup, shader or shadow LOD changes.
+
+RTX 5080 Windows, JDK 25. Offline scoped core instancing, GPU Scene, shadow
+and VT tests passed (131), examples compiled. TestGpuSceneVisibility passed
+on Vulkan and GL, including GL --single and --compact. 160 independent
+batches, 480 measured moving frames in each Vulkan run, ABBA against
+4e89b3c3482b. Median GPU CullAndCompact 812-814 to 29-30 microseconds,
+CPU scope 995-1053 to 65-76 microseconds, including dispatch and barriers.
+GL TestGpuSceneInstancedNode passed all four managed/PBR/cluster combinations
+used below. The new visibility example checks counts after motion and edits.
+
+Vulkan offscreen GreenwayForest, VT, shadows, OpaqueAndMasked, 1386x614,
+camera route near the recorded clip. With GI isolated off, TiledDeferredGPU
+still/turn/travel 92.72/104.59/116.63 to 112.49/118.19/134.61 FPS. Travel
+render wall median 8.272 to 7.285 ms, GPU 4.334 to 1.444 ms. Forward travel
+113.57 to 118.41 FPS. With project CPU/cards, Tiled travel 23.17 to 23.02,
+p95 93.67 to 97.04 ms despite lower GPU time. No legacy matrix rewrites.
+GPU near field requested in isolation still fell back to CPU/cards with
+triangle budget both with VT active and parked. RayFlux was running and
+changed the image with VT on. Card overflow and movement spikes remain.
+Do not infer Windows presentation performance from these tests. P0 pending.
+
+Separate diagnostic replay of previous 1280x720 still camera. Per-pass direct
+counts plus indirect readback on diagnostic frames only, excluded from timing.
+GPU Scene off/on totals 39,930,816 / 26,936,115. Depth and GBuffer each
+10,042,187 / 6,542,559. Cascades 7,065,847 / 4,435,387, 7,025,513 /
+5,137,528 and 5,754,888 / 4,277,888. Other draws 194. All 219 source
+packets at LOD0, 205 have multiple levels. ShadowInstanceBatch culls per
+light camera but retains the packet index level. Investigate projected
+shadow LOD separately with silhouette and stability checks.
+
+Paired fixed-step TiledDeferredGPU project GI regression (same protocol
+as below). TestSDFGI 739.24 to 783.47 FPS, TestSDFGI2 458.52 to 520.37,
+TestScene5 183.61 to 190.13. 8 of 12 RGB8 pairs exact, worst frame ship
+4993 had 16,725 changed pixels, max channel 23, mean absolute error 0.01257
+on 0-255 scale. Not bit-identical. Local build/foliage-ab/vtcheck has
+gpuregress/compare.html, lighting.html, mt2.log and xt.log. See also
+build/forest_work/tripass, sf-{base2,new2}-*.log and sf-look5-*.log.
+
 ## 2026-12-21 Resident instance transforms and managed shadow visibility
 
 Engine dev_feature_opt_sdfgi 4e89b3c3482b, compatible SDK master 56ce7c6736ba
