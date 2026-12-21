@@ -1,3 +1,55 @@
+## 2026-12-21 Shadow camera LOD and RayFlux triangle batches
+
+Engine dev_feature_opt_sdfgi 6d17aa671f1d (includes 9817e7c932b2 and
+0954538a777c), compatible SDK master 51fe56c13fa1. Local implementations.
+No VulkanDrv, PBR, main GPU Scene visibility, SDK build or TestGame asset edits.
+The user builds the SDK. The forest configuration was applied in a test process.
+
+Managed instanced shadow draws select detail per light projection. Each
+cascade uses its own camera. Shadow LOD bias is per light, defaults to 0,
+and affects all faces and cascades. Direct instancing uses packet bounds.
+Ordinary geometry keeps its authored level at zero bias unless the light's
+meshCameraLod is enabled. Nonzero bias selects by projection for both.
+Defaulting ordinary meshes to projected LOD changed the old ship and courtyard
+shadows, so it is opt-in. See TestGpuSceneInstancedNode and LightShadowSettings.
+
+RayFlux GPU near-field collection never silently opts into CPU near fields.
+Explicit gpuDistanceField=false selects CPU near, surfaceCards enables card
+input, and farField is now false if not explicitly saved (previously true).
+Check missing keys when comparing older scenes. GPU-only requests with no
+usable geometry can leave GI unpublished. sdfgi.automaticVoxelLod defaults
+true. Prioritize reduces distant LODs, adds sdfgi.voxelLodBias (default 0),
+then drops whole lower priority geometries if necessary. ReduceLod and Reject
+do not drop partial geometry. Turning automaticVoxelLod off retains all
+eligible meshes at manual bias and uses 1,048,576 triangles per dispatch,
+with no aggregate budget. Oversized snapshots resolve batch-local owners to
+stable per-ring cell slots. This costs 48 bytes per input triangle and up to
+128 MiB of surface records per 128-cubed level plus other resources. Real
+memory limits still apply. The implementation uses compute and existing
+rolling grids, not Godot's three-axis raster passes. See TestSdfGi.
+
+Windows Vulkan RTX 5080, 1386x614 offscreen TiledDeferredGPU, baseline
+8a7c2e0957aa. Scope tests passed (249 tests, no skips) and examples compiled.
+GL TestGpuSceneInstancedNode passed four 8192-instance cases during development.
+Forest with VT and GI moving, CPU near and far 22.75 FPS, GPU-only budget
+107.90 FPS (343 kept, 3933 omitted), GPU-only unlimited 104.68 FPS
+(4276 instances, 10851404 triangles in 11 batches). These configurations
+are visually different. All 8 phases matched main visibility counters, no
+legacy matrix rewrites. Intermediate forced split of the same inputs in 5
+batches vs 1, RGB MAE 0.001114 moving and 0.000129 stopped on a 0-255 scale.
+Final 1280x720 shadow readback bias 0/+1/0 totals 9837388/8192045/9837388
+with 6542559 triangles per main depth and GBuffer pass throughout.
+
+Final 3200-frame paired tests repeated in reverse order, FPS changes
+TestSDFGI -2.6%/+2.3%, TestSDFGI2 -9.9%/-2.8%, TestScene5 -6.4%/+1.0%.
+Four samples each, worst RGB MAE by scene 0.000373/0.000163/0.027290.
+GI bound in all samples. Not byte-identical. Investigate courtyard host
+time and ship variability, sustained motion across snapshot rebuilds and
+shared-grid multi-batch coverage. No Windows presentation timings, see P0.
+Local artifacts under build/foliage-ab/vtcheck (endfullgi, endreversegi,
+endforest.json, render-review.pdf and interactive render-review.html),
+build/forest_work (end-*.log, biaspass/end.log). Build artifacts are local.
+
 ## 2026-12-21 GPU Scene visibility dispatches and forest diagnostics
 
 Engine dev_feature_opt_sdfgi 8a7c2e0957aa, compatible SDK master 99febb91c867.
