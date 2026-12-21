@@ -3,6 +3,7 @@ MaterialDef Runtime SDFGI voxelization {
         ShaderStorageBufferObject VoxelTriangles
         ShaderStorageBufferObject TriangleBounds
         Vector3 SeedWrap
+        Boolean PagedSurface
         Boolean WritePlanes
         Vector3 PlaneOrigin
         Boolean SharedCells
@@ -21,6 +22,7 @@ MaterialDef Runtime SDFGI voxelization {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/Voxelize.comp
         Defines {
             STORE_SURFACE : StoreSurface
+            PAGED_SURFACE : PagedSurface
             WRITE_PLANES : WritePlanes
             SHARED_CELLS : SharedCells
             LARGE_GRID : LargeGrid

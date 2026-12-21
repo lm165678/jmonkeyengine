@@ -14,7 +14,7 @@ layout(std430) buffer m_VoxelFaces {
 layout(std430) readonly buffer m_TriangleBounds {
     vec4 bounds[];
 };
-#ifdef WRITE_PLANES
+#if defined(WRITE_PLANES) || defined(PAGED_SURFACE)
 uniform vec3 m_PlaneOrigin;
 layout(std430) writeonly buffer m_SurfaceRecords {
     vec4 surfaces[];
@@ -128,8 +128,56 @@ uint surfaceSeed(vec3 a, vec3 b, vec3 c, vec3 n) {
 }
 #endif
 
+#if defined(WRITE_PLANES) || defined(PAGED_SURFACE)
+void storePlane(int index, int target) {
+    vec3 vertex = vertices[3 * index].xyz;
+    vec3 n = normalize(cross(vertices[3 * index + 1].xyz - vertex, vertices[3 * index + 2].xyz - vertex));
+    surfaces[target * 2] = vec4(n, dot(n, vertex - m_PlaneOrigin));
+    // Lighting.j3md defines unit direct diffuse as N.L. The PBR shader
+    // uses N.L / pi. Keep this flag separate from albedo and emission.
+    float rgb = vertices[3 * index].w;
+    bool phong = rgb < 0.0;
+    surfaces[target * 2 + 1] = vec4(phong ? -1.0 - rgb : rgb, vertices[3 * index + 1].w,
+            vertices[3 * index + 2].w, float(phong));
+}
+#endif
+
+#ifdef PAGED_SURFACE
+// Only page-local winners have the high bit set. Resolve them to stable
+// ring slots before the next batch. Retained slots survive a grid scroll.
+const uint pending = 0x80000000u;
+void resolvePage(int index) {
+#ifndef SHARED_CELLS
+    ivec3 slot = (ivec3(index) >> ivec3(0, gridBits, gridBits * 2)) & ivec3(gridSize - 1);
+#endif
+    for (int side = 0; side < 2; side++) {
+        int target = index + side * cellCount;
+#ifndef SHARED_CELLS
+        ivec3 pos = slot + ivec3(0, 0, side * gridSize);
+        uint id = imageLoad(m_SeedOwners, pos).r;
+#else
+        uint id = faces[target];
+#endif
+        if ((id & pending) != 0u) {
+            storePlane(int(id & ~pending) - 1, target);
+#ifndef SHARED_CELLS
+            imageStore(m_SeedOwners, pos, uvec4(uint(target + 1)));
+#else
+            faces[target] = uint(target + 1);
+#endif
+        }
+    }
+}
+#endif
+
 void main() {
     int index = int(gl_GlobalInvocationID.x);
+#ifdef PAGED_SURFACE
+    if (m_TriangleCount < 0) {
+        resolvePage(index);
+        return;
+    }
+#endif
     if (m_TriangleCount == 0) {
         ivec3 cell = (ivec3(index) >> ivec3(0, gridBits, gridBits * 2)) & ivec3(gridSize - 1);
         if (retained(vec3(cell), vec3(cell))) {
@@ -191,15 +239,7 @@ void main() {
 #ifdef WRITE_PLANES
     // Store both properties and the local plane before clipping. Surfaces are
     // shared by both near levels, including triangles outside this level.
-    vec3 vertex = vertices[3 * index].xyz;
-    vec3 n = normalize(cross(vertices[3 * index + 1].xyz - vertex, vertices[3 * index + 2].xyz - vertex));
-    surfaces[index * 2] = vec4(n, dot(n, vertex - m_PlaneOrigin));
-    // Lighting.j3md defines unit direct diffuse as N.L. The PBR shader
-    // uses N.L / pi. Keep this flag separate from albedo and emission.
-    float rgb = vertices[3 * index].w;
-    bool phong = rgb < 0.0;
-    surfaces[index * 2 + 1] = vec4(phong ? -1.0 - rgb : rgb, vertices[3 * index + 1].w,
-            vertices[3 * index + 2].w, float(phong));
+    storePlane(index, index);
 #endif
     int x = (z + 1) % 3;
     int y = (z + 2) % 3;
@@ -267,13 +307,17 @@ void main() {
                 if (overlapsEdge(a, b, c, center) && overlapsEdge(b, c, a, center)
                         && overlapsEdge(c, a, b, center)) {
 #ifdef STORE_SURFACE
-                    // One stable owner per cell, never mix channels from competing triangles.
+                    // A later batch wins just like a larger global triangle ID.
+                    uint owner = uint(index + 1);
+#ifdef PAGED_SURFACE
+                    owner |= pending;
+#endif
 #ifndef SHARED_CELLS
                     ivec3 slot = (cell + ivec3(m_SeedWrap)) & ivec3(gridSize - 1);
                     slot.z += normal[z] > 0.0 ? 0 : gridSize;
-                    imageAtomicMax(m_SeedOwners, slot, uint(index + 1));
+                    imageAtomicMax(m_SeedOwners, slot, owner);
 #else
-                    atomicMax(faces[address + (normal[z] > 0.0 ? 0 : cellCount)], uint(index + 1));
+                    atomicMax(faces[address + (normal[z] > 0.0 ? 0 : cellCount)], owner);
 #endif
 #elif defined(DISTANCE_SEEDS)
                     atomicMax(faces[address], surfaceSeed(a - center, b - center, c - center, normal));

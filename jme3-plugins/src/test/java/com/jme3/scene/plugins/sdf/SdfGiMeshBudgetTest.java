@@ -41,6 +41,12 @@ public class SdfGiMeshBudgetTest {
         assertEquals(2, biased.accepted.get(1).level);
         assertEquals(6, biased.accepted.get(1).indices().size());
         assertEquals(4, new SdfGiMeshBudget(input, Vector3f.ZERO, 24, NearBudgetPolicy.Reject, Integer.MAX_VALUE).triangles);
+        var all = new SdfGiMeshBudget(input, Vector3f.ZERO, 1, NearBudgetPolicy.Prioritize, 0, false);
+        assertEquals(24, all.triangles);
+        assertEquals(0, all.omitted);
+        var manual = new SdfGiMeshBudget(input, Vector3f.ZERO, 1, NearBudgetPolicy.Prioritize, 1, false);
+        assertEquals(12, manual.triangles);
+        assertEquals(0, manual.omitted);
         assertSame(base, box.getBuffer(VertexBuffer.Type.Index));
         assertEquals(revision, base.getDataRevision());
         assertEquals(2, near.getLodLevel());
@@ -76,11 +82,14 @@ public class SdfGiMeshBudgetTest {
         assertFalse(options.isFarField());
         assertFalse(options.isSurfaceCards());
         options.setNearBudgetPolicy(NearBudgetPolicy.ReduceLod);
+        assertTrue(options.isAutomaticVoxelLod());
+        options.setAutomaticVoxelLod(false);
         options.setVoxelLodBias(2);
         Properties p = new Properties();
         options.writeTo(p);
         var restored = new SDFGISettings().withOverrides(p);
         assertEquals(NearBudgetPolicy.ReduceLod, restored.getNearBudgetPolicy());
+        assertFalse(restored.isAutomaticVoxelLod());
         assertEquals(2, restored.getVoxelLodBias());
         assertThrows(IllegalArgumentException.class, () -> options.setVoxelLodBias(-1));
     }

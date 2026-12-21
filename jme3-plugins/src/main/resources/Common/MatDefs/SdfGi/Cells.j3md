@@ -1,6 +1,8 @@
 MaterialDef SDFGI occupied cells {
     MaterialParameters {
         Boolean GpuDistance
+        Boolean PagedSurface
+        ShaderStorageBufferObject OuterSurfaces
         Boolean MeshSurface
         Texture3D SdfField0
         Texture3D SdfField1
@@ -22,6 +24,7 @@ MaterialDef SDFGI occupied cells {
         FragmentShader GLSL430: Common/MatDefs/SdfGi/Cells.frag
         Defines {
             GPU_DISTANCE : GpuDistance
+            PAGED_SURFACE : PagedSurface
             MESH_SURFACE : MeshSurface
         }
         RenderState {

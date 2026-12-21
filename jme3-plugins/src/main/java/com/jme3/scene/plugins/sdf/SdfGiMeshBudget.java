@@ -67,6 +67,11 @@ final class SdfGiMeshBudget {
 
     SdfGiMeshBudget(List<Geometry> candidates, Vector3f eye, int limit,
             SDFGISettings.NearBudgetPolicy policy, int bias) {
+        this(candidates, eye, limit, policy, bias, true);
+    }
+
+    SdfGiMeshBudget(List<Geometry> candidates, Vector3f eye, int limit,
+            SDFGISettings.NearBudgetPolicy policy, int bias, boolean automatic) {
         for (Geometry geometry : candidates) {
             // InstancedNode retains the actual sources as children. Its synthetic
             // draw packet has no individual placement and must not consume budget.
@@ -77,7 +82,7 @@ final class SdfGiMeshBudget {
             accepted.add(entry);
             triangles += entry.triangles;
         }
-        if (triangles > limit && policy != SDFGISettings.NearBudgetPolicy.Reject) {
+        if (automatic && triangles > limit && policy != SDFGISettings.NearBudgetPolicy.Reject) {
             accepted.sort(Comparator.comparingDouble(entry -> entry.priority));
             for (int i = accepted.size() - 1; i >= 0 && triangles > limit; i--) {
                 Entry entry = accepted.get(i);
@@ -97,7 +102,7 @@ final class SdfGiMeshBudget {
                 triangles -= before - entry.triangles;
             }
         }
-        if (triangles > limit && policy == SDFGISettings.NearBudgetPolicy.Prioritize) {
+        if (automatic && triangles > limit && policy == SDFGISettings.NearBudgetPolicy.Prioritize) {
             triangles = 0;
             int kept = 0;
             for (Entry entry : accepted) {

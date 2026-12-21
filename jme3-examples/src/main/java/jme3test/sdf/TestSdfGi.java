@@ -100,7 +100,9 @@ import javax.imageio.ImageIO;
  * // 第一步：默认只开启 GPU 近场，超预算时先降级再按优先级保留完整物体。
  * settings.setNearBudgetPolicy(SDFGISettings.NearBudgetPolicy.Prioritize);
  * // 第二步：在自动选择后再降一级，改回 0 仅取消额外偏移。
+ * settings.setAutomaticVoxelLod(false); // 分批处理所有近场三角形。
  * settings.setVoxelLodBias(1);
+ * settings.setAutomaticVoxelLod(true);
  * settings.setVoxelLodBias(0);
  * }</pre>
  * For isolated timing, pass --bench and optionally --gpu or --window.
@@ -573,6 +575,7 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setFarField(Boolean.getBoolean("sdfgi.farField"));
         settings.setNearBudgetPolicy(SDFGISettings.NearBudgetPolicy.valueOf(
                 System.getProperty("sdfgi.nearBudgetPolicy", "Prioritize")));
+        settings.setAutomaticVoxelLod(Boolean.parseBoolean(System.getProperty("sdfgi.automaticVoxelLod", "true")));
         settings.setVoxelLodBias(Integer.getInteger("sdfgi.voxelLodBias", 0));
         settings.setAsyncFarField(Boolean.getBoolean("sdfgi.asyncFarField"));
         settings.setVoxelOcclusion(Boolean.getBoolean("sdfgi.voxelOcclusion"));

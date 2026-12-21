@@ -7,6 +7,11 @@ uniform sampler3D m_SdfField2;
 layout(std430) readonly buffer m_SdfSurfaces {
     vec4 surfaces[];
 };
+#ifdef PAGED_SURFACE
+layout(std430) readonly buffer m_OuterSurfaces {
+    vec4 outerSurfaces[];
+};
+#endif
 uniform vec3 m_SurfaceOrigin;
 #endif
 #if !defined(MESH_SURFACE) || !defined(NEAR_ONLY) || defined(MIXED_SURFACE)
@@ -261,7 +266,11 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
             continue;
         }
         int start = 2 * (owners[i] - 1);
+#ifdef PAGED_SURFACE
+        vec4 plane = first ? surfaces[start] : outerSurfaces[start];
+#else
         vec4 plane = surfaces[start];
+#endif
         vec3 n = plane.xyz;
         float distanceToPlane = plane.w - dot(n, p + (m_SdfGrid2.xyz - m_SurfaceOrigin));
         float error = abs(distanceToPlane);
@@ -272,7 +281,11 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
             best = error;
             planeOffset = distanceToPlane;
             hit.normal = n;
+#ifdef PAGED_SURFACE
+            vec4 material = first ? surfaces[start + 1] : outerSurfaces[start + 1];
+#else
             vec4 material = surfaces[start + 1];
+#endif
             phong = material.w > 0.5;
             hit.diffuse = sdfGiRgb(material.x);
             cardOwner = material.y < 0.0;

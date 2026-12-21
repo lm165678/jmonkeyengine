@@ -80,6 +80,7 @@ public final class SDFGISettings {
     }
 
     private NearBudgetPolicy nearBudgetPolicy = NearBudgetPolicy.Prioritize;
+    private boolean automaticVoxelLod = true;
     private int voxelLodBias;
     private boolean enabled;
     private boolean halfResolution;
@@ -133,6 +134,7 @@ public final class SDFGISettings {
         farField = source.farField;
         surfaceCards = source.surfaceCards;
         nearBudgetPolicy = source.nearBudgetPolicy;
+        automaticVoxelLod = source.automaticVoxelLod;
         voxelLodBias = source.voxelLodBias;
         sdfShadows = source.sdfShadows;
         gpuTargetMs = source.gpuTargetMs;
@@ -241,6 +243,7 @@ public final class SDFGISettings {
         settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", settings.isSurfaceCards()));
         settings.setNearBudgetPolicy(NearBudgetPolicy.valueOf(project.getProperty(
                 "sdfgi.nearBudgetPolicy", NearBudgetPolicy.Prioritize.name()).trim()));
+        settings.setAutomaticVoxelLod(Boolean.parseBoolean(project.getProperty("sdfgi.automaticVoxelLod", "true").trim()));
         settings.setVoxelLodBias(Integer.parseInt(project.getProperty("sdfgi.voxelLodBias", "0").trim()));
         settings.setGpuDistanceField(readSwitch(project, "sdfgi.gpuDistanceField", settings.gpuDistanceField));
         settings.setAsyncFarField(readSwitch(project, "sdfgi.asyncFarField", settings.asyncFarField));
@@ -317,6 +320,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.farField", String.valueOf(farField));
         project.setProperty("sdfgi.surfaceCards", String.valueOf(surfaceCards));
         project.setProperty("sdfgi.nearBudgetPolicy", nearBudgetPolicy.name());
+        project.setProperty("sdfgi.automaticVoxelLod", Boolean.toString(automaticVoxelLod));
         project.setProperty("sdfgi.voxelLodBias", Integer.toString(voxelLodBias));
         project.setProperty("sdfgi.gpuDistanceField", String.valueOf(gpuDistanceField));
         project.setProperty("sdfgi.asyncFarField", String.valueOf(asyncFarField));
@@ -488,6 +492,33 @@ public final class SDFGISettings {
      */
     public void setNearBudgetPolicy(NearBudgetPolicy policy) {
         nearBudgetPolicy = java.util.Objects.requireNonNull(policy);
+    }
+
+    /** @return whether the near mesh budget policy is enabled (default true) */
+    public boolean isAutomaticVoxelLod() {
+        return automaticVoxelLod;
+    }
+
+    /**
+     * Enables budget-based admission. When disabled all eligible triangles at
+     * the requested bias are rasterized in bounded GPU batches. This uses more
+     * memory and may increase update times. Neither mode opts into CPU fields.
+     * Apply a copy on the render thread. Existing views rebuild their snapshot.
+     * <pre>{@code
+     * // 第一步：备份当前配置。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings trial = new SDFGISettings(saved);
+     * // 第二步：取消总面数限制，手动偏移对两种模式均有效。
+     * trial.setAutomaticVoxelLod(false);
+     * trial.setVoxelLodBias(1);
+     * gi.setSettings(trial);
+     * // 第三步：测试后恢复原设置。
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param enabled stored as sdfgi.automaticVoxelLod
+     */
+    public void setAutomaticVoxelLod(boolean enabled) {
+        automaticVoxelLod = enabled;
     }
 
     /** @return the requested minimum voxel LOD, zero by default */
