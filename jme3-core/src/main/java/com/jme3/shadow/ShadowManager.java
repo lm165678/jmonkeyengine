@@ -106,6 +106,7 @@ public final class ShadowManager implements AutoCloseable {
     private static final float[] SHADOW_LODS = com.jme3.renderer.gpuscene.GpuScenePipeline.getDefaultWorldLodThresholds();
     private Camera casterCamera;
     private float casterScale;
+    private boolean meshCameraLod;
     private final SceneChangeListener catalogListener = (spatial, change) -> {
         if (change == SceneChangeListener.Change.ATTACHED || change == SceneChangeListener.Change.DETACHING
                 || change == SceneChangeListener.Change.RENDERING) {
@@ -362,7 +363,11 @@ public final class ShadowManager implements AutoCloseable {
      * @see LightShadowSettings#setLodBias(float)
      */
     public int getCasterLod(Geometry geometry) {
-        return casterCamera == null ? geometry.getLodLevel() : shadowLevel(geometry, casterCamera, casterScale);
+        if (casterCamera == null || (!meshCameraLod
+                && !(geometry instanceof com.jme3.scene.instancing.InstancedGeometry))) {
+            return geometry.getLodLevel();
+        }
+        return shadowLevel(geometry, casterCamera, casterScale);
     }
 
     void renderCasters(AbstractShadowRenderer source, GeometryList visible, Camera camera) {
@@ -378,7 +383,9 @@ public final class ShadowManager implements AutoCloseable {
             eligible = unbakedCasters;
         }
         try {
-            float scale = shadowScale(camera, preferences(legacyLight(source)).getLodBias());
+            LightShadowSettings light = preferences(legacyLight(source));
+            meshCameraLod = light.isMeshCameraLod() || light.getLodBias() != 0f;
+            float scale = shadowScale(camera, light.getLodBias());
             boolean indirect = indirectCasters != null && manager.getRenderFilter() == null
                     && !ShadowCasterBatch.hasShadowOverrides(manager.getForcedMatParams());
             casterCamera = camera;

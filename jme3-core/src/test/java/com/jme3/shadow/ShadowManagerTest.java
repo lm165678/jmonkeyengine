@@ -42,11 +42,14 @@ public class ShadowManagerTest {
     public void shadowBiasRoundTripsAndIsLocalToTheLight() throws java.io.IOException {
         DirectionalLight sun = new DirectionalLight();
         assertEquals(0f, sun.getShadowSettings().getLodBias(), 0f);
+        org.junit.Assert.assertFalse(sun.getShadowSettings().isMeshCameraLod());
+        sun.getShadowSettings().setMeshCameraLod(true);
         sun.getShadowSettings().setLodBias(1.5f);
         var bytes = new java.io.ByteArrayOutputStream();
         new com.jme3.export.binary.BinaryExporter().save(sun, bytes);
         var restored = (DirectionalLight) new com.jme3.export.binary.BinaryImporter().load(bytes.toByteArray());
         assertEquals(1.5f, restored.getShadowSettings().getLodBias(), 0f);
+        org.junit.Assert.assertTrue(restored.getShadowSettings().isMeshCameraLod());
         restored.getShadowSettings().setLodBias(-1f);
         assertEquals(1.5f, sun.getShadowSettings().getLodBias(), 0f);
         assertThrows(IllegalArgumentException.class, () -> sun.getShadowSettings().setLodBias(Float.NaN));

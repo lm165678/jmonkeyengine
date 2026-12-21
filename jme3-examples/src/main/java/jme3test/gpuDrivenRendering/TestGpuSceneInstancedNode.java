@@ -66,8 +66,10 @@ import java.nio.ByteBuffer;
  * renderManager.setGpuSceneEnabled(true);
  * renderManager.getShadowManager(viewPort).setIndirectDrawingEnabled(true);
  * // 第五步：托管光源按独立阴影相机选择细节，不修改主视图。
+ * sun.getShadowSettings().setMeshCameraLod(true); // 让普通网格也按阴影相机选级。
  * sun.getShadowSettings().setLodBias(1f);
  * sun.getShadowSettings().setLodBias(0f);
+ * sun.getShadowSettings().setMeshCameraLod(false);
  * // 第六步：退出场景正常 detach；不要保存管线临时 GPU 数据。
  * plants.removeFromParent();
  * }</pre>
@@ -353,6 +355,7 @@ public final class TestGpuSceneInstancedNode extends SimpleApplication {
                 sun.getShadowSettings().setMapSize(256);
                 sun.getShadowSettings().setCascadeCount(2);
                 sun.getShadowSettings().setShadowDistance(50f);
+                sun.getShadowSettings().setMeshCameraLod(Boolean.getBoolean("shadowMeshCameraLod"));
                 sun.getShadowSettings().setLodBias(Float.parseFloat(System.getProperty("shadowLodBias", "0")));
                 renderManager.getShadowManager(viewPort).setEnabled(true);
             } else {

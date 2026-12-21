@@ -34,6 +34,7 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
     private float depthBias = 0.001f;
     private float normalBias = 0.02f;
     private float lodBias;
+    private boolean meshCameraLod;
     private int filterRadius = 1;
     private float strength = 1f;
 
@@ -110,6 +111,29 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
         normalBias = bias;
     }
 
+    /** @return whether ordinary meshes use the shadow camera even at zero bias */
+    public boolean isMeshCameraLod() {
+        return meshCameraLod;
+    }
+
+    /**
+     * Opts ordinary meshes into per-shadow-camera LOD at zero bias. The default
+     * preserves the chosen geometry level and existing shadow silhouettes.
+     * Instanced shadows always use the light projection. Any nonzero bias
+     * also activates projection-based LOD for ordinary meshes.
+     * <pre>{@code
+     * // 第一步：在渲染线程为普通网格启用逐级联选级。
+     * sun.getShadowSettings().setMeshCameraLod(true);
+     * // 第二步：恢复零偏移和普通网格的原始级别。
+     * sun.getShadowSettings().setLodBias(0f);
+     * sun.getShadowSettings().setMeshCameraLod(false);
+     * }</pre>
+     * @param enabled true to use the light camera for ordinary meshes
+     */
+    public void setMeshCameraLod(boolean enabled) {
+        meshCameraLod = enabled;
+    }
+
     /** Returns the shadow-only projected-size bias in stops, zero for existing assets. */
     public float getLodBias() {
         return lodBias;
@@ -119,8 +143,8 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
      * Adjusts managed shadow LOD for every cascade or cube face of this light.
      * Each shadow camera measures caster diameter in its own texels. A bias of
      * +1 halves the effective diameter, -1 doubles it. This is a continuous
-     * scale adjustment, not an integer mesh index. With zero bias the normal
-     * 80/30/10/3 texel thresholds apply. A single-level mesh is unchanged.
+     * scale adjustment, not an integer mesh index. At zero bias the 80/30/10/3 texel
+     * thresholds apply to instances and opted-in ordinary meshes. A single-level mesh is unchanged.
      * GPU Scene selects per instance. Direct instance draws use the whole
      * packet bound. Baked maps and legacy processors are unaffected.
      * <pre>{@code
@@ -208,6 +232,7 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
         out.write(shadowDistance, "shadowDistance", 200);
         out.write(depthBias, "depthBias", 0.001f);
         out.write(normalBias, "normalBias", 0.02f);
+        out.write(meshCameraLod, "meshCameraLod", false);
         out.write(lodBias, "lodBias", 0f);
         out.write(filterRadius, "filterRadius", 1);
         out.write(strength, "strength", 1f);
@@ -224,6 +249,7 @@ public final class LightShadowSettings implements com.jme3.export.Savable, Clone
             setShadowDistance(in.readFloat("shadowDistance", 200));
             setDepthBias(in.readFloat("depthBias", 0.001f));
             setNormalBias(in.readFloat("normalBias", 0.02f));
+            setMeshCameraLod(in.readBoolean("meshCameraLod", false));
             setLodBias(in.readFloat("lodBias", 0f));
             setFilterRadius(in.readInt("filterRadius", 1));
             setStrength(in.readFloat("strength", 1f));
