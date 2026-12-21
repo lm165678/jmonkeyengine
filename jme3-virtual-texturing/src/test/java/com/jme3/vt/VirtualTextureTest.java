@@ -1,6 +1,9 @@
 package com.jme3.vt;
 
+import com.jme3.math.Vector4f;
 import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
+import com.jme3.texture.Texture2D;
 import com.jme3.renderer.Caps;
 import com.jme3.texture.image.ColorSpace;
 import java.io.IOException;
@@ -283,6 +286,25 @@ class VirtualTextureTest {
             assertEquals(10000, pack.preview(false).getData(0).duplicate().getInt(0));
             ByteBuffer tile = ByteBuffer.allocate(layout.bytes);
             pack.read(3, tile);
+            AtlasTexture atlas = new AtlasTexture(new Image(Image.Format.DXT5, 4, 4,
+                    ByteBuffer.allocateDirect(16), ColorSpace.sRGB));
+            Vector4f address = new Vector4f(256, 128, 25, 512 + 2 + 4);
+            atlas.requestColor(address);
+            assertNull(atlas.coarseColor(address));
+            atlas.publishColor(25, pack, tile, null);
+            Texture2D view = atlas.coarseColor(address);
+            assertSame(view, atlas.coarseColor(address));
+            assertNull(atlas.coarseColor(new Vector4f(256, 128, 26, address.w)));
+            assertEquals(Texture.WrapMode.MirroredRepeat, view.getWrap(Texture.WrapAxis.S));
+            assertEquals(Texture.WrapMode.EdgeClamp, view.getWrap(Texture.WrapAxis.T));
+            Image mip = view.getImage();
+            assertEquals(32, mip.getWidth());
+            assertEquals(16, mip.getHeight());
+            assertEquals(ColorSpace.sRGB, mip.getColorSpace());
+            assertEquals(512, mip.getData(0).remaining());
+            assertEquals(30000, mip.getData(0).duplicate().getInt(0));
+            assertEquals(30031, mip.getData(0).duplicate().getInt(496));
+            assertEquals(layout.bytes, tile.position());
             int[] x = {1, 19, 29, 1, 5, 8, 11};
             for (int i = 0; i < x.length; i++) {
                 int y = i < 3 ? 1 : 19;

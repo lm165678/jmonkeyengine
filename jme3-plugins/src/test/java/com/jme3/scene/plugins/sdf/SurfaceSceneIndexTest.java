@@ -1,10 +1,20 @@
 package com.jme3.scene.plugins.sdf;
 
+import com.jme3.material.Material;
+import com.jme3.material.MaterialDef;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector3f;
+import com.jme3.math.Vector4f;
+import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.shape.Box;
+import com.jme3.shader.VarType;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture2D;
+import com.jme3.texture.VirtualTextureAtlas;
+import com.jme3.texture.image.ColorSpace;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -13,6 +23,45 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SurfaceSceneIndexTest {
+    private static final class Table extends Texture2D implements VirtualTextureAtlas {
+        Table() {
+            super(1, 1, Image.Format.RGBA8);
+        }
+
+        @Override
+        public Texture2D coarseColor(Vector4f descriptor) {
+            return null;
+        }
+    }
+
+    @Test
+    public void virtualBindingsPreserveOwnersAndRespectBucketChanges() {
+        Node root = new Node();
+        Geometry first = template();
+        Geometry second = template();
+        MaterialDef def = new MaterialDef(null, "VT test");
+        def.addMaterialParamTexture(VarType.Texture2D, MaterialParams.VT_TABLE, ColorSpace.Linear, null);
+        Material original = new Material(def);
+        Material streamed = new Material(def);
+        streamed.setTexture(MaterialParams.VT_TABLE, new Table());
+        first.setMaterial(original);
+        root.attachChild(first);
+        root.attachChild(second);
+        root.updateGeometricState();
+        try (SurfaceSceneIndex index = new SurfaceSceneIndex(root, 32, null)) {
+            for (Material binding : List.of(streamed, original, streamed)) {
+                first.setMaterial(binding);
+                root.updateGeometricState();
+                index.synchronize();
+                assertEquals(List.of(first, second), index.query(Vector3f.ZERO, 10));
+            }
+            first.setQueueBucket(RenderQueue.Bucket.Transparent);
+            root.updateGeometricState();
+            index.synchronize();
+            assertEquals(List.of(second), index.query(Vector3f.ZERO, 10));
+        }
+    }
+
     private Geometry template() {
         Geometry result = new Geometry("Baked", new Box(1, 1, 1));
         // Indexing only requires metadata; attribute upload is tested separately.

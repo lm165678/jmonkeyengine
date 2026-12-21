@@ -3,6 +3,7 @@ package com.jme3.scene.plugins.sdf;
 import com.jme3.asset.AssetManager;
 import com.jme3.bounding.BoundingBox;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Matrix4f;
 import com.jme3.math.Transform;
@@ -25,6 +26,7 @@ import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture3D;
 import com.jme3.texture.TextureImage;
+import com.jme3.texture.VirtualTextureAtlas;
 import com.jme3.texture.image.ColorSpace;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
@@ -33,7 +35,12 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
-/** Render-thread mesh snapshot with separate distance and visibility rings. No readbacks. */
+/**
+ * Render-thread mesh snapshot with separate distance and visibility rings. No readbacks.
+ * Streaming snapshots can reference a bounded RGB table in the VT_ENABLED voxel
+ * variant. Only the plane writer resolves indices. All downstream passes receive
+ * the original RGB24 surface layout. Unbinding the table selects the ordinary shader.
+ */
 final class SdfGiVoxels implements AutoCloseable {
     private static final String PATH = "Common/MatDefs/SdfGi/";
     private static final int LIMIT = 1 << 20;
@@ -49,6 +56,7 @@ final class SdfGiVoxels implements AutoCloseable {
     private final RenderManager manager;
     private final Renderer renderer;
     private final Material raster;
+    private BufferObject virtualColors;
     // Keep the existing single-dispatch path for snapshots that fit. Oversized
     // inputs use independent GPU ranges, never rebinding a rewritten buffer.
     private final class Batch {
@@ -314,6 +322,15 @@ final class SdfGiVoxels implements AutoCloseable {
             payload = input.color;
             phong = input.phong;
             albedo = SdfGiAlbedo.create(input.baseMap, input.uv);
+            if (albedo != null && input.material.getParamValue(MaterialParams.VT_TABLE) instanceof VirtualTextureAtlas
+                    && (input.material.getParamValue("BaseColorMap") instanceof VirtualTextureAtlas
+                    || input.material.getParamValue("DiffuseMap") instanceof VirtualTextureAtlas
+                    || input.material.getParamValue("ColorMap") instanceof VirtualTextureAtlas)) {
+                if (writer.colors == null) {
+                    writer.colors = new SdfGiAlbedo.VirtualColors();
+                }
+                writer.colors.register(input.baseMap, (int) payload[0], albedo);
+            }
             emission = SdfGiAlbedo.create(input.emissionMap, input.uv, input.alphaPower);
         }
         int triangleCount = entry == null ? mesh.getTriangleCount() : entry.triangles;
@@ -346,6 +363,7 @@ final class SdfGiVoxels implements AutoCloseable {
     // Page boundaries can fall inside one mesh. Keep a single MeshInput per
     // geometry so a split does not invalidate the static snapshot next frame.
     private final class SnapshotWriter {
+        private SdfGiAlbedo.VirtualColors colors;
         private int page;
         private FloatBuffer output;
 
@@ -463,12 +481,28 @@ final class SdfGiVoxels implements AutoCloseable {
                 boundsMax.set(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY);
             }
         }
+        if (writer.colors != null) {
+            if (virtualColors == null) {
+                virtualColors = new BufferObject();
+            }
+            ensureStorage(virtualColors, writer.colors.bytes());
+            writer.colors.write(virtualColors.getData());
+            virtualColors.setUpdateNeeded();
+            raster.setShaderStorageBufferObject("VtColors", virtualColors);
+        } else if (virtualColors != null) {
+            raster.clearParam("VtColors");
+            dispose(virtualColors);
+            virtualColors = null;
+        }
         for (Batch batch : batches) {
             batch.triangles.setUpdateNeeded();
             batch.blocks.update(batch.triangles, batch.length);
         }
         planesReady = false;
         uploaded = size * 48;
+        if (writer.colors != null) {
+            uploaded += writer.colors.bytes();
+        }
         if (!automatic) {
             budgetStatus += ", GPU batches " + batches.size();
         }
@@ -1023,6 +1057,9 @@ final class SdfGiVoxels implements AutoCloseable {
             }
         }
         dispose(outerSurfaces);
+        if (virtualColors != null) {
+            dispose(virtualColors);
+        }
         dispose(surfaces);
         dispose(faces);
         dispose(scratch);

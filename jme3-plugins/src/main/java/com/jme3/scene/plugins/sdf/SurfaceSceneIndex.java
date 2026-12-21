@@ -3,12 +3,15 @@ package com.jme3.scene.plugins.sdf;
 import com.jme3.bounding.BoundingBox;
 import com.jme3.bounding.BoundingSphere;
 import com.jme3.bounding.BoundingVolume;
+import com.jme3.material.Material;
+import com.jme3.material.MaterialParams;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.SceneChangeListener;
 import com.jme3.scene.Spatial;
+import com.jme3.texture.VirtualTextureAtlas;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -92,12 +95,30 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         return spatial.getUserData(dataKey);
     }
 
+    private static boolean virtual(Geometry geometry) {
+        Material material = geometry.getMaterial();
+        return material != null && material.getParamValue(MaterialParams.VT_TABLE) instanceof VirtualTextureAtlas;
+    }
+
     private void changed(Spatial spatial, SceneChangeListener.Change change) {
         // A rotating sun updates the sky material every frame. It has no
         // triangles in the opaque snapshot. Keep both bucket transitions.
-        if (dataKey == null && change == SceneChangeListener.Change.RENDERING
-                && spatial instanceof Geometry && !entries.containsKey(spatial) && source(spatial) == null) {
-            return;
+        if (dataKey == null && change == SceneChangeListener.Change.RENDERING && spatial instanceof Geometry) {
+            Entry entry = entries.get(spatial);
+            if (entry == null && source(spatial) == null) {
+                return;
+            }
+            // VT swaps bindings in hash order. Keep the original triangle order
+            // for overlapping voxel owners, while still refreshing bounds and
+            // letting MeshInput recheck the new material. Bucket changes rebuild.
+            if (entry != null && source(spatial) == entry.data) {
+                boolean active = virtual((Geometry) spatial);
+                if (active || entry.virtual) {
+                    entry.virtual = active;
+                    moved.add(spatial);
+                    return;
+                }
+            }
         }
         if ((change == SceneChangeListener.Change.ATTACHED || change == SceneChangeListener.Change.DETACHING)
                 && indexedChildren.containsKey(spatial.getParent())) {
@@ -235,6 +256,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         Object data = source(spatial);
         if (data != null) {
             Entry entry = new Entry(spatial, data, sequence++);
+            entry.virtual = dataKey == null && virtual((Geometry) spatial);
             entries.put(spatial, entry);
             indexBounds(entry);
             return;
@@ -426,6 +448,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         final Spatial spatial;
         final Object data;
         final long order;
+        boolean virtual;
         int[] range;
         boolean indexed;
         long queryStamp;

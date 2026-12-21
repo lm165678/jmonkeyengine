@@ -15,6 +15,11 @@ layout(std430) readonly buffer m_TriangleBounds {
     vec4 bounds[];
 };
 #if defined(WRITE_PLANES) || defined(PAGED_SURFACE)
+#ifdef VT_ENABLED
+layout(std430) readonly buffer m_VtColors {
+    uint vtColors[];
+};
+#endif
 uniform vec3 m_PlaneOrigin;
 layout(std430) writeonly buffer m_SurfaceRecords {
     vec4 surfaces[];
@@ -137,6 +142,15 @@ void storePlane(int index, int target) {
     // uses N.L / pi. Keep this flag separate from albedo and emission.
     float rgb = vertices[3 * index].w;
     bool phong = rgb < 0.0;
+#ifdef VT_ENABLED
+    // Only streamed color slots carry an index. Ordinary RGB24 triangles
+    // can share this batch, including masked materials with a separate atlas.
+    if (abs(rgb) >= 33554432.0) {
+        uint indexInMip = uint((abs(rgb) - 33554432.0) * 0.25);
+        float color = float(vtColors[indexInMip]);
+        rgb = phong ? -1.0 - color : color;
+    }
+#endif
     surfaces[target * 2 + 1] = vec4(phong ? -1.0 - rgb : rgb, vertices[3 * index + 1].w,
             vertices[3 * index + 2].w, float(phong));
 }

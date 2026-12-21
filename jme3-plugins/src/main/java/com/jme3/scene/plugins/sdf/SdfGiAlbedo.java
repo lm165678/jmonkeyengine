@@ -2,15 +2,21 @@ package com.jme3.scene.plugins.sdf;
 
 import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector4f;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.mesh.IndexBuffer;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
+import com.jme3.texture.VirtualTextureAtlas;
 import com.jme3.texture.image.ColorSpace;
 import com.jme3.texture.image.ImageRaster;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /** Low-frequency UV0 reflectance and emission for the existing one-color-per-triangle payload. */
 final class SdfGiAlbedo {
@@ -21,16 +27,19 @@ final class SdfGiAlbedo {
     private final float[] colors;
     private final int width;
     private final int height;
+    private int virtualOffset = -1;
 
     static Texture texture(Material material) {
         if (material == null) {
             return null;
         }
         Texture map = material.getParamValue("BaseColorMap");
-        if (map == null) {
-            map = material.getParamValue("DiffuseMap");
+        if (map != null) {
+            return resolve(material, map, "VtBaseColorMap");
         }
-        return map == null ? material.getParamValue("ColorMap") : map;
+        map = material.getParamValue("DiffuseMap");
+        return map == null ? resolve(material, material.getParamValue("ColorMap"), "VtColorMap")
+                : resolve(material, map, "VtDiffuseMap");
     }
 
     static Texture emission(Material material) {
@@ -38,7 +47,16 @@ final class SdfGiAlbedo {
             return null;
         }
         Texture map = material.getParamValue("EmissiveMap");
-        return map == null ? material.getParamValue("GlowMap") : map;
+        return map == null ? resolve(material, material.getParamValue("GlowMap"), "VtGlowMap")
+                : resolve(material, map, "VtEmissiveMap");
+    }
+
+    private static Texture resolve(Material material, Texture map, String name) {
+        if (!(map instanceof VirtualTextureAtlas)) {
+            return map;
+        }
+        Vector4f descriptor = material.getParamValue(name);
+        return descriptor == null ? null : ((VirtualTextureAtlas) map).coarseColor(descriptor);
     }
 
     static SdfGiAlbedo create(Texture texture, VertexBuffer coordinates) {
@@ -175,10 +193,57 @@ final class SdfGiAlbedo {
         }
         float u = (uv.get(a) + uv.get(b) + uv.get(c)) / 3f;
         float v = (uv.get(a + 1) + uv.get(b + 1) + uv.get(c + 1)) / 3f;
-        int i = 3 * (pixel(u, width, wrapS) + width * pixel(v, height, wrapT));
+        int indexInMip = pixel(u, width, wrapS) + width * pixel(v, height, wrapT);
+        if (virtualOffset >= 0) {
+            // Above the signed RGB24 range. Float spacing here is four, so
+            // the existing -1-value Phong tag preserves the exact index.
+            return 33554432 + 4 * (virtualOffset + indexInMip);
+        }
+        return packed(indexInMip, tint);
+    }
+
+    private int packed(int texel, int tint) {
+        int i = 3 * texel;
         int r = Math.min(255, Math.round(colors[i] * (tint & 255)));
         int g = Math.min(255, Math.round(colors[i + 1] * ((tint >> 8) & 255)));
         int blue = Math.min(255, Math.round(colors[i + 2] * ((tint >> 16) & 255)));
         return r | (g << 8) | (blue << 16);
+    }
+
+    // One snapshot-local lookup per distinct VT view and tint. Beyond the
+    // budget, inline the same RGB on the CPU just like an ordinary texture.
+    static final class VirtualColors {
+        private final Map<Texture, Map<Integer, Integer>> offsets = new IdentityHashMap<>();
+        private int[] values = new int[1024];
+        private int size;
+
+        void register(Texture view, int tint, SdfGiAlbedo mip) {
+            Map<Integer, Integer> tints = offsets.computeIfAbsent(view, key -> new HashMap<>());
+            Integer existing = tints.get(tint);
+            if (existing != null) {
+                mip.virtualOffset = existing;
+                return;
+            }
+            int length = mip.width * mip.height;
+            if (size + length > 1024 * 1024) {
+                return;
+            }
+            if (size + length > values.length) {
+                values = Arrays.copyOf(values, values.length * 2);
+            }
+            mip.virtualOffset = size;
+            tints.put(tint, size);
+            for (int i = 0; i < length; i++) {
+                values[size++] = mip.packed(i, tint);
+            }
+        }
+
+        int bytes() {
+            return size * Integer.BYTES;
+        }
+
+        void write(ByteBuffer destination) {
+            destination.asIntBuffer().put(values, 0, size);
+        }
     }
 }

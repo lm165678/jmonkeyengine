@@ -210,6 +210,7 @@ final class PageCache {
         final Asset asset;
         final int id;
         final ByteBuffer buffer;
+        ByteBuffer smallColor;
         Exception error;
         boolean cancelled;
         BufferReadback transfer;
@@ -613,12 +614,25 @@ final class PageCache {
             draws.add(job);
             return;
         }
+        boolean smallColor = id == asset.root && asset.layout.tailMips > 0
+                && Math.max(asset.layout.width, asset.layout.height) <= 32 && asset.pool.texture.needsColor(asset.base);
         io.execute(() -> {
             try {
                 if (asset.source instanceof PagePack) {
                     data.limit(asset.layout.bytes + 4);
                     ((PagePack) asset.source).read(id - asset.base, data, true);
                     data.limit(asset.layout.bytes);
+                    // Small BC textures have their GI mip on the first regular
+                    // page, not in the pinned sub-tile tail. Read only VT data.
+                    if (smallColor) {
+                        ByteBuffer first = ByteBuffer.allocate(asset.layout.bytes);
+                        try {
+                            asset.source.read(0, first);
+                            job.smallColor = first;
+                        } catch (IOException unavailable) {
+                            LOG.log(Level.FINE, "Using VT tail for coarse color", unavailable);
+                        }
+                    }
                 } else {
                     asset.source.read(id - asset.base, data);
                 }
@@ -847,6 +861,9 @@ final class PageCache {
         int edge = asset.layout.stride;
         Image tile = new Image(asset.layout.format, edge, edge, job.buffer, pool.space);
         renderer.modifyTexture(pool.texture, tile, slot.x * edge, slot.y * edge, 0, 0, edge, edge);
+        if (job.id == asset.root && asset.source instanceof PagePack) {
+            pool.texture.publishColor(asset.base, (PagePack) asset.source, job.buffer, job.smallColor);
+        }
         if (pool.side < pool.maxSide) {
             pool.remember(job.buffer, slot);
         }

@@ -70,6 +70,11 @@ import java.util.logging.Logger;
  * // 第三步：在后续帧边界关闭，恢复原来的材质、纹理和绑定方式。
  * viewPort.removeProcessor(vt);
  * }</pre>
+ * RayFlux automatically uses the streamed color mip for supported page packs
+ * on the render thread. There is no extra scene capture or full texture upload.
+ * The VT_ENABLED voxel variant resolves shared coarse RGB values when present.
+ * Missing CPU colors use the material multiplier. Parking or removing VT
+ * restores ordinary texture sampling on the next mesh snapshot.
  * For render-thread timings in a SimpleApplication, attach the detailed
  * profiler once. Expand PreFrame / VirtualTextures for page streaming and
  * VT / Compact or Readback for feedback. Discovery steps appear under
@@ -847,7 +852,12 @@ public final class VirtualTextures implements SceneProcessor, FrameGraph.SceneIn
             variant.setBoolean("NormalVariance", texture != null && texture.getImage().hasNormalVariance());
         }
         variant.setTexture(separateAtlases.getOrDefault(slot, target), asset.pool.texture);
-        variant.setVector4(descriptors.get(slot), descriptor(asset, texture, flip));
+        Vector4f descriptor = descriptor(asset, texture, flip);
+        variant.setVector4(descriptors.get(slot), descriptor);
+        if ((color || slot.equals("EmissiveMap") || slot.equals("GlowMap")) && target.equals(slot)
+                && !separateAtlases.containsKey(slot) && asset.source instanceof PagePack) {
+            asset.pool.texture.requestColor(descriptor);
+        }
         originals.put(geometry, original);
     }
 

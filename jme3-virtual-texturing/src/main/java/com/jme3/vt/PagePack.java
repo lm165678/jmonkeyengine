@@ -384,6 +384,66 @@ public final class PagePack implements PageSource {
         {1, 1, 1, 35, 35, 35, 35, 35}
     };
 
+    // The root is already in streaming scratch. Copy just the interior of the
+    // first mip at or below 32 texels, before returning the scratch page.
+    Image colorMip(ByteBuffer root, ByteBuffer smallColor, ColorSpace space, boolean flip) {
+        int level = layout.levels - 1;
+        int x = PageLayout.BORDER / layout.block;
+        int y = x;
+        if (smallColor != null) {
+            level = 0;
+        } else if (layout.tailMips > 0) {
+            int tail = 0;
+            while (tail + 1 < layout.tailMips && (Math.max(layout.width, layout.height) >> level) > 32) {
+                level++;
+                tail++;
+            }
+            x = TAIL_X[layout.pageShift - 6][tail];
+            y = TAIL_Y[layout.pageShift - 6][tail];
+        }
+        int w = Math.max(1, layout.width >> level);
+        int h = Math.max(1, layout.height >> level);
+        int stride = layout.stride / layout.block;
+        ByteBuffer src = (smallColor == null ? root : smallColor).duplicate().clear();
+        ByteBuffer data;
+        if (layout.format.isCompressed()) {
+            if (layout.format != Image.Format.DXT1 && layout.format != Image.Format.DXT1A
+                    && layout.format != Image.Format.DXT3 && layout.format != Image.Format.DXT5) {
+                return null;
+            }
+            int rows = Math.max(1, h / 4);
+            int bytes = Math.max(1, w / 4) * layout.unit;
+            data = BufferUtils.createByteBuffer(rows * bytes);
+            for (int row = 0; row < rows; row++) {
+                int start = ((y + row) * stride + x) * layout.unit;
+                src.limit(start + bytes).position(start);
+                data.put(src);
+            }
+            data.flip();
+            if (flip) {
+                data = DXTFlipper.flipDXT(data, w, h, layout.format);
+            }
+        } else {
+            int width = Math.min(w, 32);
+            int height = Math.min(h, 32);
+            data = BufferUtils.createByteBuffer(width * height * layout.unit);
+            for (int row = 0; row < height; row++) {
+                int v = (2 * row + 1) * h / (2 * height);
+                int line = y + (flip ? h - 1 - v : v);
+                for (int col = 0; col < width; col++) {
+                    int u = (2 * col + 1) * w / (2 * width);
+                    int start = (line * stride + x + u) * layout.unit;
+                    src.limit(start + layout.unit).position(start);
+                    data.put(src);
+                }
+            }
+            data.flip();
+            w = width;
+            h = height;
+        }
+        return data == null ? null : new Image(layout.format, w, h, data, space);
+    }
+
     private static void writeTail(DataOutputStream out, Image image, PageLayout layout,
             ByteBuffer input, int start, int tailMips) throws IOException {
         byte[] tile = new byte[layout.bytes];

@@ -1,3 +1,51 @@
+## 2026-12-22 RayFlux VT color input and resource checks
+
+Engine change in this commit against bd7086bbc. SDK source 40d540553,
+existing local SDK cluster, editor rendering 51fe56c13fa1. Rebuild core,
+virtual-texturing and plugins together. No SDK build or launch, no VulkanDrv
+change. This supersedes the proposed source-texture workaround below.
+
+The VT atlas exposes CPU-only coarse color views from the streamed page
+pack. Tiny BC maps may also need the first regular VT page on the I/O
+worker. Missing views keep the material multiplier. A snapshot containing
+streamed base colors uses VT_ENABLED in Voxelize, resolving a shared RGB
+table into the existing plane payload. Above 4 MiB additional colors use
+inline RGB from the same coarse mip. No original texture upload, extra pass
+or GPU readback. The SDK still owns its ordinary preview materials for
+parking. VT binding changes preserve the mesh index order used to break
+voxel ownership ties. Distance, tracing, probe integration and sampling
+algorithms are unchanged.
+
+Tests passed, 54 VT tests plus 11 targeted plugin tests. Isolated Windows
+RTX 5080 Vulkan TiledDeferredGPU at 1386x614, fixed simulation step, SSGI
+off. The baseline classes were compiled from bd7086bbc. Paired processes
+alternated 8 x 500 timed frames each with 80 recovery frames. Offscreen
+FPS excludes Windows presentation (P0). TestSDFGI2 VT only static median
+741.48 to 811.45 FPS, moving 711.64 to 737.80, VT with RayFlux 534.24 to
+528.12. Same 37,879,808-byte pool, zero page readbacks. The moving path
+uploaded 10736 vs 10605 pages. Do not infer a speedup from noisy samples.
+Without VT, TestSDFGI 818.35 to 770.84, reversed 964.09 to 996.74,
+TestSDFGI2 777.89 to 778.51 and TestScene5 211.30 to 213.02 FPS.
+The first two scenes matched all 9 captures each. TestScene5 matched 5/9
+with saved post effects except SSGI. Up to 95 pixels differed out of 851004,
+max channel delta 5. Old vs old varied up to 117 pixels and 5 levels.
+With upscaling disabled the ship matched all 9 captures.
+For TestSDFGI2, VT vs ordinary after stopping the sun, RGB MAE at +240
+frames fell from 11.331588 to 0.168481 on an 8-bit scale. Mesh albedo
+matched exactly and 89/103 all-black samples became 0/103. Isolated
+OpenGL also passed the streamed and restored albedo checks. Local logs,
+captures and report under build/forest_work/vtgi/results.html.
+
+Memory checks under build/forest_work/main-check, 1080p Main dedicated
+process medians 155 MiB empty, 1036 static, 1040 moving. Three synthetic
+VulkanPanelContext cycles retained images and buffers at detachPanel,
+then released the old device and returned to about 86 MiB at closeViewer.
+GL offscreen VBOs and FBOs disappeared after GC and post-frame cleanup.
+Textures survived the first collection but all tested GL names were gone
+after a second collection, steady about 57 MiB. Forced collection for
+diagnostics only. No reproduction of the full SDK's prior 12 GiB usage.
+Full editor reopen cycles remain unverified.
+
 ## 2026-12-22 GreenwayForest performance and TestSDFGI2 VT diagnosis
 
 Diagnostics only. Engine 6d17aa671f1d, SDK cluster already built locally
