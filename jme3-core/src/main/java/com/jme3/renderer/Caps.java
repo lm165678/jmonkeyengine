@@ -549,7 +549,14 @@ public enum Caps {
      * material inputs. The backend packs indices into retained draw parameters.
      * See Material.setBindlessTextures for opt-in, fallback and restoration.
      */
-    BindlessTextureIndices
+    BindlessTextureIndices,
+
+    /**
+     * A separate compute-capable queue was acquired at device creation.
+     * This does not guarantee concurrent execution or migrate any passes.
+     * See {@link com.jme3.system.AppSettings#setVulkanAsyncComputeEnabled(boolean)}.
+     */
+    AsyncComputeQueue
     ;
 
     /**

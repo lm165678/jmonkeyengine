@@ -448,6 +448,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
     private final VulkanPSOBackend collector;
     private long pipelineCache;
     private VkQueue queue;
+    private VulkanComputeQueue computeQueue;
     private final VulkanSurfaceProvider surfaceProvider;
     private final int requestedApiVersion;
     private long presentationSurface;
@@ -2370,7 +2371,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
             throw new IllegalArgumentException("Vulkan recordingThreads must be 0..8, recordingBatchDraws 1..4096 and recordingBatchPasses 1..64");
         }
         try {
-            createDevice();
+            createDevice(settings != null && settings.isVulkanAsyncComputeEnabled());
             createSharedObjects();
             psoService = VulkanPSOBackend.open(this, physical, device, settings);
             collector = psoService != null && psoService.supportsCollection() ? psoService : null;
@@ -2407,6 +2408,11 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
     VkDevice nativeDevice() {
         checkThread();
         return device;
+    }
+
+    VulkanComputeQueue nativeComputeQueue() {
+        checkThread();
+        return computeQueue;
     }
 
     VkQueue nativePresentationQueue() {
@@ -2489,7 +2495,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         }
     }
 
-    private void createDevice() {
+    private void createDevice(boolean requestComputeQueue) {
         try (MemoryStack stack = deviceStack.push()) {
             IntBuffer count = stack.mallocInt(1);
             boolean properties2 = false;
@@ -2541,6 +2547,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
             PointerBuffer devices = stack.mallocPointer(count.get(0));
             check(vkEnumeratePhysicalDevices(instance, count, devices), "vkEnumeratePhysicalDevices");
             int family = -1;
+            int computeFamily = -1;
             for (int i = 0; i < devices.capacity() && family < 0; i++) {
                 VkPhysicalDevice candidate = new VkPhysicalDevice(devices.get(i), instance);
                 vkGetPhysicalDeviceQueueFamilyProperties(candidate, count, null);
@@ -2557,6 +2564,9 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                     if ((families.get(j).queueFlags() & required) == required && presentSupported) {
                         physical = candidate;
                         family = j;
+                        if (requestComputeQueue) {
+                            computeFamily = VulkanComputeQueue.selectFamily(j, families);
+                        }
                         timestampValidBits = families.get(j).timestampValidBits();
                         break;
                     }
@@ -2670,9 +2680,7 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                 org.lwjgl.vulkan.KHRGetPhysicalDeviceProperties2.vkGetPhysicalDeviceFeatures2KHR(physical, features);
                 nativeClipDepth = clipFeatures.depthClipControl();
             }
-            VkDeviceQueueCreateInfo.Buffer queueInfo = VkDeviceQueueCreateInfo.calloc(1, stack);
-            queueInfo.get(0).sType(VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO)
-                    .queueFamilyIndex(family).pQueuePriorities(stack.floats(1));
+            VkDeviceQueueCreateInfo.Buffer queueInfo = VulkanComputeQueue.requests(stack, family, computeFamily);
             VkDeviceCreateInfo deviceInfo = VkDeviceCreateInfo.calloc(stack)
                     .sType(VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO).pQueueCreateInfos(queueInfo).pEnabledFeatures(enabled);
             if (nativeClipDepth) {
@@ -2728,13 +2736,22 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
                 }
                 deviceInfo.ppEnabledExtensionNames(enabledExtensions.flip());
             }
-            check(vkCreateDevice(physical, deviceInfo, null, handle), "vkCreateDevice");
+            int result = vkCreateDevice(physical, deviceInfo, null, handle);
+            if (computeFamily >= 0 && result == VK_ERROR_INITIALIZATION_FAILED) {
+                computeFamily = -1;
+                deviceInfo.pQueueCreateInfos(VulkanComputeQueue.requests(stack, family, computeFamily));
+                result = vkCreateDevice(physical, deviceInfo, null, handle);
+            }
+            check(result, "vkCreateDevice");
             device = new VkDevice(handle.get(0), physical, deviceInfo);
             if (indexing != null) {
                 textureTable = new VulkanTextureTable(device, indexing.capacity);
             }
             vkGetDeviceQueue(device, family, 0, handle);
             queue = new VkQueue(handle.get(0), device);
+            if (computeFamily >= 0) {
+                computeQueue = new VulkanComputeQueue(stack, device, family, computeFamily);
+            }
             presentationFamily = family;
             createCommandSlots(family);
             if (recordingThreads > 0) {

@@ -31,6 +31,7 @@
  */
 package com.jme3.system;
 
+import com.jme3.renderer.ProjectRenderSettings;
 import com.jme3.renderer.rgi.pso.RGIPSOSettings;
 import java.io.IOException;
 import java.io.InputStream;
@@ -208,6 +209,41 @@ public final class AppSettings extends HashMap<String, Object> {
      */
     public boolean isVulkanRenderer() {
         return getRenderer() != null && getRenderer().startsWith("Vulkan-");
+    }
+
+    /**
+     * Request a second compute-capable Vulkan queue at device creation.
+     * Set before starting the application. Changes require device recreation.
+     * By default the startup classpath asset Render/project.properties supplies
+     * vulkan.asyncCompute (default false). An explicit value overrides the asset.
+     * Other backends ignore the request. Existing passes keep their queue.
+     * <pre>{@code
+     * // 第一步：在 SDK 项目属性 Render → Async Compute 保存设置，或在启动前覆盖。
+     * AppSettings settings = new AppSettings(true);
+     * settings.setRenderer(AppSettings.VULKAN_13);
+     * settings.setVulkanAsyncComputeEnabled(true);
+     * app.setSettings(settings);
+     * app.setShowSettings(false);
+     * app.start();
+     * // 第二步：在 simpleInitApp 检查是否取得第二条队列，失败时沿用单队列。
+     * boolean active = renderer.getCaps().contains(Caps.AsyncComputeQueue);
+     * // 第三步：下次启动前传 false 强制关闭，或删除覆盖以恢复项目配置。
+     * settings.remove("VulkanAsyncCompute");
+     * }</pre>
+     * @param enabled whether to request an additional queue
+     */
+    public void setVulkanAsyncComputeEnabled(boolean enabled) {
+        putBoolean("VulkanAsyncCompute", enabled);
+    }
+
+    /**
+     * Resolve the startup request, reading the project asset when no override
+     * is present. Use Caps.AsyncComputeQueue on the render thread at runtime.
+     * @return the requested state before hardware fallback
+     */
+    public boolean isVulkanAsyncComputeEnabled() {
+        return containsKey("VulkanAsyncCompute") ? getBoolean("VulkanAsyncCompute")
+                : ProjectRenderSettings.loadVulkanAsyncCompute();
     }
 
     /**

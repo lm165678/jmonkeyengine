@@ -682,6 +682,9 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         if (device.supportsTiming()) {
             caps.add(Caps.GpuTimerQuery);
         }
+        if (device.nativeComputeQueue() != null) {
+            caps.add(Caps.AsyncComputeQueue);
+        }
         if (device.supportsIndirect(false)) {
             caps.add(Caps.IndirectDraw);
         }

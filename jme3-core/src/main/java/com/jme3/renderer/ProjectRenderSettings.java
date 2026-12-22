@@ -6,6 +6,7 @@ import com.jme3.asset.AssetKey;
 import com.jme3.asset.AssetManager;
 import com.jme3.asset.DesktopAssetManager;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
@@ -31,10 +32,39 @@ public final class ProjectRenderSettings {
     public static final String DIRECTORY = "Render";
     public static final String ASSET = DIRECTORY + "/project.properties";
     public static final String DEPTH_PRE_PASS = "depthPrePass";
+    public static final String VULKAN_ASYNC_COMPUTE = "vulkan.asyncCompute";
     public static final String AUTO = "Auto";
     private static final Logger LOG = Logger.getLogger(ProjectRenderSettings.class.getName());
 
     private ProjectRenderSettings() {
+    }
+
+    /**
+     * Read the Vulkan queue request before the asset manager exists. The project
+     * assets directory or its packaged JAR must be on the startup classpath.
+     * See {@link com.jme3.system.AppSettings#setVulkanAsyncComputeEnabled(boolean)}.
+     *
+     * @return false if the project setting is missing or invalid
+     */
+    public static boolean loadVulkanAsyncCompute() {
+        try {
+            ClassLoader loader = Thread.currentThread().getContextClassLoader();
+            InputStream resource = loader == null ? null : loader.getResourceAsStream(ASSET);
+            if (resource == null) {
+                resource = ProjectRenderSettings.class.getResourceAsStream("/" + ASSET);
+            }
+            if (resource == null) {
+                return false;
+            }
+            Properties values = new Properties();
+            try (var reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
+                values.load(reader);
+            }
+            return Boolean.parseBoolean(values.getProperty(VULKAN_ASYNC_COMPUTE, "").trim());
+        } catch (IOException | RuntimeException failure) {
+            LOG.log(Level.WARNING, "Using a single Vulkan queue for " + ASSET, failure);
+            return false;
+        }
     }
 
     /** Parse a saved mode. Auto is represented by a null project default. */
