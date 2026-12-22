@@ -165,7 +165,11 @@ float indoorSunLightExposure = 1.0;
 vec4 packedMetallicRoughnessAoEiVec;
 vec4 packedNormalParallaxVec;
 
+#import "Common/ShaderLib/TemporalFragment.glsllib"
 void main(){
+    #ifdef TEMPORAL_VELOCITY
+        outTemporalVelocity = temporalMotion();
+    #endif
 
     #ifdef USE_FOG
         fogDistance = distance(g_CameraPosition, wPosition.xyz);

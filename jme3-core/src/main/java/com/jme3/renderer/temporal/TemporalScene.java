@@ -20,6 +20,9 @@ import java.util.*;
  * Main-pass MRT and separate opaque rendering share identical position snapshots.
  * Translucency uses a nearest alpha-tested motion layer, not blended velocities.
  * CPU position snapshots support built-in skinning/morphing on ordinary geometry.
+ * Terrain materials declare TemporalRigid to reuse local positions in both frames.
+ * A changed position buffer rejects history for one frame. Index-only LOD changes
+ * retain history and use the current patch topology in both projections.
  * Grouped sources are not individual draws. GPU Scene registers their packets
  * with native previous instance transforms after capture. Legacy instance draws
  * lack previous transforms and cannot contribute a single CPU motion pose.
@@ -63,6 +66,9 @@ public final class TemporalScene implements AutoCloseable {
         int frame;
         boolean valid;
         boolean mainWritten;
+        boolean rigid;
+        VertexBuffer source;
+        long revision;
     }
 
     public TemporalScene(AssetManager assets, RenderManager manager, ViewPort view) {
@@ -209,6 +215,9 @@ public final class TemporalScene implements AutoCloseable {
     }
 
     private void capture(Spatial spatial) {
+        if (spatial instanceof Geometry && ((Geometry) spatial).isGrouped()) {
+            return;
+        }
         if (spatial.getCullHint() == Spatial.CullHint.Always) {
             return;
         }
@@ -220,7 +229,7 @@ public final class TemporalScene implements AutoCloseable {
             Geometry geometry = (Geometry) spatial;
             // A generated instanced draw represents many transforms. Capturing it or
             // its hidden sources would also replay the wrong mesh in the velocity pass.
-            if (geometry.isGrouped() || geometry instanceof InstancedGeometry) {
+            if (geometry instanceof InstancedGeometry) {
                 return;
             }
             var pipeline = manager.getPipeline(view);
@@ -235,36 +244,51 @@ public final class TemporalScene implements AutoCloseable {
             if (Boolean.TRUE.equals(parameter(geometry, "UseInstancing"))) {
                 throw new IllegalArgumentException("Temporal motion needs per-instance history; disable legacy UseInstancing for " + geometry.getName());
             }
-            if (geometry.getMesh().getBuffer(VertexBuffer.Type.Position) == null) {
+            VertexBuffer source = geometry.getMesh().getBuffer(VertexBuffer.Type.Position);
+            if (source == null) {
                 return;
             }
             Pose pose = poses.computeIfAbsent(geometry, key -> new Pose());
-            boolean compatible = pose.mesh == geometry.getMesh() && pose.frame == frame - 1;
-            FloatBuffer current = samplePositions(geometry, pose.sparePositions);
-            compatible &= pose.positions != null && pose.positions.limit() == current.limit();
-            FloatBuffer old = compatible && !reset ? pose.positions : current;
-            if (pose.previous == null) {
-                pose.previous = new VertexBuffer(VertexBuffer.Type.PreviousPosition);
-                pose.previous.setupData(VertexBuffer.Usage.Stream, 3, VertexBuffer.Format.Float, old);
+            MaterialDef definition = geometry.getMaterial().getMaterialDef();
+            boolean rigid = definition.getMaterialParam("TemporalRigid") != null;
+            boolean compatible = pose.mesh == geometry.getMesh() && pose.frame == frame - 1
+                    && pose.rigid == rigid && !reset;
+            pose.rigid = rigid;
+            if (rigid) {
+                compatible &= pose.source == source && pose.revision == source.getDataRevision();
+                pose.source = source;
+                pose.revision = source.getDataRevision();
             } else {
-                pose.previous.updateData(old);
+                compatible = capturePositions(geometry, pose, compatible);
             }
-            pose.valid = compatible && !reset
-                    && geometry.getMaterial().getMaterialDef().getMaterialParam("TemporalVelocity") != null;
+            pose.valid = compatible && definition.getMaterialParam("TemporalVelocity") != null;
             pose.oldWorld.set(pose.valid ? pose.world : geometry.getWorldMatrix());
             pose.world.set(geometry.isIgnoreTransform() ? Matrix4f.IDENTITY : geometry.getWorldMatrix());
-            pose.sparePositions = pose.positions;
-            pose.positions = current;
-            if (pose.current == null) {
-                pose.current = new VertexBuffer(VertexBuffer.Type.Position);
-                pose.current.setupData(VertexBuffer.Usage.Stream, 3, VertexBuffer.Format.Float, current);
-            } else {
-                pose.current.updateData(current);
-            }
             pose.mesh = geometry.getMesh();
             pose.frame = frame;
             pose.mainWritten = false;
         }
+    }
+
+    private static boolean capturePositions(Geometry geometry, Pose pose, boolean compatible) {
+        FloatBuffer current = samplePositions(geometry, pose.sparePositions);
+        compatible &= pose.positions != null && pose.positions.limit() == current.limit();
+        FloatBuffer old = compatible ? pose.positions : current;
+        if (pose.previous == null) {
+            pose.previous = new VertexBuffer(VertexBuffer.Type.PreviousPosition);
+            pose.previous.setupData(VertexBuffer.Usage.Stream, 3, VertexBuffer.Format.Float, old);
+        } else {
+            pose.previous.updateData(old);
+        }
+        pose.sparePositions = pose.positions;
+        pose.positions = current;
+        if (pose.current == null) {
+            pose.current = new VertexBuffer(VertexBuffer.Type.Position);
+            pose.current.setupData(VertexBuffer.Usage.Stream, 3, VertexBuffer.Format.Float, current);
+        } else {
+            pose.current.updateData(current);
+        }
+        return compatible;
     }
 
     /** Samples the same packed position morphs and four skin weights as built-in shaders. */
@@ -364,7 +388,7 @@ public final class TemporalScene implements AutoCloseable {
             return null;
         }
         boolean gbuffer = TechniqueDef.G_BUFFER.equals(manager.getForcedTechnique());
-        if (gbuffer && !gbufferPass) {
+        if (gbuffer ? !gbufferPass : pose.rigid) {
             return null;
         }
         // Multipass additive lighting would add velocity once per light. Use the
@@ -375,7 +399,8 @@ public final class TemporalScene implements AutoCloseable {
         }
         VertexBuffer previous = geometry.getMesh().getBuffer(VertexBuffer.Type.PreviousPosition);
         boolean gpu = geometry instanceof com.jme3.renderer.gpuscene.GpuSceneGeometry;
-        if (!gpu) {
+        boolean replacePosition = !gpu && !pose.rigid;
+        if (replacePosition) {
             geometry.getMesh().setBuffer(pose.previous);
         }
         bind(pose, gpu);
@@ -387,7 +412,7 @@ public final class TemporalScene implements AutoCloseable {
             manager.getRenderer().setFrameBuffer(target);
         }
         pose.mainWritten = true;
-        return new Draw(geometry, previous, target, attached, multi);
+        return new Draw(geometry, previous, target, attached, multi, replacePosition);
     }
 
     private void bind(Pose pose, boolean gpu) {
@@ -405,7 +430,11 @@ public final class TemporalScene implements AutoCloseable {
         private final FrameBuffer target;
         private final boolean attached;
         private final boolean multi;
-        Draw(Geometry geometry, VertexBuffer previous, FrameBuffer target, boolean attached, boolean multi) {
+        private final boolean replacePosition;
+
+        Draw(Geometry geometry, VertexBuffer previous, FrameBuffer target, boolean attached, boolean multi,
+                boolean replacePosition) {
+            this.replacePosition = replacePosition;
             this.geometry = geometry;
             this.previous = previous;
             this.target = target;
@@ -418,9 +447,11 @@ public final class TemporalScene implements AutoCloseable {
                 manager.removeForcedMatParam(override);
             }
             overrides.clear();
-            geometry.getMesh().clearBuffer(VertexBuffer.Type.PreviousPosition);
-            if (previous != null) {
-                geometry.getMesh().setBuffer(previous);
+            if (replacePosition) {
+                geometry.getMesh().clearBuffer(VertexBuffer.Type.PreviousPosition);
+                if (previous != null) {
+                    geometry.getMesh().setBuffer(previous);
+                }
             }
             if (attached) {
                 target.removeColorTarget(target.getNumColorTargets() - 1);
@@ -456,11 +487,28 @@ public final class TemporalScene implements AutoCloseable {
                         || geometry.getCullHint() == Spatial.CullHint.Always) {
                     continue;
                 }
+                if (pose.rigid && outsideView(geometry)) {
+                    continue;
+                }
                 renderVelocity(geometry, pose, transparent);
             }
         } finally {
             drawing = false;
             renderer.setFrameBuffer(source);
+        }
+    }
+
+    private boolean outsideView(Geometry geometry) {
+        if (geometry.getCullHint() == Spatial.CullHint.Never || geometry.getWorldBound() == null) {
+            return false;
+        }
+        Camera camera = view.getCamera();
+        int state = camera.getPlaneState();
+        try {
+            camera.setPlaneState(0);
+            return camera.contains(geometry.getWorldBound()) == Camera.FrustumIntersect.Outside;
+        } finally {
+            camera.setPlaneState(state);
         }
     }
 
@@ -494,6 +542,7 @@ public final class TemporalScene implements AutoCloseable {
         boolean gpu = geometry instanceof com.jme3.renderer.gpuscene.GpuSceneGeometry;
         velocityMaterial.setBoolean("UseInstancing", gpu);
         velocityMaterial.setBoolean("TemporalGpuInstances", gpu);
+        velocityMaterial.setBoolean("TemporalRigid", pose.rigid);
         velocityMaterial.setColor("Color", color instanceof ColorRGBA ? (ColorRGBA) color : ColorRGBA.White);
         if (map instanceof Texture) {
             velocityMaterial.setTexture("ColorMap", (Texture) map);
@@ -510,7 +559,7 @@ public final class TemporalScene implements AutoCloseable {
         velocityMaterial.setBoolean("TemporalValid", pose.valid);
         velocityMaterial.getAdditionalRenderState().setFaceCullMode(material.getAdditionalRenderState().getFaceCullMode());
         manager.setWorldMatrix(pose.world);
-        if (gpu) {
+        if (gpu || pose.rigid) {
             velocityMaterial.render(geometry, geometry.getWorldLightList(), manager);
             return;
         }

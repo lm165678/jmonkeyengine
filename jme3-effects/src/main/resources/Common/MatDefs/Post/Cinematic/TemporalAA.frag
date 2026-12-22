@@ -7,6 +7,9 @@ uniform sampler2D m_Velocity;
 uniform float m_CurrentWeight;
 uniform bool m_Reset;
 varying vec2 texCoord;
+#ifdef STORE_DEPTH
+    layout(location = 1) out float historyDepth;
+#endif
 vec3 toYCoCg(vec3 c) {
     return vec3(dot(c, vec3(.25, .5, .25)), (c.r - c.b) * .5, (-c.r + 2.0 * c.g - c.b) * .25);
 }
@@ -34,7 +37,12 @@ void main() {
             maximum = max(maximum, sampleColor);
         }
     }
-    ivec2 motionPixel = temporalClosestPixel(centerPixel);
+    float nearestDepth;
+    ivec2 motionPixel = temporalClosestPixel(centerPixel, nearestDepth);
+    #ifdef STORE_DEPTH
+        // Write even on reset or disocclusion, before any early return.
+        historyDepth = nearestDepth;
+    #endif
     vec4 motion = texelFetch(m_Velocity, motionPixel, 0);
     // Velocity stores the previous depth in RGBA16F. The history depth has
     // full precision, so allow for quantization before rejecting a sample.

@@ -47,10 +47,13 @@ class TerrainMaterialTechniquesTest {
                     assertEquals("DIRECTIONAL_PROBE_LIGHTMAP", technique.getShaderParamDefine("GiDirectionalLightmap"), name);
                     assertEquals("ENVIRONMENT_LIGHTING", technique.getShaderParamDefine("EnvironmentLighting"), name);
                     if (pass.equals(TechniqueDef.G_BUFFER)) {
+                        assertNotNull(definition.getMaterialParam("TemporalRigid"), name);
+                        assertEquals("TEMPORAL_VELOCITY", technique.getShaderParamDefine("TemporalVelocity"), name);
                         assertEquals("DEFERRED_SDF_GI", technique.getShaderParamDefine("DeferredSdfGi"), name);
                         assertEquals("DEFERRED_GI_PAYLOAD", technique.getShaderParamDefine(MaterialParams.DEFERRED_GI_PAYLOAD), name);
                         assertEquals("DEFERRED_GI_LIGHT", technique.getShaderParamDefine(MaterialParams.DEFERRED_GI_IN_LIGHTING), name);
                     } else {
+                        assertNull(technique.getShaderParamDefine("TemporalVelocity"), name);
                         assertEquals("FORWARD_SDF_GI", technique.getShaderParamDefine("ForwardSdfGi"), name);
                         assertEquals("SDFGI_FEATURES", technique.getShaderParamDefine("SdfGiFeatures"), name);
                         // GiSceneBaker uses a Forward viewport for directional sky capture.

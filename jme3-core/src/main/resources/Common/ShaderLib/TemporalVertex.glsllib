@@ -2,7 +2,7 @@
 #ifdef TEMPORAL_GPU_INSTANCES
 attribute mat4 inPreviousInstanceData;
 varying float temporalInstanceValid;
-#else
+#elif !defined(TEMPORAL_RIGID)
 attribute vec3 inPreviousPosition;
 #endif
 uniform mat4 m_TemporalCurrentVP;
@@ -11,6 +11,11 @@ uniform mat4 m_TemporalPreviousWorld;
 varying vec4 temporalCurrent;
 varying vec4 temporalPrevious;
 void temporalPosition(vec4 position) {
+    #ifdef TEMPORAL_RIGID
+    // Index LOD can change without changing the height field.
+    temporalCurrent = m_TemporalCurrentVP * (g_WorldMatrix * position);
+    temporalPrevious = m_TemporalPreviousVP * (m_TemporalPreviousWorld * position);
+    #else
     temporalCurrent = m_TemporalCurrentVP * TransformWorld(position);
     #ifdef TEMPORAL_GPU_INSTANCES
         // The affine bottom-right component carries history validity, not position.
@@ -20,6 +25,7 @@ void temporalPosition(vec4 position) {
         temporalPrevious = m_TemporalPreviousVP * previousWorld * position;
     #else
         temporalPrevious = m_TemporalPreviousVP * m_TemporalPreviousWorld * vec4(inPreviousPosition, 1.0);
+    #endif
     #endif
 }
 #endif

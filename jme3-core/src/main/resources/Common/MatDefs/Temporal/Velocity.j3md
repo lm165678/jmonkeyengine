@@ -4,6 +4,7 @@ MaterialDef TemporalVelocity {
         Matrix4 TemporalPreviousVP
         Matrix4 TemporalPreviousWorld
         Boolean TemporalGpuInstances
+        Boolean TemporalRigid
         Boolean UseInstancing
         Boolean TemporalValid
         Texture2D ColorMap
@@ -22,6 +23,7 @@ MaterialDef TemporalVelocity {
         Defines {
             INSTANCING : UseInstancing
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
+            TEMPORAL_RIGID : TemporalRigid
             HAS_COLORMAP : ColorMap
             VERTEX_COLOR : VertexColor
         }

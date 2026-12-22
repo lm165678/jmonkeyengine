@@ -110,6 +110,10 @@ vec4 GenerateTerrainColor() {
     return (blend.y * terrainColor + blend.x * slopeCol1 + blend.z * slopeCol2);
 }
 
+#import "Common/ShaderLib/TemporalFragment.glsllib"
 void main() {
+    #ifdef TEMPORAL_VELOCITY
+        outTemporalVelocity = temporalMotion();
+    #endif
     writeTerrainColor(GenerateTerrainColor());
 }

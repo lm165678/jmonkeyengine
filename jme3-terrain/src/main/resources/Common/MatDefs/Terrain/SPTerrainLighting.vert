@@ -75,7 +75,11 @@ void terrainVertex(vec3 inPosition, vec3 inNormal, vec2 inTexCoord, vec4 inTange
 
 }
 
+#import "Common/ShaderLib/TemporalVertex.glsllib"
 void main() {
+    #ifdef TEMPORAL_VELOCITY
+        temporalPosition(vec4(inPosition, 1.0));
+    #endif
     #ifdef SDF_TRIANGLE_COLOR
         vec3 positionInput;
         vec3 normalInput;

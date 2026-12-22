@@ -7,7 +7,10 @@ import com.jme3.environment.gi.GiSceneBaker;
 import com.jme3.light.DirectionalLight;
 import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
+import com.jme3.post.FilterPostProcessor;
+import com.jme3.post.filters.TemporalAAFilter;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.RenderPath;
 import com.jme3.scene.Geometry;
@@ -23,6 +26,7 @@ import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
 import com.jme3.terrain.geomipmap.TerrainLodControl;
 import com.jme3.terrain.geomipmap.TerrainQuad;
+import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.TextureArray;
@@ -39,6 +43,12 @@ import java.util.List;
  * {@code gradlew :jme3-examples:rayFluxTerrainVulkanSmoke} for an
  * offscreen sweep of the five built-in materials in Forward and deferred.
  * Add {@code --vulkan} for Vulkan. No SDF bake or terrain proxy is needed.
+ * Run {@code java -cp <runtime-classpath> jme3test.sdf.TestRayFluxTerrain --velocity --vulkan}
+ * for a separate offscreen camera motion check without GI or user input.
+ * Omit {@code --vulkan} for OpenGL. The test checks all five materials on
+ * four paths with base-pass velocity on and off, including history rejection
+ * and recovery after a height edit. Six MRT slots enable deferred
+ * patch velocity. Forward and smaller MRT layouts use the separate pass.
  * Add {@code --shader} for per-fragment sampling or {@code --triangle}
  * for GPU triangle colors including mixed terrain layers. Add
  * {@code --incremental} to update a moving block in GPU triangle mode.
@@ -99,6 +109,10 @@ public final class TestRayFluxTerrain extends SimpleApplication {
     private boolean shader;
     private boolean triangle;
     private boolean incremental;
+    private boolean velocity;
+    private TemporalAAFilter taa;
+    private FrameBuffer motion;
+    private ByteBuffer motionPixels;
     private Geometry movingBlock;
     private float elapsed;
     private static final RenderPath[] PATHS = {RenderPath.Forward, RenderPath.Deferred,
@@ -118,7 +132,8 @@ public final class TestRayFluxTerrain extends SimpleApplication {
     public static void main(String[] args) {
         var app = new TestRayFluxTerrain();
         var flags = Arrays.asList(args);
-        app.verify = flags.contains("--verify");
+        app.velocity = flags.contains("--velocity");
+        app.verify = app.velocity || flags.contains("--verify");
         app.triangle = flags.contains("--triangle") && !app.verify;
         app.shader = flags.contains("--shader") || flags.contains("--triangle");
         app.incremental = flags.contains("--incremental");
@@ -198,6 +213,10 @@ public final class TestRayFluxTerrain extends SimpleApplication {
     public void simpleInitApp() {
         setDisplayFps(false);
         setDisplayStatView(false);
+        if (velocity) {
+            initVelocity();
+            return;
+        }
         cam.setLocation(new Vector3f(0, 4, 7));
         cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
         float[] heights = new float[129 * 129];
@@ -309,6 +328,20 @@ public final class TestRayFluxTerrain extends SimpleApplication {
 
     @Override
     public void simpleUpdate(float tpf) {
+        if (velocity) {
+            if (frame == 0) {
+                viewPort.setRenderPath(PATHS[stage / MATERIALS.length % PATHS.length]);
+                terrain.setMaterial(material(MATERIALS[stage % MATERIALS.length]));
+                taa.setBasePassOutputsVelocity(stage < SWEEP);
+                taa.resetHistory();
+            }
+            if (frame == 4) {
+                // The shared central vertex belongs to all four patches.
+                terrain.setHeight(Vector2f.ZERO, stage % 2 == 0 ? 0.01f : 0f);
+            }
+            cam.setLocation(new Vector3f(frame >= 3 ? 0.125f : 0, 4, 0));
+            return;
+        }
         // 第二步：只移动一个刚性实例，保留地形和其他实例的几何缓存。
         if (incremental && movingBlock != null) {
             if (!verify && triangle) {
@@ -373,12 +406,69 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         }
     }
 
+    private void initVelocity() {
+        // 第一步：创建平坦地形并垂直俯视，便于计算平移对应的屏幕速度。
+        cam.lookAtDirection(Vector3f.UNIT_Y.negate(), Vector3f.UNIT_Z.negate());
+        terrain = new TerrainQuad("Velocity", 65, 129, new float[129 * 129]);
+        terrain.setMaterial(material(MATERIALS[0]));
+        rootNode.attachChild(terrain);
+        rootNode.addLight(new DirectionalLight(new Vector3f(0, -1, 0), ColorRGBA.White));
+        // 第二步：在渲染线程安装单采样 TAA。默认随 GBuffer 输出，关闭后改用独立通道。
+        FilterPostProcessor filters = new FilterPostProcessor(assetManager);
+        filters.setFrameBufferFormat(Image.Format.RGBA16F);
+        taa = new TemporalAAFilter();
+        filters.addFilter(taa);
+        viewPort.addProcessor(filters);
+        motionPixels = BufferUtils.createByteBuffer(640 * 360 * 16);
+    }
+
+    private void verifyVelocity() {
+        if (frame < 3) {
+            return;
+        }
+        // 第三步：读取静止和移动两帧。有效速度不包含 TAA 抖动。
+        Texture2D texture = viewPort.getTemporalScene().getVelocity();
+        if (motion == null || motion.getColorTarget(0).getTexture() != texture) {
+            if (motion != null) {
+                motion.dispose();
+            }
+            motion = new FrameBuffer(640, 360, 1);
+            motion.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(texture));
+        }
+        motionPixels.clear();
+        renderer.readFrameBufferWithFormat(motion, motionPixels, Image.Format.RGBA32F);
+        float expected = frame == 4 ? -0.125f * cam.getProjectionMatrix().m00 / 8f : 0;
+        int offset = (640 * 145 + 272) * 16;
+        float x = motionPixels.getFloat(offset);
+        float y = motionPixels.getFloat(offset + 4);
+        float valid = motionPixels.getFloat(offset + 12);
+        String label = viewPort.getRenderPath() + " " + MATERIALS[stage % MATERIALS.length]
+                + " base=" + taa.isBasePassOutputsVelocity() + " frame=" + frame;
+        boolean validHistory = frame == 5 ? valid == 0f : valid > 0.5f;
+        if (!(validHistory && Math.abs(x - expected) < 0.0001f && Math.abs(y) < 0.0001f)) {
+            throw new AssertionError(label + " expected " + expected + " got " + x + "," + y + " valid=" + valid);
+        }
+        System.out.println("Velocity OK " + label);
+        if (frame == 6) {
+            frame = 0;
+            stage++;
+            if (stage == 2 * SWEEP) {
+                motion.dispose();
+                stop();
+            }
+        }
+    }
+
     @Override
     public void simpleRender(RenderManager manager) {
         if (!verify) {
             return;
         }
         frame++;
+        if (velocity) {
+            verifyVelocity();
+            return;
+        }
         if (incremental && stage == SWEEP && (frame == 13 || frame == 25)) {
             String status = gi.getStatus();
             if (!status.contains(", 48 B uploaded,") || status.contains(", 0 voxels,")) {

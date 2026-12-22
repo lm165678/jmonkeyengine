@@ -49,8 +49,12 @@ vec4 terrainTex3(vec2 uv) {
     #endif
 }
 
+#import "Common/ShaderLib/TemporalFragment.glsllib"
 void main(void)
 {
+    #ifdef TEMPORAL_VELOCITY
+        outTemporalVelocity = temporalMotion();
+    #endif
 
     // get the alpha value at this 2D texture coord
     vec4 alpha   = terrainAlpha(texCoord.xy);

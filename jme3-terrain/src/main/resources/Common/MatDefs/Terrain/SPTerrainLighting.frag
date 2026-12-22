@@ -589,7 +589,11 @@ varying vec2 texCoord;
 
 #endif
  
+#import "Common/ShaderLib/TemporalFragment.glsllib"
 void main(){
+    #ifdef TEMPORAL_VELOCITY
+        outTemporalVelocity = temporalMotion();
+    #endif
 
     //----------------------
     // diffuse calculations

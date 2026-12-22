@@ -3,6 +3,13 @@ MaterialDef AdvancedPBRTerrain {
     ShadingModelId 2
 
     MaterialParameters {
+        // Rigid patch motion uses the original local vertex for both frames.
+        Boolean TemporalRigid
+        Boolean TemporalVelocity
+        Matrix4 TemporalCurrentVP
+        Matrix4 TemporalPreviousVP
+        Matrix4 TemporalPreviousWorld
+        Boolean TemporalValid
         ShaderStorageBufferObject RayFluxCells
         ShaderStorageBufferObject RayFluxRecords
         Vector4 RayFluxGrid
@@ -973,6 +980,8 @@ MaterialDef AdvancedPBRTerrain {
             VT_MetallicRoughnessMap_10 : VtMetallicRoughnessMap_10
             VT_MetallicRoughnessMap_11 : VtMetallicRoughnessMap_11
             DEFERRED_GBUFFER
+            TEMPORAL_VELOCITY : TemporalVelocity
+            TEMPORAL_RIGID
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting
             BOUND_DRAW_BUFFER: BoundDrawBuffer

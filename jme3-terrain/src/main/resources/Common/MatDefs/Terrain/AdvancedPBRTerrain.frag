@@ -60,7 +60,11 @@ uniform bool g_IsFirstLightPass;
     #import "Common/ShaderLib/MaterialFog.glsllib"
 #endif
 
+#import "Common/ShaderLib/TemporalFragment.glsllib"
 void main(){       
+    #ifdef TEMPORAL_VELOCITY
+        outTemporalVelocity = temporalMotion();
+    #endif
     vec3 wpos = PBRLightingUtils_getWorldPosition();
     vec3 worldViewDir = normalize(g_CameraPosition - wpos);
     

@@ -8,9 +8,9 @@ ivec2 temporalClampPixel(ivec2 p) {
 ivec2 temporalScenePixel(vec2 outputUV) {
     return temporalClampPixel(ivec2(floor((outputUV + m_CurrentJitter) / m_InverseSize)));
 }
-ivec2 temporalClosestPixel(ivec2 center) {
+ivec2 temporalClosestPixel(ivec2 center, out float depth) {
     ivec2 closest = center;
-    float depth = texelFetch(m_MotionDepth, center, 0).r;
+    depth = texelFetch(m_MotionDepth, center, 0).r;
     // Dilate foreground motion through the silhouette footprint. Color and depth
     // history must use the same selection, otherwise jitter looks like disocclusion.
     for (int y = -1; y <= 1; y++) {
@@ -27,4 +27,8 @@ ivec2 temporalClosestPixel(ivec2 center) {
         }
     }
     return closest;
+}
+ivec2 temporalClosestPixel(ivec2 center) {
+    float depth;
+    return temporalClosestPixel(center, depth);
 }

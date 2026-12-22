@@ -10,11 +10,13 @@ MaterialDef TemporalAA {
         Vector2 CurrentJitter
         Float CurrentWeight
         Boolean HdrWeighting
+        Boolean StoreDepth
         Boolean Reset
     }
     Technique {
         Defines {
             HDR_WEIGHTING : HdrWeighting
+            STORE_DEPTH : StoreDepth
         }
         VertexShader GLSL330: Common/MatDefs/Post/Post.vert
         FragmentShader GLSL330: Common/MatDefs/Post/Cinematic/TemporalAA.frag

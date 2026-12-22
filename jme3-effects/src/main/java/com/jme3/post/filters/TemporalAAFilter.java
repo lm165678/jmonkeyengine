@@ -24,7 +24,11 @@ import java.util.Map;
  * Custom vertex displacement/instancing need a motion integration before use.
  * Output and history use an unjittered grid; current color is reconstructed from
  * jittered scene samples. A nearest-depth 3x3 selection supplies silhouette motion
- * and depth history. Rejection tolerates half-float previous-depth quantization,
+ * and depth history in one MRT resolve. Built-in terrain writes motion during
+ * GBuffer rendering with six available targets. Forward rendering and the
+ * independent pass reuse patch positions without copying vertex buffers.
+ * Height edits invalidate the affected patch for one frame.
+ * Rejection tolerates half-float previous-depth quantization,
  * and history clipping pads degenerate color ranges for half-float precision.
  * Sky and invalid motion reject history. Transparent velocity selects one nearest
  * alpha-tested layer; it cannot represent multiple blended depths simultaneously.
@@ -85,11 +89,8 @@ public final class TemporalAAFilter extends HdrGraphFilter {
     private float currentFrameWeight = .1f;
     private transient TemporalScene temporal;
     private transient Material resolve;
-    private transient Material depthCopy;
     private transient RenderTarget[] colorHistory = new RenderTarget[2];
-    private transient RenderTarget[] depthHistory = new RenderTarget[2];
     private transient RenderTargetDefinition colorDefinition;
-    private transient RenderTargetDefinition depthDefinition;
     private transient int historyIndex;
     private transient int sampleIndex;
     private transient boolean reset = true;
@@ -182,14 +183,12 @@ public final class TemporalAAFilter extends HdrGraphFilter {
         }
         temporal = new TemporalScene(assets, manager, view);
         resolve = shader("TemporalAA");
-        depthCopy = shader("TemporalDepth");
-        colorDefinition = new RenderTargetDefinition(1f, 1, null, format);
-        depthDefinition = new RenderTargetDefinition(1f, 1, null, Image.Format.R32F);
+        resolve.setBoolean("StoreDepth", true);
+        colorDefinition = new RenderTargetDefinition(1f, 1, null, format, Image.Format.R32F);
         for (int i = 0; i < 2; i++) {
             colorHistory[i] = colorDefinition.create(manager.getRenderer(), width, height);
             colorHistory[i].getColorTexture(0).setMagFilter(com.jme3.texture.Texture.MagFilter.Bilinear);
             colorHistory[i].getColorTexture(0).setMinFilter(com.jme3.texture.Texture.MinFilter.BilinearNoMipMaps);
-            depthHistory[i] = depthDefinition.create(manager.getRenderer(), width, height);
         }
         resetHistory();
     }
@@ -224,9 +223,9 @@ public final class TemporalAAFilter extends HdrGraphFilter {
         int previous = historyIndex;
         int next = 1 - previous;
         var oldColor = graph.importResource(context.name("HistoryColor"), RenderTarget.class, () -> colorHistory[previous]);
-        var oldDepth = graph.importResource(context.name("HistoryDepth"), RenderTarget.class, () -> depthHistory[previous]);
         var nextColor = graph.importResource(context.name("NextColor"), RenderTarget.class, () -> colorHistory[next]);
-        var nextDepth = graph.importResource(context.name("NextDepth"), RenderTarget.class, () -> depthHistory[next]);
+        // Both attachments belong to the same history slot and graph resource.
+        resolve.setTexture("HistoryDepth", colorHistory[previous].getColorTexture(1));
         resolve.setTexture("Velocity", temporal.getVelocity());
         resolve.setTexture("MotionDepth", temporal.getVelocityDepth());
         resolve.setVector2("InverseSize", new Vector2f(1f / width, 1f / height));
@@ -236,16 +235,13 @@ public final class TemporalAAFilter extends HdrGraphFilter {
         resolve.setBoolean("Reset", reset || temporal.isReset());
         var velocityInput = graph.importResource(context.name("SceneVelocity"), com.jme3.texture.Texture2D.class, temporal::getVelocity);
         var motionDepth = graph.importResource(context.name("MotionDepth"), com.jme3.texture.Texture2D.class, temporal::getVelocityDepth);
-        context.draw("Resolve", resolve, input, nextColor, Map.of("History", oldColor, "HistoryDepth", oldDepth)).read(velocityInput).read(motionDepth);
-        depthCopy.setTexture("MotionDepth", temporal.getVelocityDepth());
-        depthCopy.setVector2("InverseSize", new Vector2f(1f / width, 1f / height));
-        depthCopy.setVector2("CurrentJitter", new Vector2f(jitter.x / width, jitter.y / height));
-        context.draw("StoreDepth", depthCopy, input, nextDepth).read(motionDepth);
+        context.draw("Resolve", resolve, input, nextColor, Map.of("History", oldColor))
+                .read(velocityInput).read(motionDepth);
         graph.addPass(context.name("CommitHistory"), pass -> {
             historyIndex = next;
             reset = false;
             temporal.commit();
-        }).read(nextColor).read(nextDepth).sideEffect();
+        }).read(nextColor).sideEffect();
         return nextColor;
     }
 
@@ -272,10 +268,6 @@ public final class TemporalAAFilter extends HdrGraphFilter {
             if (colorHistory[i] != null) {
                 colorDefinition.destroy(colorHistory[i]);
                 colorHistory[i] = null;
-            }
-            if (depthHistory[i] != null) {
-                depthDefinition.destroy(depthHistory[i]);
-                depthHistory[i] = null;
             }
         }
     }

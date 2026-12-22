@@ -3,6 +3,13 @@ MaterialDef Terrain {
 
 
     MaterialParameters {
+        // Rigid patch motion uses the original local vertex for both frames.
+        Boolean TemporalRigid
+        Boolean TemporalVelocity
+        Matrix4 TemporalCurrentVP
+        Matrix4 TemporalPreviousVP
+        Matrix4 TemporalPreviousWorld
+        Boolean TemporalValid
         ShaderStorageBufferObject RayFluxCells
         ShaderStorageBufferObject RayFluxRecords
         Vector4 RayFluxGrid
@@ -140,6 +147,8 @@ MaterialDef Terrain {
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             DEFERRED_GBUFFER
+            TEMPORAL_VELOCITY : TemporalVelocity
+            TEMPORAL_RIGID
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting
             TRI_PLANAR_MAPPING : useTriPlanarMapping
