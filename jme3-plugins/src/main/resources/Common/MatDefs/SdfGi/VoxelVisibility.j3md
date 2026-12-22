@@ -3,6 +3,8 @@ MaterialDef SDFGI cell visibility {
         ShaderStorageBufferObject VoxelFaces
         Image3D VoxelAtlas
         Vector3 VoxelScroll
+        Vector3 DirtyBegin
+        Vector3 DirtyEnd
         Vector3 VoxelWrap
         Boolean LargeGrid
         Boolean HalfVisibility
@@ -13,6 +15,7 @@ MaterialDef SDFGI cell visibility {
     Technique {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/VoxelVisibility.comp
         Defines {
+            LOCAL_EDIT : DirtyBegin
             LARGE_GRID : LargeGrid
             HALF_VISIBILITY : HalfVisibility
         }

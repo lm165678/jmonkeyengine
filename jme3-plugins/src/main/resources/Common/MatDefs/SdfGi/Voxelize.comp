@@ -28,6 +28,10 @@ layout(std430) writeonly buffer m_SurfaceRecords {
 uniform vec4 m_VoxelGrid;
 uniform float m_YMultiplier;
 uniform vec3 m_VoxelScroll;
+#ifdef LOCAL_EDIT
+uniform vec3 m_DirtyBegin;
+uniform vec3 m_DirtyEnd;
+#endif
 uniform vec3 m_SeedWrap;
 
 #ifdef LARGE_GRID
@@ -39,8 +43,12 @@ const int gridSize = 1 << gridBits;
 const int cellCount = gridSize * gridSize * gridSize;
 
 bool retained(vec3 low, vec3 high) {
+#ifdef LOCAL_EDIT
+    return any(lessThan(high, m_DirtyBegin)) || any(greaterThanEqual(low, m_DirtyEnd));
+#else
     return all(greaterThanEqual(low + m_VoxelScroll, vec3(0.0)))
             && all(lessThan(high + m_VoxelScroll, vec3(gridSize)));
+#endif
 }
 
 int ringIndex(ivec3 cell) {
@@ -241,7 +249,7 @@ void main() {
     vec3 clipMax = min(vec3(gridSize), vec3(gridSize) - m_VoxelScroll);
     vec3 lowVertex = min(a, min(b, c));
     vec3 highVertex = max(a, max(b, c));
-#ifndef WRITE_PLANES
+#if !defined(WRITE_PLANES) && !defined(LOCAL_EDIT)
     if (all(greaterThan(lowVertex, clipMin + 0.0002))
             && all(lessThan(highVertex, clipMax - 0.0002))) {
         return;
@@ -286,6 +294,11 @@ void main() {
     if (any(greaterThan(low, high)) || retained(low, high)) {
         return;
     }
+#ifdef LOCAL_EDIT
+    bool singleAxis = true;
+    low = max(low, m_DirtyBegin);
+    high = min(high, m_DirtyEnd - 1.0);
+#else
     bool singleAxis = dot(sign(abs(m_VoxelScroll)), vec3(1.0)) == 1.0;
     if (singleAxis) {
         low = max(low, mix(vec3(0.0), clipMax, greaterThan(m_VoxelScroll, vec3(0.0))));
@@ -294,6 +307,7 @@ void main() {
             return;
         }
     }
+#endif
     uint flag = 1u << uint(z + (normal[z] > 0.0 ? 0 : 3));
     float extent = 0.5 * (magnitude[x] + magnitude[y]) / magnitude[z];
     ivec3 cell;

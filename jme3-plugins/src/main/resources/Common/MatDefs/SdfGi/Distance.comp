@@ -89,6 +89,10 @@ ivec3 ringCell(ivec3 cell) {
 // Skip the fully retained interior. The X strips are full height/depth,
 // the Y strips cover the remaining X interval, and Z covers its rectangle.
 ivec3 jumpCell(int groups) {
+    // A negative end marks a local dispatch with an explicit block origin.
+    if (m_RetainedEnd.x < 0.0) {
+        return ivec3(gl_GlobalInvocationID) + ivec3(m_RetainedBegin) * 4;
+    }
     if (gl_NumWorkGroups.y != 1u) {
         return ivec3(gl_GlobalInvocationID);
     }

@@ -194,9 +194,15 @@ public final class SdfGiScene implements AutoCloseable {
                 && meshCenter.distanceSquared(eye) < 64 * cell * cell) {
             return;
         }
-        meshCenter.set(eye);
+        // A moving object triggers a fresh query, but must not move the query
+        // boundary through distant trees before the normal eight-cell scroll.
+        if (!options.isIncrementalTransforms() || !options.isShaderVoxelization() || !nearOnly
+                || !options.isTriangleColor() || !Vector3f.isValidVector(meshCenter)
+                || meshCenter.distanceSquared(eye) >= 64 * cell * cell) {
+            meshCenter.set(eye);
+        }
         meshCardRevision = cards.instanceRevision();
-        List<Spatial> selected = meshIndex.query(eye, 72 * cell);
+        List<Spatial> selected = meshIndex.query(meshCenter, 72 * cell);
         mixed = options.isSurfaceCards() && cards.hasSources();
         if (mixed && selected.stream().allMatch(cards::covers)) {
             // Preserve the compact distance-only field for fully baked scenes.

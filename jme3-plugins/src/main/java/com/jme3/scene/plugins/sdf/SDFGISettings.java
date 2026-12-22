@@ -88,6 +88,7 @@ public final class SDFGISettings {
     private boolean sharedVoxelization;
     private boolean shaderVoxelization;
     private boolean triangleColor;
+    private boolean incrementalTransforms = true;
     private boolean gpuDistanceField = true;
     private boolean asyncFarField = true;
     private boolean farField;
@@ -134,6 +135,7 @@ public final class SDFGISettings {
         sharedVoxelization = source.sharedVoxelization;
         shaderVoxelization = source.shaderVoxelization;
         triangleColor = source.triangleColor;
+        incrementalTransforms = source.incrementalTransforms;
         gpuDistanceField = source.gpuDistanceField;
         asyncFarField = source.asyncFarField;
         farField = source.farField;
@@ -269,6 +271,7 @@ public final class SDFGISettings {
         settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
         settings.setShaderVoxelization(readSwitch(project, "sdfgi.shaderVoxelization"));
         settings.setTriangleColor(readSwitch(project, "sdfgi.triangleColor"));
+        settings.setIncrementalTransforms(readSwitch(project, "sdfgi.incrementalTransforms", true));
         settings.setLinkProbeSpacing(readSwitch(project, "sdfgi.linkProbeSpacing"));
         settings.setFarField(readSwitch(project, "sdfgi.farField", false));
         settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", settings.isSurfaceCards()));
@@ -351,6 +354,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.sharedVoxelization", String.valueOf(sharedVoxelization));
         project.setProperty("sdfgi.shaderVoxelization", String.valueOf(shaderVoxelization));
         project.setProperty("sdfgi.triangleColor", String.valueOf(triangleColor));
+        project.setProperty("sdfgi.incrementalTransforms", String.valueOf(incrementalTransforms));
         project.setProperty("sdfgi.farField", String.valueOf(farField));
         project.setProperty("sdfgi.surfaceCards", String.valueOf(surfaceCards));
         project.setProperty("sdfgi.nearBudgetPolicy", nearBudgetPolicy.name());
@@ -518,6 +522,37 @@ public final class SDFGISettings {
      */
     public void setTriangleColor(boolean enabled) {
         triangleColor = enabled;
+    }
+
+    /** @return whether rigid near-field transform updates are requested */
+    public boolean isIncrementalTransforms() {
+        return incrementalTransforms;
+    }
+
+    /**
+     * Reuse GPU triangle pages when only rigid placements change. Enabled by
+     * default. Requires GPU near fields and one color per triangle.
+     * Changes to membership, mesh data, surface inputs, scene extents or the
+     * LOD plan still rebuild the snapshot. Budget-limited selections fall back
+     * to full rebuilds. Other sampling paths are unchanged.
+     * Set sdfgi.incrementalTransforms in project or scene properties, or apply
+     * a copy on the application thread between frames.
+     * <pre>{@code
+     * // 第一步：复制当前配置，开启 GPU 近场和每三角形单色。
+     * SDFGISettings trial = new SDFGISettings(original);
+     * trial.setGpuDistanceField(true);
+     * trial.setShaderVoxelization(true);
+     * trial.setTriangleColor(true);
+     * // 第二步：在渲染线程帧间启用增量更新。
+     * trial.setIncrementalTransforms(true);
+     * gi.setSettings(trial);
+     * // 第三步：恢复原配置。
+     * gi.setSettings(original);
+     * }</pre>
+     * @param enabled true to update changed placements in place
+     */
+    public void setIncrementalTransforms(boolean enabled) {
+        incrementalTransforms = enabled;
     }
 
     boolean useSharedVoxelization() {

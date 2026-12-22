@@ -40,7 +40,11 @@ import java.util.List;
  * offscreen sweep of the five built-in materials in Forward and deferred.
  * Add {@code --vulkan} for Vulkan. No SDF bake or terrain proxy is needed.
  * Add {@code --shader} for per-fragment sampling or {@code --triangle}
- * for GPU triangle colors including mixed terrain layers. The automated
+ * for GPU triangle colors including mixed terrain layers. Add
+ * {@code --incremental} to update a moving block in GPU triangle mode.
+ * Run {@code java -cp <runtime-classpath> jme3test.sdf.TestRayFluxTerrain --vulkan --shader --incremental --verify}
+ * to exercise this path during the triangle sweep. No input is required.
+ * The automated
  * {@code gradlew :jme3-examples:rayFluxVoxelVulkanSmoke} checks both APIs,
  * four render paths, Phong, PBR, foliage and terrain, then restores CPU sampling.
  * Rebinding probe receiver parameters must leave static voxel snapshots resident.
@@ -94,6 +98,9 @@ public final class TestRayFluxTerrain extends SimpleApplication {
     private boolean verify;
     private boolean shader;
     private boolean triangle;
+    private boolean incremental;
+    private Geometry movingBlock;
+    private float elapsed;
     private static final RenderPath[] PATHS = {RenderPath.Forward, RenderPath.Deferred,
         RenderPath.TiledDeferredCPU, RenderPath.TiledDeferredGPU};
     private static final int SWEEP = PATHS.length * MATERIALS.length;
@@ -114,6 +121,7 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         app.verify = flags.contains("--verify");
         app.triangle = flags.contains("--triangle") && !app.verify;
         app.shader = flags.contains("--shader") || flags.contains("--triangle");
+        app.incremental = flags.contains("--incremental");
         AppSettings settings = new AppSettings(true);
         settings.setRenderer(flags.contains("--vulkan") ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(640, 360);
@@ -218,6 +226,8 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         if (shader) {
             options.setShaderVoxelization(true);
             options.setTriangleColor(triangle);
+            // 第一步：选择 --triangle --incremental，去掉 --incremental 恢复完整重建。
+            options.setIncrementalTransforms(incremental);
             Material leaf = new Material(assetManager, "Common/MatDefs/Foliage/FoliagePBRLighting.j3md");
             leaf.setTexture("BaseColorMap", pixel(0x40a020ff));
             leaf.setFloat("AlphaDiscardThreshold", 0.5f);
@@ -229,6 +239,9 @@ public final class TestRayFluxTerrain extends SimpleApplication {
             Mesh box = new Box(0.5f, 1, 0.5f);
             for (int i = 0; i < 3; i++) {
                 Geometry block = new Geometry("Material " + i, box);
+                if (i == 0) {
+                    movingBlock = block;
+                }
                 block.setMaterial(i == 0 ? phong : leaf);
                 block.setLocalTranslation(i == 0 ? -3 : i + 1, 1, 0);
                 rootNode.attachChild(block);
@@ -296,6 +309,15 @@ public final class TestRayFluxTerrain extends SimpleApplication {
 
     @Override
     public void simpleUpdate(float tpf) {
+        // 第二步：只移动一个刚性实例，保留地形和其他实例的几何缓存。
+        if (incremental && movingBlock != null) {
+            if (!verify && triangle) {
+                elapsed += tpf;
+                movingBlock.setLocalTranslation(-3 + (float) Math.sin(elapsed), 1, 0);
+            } else if (verify && stage == SWEEP && (frame == 12 || frame == 24)) {
+                movingBlock.setLocalTranslation(frame == 12 ? -2 : -3, 1, 0);
+            }
+        }
         if (!verify) {
             return;
         }
@@ -357,6 +379,12 @@ public final class TestRayFluxTerrain extends SimpleApplication {
             return;
         }
         frame++;
+        if (incremental && stage == SWEEP && (frame == 13 || frame == 25)) {
+            String status = gi.getStatus();
+            if (!status.contains(", 48 B uploaded,") || status.contains(", 0 voxels,")) {
+                throw new AssertionError("Expected one updated transform: " + status);
+            }
+        }
         boolean live = shader || stage < MATERIALS.length * 2;
         if (shader && frame == 1 && (stage == SWEEP || stage == 2 * SWEEP)) {
             // Both cascades must remain populated on the very first frame

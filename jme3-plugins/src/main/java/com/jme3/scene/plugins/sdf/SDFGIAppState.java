@@ -184,6 +184,7 @@ public final class SDFGIAppState extends BaseAppState {
         boolean changeCache = value.cachedOrders() != settings.cachedOrders();
         boolean changeSampling = value.isGpuDistanceField()
                 && (value.isShaderVoxelization() != settings.isShaderVoxelization()
+                || value.isIncrementalTransforms() != settings.isIncrementalTransforms()
                 || (value.isShaderVoxelization() && value.isTriangleColor() != settings.isTriangleColor()));
         boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
                 || value.effectiveMinCellSize() != settings.effectiveMinCellSize()

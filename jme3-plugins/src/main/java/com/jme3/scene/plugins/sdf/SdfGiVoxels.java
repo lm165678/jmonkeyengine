@@ -59,6 +59,9 @@ final class SdfGiVoxels implements AutoCloseable {
     private final Material raster;
     private final SdfGiShaderVoxels shader;
     private final Material assemble;
+    private final Material patch;
+    private final SdfGiDirtyRegion dirty = new SdfGiDirtyRegion();
+    private final ArrayList<MeshInput> moved = new ArrayList<>();
     private final boolean fragmentColor;
     private final BufferObject emptyInputs = new BufferObject();
     private BufferObject virtualColors;
@@ -69,6 +72,42 @@ final class SdfGiVoxels implements AutoCloseable {
         final SdfGiTriangleBlocks blocks = new SdfGiTriangleBlocks(assets, manager);
         final SdfGiTriangleInputs source = shader == null ? null : new SdfGiTriangleInputs();
         final int length;
+        int ranges;
+        int changed;
+        BufferObject changes;
+
+        void relocate(Transform transform, int descriptor, int length) {
+            if (changes == null) {
+                changes = new BufferObject();
+            }
+            if (changed == 0) {
+                ensureStorage(changes, Math.min(ranges, moved.size()) * 48);
+            }
+            Vector3f scale = transform.getScale();
+            var rotation = transform.getRotation();
+            Vector3f translation = transform.getTranslation();
+            FloatBuffer data = changes.getData().asFloatBuffer();
+            data.position(changed++ * 12);
+            data.put(scale.x).put(scale.y).put(scale.z).put(descriptor);
+            data.put(rotation.getX()).put(rotation.getY()).put(rotation.getZ()).put(rotation.getW());
+            data.put(translation.x).put(translation.y).put(translation.z).put(length);
+        }
+
+        void applyChanges() {
+            if (changed == 0) {
+                return;
+            }
+            changes.setUpdateNeeded();
+            uploaded += changes.getDataSize();
+            patch.setShaderStorageBufferObject("TransformChanges", changes);
+            patch.setShaderStorageBufferObject("RayFluxCells", source.source);
+            patch.setShaderStorageBufferObject("RayFluxRecords", triangles);
+            patch.setInt("RangeCount", ranges);
+            patch.dispatchCompute(manager, changed, 1, 1);
+            renderer.resourceBarrier(RGIBarrier.STORAGE_BUFFER);
+            blocks.update(triangles, length);
+            changed = 0;
+        }
 
         Batch(int length) {
             this.length = length;
@@ -81,6 +120,9 @@ final class SdfGiVoxels implements AutoCloseable {
         }
 
         void release() {
+            if (changes != null) {
+                dispose(changes);
+            }
             blocks.close();
             dispose(triangles);
             if (source != null) {
@@ -167,6 +209,8 @@ final class SdfGiVoxels implements AutoCloseable {
         raster = new Material(assets, PATH + "Voxelize.j3md");
         assemble = shader == null ? null : new Material(assets, PATH + "TriangleInputs.j3md");
         fragmentColor = shader != null && !options.isTriangleColor();
+        patch = shader != null && !fragmentColor && !shared && options.isIncrementalTransforms()
+                ? new Material(assets, PATH + "TriangleInputs.j3md") : null;
         if (fragmentColor) {
             raster.setBoolean("BufferOwners", true);
             emptyInputs.initializeEmpty(64);
@@ -230,6 +274,11 @@ final class SdfGiVoxels implements AutoCloseable {
         private final VertexBuffer lodIndex;
         private final long lodRevision;
         private final float[] color = new float[3];
+        private BoundingBox placement;
+        private Geometry source;
+        private long firstTriangle;
+        private int descriptor;
+        private int length;
         private Material material;
         private long revision;
 
@@ -266,6 +315,10 @@ final class SdfGiVoxels implements AutoCloseable {
         }
 
         boolean matches(Geometry geometry, float[] scratch) {
+            return transform.equals(geometry.getWorldTransform()) && matchesData(geometry, scratch);
+        }
+
+        private boolean matchesData(Geometry geometry, float[] scratch) {
             Mesh mesh = geometry.getMesh();
             if (level != 0 && (mesh.getNumLodLevels() <= level || mesh.getLodLevel(level) != lodIndex
                     || lodIndex.getDataRevision() != lodRevision)) {
@@ -278,8 +331,7 @@ final class SdfGiVoxels implements AutoCloseable {
                             || mesh.getTriangleCount() != triangles))
                     || positions.getDataRevision() != positionRevision
                     || (indices != null && indices.getDataRevision() != indexRevision)
-                    || mesh.getBuffer(VertexBuffer.Type.BoneIndex) != null
-                    || !transform.equals(geometry.getWorldTransform())) {
+                    || mesh.getBuffer(VertexBuffer.Type.BoneIndex) != null) {
                 return false;
             }
             Material next = geometry.getMaterial();
@@ -530,6 +582,14 @@ final class SdfGiVoxels implements AutoCloseable {
                         boolean terrain = SdfGiShaderVoxels.centroidMaterial(geometry);
                         int range = batch.source.add(entry, start, length, cardOwner, input.color, input.baseMap,
                                 input.emissionMap, input.alphaPower, input.phong, terrain);
+                        if (patch != null && start == 0 && !terrain && input.gridSide == 0
+                                && geometry.getWorldBound() instanceof BoundingBox) {
+                            input.placement = (BoundingBox) geometry.getWorldBound().clone();
+                            input.source = geometry;
+                            input.firstTriangle = written;
+                            input.descriptor = range;
+                            input.length = entry.triangles;
+                        }
                         if (terrain) {
                             shader.addCentroids(geometry, batch.source, range, length, cardOwner);
                         }
@@ -569,6 +629,7 @@ final class SdfGiVoxels implements AutoCloseable {
                 uploaded += batch.length * 48L;
             } else {
                 int ranges = batch.source.rangeCount();
+                batch.ranges = ranges;
                 uploaded += batch.source.upload();
                 assemble.setShaderStorageBufferObject("RayFluxCells", batch.source.source);
                 assemble.setShaderStorageBufferObject("RayFluxRecords", batch.triangles);
@@ -595,7 +656,7 @@ final class SdfGiVoxels implements AutoCloseable {
         return true;
     }
 
-    private boolean inputsUnchanged() {
+    private boolean reuseInputs() {
         if (shader != null && !shader.inputsUnchanged()) {
             return false;
         }
@@ -606,11 +667,53 @@ final class SdfGiVoxels implements AutoCloseable {
             if (shader != null && resident.get(i).getMaterial() != input.material) {
                 return false;
             }
-            if (!input.matches(resident.get(i), checkColor)) {
+            Geometry geometry = resident.get(i);
+            if (!input.matchesData(geometry, checkColor)) {
                 return false;
+            }
+            Transform current = geometry.getWorldTransform();
+            if (!input.transform.equals(current)) {
+                if (patch == null || limited || input.placement == null || input.length == 0
+                        || !(geometry.getWorldBound() instanceof BoundingBox)
+                        || mirrored(input.transform) != mirrored(current)
+                        || !dirty.includeInterior(input.placement, boundsMin, boundsMax)
+                        || !dirty.includeInterior((BoundingBox) geometry.getWorldBound(), boundsMin, boundsMax)
+                        || moved.size() >= 65535) {
+                    return false;
+                }
+                moved.add(input);
+            }
+        }
+        // Validate the entire snapshot before mutating any resident triangle.
+        if (!moved.isEmpty()) {
+            for (MeshInput input : moved) {
+                input.transform.set(input.source.getWorldTransform());
+                input.source.getWorldBound().clone(input.placement);
+                long first = input.firstTriangle;
+                int remaining = input.length;
+                int descriptor = input.descriptor;
+                while (remaining > 0) {
+                    Batch batch = batches.get((int) (first / LIMIT));
+                    int length = Math.min(remaining, batch.length - (int) (first % LIMIT));
+                    batch.relocate(input.transform, descriptor, length);
+                    remaining -= length;
+                    first += length;
+                    descriptor = 0;
+                }
+            }
+            for (Batch batch : batches) {
+                batch.applyChanges();
+            }
+            if (!paged) {
+                planesReady = false;
             }
         }
         return true;
+    }
+
+    private static boolean mirrored(Transform transform) {
+        Vector3f scale = transform.getScale();
+        return scale.x * scale.y * scale.z < 0f;
     }
 
     private static boolean overlapsNearField(Spatial spatial, Vector3f eye, float extent) {
@@ -628,6 +731,8 @@ final class SdfGiVoxels implements AutoCloseable {
     boolean prepare(GlobalDistanceField fields, Vector3f eye, List<Spatial> selected, SurfaceAttributeAtlas cards) {
         uploaded = 0;
         rasterCells = 0;
+        moved.clear();
+        dirty.reset();
         Iterable<Spatial> sources;
         float cell = Math.max(probeSpacing, fields.getCellSize(1));
         // Retain the same priority order during small movements. Revisit it
@@ -636,9 +741,11 @@ final class SdfGiVoxels implements AutoCloseable {
         if (attributes) {
             long nextRevision = cards == null ? -1 : cards.instanceRevision();
             if (!reprioritize && cardRevision == nextRevision && count > 0
-                    && candidates.equals(selected) && inputsUnchanged()) {
+                    && candidates.equals(selected) && reuseInputs()) {
                 return true;
             }
+            moved.clear();
+            dirty.reset();
             candidates.clear();
             candidates.addAll(selected);
             cardRevision = nextRevision;
@@ -719,6 +826,7 @@ final class SdfGiVoxels implements AutoCloseable {
         raster.setFloat("YMultiplier", 1f / scaleY);
         raster.setVector4("VoxelGrid", new Vector4f(origin.x, origin.y * scaleY, origin.z, 1f / step));
         raster.setVector3("VoxelScroll", scroll);
+        dirty.bind(raster);
         if (writePlanes) {
             // Rebuilding at another eye must yield the same plane equations
             // as retaining a rolling window. Use a snapshot-relative origin.
@@ -817,10 +925,22 @@ final class SdfGiVoxels implements AutoCloseable {
         }
         grid.set(x, y, z, cell);
         Vector3f previous = minima[level];
-        if (previous != null && previous.x == x && previous.y == y && previous.z == z) {
+        if (moved.isEmpty() && previous != null && previous.x == x && previous.y == y && previous.z == z) {
             return (Texture3D) distances[level].getTexture();
         }
         Vector3f min = new Vector3f(x, y, z);
+        float shift = 0.5f * cell;
+        Vector3f origin = min.subtract(shift, shift, shift);
+        dirty.active = false;
+        if (!moved.isEmpty() && dirty.clip(origin, cell, 1f, distanceSize, 1)) {
+            if (!min.equals(previous)) {
+                // A scroll and an edit can overlap. Refresh this level once.
+                previous = null;
+                dirty.active = false;
+            }
+        } else if (min.equals(previous)) {
+            return (Texture3D) distances[level].getTexture();
+        }
         Vector3f scroll = scroll(previous, min, cell, 8, distanceSize);
         Vector3f ring = wrap(min, cell, distanceSize);
         if (attributes && !shared && !fragmentColor) {
@@ -868,9 +988,8 @@ final class SdfGiVoxels implements AutoCloseable {
                     distanceSize, distanceSize, distanceSize, Texture.WrapMode.Repeat);
         }
         TextureImage target = distances[level];
-        float shift = 0.5f * cell;
-        rasterize(min.subtract(shift, shift, shift), cell, scroll, level, ring);
-        rasterCells += changedCells(scroll, distanceSize);
+        rasterize(origin, cell, scroll, level, ring);
+        rasterCells += dirty.active ? dirty.cells() : changedCells(scroll, distanceSize);
         if (attributes) {
             if (owners[level] == null) {
                 jump.setShaderStorageBufferObject("TriangleIds", seeds[level]);
@@ -976,6 +1095,20 @@ final class SdfGiVoxels implements AutoCloseable {
         int groups = size / 4;
         Vector3f first = new Vector3f();
         Vector3f end = new Vector3f();
+        if (dirty.active) {
+            // Include all reachable seeds, plus the reads of subsequent passes.
+            int halo = coarse ? firstStride + stride / 2 : 2 * firstStride + stride - 1;
+            float factor = coarse ? 0.5f : 1f;
+            for (int axis = 0; axis < 3; axis++) {
+                first.set(axis, Math.max(0, (int) (dirty.begin.get(axis) * factor - halo) / 4));
+                end.set(axis, Math.min(groups, (int) Math.ceil((dirty.end.get(axis) * factor + halo) / 4)));
+            }
+            jump.setVector3("RetainedBegin", first);
+            jump.setVector3("RetainedEnd", new Vector3f(-1, -1, -1));
+            jump.dispatchCompute(manager, (int) (end.x - first.x), (int) (end.y - first.y),
+                    (int) (end.z - first.z));
+            return;
+        }
         int retained = coarse
                 ? retainedShell(scroll.mult(0.5f), size, first, end, firstStride + stride / 2)
                 : retainedShell(scroll, size, first, end, 2 * firstStride + stride - 1);
@@ -1018,11 +1151,19 @@ final class SdfGiVoxels implements AutoCloseable {
         }
         for (int i = 0; i < origins.length; i++) {
             Vector3f origin = origins[i].mult(1f, 1f / yScale, 1f);
-            if (origin.equals(history[i])) {
+            float step = spacing * (1 << i) * (16f / visibilitySize);
+            Vector3f previous = history[i];
+            dirty.active = false;
+            if (!moved.isEmpty() && dirty.clip(origin, step, yScale, visibilitySize, visibilitySize / 16)) {
+                if (!origin.equals(previous)) {
+                    previous = null;
+                    dirty.active = false;
+                }
+            } else if (origin.equals(previous)) {
                 continue;
             }
-            float step = spacing * (1 << i) * (16f / visibilitySize);
-            Vector3f scroll = scroll(history[i], origin, step, visibilitySize / 16, visibilitySize);
+            dirty.bind(visibility);
+            Vector3f scroll = scroll(previous, origin, step, visibilitySize / 16, visibilitySize);
             boolean useSeeds = shared && i < seeds.length && minima[i] != null
                     && containsVisibility(minima[i], origin, step);
             if (useSeeds) {
