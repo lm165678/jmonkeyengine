@@ -57,6 +57,8 @@ import javax.imageio.ImageIO;
  * sky intensity in unified probes. Requires Vulkan compute or use sdfGiSmoke on OpenGL 4.3. The roof test is
  * automatic and needs no keyboard input. Explicitly setting unifiedSkySH=false restores
  * the original SH-only fixture with black specular faces.
+ * Add {@code "-Psdfgi.openBoundary=true"} to the roof command to exercise
+ * sky and sunlight at field exits. Omit it for conservative tracing.
  * <pre>{@code
  * // 第一步：在渲染线程启用环境光并提供就绪的天空立方体贴图。
  * settings.setReadSkyLight(true);
@@ -64,9 +66,12 @@ import javax.imageio.ImageIO;
  * settings.setUnifiedSkySH(true);
  * // 可选：按原天光强度写入探针。设为 false 恢复原统一积分。
  * settings.setMatchSkyIntensity(true);
+ * // 室外可选：允许无遮挡射线从最外层距离场接收天光和平行光。
+ * settings.setOpenBoundary(true);
  * gi.setSettings(settings);
  * // 第三步：在后续帧关闭统一积分，恢复原路径并等待重新收敛。
  * settings.setUnifiedSkySH(false);
+ * settings.setOpenBoundary(false);
  * gi.setSettings(settings);
  * }</pre>
  * Use {@code sdfGiDemo} to inspect interactively. Omit the
@@ -558,6 +563,7 @@ public final class TestSdfGi extends SimpleApplication {
         settings.setBounceCount(Integer.getInteger("sdfgi.bounceCount", 0));
         settings.setCachedBounces(Boolean.getBoolean("sdfgi.cachedBounces"));
         settings.setMatchSkyIntensity(Boolean.getBoolean("sdfgi.matchSkyIntensity"));
+        settings.setOpenBoundary(Boolean.getBoolean("sdfgi.openBoundary"));
         settings.setUnifiedSkySH(Boolean.parseBoolean(System.getProperty("sdfgi.unifiedSkySH", "true")));
         settings.setBounceFeedback(Float.parseFloat(System.getProperty("sdfgi.bounceFeedback", "1")));
         settings.setProbeBias(Float.parseFloat(System.getProperty("sdfgi.probeBias", "0")));

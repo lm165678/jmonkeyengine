@@ -15,6 +15,22 @@ import static org.junit.Assert.*;
 
 public class SdfGiSamplingTest {
     @Test
+    public void openBoundaryDefaultsOffAndCanBeOverriddenPerScene() {
+        Properties saved = new Properties();
+        assertFalse(SDFGISettings.fromProperties(saved).isOpenBoundary());
+        SDFGISettings project = new SDFGISettings();
+        assertFalse(project.isOpenBoundary());
+        project.setOpenBoundary(true);
+        project.writeTo(saved);
+        SDFGISettings copy = new SDFGISettings(SDFGISettings.fromProperties(saved));
+        assertTrue(copy.isOpenBoundary());
+        Properties scene = new Properties();
+        scene.setProperty("sdfgi.openBoundary", "false");
+        assertFalse(copy.withOverrides(scene).isOpenBoundary());
+        assertTrue(copy.isOpenBoundary());
+    }
+
+    @Test
     public void matchedSkyIsOptInAndIndependentOfParentModes() {
         Properties saved = new Properties();
         assertFalse(SDFGISettings.fromProperties(saved).isMatchSkyIntensity());

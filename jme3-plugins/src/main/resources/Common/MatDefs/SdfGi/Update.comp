@@ -110,6 +110,29 @@ float traceRange() {
     return max(0.375 * outerCells * m_SdfGrid2.w, length(m_ShadowMax - m_ShadowMin));
 }
 
+#ifdef SDFGI_OPEN_BOUNDARY
+// End at the last supported sample so the normal trace still has to reach
+// the boundary. Never reinterpret an unresolved hit or exhausted step budget.
+float openBoundaryRange(vec3 start, vec3 dir, float limit) {
+#ifdef NEAR_ONLY
+    float side = float(textureSize(m_SdfField1, 0).x);
+#else
+    const float side = 64.0;
+#endif
+    vec3 grid = (start - m_SdfGrid2.xyz) / m_SdfGrid2.w;
+    if (!sdfGiInside(grid, side)) {
+        return limit;
+    }
+    vec3 edge = mix(grid, vec3(side - 1.0) - grid, greaterThan(dir, vec3(0.0)));
+    bvec3 parallel = lessThan(abs(dir), vec3(1e-7));
+    vec3 exits = edge / mix(abs(dir), vec3(1.0), parallel);
+    exits = mix(exits, vec3(1e30), parallel);
+    // Keep the reconstructed endpoint inside the inclusive grid despite rounding.
+    float cells = min(exits.x, min(exits.y, exits.z));
+    return min(limit, max(0.0, cells - 0.001) * m_SdfGrid2.w);
+}
+#endif
+
 vec3 diffuseDirection(vec3 normal, int ray, float rotation, int path) {
     float seed = fract(float(ray) * 0.75487766 + rotation * 0.56984029);
     float sz = 2.0 * seed - 1.0;
@@ -143,7 +166,12 @@ vec3 outgoingRadiance(SdfGiHit hit, vec3 point, int ray, float rotation, bool ph
         // A diffuse sky also illuminates the first hit. Sample its open
         // hemisphere separately from the receiver's direct sky (atlas alpha).
         vec3 dir = diffuseDirection(hit.normal, ray, rotation, 0);
+#ifdef SDFGI_OPEN_BOUNDARY
+        float skyRange = openBoundaryRange(start, dir, traceRange());
+        float visibility = sdfGiShadow(start, dir, skyRange, m_MaxSteps);
+#else
         float visibility = sdfGiShadow(start, dir, traceRange(), m_MaxSteps);
+#endif
         environment = skyDiffuse(hit.normal) * visibility;
     }
     for (int i = 0; i < m_Lights; ++i) {
@@ -152,6 +180,11 @@ vec3 outgoingRadiance(SdfGiHit hit, vec3 point, int ray, float rotation, bool ph
         vec4 axis = jobs[i * 3 + 2];
         vec3 dir = source.xyz;
         float range = traceRange();
+#ifdef SDFGI_OPEN_BOUNDARY
+        if (source.w == 0.0) {
+            range = openBoundaryRange(start, dir, range);
+        }
+#endif
         float attenuation = 1.0;
         if (source.w > 0.0) {
             dir -= point;
@@ -354,7 +387,13 @@ void main() {
         vec3 dir = rayDirection(index, stride * m_Rays, rotation, solidAngle);
         rayWeights[i] = solidAngle;
         bool phong;
+#ifdef SDFGI_OPEN_BOUNDARY
+        vec3 rayStart = origin + dir * rayBias;
+        float rayLimit = openBoundaryRange(rayStart, dir, max(0.0, limit - rayBias));
+        SdfGiHit hit = sdfGiTrace(rayStart, dir, rayLimit, m_MaxSteps, phong);
+#else
         SdfGiHit hit = sdfGiTrace(origin + dir * rayBias, dir, max(0.0, limit - rayBias), m_MaxSteps, phong);
+#endif
         hit.distance += rayBias;
         vec3 flux = vec3(0.0);
 #ifdef CACHED_BOUNCES

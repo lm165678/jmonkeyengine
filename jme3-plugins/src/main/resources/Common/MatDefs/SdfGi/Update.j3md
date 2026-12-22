@@ -8,6 +8,7 @@ MaterialDef SDFGI probe update {
         Boolean VoxelIrradiance
         TextureCubeMap UnifiedSky
         Boolean MatchSkyIntensity
+        Boolean OpenBoundary
         ShaderStorageBufferObject SdfSurfaces
         Vector3 SurfaceOrigin
         Texture3D SdfField0
@@ -59,6 +60,7 @@ MaterialDef SDFGI probe update {
             VOXEL_IRRADIANCE : VoxelIrradiance
             UNIFIED_SKY_SH : UnifiedSky
             MATCH_SKY_INTENSITY : MatchSkyIntensity
+            SDFGI_OPEN_BOUNDARY : OpenBoundary
         }
     }
 }

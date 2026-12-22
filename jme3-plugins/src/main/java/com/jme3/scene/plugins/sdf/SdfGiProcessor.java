@@ -46,6 +46,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private SkySettings skySource;
     private TextureCubeMap integratedSky;
     private boolean matchingSky;
+    private boolean openBoundary;
     private DirectionalLight skySun;
     private final SDFGIAppState state;
     private final Spatial root;
@@ -122,6 +123,9 @@ final class SdfGiProcessor implements SceneProcessor {
         if (compute == null) {
             compute = new Material(assets, "Common/MatDefs/SdfGi/Update.j3md");
             compute.setBoolean("VoxelIrradiance", voxel);
+            if (openBoundary) {
+                compute.setBoolean("OpenBoundary", true);
+            }
             if (matchingSky) {
                 compute.setBoolean("MatchSkyIntensity", true);
             }
@@ -374,8 +378,10 @@ final class SdfGiProcessor implements SceneProcessor {
         lightData[SKY_START + 3] = 0f;
         manager.getShadowManager(view).forEachSceneLight(this::collect);
         boolean match = integratedSky != null && opts.isMatchSkyIntensity();
-        if (hadIntegratedSky != (integratedSky != null) || matchingSky != match) {
+        if (hadIntegratedSky != (integratedSky != null) || matchingSky != match
+                || openBoundary != opts.isOpenBoundary()) {
             matchingSky = match;
+            openBoundary = opts.isOpenBoundary();
             // Never expose an atlas to a receiver using the other RGB convention.
             unpublish();
             resetHistory();

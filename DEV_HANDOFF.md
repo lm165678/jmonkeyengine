@@ -1,3 +1,38 @@
+## 2026-12-23 Optional open boundary for probe lighting
+
+Engine change on 98ff0d5b0 (runtime baseline 61259ca51), paired with the
+SDK open-boundary fields on f338bd0ef. Missing sdfgi.openBoundary is false.
+Enable on SDFGISettings or via the project or scene override. Update.j3md
+defines SDFGI_OPEN_BOUNDARY only when enabled. Update.comp limits primary
+probe, diffuse environment and directional shadow queries to the last
+supported field sample. It does not convert arbitrary UNKNOWN results to
+sky. Geometry outside coverage may leak light. The shared SdfGiTrace library,
+voxel generation, scheduling, jme3-core and VulkanDrv are unchanged.
+
+* Run TestSdfGi with --verify --vulkan and -Dsdfgi.roof=true after generating
+  the room. With both values of -Dsdfgi.openBoundary, covered/open/disabled
+  sky values were 9.3561/26.1448/0 and direct vertical/oblique 0/39.7886.
+  Six SdfGiSamplingTest tests and both SDK settings smoke tests passed.
+* Vulkan offscreen TiledDeferredGPU 1386x614, fixed simulation time, TAA,
+  SSGI and VT preview disabled. The 61259ca plugin and new default alternated
+  six 500-frame samples per scene. Median FPS before/after for TestSDFGI,
+  TestSDFGI2 and TestScene5 was 820.61/822.76, 239.21/246.83 and
+  201.62/211.06. Frames 360, 3975 and indirect 4170 were byte-identical
+  in RGB except TestSDFGI2 (worst mean 0.0223/255, peak 5). That scene
+  reported 112 overflow on both sides. No window presentation benchmark.
+* Jungle with the original distant terrain, saved Opaque near terrain and
+  128 cubed outer field: displayed probe atlas mean RGB went from zero to
+  77.739 to zero across off/on/off, then 77.739 with distance moments and
+  open boundary. No persistent project setting changed. Local report and
+  paired logs in build/rayflux_shader/boundary (ignored, machine-local).
+* Separate TestForest diagnostic: PBRTerrain.j3md lacks TemporalVelocity.
+  With VT off the supplemental pass visited 256 terrain patches. Clearing
+  position buffer dirty flags alone did not help. Limiting the pass to 48
+  in-frustum patches raised 8.8 to 28.2 FPS. Omitting all 256 gave 62.1.
+  These were isolated experiments, not shipped rendering changes. The
+  Vulkan profiler reported 40.7 ms CPU-side scope versus 3.3 ms GPU in
+  OpaqueVelocityPass. Submission and synchronization still need investigation.
+
 ## 2026-12-23 TestForest performance and probe diagnosis
 
 Engine 61259ca51 with SDK f338bd0ef libraries. Isolated Vulkan offscreen

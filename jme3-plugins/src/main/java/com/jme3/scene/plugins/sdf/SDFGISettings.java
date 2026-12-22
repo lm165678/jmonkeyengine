@@ -108,6 +108,7 @@ public final class SDFGISettings {
     private boolean readSkyLight = true;
     private boolean unifiedSkySH = true;
     private boolean matchSkyIntensity;
+    private boolean openBoundary;
     private boolean cachedBounces = true;
     private int bounceCount = 1;
     private float bounceFeedback = 1f;
@@ -156,6 +157,7 @@ public final class SDFGISettings {
         readSkyLight = source.readSkyLight;
         unifiedSkySH = source.unifiedSkySH;
         matchSkyIntensity = source.matchSkyIntensity;
+        openBoundary = source.openBoundary;
         cachedBounces = source.cachedBounces;
         bounceCount = source.bounceCount;
         bounceFeedback = source.bounceFeedback;
@@ -298,6 +300,7 @@ public final class SDFGISettings {
         // Respect their separate sky until the user opts in. New configurations start unified.
         settings.setUnifiedSkySH(readSwitch(project, "sdfgi.unifiedSkySH", project.getProperty("sdfgi.enabled") == null));
         settings.setMatchSkyIntensity(readSwitch(project, "sdfgi.matchSkyIntensity", false));
+        settings.setOpenBoundary(readSwitch(project, "sdfgi.openBoundary", false));
         settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces", settings.cachedBounces));
         settings.setBounceCount(Integer.parseInt(project.getProperty(
                 "sdfgi.bounceCount", String.valueOf(settings.bounceCount)).trim()));
@@ -371,6 +374,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.readSkyLight", String.valueOf(readSkyLight));
         project.setProperty("sdfgi.unifiedSkySH", String.valueOf(unifiedSkySH));
         project.setProperty("sdfgi.matchSkyIntensity", String.valueOf(matchSkyIntensity));
+        project.setProperty("sdfgi.openBoundary", String.valueOf(openBoundary));
         project.setProperty("sdfgi.cachedBounces", String.valueOf(cachedBounces));
         project.setProperty("sdfgi.bounceCount", String.valueOf(bounceCount));
         project.setProperty("sdfgi.bounceFeedback", String.valueOf(bounceFeedback));
@@ -996,6 +1000,33 @@ public final class SDFGISettings {
      */
     public void setMatchSkyIntensity(boolean value) {
         matchSkyIntensity = value;
+    }
+
+    /** @return whether unobstructed probe rays can escape at the outer distance field */
+    public boolean isOpenBoundary() {
+        return openBoundary;
+    }
+
+    /**
+     * Allows sky and directional light through the outer field boundary.
+     * The default is false, preserving conservative escape tests. Enable for
+     * open landscapes when distant meshes extend beyond field coverage.
+     * Occluders outside coverage can then leak light. Sky radiance still
+     * requires an enabled sky input. A step budget alone never proves escape.
+     * Apply between frames on the application thread and allow probes to settle.
+     * <pre>{@code
+     * // 第一步：备份当前设置，在副本上开启开放边界。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings trial = new SDFGISettings(saved);
+     * trial.setOpenBoundary(true);
+     * gi.setSettings(trial);
+     * // 第二步：观察探针收敛后，在后续帧恢复原设置。
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param value requested mode, persisted as sdfgi.openBoundary
+     */
+    public void setOpenBoundary(boolean value) {
+        openBoundary = value;
     }
 
     /** @return whether diffuse continuations use the previous probe cache (default true) */
