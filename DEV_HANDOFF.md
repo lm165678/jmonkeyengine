@@ -1,3 +1,28 @@
+## 2026-12-23 Jungle terrain velocity isolation
+
+Engine 353dbc142 (implementation 166dcb18d), SDK checkout 4529b8999,
+existing local libraries. Diagnostic TemporalScene copies only. No SDK
+build, runtime code, VulkanDrv or asset changes. JungleFoliage.j3o,
+RTX 5080, Vulkan offscreen 2560x1440, TiledDeferredGPU, GPUScene and
+managed shadows on. No Windows presentation. Local scripts and logs in
+build/rayflux_shader/grass, see Jungle-TAA.html and Jungle-TAA.json.
+
+* RayFlux and TAA on, VT active. Skipping only the 256 TerrainPatch
+  supplemental draws raised static FPS from 7.82 to 81.23 and moving
+  FPS from 7.96 to 61.12. OpaqueVelocityPass render-thread mean fell
+  from 51.29 to 0.11 ms, separate GPU samples from 2.44 to 0.03 ms.
+  The larger frame delta still needs submission and wait attribution.
+* A second run also excluded terrain pose capture. Static FPS rose
+  from 83.73 to 98.00, moving from 55.77 to 62.26. Terrain stayed
+  opaque. Missing motion can reject TAA history. Preserve camera
+  reprojection and check LOD transitions before shipping a fix.
+* Separate stationary toggle matrix without terrain capture or velocity
+  draws, 260 frames per combination, FXAA off, shadows always on.
+  RayFlux + TAA + VT averaged 12.171 ms (82.16 FPS). Disabling one
+  at a time gave 8.516, 8.703 and 9.157 ms respectively. Disabling all
+  three gave 4.903 ms. These frame deltas overlap. VT used separate
+  launches. The stationary baseline varied across runs.
+
 ## 2026-12-23 PreShadow prepared submissions
 
 The user accepted the current shadow cost at engine 166dcb18d and paused
