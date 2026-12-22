@@ -54,8 +54,10 @@ import java.util.*;
 
 /**
  * Ordinary asset import, kept separate from the explicit native command path.
- * Standard depth draws can reuse automatic bindings or tracked material
- * inputs. A cache miss, unsupported resource or custom logic always leaves
+ * Standard depth and managed PreShadow draws can reuse automatic bindings
+ * or tracked material inputs. Shadow submissions still select the current
+ * cascade, caster LOD, wind time and indirect arguments on every draw.
+ * A cache miss, unsupported resource or custom logic always leaves
  * the ordinary draw available. No complete color draw is cached by opting
  * into depth input reuse. The global prepared
  * and retained geometry options remain independent. Choose the override
@@ -350,9 +352,13 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         return preparedDrawsEnabled ? openSource(geometry) : null;
     }
 
+    private static boolean isReusableDepthTechnique(String technique) {
+        return TechniqueDef.SCENE_DEPTH.equals(technique) || "PreShadow".equals(technique);
+    }
+
     @Override
     public Renderer.GeometryScope RGILegacyGeometrySource(com.jme3.scene.Geometry geometry, String technique) {
-        if (reuseDepthInputs && TechniqueDef.SCENE_DEPTH.equals(technique)) {
+        if (reuseDepthInputs && isReusableDepthTechnique(technique)) {
             SourceScope scope = openSource(geometry);
             scope.depthOnly = !preparedDrawsEnabled;
             return scope;
@@ -1815,6 +1821,13 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         if (!compiled.parameterState.onlyAutomatic(shader, automatic)) {
             return false;
         }
+        // renderMeshFromGeometry uses the geometry LOD. Leave a camera-selected
+        // shadow LOD to the normal technique. Indirect draws select LOD on GPU.
+        if ("PreShadow".equals(manager.getForcedTechnique())
+                && !(geometry instanceof com.jme3.renderer.gpuscene.GpuSceneGeometry)
+                && manager.getDrawLod(geometry) != geometry.getLodLevel()) {
+            return false;
+        }
         manager.updatePreparedUniformBindings(automatic);
         Renderer renderer = manager.getRenderer();
         renderer.prepareShader(shader);
@@ -1831,7 +1844,7 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
     public boolean RGILegacyRetainedMaterialDraw(com.jme3.scene.Geometry geometry,
             com.jme3.light.LightList lights, RenderManager manager, Shader shader) {
         if (reuseDepth && manager.isForcedRenderStateOverridesTechnique()
-                && TechniqueDef.SCENE_DEPTH.equals(manager.getForcedTechnique())
+                && isReusableDepthTechnique(manager.getForcedTechnique())
                 && tryRenderAutomaticDepth(geometry, manager, shader)) {
             return true;
         }
@@ -2135,7 +2148,7 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         check();
         SourceScope scope = sourceScopes.get(sourceDepth - 1);
         boolean depth = reuseDepthInputs && manager.isForcedRenderStateOverridesTechnique()
-                && TechniqueDef.SCENE_DEPTH.equals(manager.getForcedTechnique());
+                && isReusableDepthTechnique(manager.getForcedTechnique());
         if (!retainedGeometryEnabled && !depth) {
             return false;
         }

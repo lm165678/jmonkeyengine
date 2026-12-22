@@ -11,6 +11,44 @@ import static org.junit.Assert.*;
 
 public class ShadowInputsTest {
     @Test
+    public void colorSwitchKeepsVerifiedShadowRestoreUntilMaterialChanges() {
+        class CountingMaterial extends Material {
+            int lookups;
+
+            CountingMaterial() {
+                super(new DesktopAssetManager(true), "Common/MatDefs/Light/Lighting.j3md");
+            }
+
+            @Override
+            public MatParam getParam(String name) {
+                lookups++;
+                return super.getParam(name);
+            }
+        }
+        CountingMaterial material = new CountingMaterial();
+        RenderManager manager = new RenderManager(new NullRenderer());
+        material.setBoolean("UseMaterialColors", true);
+        material.selectTechnique("Default", manager);
+        int withColors = material.getActiveTechnique().getSortId();
+        material.selectTechnique("PreShadow", manager);
+        material.selectTechnique("Default", manager);
+        material.selectTechnique("Glow", manager);
+        material.selectTechnique("Default", manager);
+        material.lookups = 0;
+        material.selectTechnique("PreShadow", manager);
+        material.selectTechnique("Default", manager);
+        assertEquals(0, material.lookups);
+        assertEquals(withColors, material.getActiveTechnique().getSortId());
+
+        material.selectTechnique("Glow", manager);
+        material.getParam("UseMaterialColors").setValue(false);
+        material.selectTechnique("Default", manager);
+        material.selectTechnique("PreShadow", manager);
+        material.selectTechnique("Default", manager);
+        assertNotEquals(withColors, material.getActiveTechnique().getSortId());
+    }
+
+    @Test
     public void shadowSwitchReusesBindingsButPreservesEditsAndShaderChanges() {
         Material material = new Material(new DesktopAssetManager(true), "Common/MatDefs/Light/Lighting.j3md");
         RenderManager manager = new RenderManager(new NullRenderer());

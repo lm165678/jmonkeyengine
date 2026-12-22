@@ -1,3 +1,34 @@
+## 2026-12-23 PreShadow prepared submissions
+
+Engine based on 501b674c9, compatible with SDK d352c2b44. No SDK build,
+VulkanDrv, RayFlux or TestForest edits. Color switches still rebuild their
+defines but no longer erase the revisions verified on a shadow switch.
+In Jungle the old restoration path rechecked 275 terrain parameters.
+Managed PreShadow now uses the existing Vulkan depth reuse policy and
+bounded PreparedDraw cache for eligible direct and indirect submissions.
+Live cascade bindings, instance arguments and caster LOD remain dynamic.
+Automatic draws fall back when the shadow camera selects another mesh LOD.
+
+* Offline tests passed (202 core shadow/material/instancing/GPUScene,
+  81 Vulkan draw cache/inputs/parameter/retained tests). Same offscreen
+  2560x1440 moving JungleFoliage protocol as below, 588 matched frames.
+  No Windows presentation. Baseline is the previous newpath capture.
+* GPUScene on: median 1.334 to 0.868 ms, P95 2.707 to 1.502 ms.
+  GPU 0.582/0.546 ms, FPS 126.90 to 147.41. Shadow on/off mean frame
+  delta 2.287 to 1.975 ms. Both runs differ in non-shadow cost too.
+  In-process ABBA diagnostics (600 frames/lap) with both changes gave
+  1.198/0.762/0.801/1.109 ms. Isolating submission reuse after the
+  revision fix gave 0.900/0.727/0.706/0.768 ms. Do not use vshadowon
+  for isolated timing (2.00 ms with concurrent Gradle work).
+* GPUScene off: median 13.379 to 12.023 ms including 10.885 ms switching
+  framebuffers after. GPU 7.082/7.164 ms. FPS 51.37 to 49.82. Frame 320
+  still spikes (478.7 ms, only 10.0 ms in framebuffer switch). Cause
+  unresolved. The 0.5 ms total shadow CPU target is not met.
+* Seven of eight RGB pairs identical. GPUScene on at frame 900 had
+  12 changed pixels out of 3,686,400 (one over 10 levels, peak 24).
+  Local report and diagnostic logs in build/rayflux_shader/grass,
+  Jungle-PreShadow.html. The diagnostic switches are not engine options.
+
 ## 2026-12-23 Managed directional shadow submission
 
 Engine changes based on 89c1a9dc3, compatible with SDK d352c2b44. No SDK

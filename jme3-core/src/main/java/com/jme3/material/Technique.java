@@ -189,9 +189,14 @@ public final class Technique {
             }
             notifyParamChanged(param.getName(), param.getVarType(), param.getValue());
         }
-        defineBindings = bindings;
-        defineInputs = inputs;
-        defineCount = paramMap.size();
+        // A color pass can switch from GBuffer back to Default between shadow
+        // passes. It rebuilds the same defines but has no ownership snapshot.
+        // Keep the last verified revisions for the next PreShadow round trip.
+        if (shadowSwitch) {
+            defineBindings = bindings;
+            defineInputs = inputs;
+            defineCount = paramMap.size();
+        }
     }
 
     // Keep the original order of all resource bindings. Only omit ordinary
