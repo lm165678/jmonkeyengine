@@ -1,3 +1,27 @@
+## 2026-12-23 Jungle movement spikes and VT controls
+
+Same isolated terrain exclusion and settings as below. Engine 577843359
+(implementation 166dcb18d), SDK checkout 4529b8999. No runtime edits,
+SDK build or Windows presentation. Local report Jungle-Movement-VT.html
+and mvCostvt / mvIsovt CSVs under build/rayflux_shader/grass.
+
+* Original 65.98 FPS DDS movement sample had 10 slow GI updates in 89
+  frames. In a longer DDS replay (228 frames), each of 26 grass slot
+  relocation frames rebuilt the near mesh snapshot. These frames averaged
+  44.08 ms vs 9.49 ms otherwise. Snapshot time averaged 31.94 ms with
+  about 22 MB of reported uploads and 4,194,304 updated cells per event.
+* Independent paired DDS runs with RayFlux on, 456 frames per mode.
+  Normal grass relocation averaged 74.01 FPS, 52 snapshots, all 52 with
+  changed candidate lists. Holding grass slots fixed while still moving
+  the camera and retaining wind gave 114.92 FPS and zero snapshots.
+  Investigate separating moving ground cover from stable GI inputs.
+* Earlier 3.014 ms VT delta compared separate launches. In-process
+  park/resume with warmed VT and automatic prepass gave 2.028 ms.
+  VT requests OpaqueAndMasked by default. With identical prepass settings,
+  measured VT minus DDS was 0.117 ms with masked prepass and 0.857 ms
+  without prepass. These are run-dependent frame deltas, not feedback
+  timings. VT feedback compression and readback alone exclude shading.
+
 ## 2026-12-23 Jungle terrain velocity isolation
 
 Engine 353dbc142 (implementation 166dcb18d), SDK checkout 4529b8999,
