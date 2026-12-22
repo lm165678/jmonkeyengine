@@ -1,3 +1,37 @@
+## 2026-12-23 TestForest performance and probe diagnosis
+
+Engine 61259ca51 with SDK f338bd0ef libraries. Isolated Vulkan offscreen
+TiledDeferredGPU runs only. No SDK build, driver or engine runtime changes.
+The local TestForest JungleFoliage.j3o now stores JungleTerrain as Opaque.
+Its 256 TerrainPatch children inherited Transparent in the editor, while
+JungleDemo already forced Opaque. The original file is backed up outside
+assets in the project root. The old Jungle.j3o is a different scene.
+
+* At (509.4143, 111.6857, 383.9821) the procedural environment was ready
+  with intensity 1.35 and unified sky SH. The 128-wide outer field covered
+  Y 44 to about 172 at 1 m per cell. DistantTerrainBatch extended the
+  selected bounds to Y 501.76 and 12.94 km across. SdfGiTrace returns
+  unknown outside field coverage and zero shadow visibility for a bounded
+  scene before certified escape. The displayed irradiance atlas was black
+  even with trees and ground cover removed. Excluding just the distant
+  batch lowered the upper bound to 159.56 and restored probe colors.
+  The local preview uses Transparent for that batch only with blending
+  off and depth writes on. It changes render ordering and is a diagnostic
+  workaround. The user's scene retains its original far terrain queue.
+* At 2560x1440 with VT off, 60-frame samples after warm-up gave 9 FPS
+  with TAA, 58 with FXAA and 82 with FXAA and RayFlux off. For TAA,
+  switching only the near terrain Opaque/Transparent/Opaque gave 9.7,
+  53.7 and 8.2 FPS. TemporalScene had 256 terrain poses without main
+  velocity. OpaqueVelocityPass wall times were 36.6, 0.18 and 44.5 ms.
+  VT adds feedback readback waits with TAA, 830 uploaded and zero failed
+  pages by frame 107 in one run. These CPU scopes include GPU waits.
+  Windows P0 presentation and GPU timestamp measurements remain open.
+* With wind frozen and manual exposure, 1120x630, TAA and HorizonAO,
+  turning fog off moved AO after TAA. Mean adjacent frame RGB delta on
+  a grass crop increased from 0.58 to 5.31 over eight frames. Disabling
+  AO with fog off gave 0.45. Local diagnostics in build/rayflux_shader/grass
+  are ignored and depend on TestForest assets on this machine.
+
 ## 2026-12-23 RayFlux probe bindings in the editor
 
 This engine change on top of abf5e63a2 pairs with SDK f338bd0ef. The
