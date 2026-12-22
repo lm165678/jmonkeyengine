@@ -43,6 +43,7 @@ import java.util.List;
  * for GPU triangle colors including mixed terrain layers. The automated
  * {@code gradlew :jme3-examples:rayFluxVoxelVulkanSmoke} checks both APIs,
  * four render paths, Phong, PBR, foliage and terrain, then restores CPU sampling.
+ * Rebinding probe receiver parameters must leave static voxel snapshots resident.
  * Requires GLSL 430 and fragment storage atomics on the selected device.
  * Verification checks an indirect-only image, then compares a static UV2
  * lightmap and a small baked probe volume against the unbound materials.
@@ -98,6 +99,7 @@ public final class TestRayFluxTerrain extends SimpleApplication {
     private static final int SWEEP = PATHS.length * MATERIALS.length;
     private TerrainQuad terrain;
     private SDFGIAppState gi;
+    private Material probeReceiver;
     private DirectionalLight sun;
     private GiProbeData probes;
     private GiProbeData.Binding binding;
@@ -220,6 +222,7 @@ public final class TestRayFluxTerrain extends SimpleApplication {
             leaf.setTexture("BaseColorMap", pixel(0x40a020ff));
             leaf.setFloat("AlphaDiscardThreshold", 0.5f);
             Material phong = new Material(assetManager, "Common/MatDefs/Light/Lighting.j3md");
+            probeReceiver = phong;
             phong.setTexture("DiffuseMap", pixel(0x2050ffff));
             phong.setTexture("GlowMap", pixel(0x102040ff));
             phong.setColor("GlowColor", new ColorRGBA(0.1f, 0.3f, 0.6f, 1f));
@@ -297,6 +300,8 @@ public final class TestRayFluxTerrain extends SimpleApplication {
             return;
         }
         if (shader) {
+            // The editor binds and restores GiProbeSet parameters every frame.
+            probeReceiver.setInt("GiVolumeCount", 0);
             if (stage < 2 * SWEEP) {
                 if (frame == 40) {
                     gi.setDebugMode(10);
@@ -386,6 +391,9 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         String source = live ? gi.getStatus() : stage < MATERIALS.length * 4 ? "Lightmap" : "ProbeVolume";
         String result = viewPort.getRenderPath() + " " + MATERIALS[stage % MATERIALS.length]
                 + " red=" + red + " reference=" + unbound + " " + source;
+        if (shader && !source.contains(", 0 voxels, 0 B uploaded,")) {
+            throw new AssertionError("Static voxel snapshot rebuilt for a receiver binding: " + result);
+        }
         if (shader && (source.contains("shader meshes 8, CPU triangles 0, shader batches 7") != (stage < SWEEP)
                 || source.contains("triangle color") != (stage >= SWEEP && stage < 2 * SWEEP))) {
             throw new AssertionError(result);

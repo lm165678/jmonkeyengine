@@ -2,6 +2,7 @@ package com.jme3.scene.plugins.sdf;
 
 import com.jme3.bounding.BoundingBox;
 import com.jme3.material.Material;
+import com.jme3.material.MatParam;
 import com.jme3.material.MatParamOverride;
 import com.jme3.material.RenderState;
 import com.jme3.math.Vector3f;
@@ -49,6 +50,7 @@ final class SdfGiShaderVoxels {
     private final Map<Material, Material> covered = new IdentityHashMap<>();
     private final Map<Integer, VertexBuffer> grids = new HashMap<>();
     private final Map<List<?>, ArrayList<Geometry>> groups = new LinkedHashMap<>();
+    private final Map<Material, SurfaceInputs> surfaces = new IdentityHashMap<>();
     private final Map<Texture, Image> textures = new IdentityHashMap<>();
     private final Map<Image, Long> revisions = new IdentityHashMap<>();
     private final Map<Integer, Mesh> points = new HashMap<>();
@@ -83,12 +85,76 @@ final class SdfGiShaderVoxels {
         regular.clear();
         covered.clear();
         groups.clear();
+        surfaces.clear();
         textures.clear();
         revisions.clear();
         instances = 0;
     }
 
-    boolean texturesUnchanged() {
+    // GiProbeSet.Binding installs these receiver inputs for the draw and
+    // restores them afterwards. Neither operation changes the voxel surface.
+    private static boolean probeBinding(String name) {
+        switch (name) {
+            case "GiIrradiance":
+            case "GiMoments":
+            case "GiVolumeData":
+            case "GiVolumeCount":
+            case "GiTextureSize":
+            case "GiBias":
+            case "GiEnabled":
+            case "GiSkyVisibility":
+            case "GiVolumeDataHeight":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static final class SurfaceInputs {
+        private final IdentityHashMap<MatParam, Long> parameters = new IdentityHashMap<>();
+        private long revision;
+
+        SurfaceInputs(Material material) {
+            revision = material.getInputChangeTracker().getRevision();
+            for (MatParam param : material.getParams()) {
+                if (!probeBinding(param.getName())) {
+                    parameters.put(param, param.getChangeTracker().getRevision());
+                }
+            }
+        }
+
+        boolean matches(Material material) {
+            long current = material.getInputChangeTracker().getRevision();
+            if (current == revision) {
+                return true;
+            }
+            int count = 0;
+            var values = material.getParamsMap();
+            for (int i = 0; i < values.size(); i++) {
+                MatParam param = values.getValue(i);
+                if (probeBinding(param.getName())) {
+                    continue;
+                }
+                Long previous = parameters.get(param);
+                if (previous == null || previous != param.getChangeTracker().getRevision()) {
+                    return false;
+                }
+                count++;
+            }
+            if (count != parameters.size()) {
+                return false;
+            }
+            revision = current;
+            return true;
+        }
+    }
+
+    boolean inputsUnchanged() {
+        for (var entry : surfaces.entrySet()) {
+            if (!entry.getValue().matches(entry.getKey())) {
+                return false;
+            }
+        }
         // Terrain weights and layer maps can change without replacing the
         // material. Inspect shared resources once, independent of instance count.
         for (Map.Entry<Texture, Image> entry : textures.entrySet()) {
@@ -211,6 +277,7 @@ final class SdfGiShaderVoxels {
 
     private Material material(Geometry source, boolean cardOwner) {
         return (cardOwner ? covered : regular).computeIfAbsent(source.getMaterial(), original -> {
+            surfaces.computeIfAbsent(original, SurfaceInputs::new);
             for (var param : original.getParams()) {
                 // Streaming page residency and light probe updates do not edit
                 // the source surface. Do not invalidate both rings for those.

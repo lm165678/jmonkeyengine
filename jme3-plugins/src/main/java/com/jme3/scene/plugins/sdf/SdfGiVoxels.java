@@ -596,16 +596,15 @@ final class SdfGiVoxels implements AutoCloseable {
     }
 
     private boolean inputsUnchanged() {
-        if (shader != null && !shader.texturesUnchanged()) {
+        if (shader != null && !shader.inputsUnchanged()) {
             return false;
         }
         for (int i = 0; i < resident.size(); i++) {
             MeshInput input = inputs.get(i);
-            if (shader != null) {
-                Material material = resident.get(i).getMaterial();
-                if (material != input.material || material != null && material.getContentRevision() != input.revision) {
-                    return false;
-                }
+            // Shader parameters are checked once per shared material above.
+            // Keep checking identity here because proxies share that material.
+            if (shader != null && resident.get(i).getMaterial() != input.material) {
+                return false;
             }
             if (!input.matches(resident.get(i), checkColor)) {
                 return false;

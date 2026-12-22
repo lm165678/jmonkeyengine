@@ -1,3 +1,40 @@
+## 2026-12-23 RayFlux probe bindings in the editor
+
+This engine change on top of abf5e63a2 pairs with SDK f338bd0ef. The
+previous switch test ran SdfGiPreview alone. It missed the surrounding
+GiPreview.render() calls to GiProbeStreamer.addMaterial/removeMaterial.
+The warm-switch fix addressed startup transients but did not address
+this second source of persistent color differences.
+
+* With permission, read the existing SDK's RayFlux state via a temporary
+  observation agent. SDK log showed abf5e63. In GPU fragment mode all 12
+  samples reported 4,194,304 rasterized voxels, 2,324 bytes uploaded and
+  rising material revisions even at rest. No scene or settings edits.
+* The nine GiProbeSet.Binding parameters affect receivers only. Check
+  other parameter identities and value revisions once per shared shader
+  material. Keep mesh/material identity, texture and triangle sampling
+  checks. A receiver bind/restore no longer forces a new surface upload
+  or continually discards the probes' complementary ray history.
+* Vulkan offscreen TestSDFGI, 1742 x 777, recorded eye (0.8959, 4.8240,
+  -8.6744), direction (-0.0314, -0.0955, 0.9949), assumed FOV 45. Post,
+  far and async off. Matched SDK jars and SdfGiPreview, now including
+  actual per-frame GiProbeStreamer bindings. Old vs fixed classes.
+  Forward and TiledDeferredGPU, CPU / triangle / fragment / CPU /
+  fragment / triangle. Each stage 1050 frames. Old GPU modes still had
+  peak RGB error 31 at frame 1024 against steady CPU. New room frames
+  1,8,60,160,360,399,1024 after all five switches matched exactly on
+  both paths. All sampled frames from 8 on reported 0 voxels and 0 B.
+  See local build/rayflux_shader/switch/bindings.html and bound.json.
+  Local timings are combined offscreen submission and rendering under
+  varying load. See Windows P0 before drawing presentation conclusions.
+* Added checks for receiver rebinding and actual surface edits. Passed
+  :jme3-plugins:test --tests "com.jme3.scene.plugins.sdf.*" (122),
+  :jme3-terrain:test (20), :jme3-examples:rayFluxVoxelSmoke and
+  :jme3-examples:rayFluxVoxelVulkanSmoke. No VulkanDrv or SDK changes.
+  User owns the SDK rebuild. Live editor verification with the new
+  engine remains outstanding. Check stationary RayFlux counters after
+  warmup as well as the red wall in both GPU modes.
+
 ## 2026-12-22 RayFlux live sampling switches
 
 The engine change accompanying this entry (parent abd6b408f, previous

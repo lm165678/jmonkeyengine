@@ -26,6 +26,39 @@ import static org.junit.Assert.*;
 
 public class SdfGiSceneTest {
     @Test
+    public void probeBindingsPreserveShaderInputsButSurfaceEditsInvalidateThem() {
+        Material material = new Material(new DesktopAssetManager(true), "Common/MatDefs/Light/Lighting.j3md");
+        material.setColor("Diffuse", ColorRGBA.White.clone());
+        material.setTexture("DiffuseMap", new Texture2D(2, 2, Image.Format.RGBA8));
+        var inputs = new SdfGiShaderVoxels.SurfaceInputs(material);
+        for (int i = 0; i < 3; i++) {
+            material.setBoolean("GiEnabled", true);
+            material.setInt("GiVolumeCount", i);
+            material.setTexture("GiIrradiance", new Texture2D(2, 2, Image.Format.RGBA8));
+            assertTrue(inputs.matches(material));
+            material.clearParam("GiIrradiance");
+            material.setBoolean("GiEnabled", false);
+            assertTrue(inputs.matches(material));
+        }
+        material.setColor("Diffuse", ColorRGBA.Red);
+        assertFalse(inputs.matches(material));
+
+        inputs = new SdfGiShaderVoxels.SurfaceInputs(material);
+        material.setTexture("DiffuseMap", new Texture2D(2, 2, Image.Format.RGBA8));
+        assertFalse(inputs.matches(material));
+
+        inputs = new SdfGiShaderVoxels.SurfaceInputs(material);
+        material.setFloat("AlphaDiscardThreshold", 0.4f);
+        assertFalse(inputs.matches(material));
+        inputs = new SdfGiShaderVoxels.SurfaceInputs(material);
+        material.setFloat("AlphaDiscardThreshold", 0.6f);
+        assertFalse(inputs.matches(material));
+        inputs = new SdfGiShaderVoxels.SurfaceInputs(material);
+        material.clearParam("AlphaDiscardThreshold");
+        assertFalse(inputs.matches(material));
+    }
+
+    @Test
     public void sameAlbedoWithDifferentDirectLightConventionInvalidatesMesh() {
         DesktopAssetManager assets = new DesktopAssetManager(true);
         Geometry geometry = new Geometry("mesh", new Box(1f, 1f, 1f));

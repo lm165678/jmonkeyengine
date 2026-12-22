@@ -445,7 +445,9 @@ public final class SDFGISettings {
      * Materials without this technique retain the compute result. Unsupported
      * devices use CPU triangle sampling. Transparent queues are excluded.
      * Card-only scenes retain their baked surfaces. The default is false.
-     * Geometry, material and resident texture edits can rebuild a snapshot.
+     * Geometry, surface parameter and resident texture edits can rebuild a
+     * snapshot. Temporary GiProbeSet receiver bindings do not change the
+     * voxel surface and may be installed and restored every frame.
      * With stable inputs the renderer draws only on grid changes. Retained
      * cells skip writes, so time-driven vertex motion is sampled at refresh
      * time. Per-fragment sampling uses three orthographic projections.
