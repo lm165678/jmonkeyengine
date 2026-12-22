@@ -1,3 +1,29 @@
+## 2026-12-23 RayFlux local transforms and terrain velocity
+
+RayFlux 058eeda26 and terrain/TAA aa24fee14 pair with SDK 54371b158.
+See [measurements, limitations and commands](docs/Jungle-RayFlux-TAA.md).
+Local interactive reports in build/rayflux_shader/incremental/RayFlux.html
+and Terrain-TAA.html depend on adjacent images and logs. Keep on this machine.
+
+* sdfgi.incrementalTransforms defaults on. Only the GPU triangle-color path
+  patches resident rigid ranges and dirty regions. Incompatible edits rebuild.
+  Disable for the previous behavior. No probe scheduler, async queue, VulkanDrv
+  or full draw record changes. 125 plugin SDF tests and isolated SDK setting
+  smokes passed. No SDK build. Compare e77151425 to 058eeda26 for RayFlux.
+* aa24fee14 includes five terrain materials, velocity fallback and simultaneous
+  color/depth TAA history writes. TestForest has two separate local resources
+  in assets/MatDefs/Jungle/Terrain (PBRTerrain.j3md and AdvancedPBRTerrain.frag).
+  Sync both with the corresponding engine libraries when changing machines.
+  Local backups in build/rayflux_shader/incremental/terrain-before and
+  terrain-after. No project J3O edits. The SDK is built by the user.
+* Vulkan and OpenGL velocity smoke checks passed for 160 samples each, including
+  edited height recovery. TAA verification, stability and the Vulkan terrain
+  shader sweep passed. Offline terrain, effects, TemporalPoseTest and examples
+  compile tasks passed. Jungle short replay 7.79 to 70.62 moving FPS with
+  terrain restored. Combined TAA history saves measurable GPU time but no
+  consistent whole-frame gain in isolation. Windows presentation still untested.
+  Check residual Jungle differences with spatially matched voxel readbacks.
+
 ## 2026-12-23 Optional Vulkan compute queue
 
 Engine implementation 5d2385fb1 pairs with SDK 398cf6339. The game reads
