@@ -201,6 +201,8 @@ final class SdfGiVoxels implements AutoCloseable {
         private final long uvRevision;
         private final boolean phong;
         private final int triangles;
+        private final Mesh.Mode mode;
+        private final int gridSide;
         private final int level;
         private final VertexBuffer lodIndex;
         private final long lodRevision;
@@ -219,7 +221,9 @@ final class SdfGiVoxels implements AutoCloseable {
             Mesh mesh = geometry.getMesh();
             transform = geometry.getWorldTransform().clone();
             positions = mesh.getBuffer(VertexBuffer.Type.Position);
-            indices = mesh.getBuffer(VertexBuffer.Type.Index);
+            mode = mesh.getMode();
+            gridSide = SdfGiTerrainIndices.side(geometry);
+            indices = gridSide == 0 ? mesh.getBuffer(VertexBuffer.Type.Index) : null;
             positionRevision = positions.getDataRevision();
             indexRevision = indices == null ? 0 : indices.getDataRevision();
             triangles = mesh.getTriangleCount();
@@ -245,10 +249,12 @@ final class SdfGiVoxels implements AutoCloseable {
                 return false;
             }
             if (mesh.getBuffer(VertexBuffer.Type.Position) != positions
-                    || mesh.getBuffer(VertexBuffer.Type.Index) != indices
+                    || mesh.getMode() != mode
+                    || (gridSide != 0 && SdfGiTerrainIndices.side(geometry) != gridSide)
+                    || (gridSide == 0 && (mesh.getBuffer(VertexBuffer.Type.Index) != indices
+                            || mesh.getTriangleCount() != triangles))
                     || positions.getDataRevision() != positionRevision
                     || (indices != null && indices.getDataRevision() != indexRevision)
-                    || mesh.getTriangleCount() != triangles || mesh.getMode() != Mesh.Mode.Triangles
                     || mesh.getBuffer(VertexBuffer.Type.BoneIndex) != null
                     || !transform.equals(geometry.getWorldTransform())) {
                 return false;
@@ -431,11 +437,14 @@ final class SdfGiVoxels implements AutoCloseable {
                 return false;
             }
         }
+        boolean hasStrip = false;
         for (Geometry geometry : meshes) {
             Mesh mesh = geometry.getMesh();
             VertexBuffer positions = mesh.getBuffer(VertexBuffer.Type.Position);
+            boolean strip = mesh.getMode() == Mesh.Mode.TriangleStrip;
+            hasStrip |= strip;
             if (positions == null || !(positions.getData() instanceof FloatBuffer)
-                    || positions.getNumComponents() < 3 || mesh.getMode() != Mesh.Mode.Triangles
+                    || positions.getNumComponents() < 3 || (!strip && mesh.getMode() != Mesh.Mode.Triangles)
                     || mesh.getBuffer(VertexBuffer.Type.BoneIndex) != null) {
                 reason = "unsupported mesh";
                 return false;
@@ -443,7 +452,7 @@ final class SdfGiVoxels implements AutoCloseable {
             size += mesh.getTriangleCount();
         }
         SdfGiMeshBudget plan = null;
-        if (!automatic || lodBias != 0 || size > LIMIT) {
+        if (hasStrip || !automatic || lodBias != 0 || size > LIMIT) {
             plan = new SdfGiMeshBudget(meshes, eye, LIMIT, policy, lodBias, automatic);
             limited = automatic && (plan.omitted != 0 || plan.reduced != 0 && size > LIMIT);
             priorityCenter.set(eye);

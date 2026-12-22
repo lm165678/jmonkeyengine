@@ -2,8 +2,10 @@
 #extension GL_EXT_texture_array : enable
 #import "Common/ShaderLib/VirtualTexture.glsllib"
 #import "Common/ShaderLib/GLSLCompat.glsllib"
+#import "Common/ShaderLib/ManagedShadows.glsllib"
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/GI/SdfGi.glsllib"
 #import "Common/ShaderLib/GI/SpecularOcclusion.glsllib"
 #import "Common/MatDefs/Terrain/Modular/PBRTerrainCoverage.glsllib"
 #import "Common/ShaderLib/DeferredSurface.glsllib"
@@ -28,10 +30,26 @@ uniform vec3 g_CameraPosition;
 
 //declare PBR Lighting vars
 uniform vec4 g_LightData[NB_LIGHTS];
+uniform vec4 g_ShadowIndices[NB_LIGHTS];
 uniform int g_LightCount;
+uniform bool g_IsFirstLightPass;
 
-#if !defined(DEFERRED_GBUFFER) && (defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP))
-    uniform bool g_IsFirstLightPass;
+#if !defined(DEFERRED_GBUFFER) && (defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP) || defined(FORWARD_SDF_GI))
+    #define TERRAIN_FIRST_PASS
+#endif
+
+#if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
+    uniform sampler2D m_GiBakedDirect;
+    uniform vec4 g_BakedDirectIndices;
+    uniform vec2 g_BakedDirectLayout;
+    uniform vec4 g_BakedDirectDirections[4];
+
+    vec4 terrainDirectBand(int band) {
+        float size = 1.0 / g_BakedDirectLayout.x;
+        float inset = g_BakedDirectLayout.y;
+        float v = float(band) * size + clamp(probeLightmapUv.y * size, inset, size - inset);
+        return texture2D(m_GiBakedDirect, vec2(probeLightmapUv.x, v));
+    }
 #endif
 
 #ifdef DEBUG_VALUES_MODE
@@ -234,6 +252,30 @@ void main(){
 
    //Calculate necessary variables in pbr surface prior to applying lighting. Ensure all texture/param reading and blending occurrs prior to this being called!
     PBRLightingUtils_calculatePreLightingValues(surface);
+
+    #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
+        // A saved direct band replaces only the covered diffuse contribution.
+        // Deferred batches identify one light. Forward supports up to four.
+        vec4 bakedCoverage = vec4(0.0);
+        if (g_IsFirstLightPass && g_ShadowReceive) {
+            #ifdef DEFERRED_GBUFFER
+                const int bands = 1;
+            #else
+                int bands = min(4, int(g_BakedDirectLayout.x));
+            #endif
+            for (int band = 0; band < bands; band++) {
+                vec4 direction = g_BakedDirectDirections[band];
+                if (direction.w > 0.0) {
+                    vec4 baked = terrainDirectBand(band);
+                    bakedCoverage[band] = clamp(baked.a, 0.0, 1.0);
+                    float response = direction.w > 1.5 ? max(dot(surface.normal, direction.xyz), 0.0) : 1.0;
+                    vec3 diffuse = baked.rgb * surface.diffuseColor * (vec3(1.0) - surface.fZero) * response;
+                    surface.directLightContribution += diffuse * managedDynamicShadow(
+                            g_BakedDirectIndices[band], wpos, surface.geometryNormal, true);
+                }
+            }
+        }
+    #endif
     
     #ifndef DEFERRED_GBUFFER
     // Calculate direct lights
@@ -245,9 +287,25 @@ void main(){
         #endif
         vec4 lightData0 = g_LightData[i];
         vec4 lightData1 = g_LightData[i+1];
+        lightData0.rgb *= managedShadow(g_ShadowIndices[i / 3].x, wpos, surface.normal, g_ShadowReceive);
+        #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
+            float diffuseWeight = 1.0;
+            int band = int(g_ShadowIndices[i / 3].y) - 1;
+            if (g_ShadowReceive && band >= 0 && band < 4 && g_BakedDirectDirections[band].w > 0.0) {
+                diffuseWeight -= g_IsFirstLightPass ? bakedCoverage[band] : clamp(terrainDirectBand(band).a, 0.0, 1.0);
+            }
+        #endif
+        #ifdef SDFGI_DIRECTIONAL_SHADOWS
+            if (lightData0.w < 0.5 && g_ShadowReceive) {
+                lightData0.rgb *= sdfGiContact(wpos - g_CameraPosition, surface.normal, -lightData1.xyz);
+            }
+        #endif
         vec4 lightData2 = g_LightData[i+2];    
         PBRLightingUtils_computeDirectLightContribution(
-          lightData0, lightData1, lightData2, 
+          lightData0, lightData1, lightData2, g_ShadowIndices[i / 3].w,
+          #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
+              diffuseWeight,
+          #endif
           surface
         );
     }    
@@ -256,12 +314,22 @@ void main(){
 
     prepareDeferredPbrIndirect(surface);
 
-    #if !defined(DEFERRED_GBUFFER) && (defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP))
+    #ifdef FORWARD_SDF_GI
+        vec3 dynamicDiffuse = sdfGiForward(wpos - g_CameraPosition, surface.normal,
+                surface.diffuseColor * surface.ao.r, g_IsFirstLightPass);
+        if (m_SdfGiDebug != 0) {
+            gl_FragColor = vec4(dynamicDiffuse, surface.alpha);
+            return;
+        }
+        surface.bakedLightContribution += dynamicDiffuse;
+    #endif
+    #ifdef TERRAIN_FIRST_PASS
     if (g_IsFirstLightPass) {
     #endif
         vec3 volumeIrradiance = vec3(0.0);
-        #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT)
+        #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI) && !defined(FORWARD_SDF_GI)
             volumeIrradiance = giSampleIrradiance(wpos, surface.normal, surface.geometryNormal);
+            surface.bakedLightContribution += shLambertResponse(volumeIrradiance, surface.diffuseColor, surface.ao.r);
         #endif
         #ifdef GI_FORWARD_SPECULAR_OCCLUSION
             vec3 specularIllumination = volumeIrradiance;
@@ -278,15 +346,12 @@ void main(){
             // The local reflection binding supplies zero diffuse SH.
             surface.envLightContribution *= giSpecularWeight;
         #endif
-        #if (defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)) && !defined(DEFERRED_GI_LIGHT)
-            surface.bakedLightContribution += shLambertResponse(volumeIrradiance, surface.diffuseColor, surface.ao.r);
-        #endif
         #ifdef ENVIRONMENT_LIGHTING
             #ifdef GI_CAPTURE_SKY
                 float skyHemisphere;
                 vec3 skyMask = giCaptureSkyMask(wpos, surface.geometryNormal, surface.normal, skyHemisphere);
             #endif
-            #ifndef DEFERRED_GI_LIGHT
+            #if !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI) && !defined(FORWARD_SDF_GI)
             surface.envLightContribution += shLambertResponse(shNativeIrradiance(g_SkySh, giSkyDirection(surface.normal)),
                     surface.diffuseColor, surface.ao.r) * giSkyDiffuseWeight * g_SkyIntensity
                     #ifdef GI_CAPTURE_SKY
@@ -298,7 +363,7 @@ void main(){
             if (g_EnvironmentData.z > 0.5) {
                 vec3 reflected = getSpecularDominantDir(surface.normal,
                         reflect(-surface.viewDir, surface.normal), surface.roughness * surface.roughness);
-                surface.envLightContribution += ApproximateSpecularIBLPolynomial(g_SkyMap,
+                vec3 skySpecular = ApproximateSpecularIBLPolynomial(g_SkyMap,
                         surface.specularColor, surface.roughness, surface.NdotV, reflected,
                         g_SkyMipCount) * g_SkyIntensity
                         #if defined(GI_ENVIRONMENT_SPECULAR) && !defined(DEFERRED_GI_LIGHT)
@@ -313,10 +378,15 @@ void main(){
                             * skyHemisphere
                         #endif
                         ;
+                #if defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI)
+                    skySpecular *= sdfGiSkyReflection;
+                    sdfGiSkySpecular = skySpecular;
+                #endif
+                surface.envLightContribution += skySpecular;
             }
         #endif
 
-    #if !defined(DEFERRED_GBUFFER) && (defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP))
+    #ifdef TERRAIN_FIRST_PASS
     }
     #endif
 
@@ -399,6 +469,20 @@ void main(){
         writeDeferredSurface(surface.diffuseColor, surface.normal, deferredRoughness,
                 surface.fZero, gl_FragColor.rgb, surface.alpha,
                 vec3(transmission, surface.exposure, 0.0), 1.0, model);
+        #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
+            outGBuffer4.b = bakedCoverage.x;
+        #endif
+        #ifdef DEFERRED_SDF_GI
+            // PbrModel consumes diffuse AO, dynamic receiver and optional sky.
+            outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
+            outGBuffer4.a = 3.0;
+            #ifdef ENVIRONMENT_LIGHTING
+                if (g_EnvironmentData.z > 0.5) {
+                    outGBuffer4.a = 7.0;
+                    outGBuffer2.a = sdfGiPackSky(sdfGiSkySpecular * transmission, gl_FragColor.rgb);
+                }
+            #endif
+        #endif
         #ifdef GI_DEFERRED_SPECULAR_PAYLOAD
             if (deferredSpecularReceiver) {
                 // PBR-only, enabled live-GI receiver layout: .b is diffuse AO,

@@ -2,5 +2,21 @@
 // parameters or light list are needed. VertexLighting also stores its already
 // evaluated vertex-lighting result in this layout to preserve interpolation.
 vec4 shadeUnshadedSurface() {
-    return getGBuffer3();
+    vec4 base = getGBuffer3();
+    #ifdef DEFERRED_SDF_GI
+        // Only legacy terrain opts in. Record0.rgb is diffuse, record1.xyz
+        // the world normal, record2.a the sky fraction and record4.a the flags.
+        int flags = int(getGBuffer4().a);
+        if (flags == 8 || flags == 24) {
+            vec3 indirect = sdfGiLighting(normalize(getGBuffer1().xyz), getGBuffer0().rgb, flags == 24);
+            if (m_SdfGiDebug != 0) {
+                return vec4(indirect, base.a);
+            }
+            if (flags == 24) {
+                base.rgb = sdfGiOccludeSky(base.rgb, getGBuffer2().a);
+            }
+            base.rgb += screenDiffuse(indirect);
+        }
+    #endif
+    return base;
 }

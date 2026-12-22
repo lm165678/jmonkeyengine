@@ -1,4 +1,5 @@
-#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP) || defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI)
+    #define TERRAIN_INDIRECT
     uniform mat3 g_WorldNormalMatrix;
     varying vec3 terrainPosition;
     varying vec3 terrainGeometryNormal;
@@ -9,7 +10,7 @@
 #endif
 
 void terrainIndirectVertex(vec3 position, vec3 normal) {
-    #if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+    #ifdef TERRAIN_INDIRECT
         terrainPosition = (g_WorldMatrix * vec4(position, 1.0)).xyz;
         terrainGeometryNormal = normalize(g_WorldNormalMatrix * normal);
         #ifdef STATIC_PROBE_LIGHTMAP

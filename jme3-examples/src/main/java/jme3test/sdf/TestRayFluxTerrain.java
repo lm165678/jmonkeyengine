@@ -1,0 +1,290 @@
+package jme3test.sdf;
+
+import com.jme3.app.SimpleApplication;
+import com.jme3.environment.gi.GiProbeData;
+import com.jme3.environment.gi.GiProbeVolume;
+import com.jme3.environment.gi.GiSceneBaker;
+import com.jme3.light.DirectionalLight;
+import com.jme3.material.Material;
+import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector3f;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.RenderPath;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Mobility;
+import com.jme3.scene.Node;
+import com.jme3.scene.VertexBuffer;
+import com.jme3.scene.plugins.sdf.SDFGIAppState;
+import com.jme3.scene.plugins.sdf.SDFGISettings;
+import com.jme3.scene.shape.Box;
+import com.jme3.shader.VarType;
+import com.jme3.system.AppSettings;
+import com.jme3.system.JmeContext;
+import com.jme3.terrain.geomipmap.TerrainLodControl;
+import com.jme3.terrain.geomipmap.TerrainQuad;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture2D;
+import com.jme3.texture.TextureArray;
+import com.jme3.texture.image.ColorSpace;
+import com.jme3.util.BufferUtils;
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Run jme3test.sdf.TestRayFluxTerrain on desktop OpenGL 4.3 or Vulkan with
+ * compute and floating-point targets. Fly with WASD and the mouse. Run
+ * {@code gradlew :jme3-examples:rayFluxTerrainSmoke} or
+ * {@code gradlew :jme3-examples:rayFluxTerrainVulkanSmoke} for an
+ * offscreen sweep of the five built-in materials in Forward and deferred.
+ * Add {@code --vulkan} for Vulkan. No SDF bake or terrain proxy is needed.
+ * Verification checks an indirect-only image, then compares a static UV2
+ * lightmap and a small baked probe volume against the unbound materials.
+ *
+ * <pre>{@code
+ * // 第一步：在应用更新线程挂入不透明地形，保留 TerrainLodControl。
+ * terrain.setMaterial(material);
+ * terrain.addControl(new TerrainLodControl(terrain, cam));
+ * rootNode.attachChild(terrain);
+ * // 第二步：开启 RayFlux，已有自动状态时直接修改其配置。
+ * SDFGISettings options = new SDFGISettings();
+ * options.setEnabled(true);
+ * SDFGIAppState gi = new SDFGIAppState(rootNode, viewPort, options);
+ * stateManager.attach(gi);
+ * // 第三步：检查间接光，恢复正常光照。卸载时移除自己创建的状态。
+ * gi.setDebugMode(1);
+ * gi.setDebugMode(0);
+ * stateManager.detach(gi);
+ * // 第四步：静态地块有 UV2 时可挂接烘焙光照贴图，传 null 卸载。
+ * patch.setMobility(Mobility.Static);
+ * patch.setResidentProbeLightmap(lightmap);
+ * patch.setResidentProbeLightmap(null);
+ * // 第五步：动态接收者使用已烘焙的探针体积，卸载前关闭绑定。
+ * patch.setMobility(Mobility.Dynamic);
+ * GiProbeData.Binding binding = data.bind(material, volume.getWorldTranslation(), 0.03f);
+ * binding.close();
+ * }</pre>
+ * The renderer selects receivers per draw. A resident UV2 lightmap or a
+ * movable receiver with a baked probe volume takes precedence. With RayFlux
+ * disabled (default), normal environment and baked lighting remain available.
+ * The legacy splat and height materials retain their unlit base.
+ */
+public final class TestRayFluxTerrain extends SimpleApplication {
+    private static final String[] MATERIALS = {
+        "Terrain", "HeightBasedTerrain", "TerrainLighting", "PBRTerrain", "AdvancedPBRTerrain"
+    };
+    private boolean verify;
+    private TerrainQuad terrain;
+    private SDFGIAppState gi;
+    private DirectionalLight sun;
+    private GiProbeData probes;
+    private GiProbeData.Binding binding;
+    private final ByteBuffer pixels = BufferUtils.createByteBuffer(640 * 360 * 4);
+    private double unbound;
+    private int frame;
+    private int stage;
+
+    public static void main(String[] args) {
+        var app = new TestRayFluxTerrain();
+        var flags = Arrays.asList(args);
+        app.verify = flags.contains("--verify");
+        AppSettings settings = new AppSettings(true);
+        settings.setRenderer(flags.contains("--vulkan") ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
+        settings.setResolution(640, 360);
+        settings.setAudioRenderer(null);
+        settings.setVSync(false);
+        settings.setFrameRate(-1);
+        app.setSettings(settings);
+        app.setShowSettings(false);
+        app.setPauseOnLostFocus(false);
+        app.start(app.verify ? JmeContext.Type.OffscreenSurface : JmeContext.Type.Display);
+    }
+
+    private static Texture2D pixel(int rgba) {
+        ByteBuffer bytes = BufferUtils.createByteBuffer(4);
+        bytes.put((byte) (rgba >>> 24)).put((byte) (rgba >>> 16)).put((byte) (rgba >>> 8)).put((byte) rgba);
+        bytes.flip();
+        return new Texture2D(new Image(Image.Format.RGBA8, 1, 1, bytes, ColorSpace.Linear));
+    }
+
+    private Material material(String name) {
+        var mat = new Material(assetManager, "Common/MatDefs/Terrain/" + name + ".j3md");
+        Texture2D color = pixel(0x759753ff);
+        Texture2D mask = pixel(0xff0000ff);
+        if (name.equals("Terrain")) {
+            mat.setTexture("Alpha", mask);
+            for (int i = 1; i <= 3; i++) {
+                mat.setTexture("Tex" + i, color);
+                mat.setFloat("Tex" + i + "Scale", 1);
+            }
+        } else if (name.equals("HeightBasedTerrain")) {
+            mat.setFloat("terrainSize", 129);
+            mat.setFloat("slopeTileFactor", 1);
+            mat.setTexture("slopeColorMap", color);
+            for (int i = 1; i <= 4; i++) {
+                mat.setTexture("region" + i + "ColorMap", color);
+                mat.setVector3("region" + i, new Vector3f(10 * i - 20, 10 * i - 10, 1));
+            }
+        } else if (name.equals("TerrainLighting")) {
+            mat.setTexture("AlphaMap", mask);
+            mat.setTexture("DiffuseMap", color);
+            mat.setFloat("DiffuseMap_0_scale", 1);
+        } else {
+            mat.setTexture("AlphaMap", mask);
+            mat.setFloat("AlbedoMap_0_scale", 1);
+            if (name.equals("PBRTerrain")) {
+                mat.setTexture("AlbedoMap_0", color);
+            } else {
+                mat.setParam("AlbedoTextureArray", VarType.TextureArray, new TextureArray(List.of(color.getImage())));
+                mat.setInt("AlbedoMap_0", 0);
+            }
+        }
+        return mat;
+    }
+
+    @Override
+    public void simpleInitApp() {
+        setDisplayFps(false);
+        setDisplayStatView(false);
+        cam.setLocation(new Vector3f(0, 4, 7));
+        cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
+        float[] heights = new float[129 * 129];
+        for (int z = 0; z < 129; z++) {
+            for (int x = 0; x < 129; x++) {
+                heights[z * 129 + x] = (float) (0.4 * Math.sin(x * 0.15) * Math.cos(z * 0.12));
+            }
+        }
+        terrain = new TerrainQuad("Hills", 65, 129, heights);
+        terrain.setLocalScale(0.25f, 1, 0.25f);
+        terrain.addControl(new TerrainLodControl(terrain, cam));
+        rootNode.attachChild(terrain);
+        Geometry wall = new Geometry("Bounce", new Box(4, 2, 0.25f));
+        Material paint = new Material(assetManager, "Common/MatDefs/Light/PBRLighting.j3md");
+        paint.setColor("BaseColor", new ColorRGBA(1, 0.25f, 0.1f, 1));
+        wall.setMaterial(paint);
+        wall.setLocalTranslation(0, 1.5f, -3);
+        rootNode.attachChild(wall);
+        sun = new DirectionalLight(new Vector3f(-0.3f, -1, -0.7f).normalizeLocal(),
+                new ColorRGBA(4, 4, 4, 1));
+        rootNode.addLight(sun);
+        SDFGISettings options = new SDFGISettings();
+        options.setEnabled(true);
+        options.setBaseProbeSpacing(0.5f);
+        options.setProbeCascades(2);
+        gi = stateManager.getState(SDFGIAppState.class);
+        if (gi == null) {
+            gi = new SDFGIAppState(rootNode, viewPort, options);
+            stateManager.attach(gi);
+        } else {
+            gi.setSettings(options);
+        }
+        if (verify) {
+            gi.setDebugMode(1);
+        } else {
+            stage = 3;
+        }
+        selectMaterial();
+    }
+
+    private void selectMaterial() {
+        viewPort.setRenderPath(stage / MATERIALS.length % 2 == 0 ? RenderPath.TiledDeferredGPU : RenderPath.Forward);
+        terrain.setMaterial(material(MATERIALS[stage % MATERIALS.length]));
+    }
+
+    private void prepareBakedLighting() {
+        gi.setEnabled(false);
+        sun.setEnabled(false);
+        // A constant capture makes the test independent of scene occlusion.
+        Node capture = new Node("Reference sky");
+        GiProbeVolume volume = new GiProbeVolume();
+        volume.configure(new Vector3f(16, 4, 16), 2, 2, 2);
+        capture.attachChild(volume);
+        capture.updateGeometricState();
+        var quality = new GiSceneBaker.Settings();
+        quality.captureSize = 16;
+        quality.radianceSamples = 128;
+        quality.captureShadows = false;
+        quality.background = new ColorRGBA(0.6f, 0.5f, 0.4f, 1);
+        probes = GiSceneBaker.bake(renderManager, capture, volume, quality, view -> { }, () -> false, count -> { });
+        terrain.depthFirstTraversal(spatial -> {
+            if (spatial instanceof Geometry) {
+                var mesh = ((Geometry) spatial).getMesh();
+                mesh.setBuffer(VertexBuffer.Type.TexCoord2, 2, BufferUtils.clone(mesh.getFloatBuffer(VertexBuffer.Type.TexCoord)));
+            }
+        });
+    }
+
+    private void bindBakedLighting() {
+        Material mat = ((Geometry) terrain.getChild(0)).getMaterial();
+        if (stage < MATERIALS.length * 4) {
+            terrain.setMobility(Mobility.Static);
+            mat.setTexture("GiStaticLightmap", pixel(0xc08040ff));
+            mat.setTexture("GiDirectionalLightmap", pixel(0x00100000));
+        } else {
+            terrain.setMobility(Mobility.Dynamic);
+            binding = probes.bind(mat, new Vector3f(-8, -2, -8), 0.03f);
+        }
+    }
+
+    @Override
+    public void simpleUpdate(float tpf) {
+        if (!verify) {
+            return;
+        }
+        if (stage >= MATERIALS.length * 2 && frame == 4) {
+            bindBakedLighting();
+        }
+        if (frame == (stage < MATERIALS.length * 2 ? 60 : 8)) {
+            if (binding != null) {
+                binding.close();
+                binding = null;
+            }
+            stage++;
+            frame = 0;
+            if (stage == MATERIALS.length * 6) {
+                probes.dispose();
+                stop();
+            } else {
+                if (stage == MATERIALS.length * 2) {
+                    prepareBakedLighting();
+                }
+                selectMaterial();
+            }
+        }
+    }
+
+    @Override
+    public void simpleRender(RenderManager manager) {
+        if (!verify) {
+            return;
+        }
+        frame++;
+        boolean live = stage < MATERIALS.length * 2;
+        if (live ? frame != 60 : frame != 4 && frame != 8) {
+            return;
+        }
+        if (live && (viewPort.getSdfGiLighting() == null || gi.getStatus().contains("unavailable"))) {
+            throw new IllegalStateException(gi.getStatus());
+        }
+        pixels.clear();
+        renderer.readFrameBufferWithFormat(viewPort.getOutputFrameBuffer(), pixels, Image.Format.RGBA8);
+        int sum = 0;
+        for (int y = 112; y < 144; y++) {
+            for (int x = 288; x < 352; x++) {
+                sum += pixels.get(4 * (y * 640 + x)) & 255;
+            }
+        }
+        double red = sum / 2048.0;
+        if (frame == 4) {
+            unbound = red;
+            return;
+        }
+        String source = live ? gi.getStatus() : stage < MATERIALS.length * 4 ? "Lightmap" : "ProbeVolume";
+        String result = viewPort.getRenderPath() + " " + MATERIALS[stage % MATERIALS.length]
+                + " red=" + red + " reference=" + unbound + " " + source;
+        if (red <= unbound + 0.5) {
+            throw new AssertionError(result);
+        }
+        System.out.println(result);
+    }
+}

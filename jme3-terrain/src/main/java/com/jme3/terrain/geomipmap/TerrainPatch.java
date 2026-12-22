@@ -36,6 +36,7 @@ import com.jme3.bounding.BoundingSphere;
 import com.jme3.bounding.BoundingVolume;
 import com.jme3.collision.Collidable;
 import com.jme3.collision.CollisionResults;
+import com.jme3.collision.TerrainSurface;
 import com.jme3.collision.UnsupportedCollisionException;
 import com.jme3.export.InputCapsule;
 import com.jme3.export.JmeExporter;
@@ -82,7 +83,7 @@ import java.util.logging.Level;
  *
  * @author Brent Owens
  */
-public class TerrainPatch extends Geometry {
+public class TerrainPatch extends Geometry implements TerrainSurface.GridPatch {
     
     private static final Logger logger = Logger.getLogger(TerrainPatch.class.getName());
 
@@ -658,6 +659,7 @@ public class TerrainPatch extends Geometry {
      *
      * @return The current patch size.
      */
+    @Override
     public int getSize() {
         return size;
     }

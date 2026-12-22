@@ -18,6 +18,7 @@ configurations {
 }
 
 ['sdfGiDemo', 'sdfGiSmoke', 'sdfGiVulkanSmoke', 'sdfGiTerrainSmoke', 'sdfGiTerrainVulkanSmoke',
+        'rayFluxTerrainSmoke', 'rayFluxTerrainVulkanSmoke',
         'sdfGiClipmap', 'sdfGiVulkanClipmap', 'sdfGiBenchmark', 'sdfGiSceneReplay'].each { taskName ->
     tasks.register(taskName, JavaExec) {
         group = taskName == 'sdfGiDemo' ? 'application' : 'verification'
@@ -38,6 +39,8 @@ configurations {
                 systemProperty 'com.jme3.NativeLibraryExtractionFolder', natives.absolutePath
                 systemProperty 'org.lwjgl.librarypath', natives.absolutePath
             }
+        } else if (taskName.startsWith('rayFluxTerrain')) {
+            mainClass = 'jme3test.sdf.TestRayFluxTerrain'
         } else if (taskName.contains('Clipmap')) {
             mainClass = 'com.jme3.scene.plugins.sdf.TestSdfGiClipmap'
         } else {

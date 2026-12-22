@@ -51,6 +51,9 @@ MaterialDef Terrain Lighting {
         Texture2D GiStaticLightmap -LINEAR
         Texture2D GiDirectionalLightmap -LINEAR
         Float GiLightmapAtlasInset : 0.0
+        Boolean DeferredSdfGi
+        Boolean ForwardSdfGi
+        Int SdfGiFeatures
         Texture2D GiIrradiance -LINEAR
         Texture2D GiMoments -LINEAR
         Texture2D GiSkyVisibility -LINEAR
@@ -230,6 +233,8 @@ MaterialDef Terrain Lighting {
             VT_NormalMap_10 : VtNormalMap_10
             VT_NormalMap_11 : VtNormalMap_11
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            FORWARD_SDF_GI : ForwardSdfGi
+            SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
@@ -338,6 +343,8 @@ MaterialDef Terrain Lighting {
             VT_NormalMap_10 : VtNormalMap_10
             VT_NormalMap_11 : VtNormalMap_11
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            FORWARD_SDF_GI : ForwardSdfGi
+            SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
@@ -521,6 +528,7 @@ MaterialDef Terrain Lighting {
             VT_NormalMap_10 : VtNormalMap_10
             VT_NormalMap_11 : VtNormalMap_11
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            DEFERRED_SDF_GI : DeferredSdfGi
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap

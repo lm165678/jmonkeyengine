@@ -31,8 +31,9 @@ import java.util.logging.Logger;
  * Explicitly constructed states do not follow the application's world.
  *
  * <p>Use a desktop compute-capable viewport, rigid models carrying matching
- * {@link SdfVolume} and {@link SurfaceBakeData}, and PBRLighting or Lighting
- * receivers. Both Forward and deferred views share the same probe grid.
+ * {@link SdfVolume} and {@link SurfaceBakeData} for optional cards, and
+ * PBRLighting, Lighting or built-in terrain receivers. Both Forward and
+ * deferred views share the same probe grid.
  * Forward draws, including alpha-blended surfaces, evaluate GI at full
  * resolution. GPU near fields trace resident opaque rigid meshes. Enabling
  * near cards prefers compatible baked cards, with mesh material for unbaked
@@ -42,11 +43,15 @@ import java.util.logging.Logger;
  * snapshot is available. It never starts CPU near composition automatically.
  * By default, all GPU near hits use mesh material.
  * This stores one UV0 sample per triangle, tinted by the material's diffuse
- * and emissive factors, with geometric normals. CPU-readable BC1/2/3 and
+ * and emissive factors, with geometric normals. Terrain layers are not
+ * composited into the voxel atlas. TerrainQuad strips use a shared grid
+ * of up to 16 by 16 cells per patch, independent of render LOD and stitching.
+ * Position edits invalidate the mesh snapshot. Ordinary strips use their
+ * base topology without degenerate connectors. CPU-readable BC1/2/3 and
  * ImageRaster formats are sampled at snapshot time. Missing UVs or unsupported
  * textures retain constant factors. Large triangles can lose detail. CPU
- * levels always require bakes. Missing near meshes, unsupported formats or
- * over one million triangles revert to CPU/card tracing and moment visibility.
+ * levels always require bakes. The near budget policy selects or rejects
+ * meshes before upload.
  * Lightmaps and existing dynamic baked probe bindings take precedence.
  * Up to eight punctual or directional lights and the first enabled diffuse
  * sky illuminate hits. Distant sky reflections use the probe hemisphere

@@ -23,5 +23,6 @@ dependencies {
 // Run the ported JUnit 4 feature regressions alongside upstream Jupiter tests.
 dependencies {
     testImplementation libs.junit4
+    testImplementation project(':jme3-terrain')
     testRuntimeOnly 'org.junit.vintage:junit-vintage-engine'
 }

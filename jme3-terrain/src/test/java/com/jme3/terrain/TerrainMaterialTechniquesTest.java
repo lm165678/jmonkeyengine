@@ -17,6 +17,13 @@ class TerrainMaterialTechniquesTest {
                 "PBRTerrain", "AdvancedPBRTerrain")) {
             Material material = new Material(assets, "Common/MatDefs/Terrain/" + name + ".j3md");
             var definition = material.getMaterialDef();
+            assertTrue(definition.supportsSdfGi(false), name);
+            assertTrue(definition.supportsSdfGi(true), name);
+            if (name.contains("PBR")) {
+                assertTrue(definition.supportsDeferredBakedDirect(), name);
+            }
+            assertNull(material.getParam("ForwardSdfGi"), name);
+            assertNull(material.getParam("DeferredSdfGi"), name);
             assertTrue(Boolean.TRUE.equals(material.getParamValue("EnvironmentLighting")), name);
             assertFalse(Boolean.TRUE.equals(material.getParamValue("GiEnabled")), name);
             assertNull(material.getParam(MaterialParams.DEFERRED_GI_IN_LIGHTING), name);
@@ -36,11 +43,16 @@ class TerrainMaterialTechniquesTest {
                 assertNotNull(definition.getTechniqueDefs(pass), name);
                 for (TechniqueDef technique : definition.getTechniqueDefs(pass)) {
                     assertEquals("GI_PROBES", technique.getShaderParamDefine("GiIrradiance"), name);
+                    assertEquals("STATIC_PROBE_LIGHTMAP", technique.getShaderParamDefine("GiStaticLightmap"), name);
+                    assertEquals("DIRECTIONAL_PROBE_LIGHTMAP", technique.getShaderParamDefine("GiDirectionalLightmap"), name);
                     assertEquals("ENVIRONMENT_LIGHTING", technique.getShaderParamDefine("EnvironmentLighting"), name);
                     if (pass.equals(TechniqueDef.G_BUFFER)) {
+                        assertEquals("DEFERRED_SDF_GI", technique.getShaderParamDefine("DeferredSdfGi"), name);
                         assertEquals("DEFERRED_GI_PAYLOAD", technique.getShaderParamDefine(MaterialParams.DEFERRED_GI_PAYLOAD), name);
                         assertEquals("DEFERRED_GI_LIGHT", technique.getShaderParamDefine(MaterialParams.DEFERRED_GI_IN_LIGHTING), name);
                     } else {
+                        assertEquals("FORWARD_SDF_GI", technique.getShaderParamDefine("ForwardSdfGi"), name);
+                        assertEquals("SDFGI_FEATURES", technique.getShaderParamDefine("SdfGiFeatures"), name);
                         // GiSceneBaker uses a Forward viewport for directional sky capture.
                         assertEquals("GI_CAPTURE_SKY", technique.getShaderParamDefine("GiCaptureSkyDepth"), name);
                     }

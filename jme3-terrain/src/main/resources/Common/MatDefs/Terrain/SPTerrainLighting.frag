@@ -653,12 +653,22 @@ void main(){
 #endif
     vec3 base = AmbientSum.rgb * diffuseColor.rgb;
     #ifdef TERRAIN_INDIRECT
-        base += terrainIndirect(diffuseColor.rgb, worldNormal, specularColor.rgb * 0.04, finalShininessValue);
+        vec3 indirect = terrainIndirect(diffuseColor.rgb, worldNormal, specularColor.rgb * 0.04, finalShininessValue);
+        #ifdef FORWARD_SDF_GI
+            if (m_SdfGiDebug != 0) {
+                gl_FragColor = vec4(indirect, diffuseColor.a);
+                return;
+            }
+        #endif
+        base += indirect;
     #endif
 #ifdef DEFERRED_GBUFFER
     writeDeferredSurface(DiffuseSum.rgb * diffuseColor.rgb,
         worldNormal, m_Shininess, SpecularSum.rgb, base,
         diffuseColor.a, vec3(0.0), 0.0, m_DeferredShadingId);
+    #ifdef DEFERRED_SDF_GI
+        terrainRayFluxReceiver(base);
+    #endif
     return;
 #endif
     gl_FragColor = vec4(base, AmbientSum.a * diffuseColor.a);

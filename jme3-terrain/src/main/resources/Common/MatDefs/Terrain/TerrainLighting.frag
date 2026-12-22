@@ -650,7 +650,14 @@ void main(){
         #if defined(NORMALMAP) || defined(NORMALMAP_1) || defined(NORMALMAP_2) || defined(NORMALMAP_3) || defined(NORMALMAP_4) || defined(NORMALMAP_5) || defined(NORMALMAP_6) || defined(NORMALMAP_7) || defined(NORMALMAP_8) || defined(NORMALMAP_9) || defined(NORMALMAP_10) || defined(NORMALMAP_11)
             worldNormal = normalize(mat3(terrainTangent, terrainBinormal, worldNormal) * normal);
         #endif
-        base.rgb += terrainIndirect(diffuseColor.rgb, worldNormal, specularColor.rgb * 0.04, finalShininessValue);
+        vec3 indirect = terrainIndirect(diffuseColor.rgb, worldNormal, specularColor.rgb * 0.04, finalShininessValue);
+        #ifdef FORWARD_SDF_GI
+            if (m_SdfGiDebug != 0) {
+                gl_FragColor = vec4(indirect, diffuseColor.a);
+                return;
+            }
+        #endif
+        base.rgb += indirect;
     #endif
 
     float spotFallOff = 1.0;

@@ -15,6 +15,7 @@ final class SdfGiMeshBudget {
     static final class Entry {
         final Geometry geometry;
         final float priority;
+        private final IndexBuffer strip;
         int level;
         int triangles;
 
@@ -26,7 +27,8 @@ final class SdfGiMeshBudget {
             float radius = bound == null ? 0 : bound.getCenter().distance(eye) - distance;
             priority = Math.max(0f, distance) / (float) Math.sqrt(1f + Math.max(0f, radius));
             Mesh mesh = geometry.getMesh();
-            triangles = mesh.getTriangleCount();
+            strip = mesh.getMode() == Mesh.Mode.TriangleStrip ? SdfGiTerrainIndices.forStrip(geometry) : null;
+            triangles = strip == null ? mesh.getTriangleCount() : strip.size() / 3;
         }
 
         void addBias(int bias) {
@@ -40,6 +42,9 @@ final class SdfGiMeshBudget {
         }
 
         private boolean select(int lod) {
+            if (strip != null) {
+                return false;
+            }
             VertexBuffer index = geometry.getMesh().getLodLevel(lod);
             if (index == null || index.getData() == null || index.getData().limit() % 3 != 0) {
                 return false;
@@ -54,6 +59,9 @@ final class SdfGiMeshBudget {
         }
 
         IndexBuffer indices() {
+            if (strip != null) {
+                return strip;
+            }
             Mesh mesh = geometry.getMesh();
             return level == 0 ? mesh.getIndicesAsList()
                     : IndexBuffer.wrapIndexBuffer(mesh.getLodLevel(level).getData());

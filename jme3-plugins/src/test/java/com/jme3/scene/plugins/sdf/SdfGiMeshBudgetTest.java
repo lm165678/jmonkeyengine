@@ -1,10 +1,14 @@
 package com.jme3.scene.plugins.sdf;
 
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.plugins.sdf.SDFGISettings.NearBudgetPolicy;
 import com.jme3.scene.shape.Box;
+import com.jme3.terrain.geomipmap.TerrainPatch;
+import com.jme3.terrain.geomipmap.TerrainQuad;
 import com.jme3.util.BufferUtils;
 import java.util.List;
 import java.util.Properties;
@@ -12,6 +16,66 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SdfGiMeshBudgetTest {
+    @Test
+    public void terrainIgnoresRenderStitchingButTracksHeightEdits() {
+        TerrainQuad terrain = new TerrainQuad("tile", 65, 129, new float[129 * 129]);
+        terrain.updateGeometricState();
+        TerrainPatch patch = (TerrainPatch) terrain.getChild(0);
+        Mesh mesh = patch.getMesh();
+        assertEquals(Mesh.Mode.TriangleStrip, mesh.getMode());
+        var input = new SdfGiVoxels.MeshInput(patch);
+        var budget = new SdfGiMeshBudget(List.of(patch), Vector3f.ZERO, 512, NearBudgetPolicy.Prioritize, 3);
+        assertEquals(512, budget.triangles);
+        var grid = budget.accepted.get(0).indices();
+        assertEquals(0, grid.get(0));
+        assertEquals(65 * 65 - 1, grid.get(grid.size() - 1));
+        assertSame(grid, SdfGiTerrainIndices.forStrip((TerrainPatch) terrain.getChild(1)));
+        for (int i = 0; i < grid.size(); i += 3) {
+            int a = grid.get(i);
+            int b = grid.get(i + 1);
+            int c = grid.get(i + 2);
+            int winding = (b / 65 - a / 65) * (c % 65 - a % 65)
+                    - (c / 65 - a / 65) * (b % 65 - a % 65);
+            assertEquals(16, winding);
+        }
+        mesh.clearBuffer(VertexBuffer.Type.Index);
+        mesh.setBuffer(VertexBuffer.Type.Index, 1, new int[]{0, 4160, 64, 4224});
+        assertSame(grid, SdfGiTerrainIndices.forStrip(patch));
+        assertTrue(input.matches(patch, new float[3]));
+        terrain.setHeight(new Vector2f(0, 0), 4);
+        assertFalse(input.matches(patch, new float[3]));
+        var edited = new SdfGiVoxels.MeshInput(patch);
+        terrain.move(0, 1, 0);
+        terrain.updateGeometricState();
+        assertFalse(edited.matches(patch, new float[3]));
+    }
+
+    @Test
+    public void ordinaryStripsKeepWindingAndTrackIndexChanges() {
+        Mesh mesh = new Mesh();
+        mesh.setMode(Mesh.Mode.TriangleStrip);
+        mesh.setBuffer(VertexBuffer.Type.Position, 3, new float[18]);
+        mesh.setBuffer(VertexBuffer.Type.Index, 1, new int[]{0, 1, 2, 3, 3, 4, 4, 2, 5});
+        Geometry strip = new Geometry("strip", mesh);
+        var input = new SdfGiVoxels.MeshInput(strip);
+        var indices = SdfGiTerrainIndices.forStrip(strip);
+        int[] expected = {0, 1, 2, 2, 1, 3, 4, 2, 5};
+        assertEquals(expected.length, indices.size());
+        for (int i = 0; i < indices.size(); i++) {
+            assertEquals(expected[i], indices.get(i));
+        }
+        assertTrue(input.matches(strip, new float[3]));
+        mesh.getBuffer(VertexBuffer.Type.Index).setUpdateNeeded();
+        assertFalse(input.matches(strip, new float[3]));
+        mesh.clearBuffer(VertexBuffer.Type.Index);
+        assertEquals(12, SdfGiTerrainIndices.forStrip(strip).size());
+        mesh.setBuffer(VertexBuffer.Type.Index, 1, new int[]{0, 1});
+        assertEquals(0, SdfGiTerrainIndices.forStrip(strip).size());
+        mesh.clearBuffer(VertexBuffer.Type.Index);
+        mesh.setBuffer(VertexBuffer.Type.Index, 1, new int[]{0, 0, 0, 1, 1, 1});
+        assertEquals(0, SdfGiTerrainIndices.forStrip(strip).size());
+    }
+
     private static VertexBuffer indices(int triangles) {
         VertexBuffer index = new VertexBuffer(VertexBuffer.Type.Index);
         index.setupData(VertexBuffer.Usage.Static, 3, VertexBuffer.Format.UnsignedInt,

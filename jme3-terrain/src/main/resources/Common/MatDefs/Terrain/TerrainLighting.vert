@@ -30,7 +30,7 @@ varying vec4 vLightDir;
 varying vec4 vnLightDir;
 
 varying vec3 lightVec;
-#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+#ifdef TERRAIN_INDIRECT
     varying vec3 terrainTangent;
     varying vec3 terrainBinormal;
 #endif
@@ -72,7 +72,7 @@ void main(){
         wvTangent = normalize(wvTangent - tbnNormal * dot(wvTangent, tbnNormal));
         vec3 wvBinormal = normalize(cross(tbnNormal, wvTangent)) * inTangent.w;
 
-        #if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+        #ifdef TERRAIN_INDIRECT
             terrainTangent = wvTangent * mat3(g_ViewMatrix);
             terrainBinormal = wvBinormal * mat3(g_ViewMatrix);
         #endif

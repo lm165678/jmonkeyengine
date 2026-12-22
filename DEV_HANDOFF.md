@@ -1,3 +1,64 @@
+## 2026-12-22 RayFlux terrain grids and built-in terrain receivers
+
+Engine implementation in this commit on 7244679fa. Local SDK source
+45cd800f2, existing cluster for isolated diagnostics only. Rebuild core,
+terrain and plugins together. No SDK source changes, SDK build or editor
+launch. VulkanDrv is unchanged.
+
+TerrainPatch implements TerrainSurface.GridPatch. The GPU near snapshot
+uses a shared read-only index list per patch size with at most 16 x 16
+cells. Render LOD and stitching can replace the strip without touching the
+snapshot. Live positions still supply heights. Position revisions, changed
+transforms, material inputs and resident set changes still invalidate the
+snapshot. This does not implement partial mesh uploads. The rolling voxel
+window can move and probe lighting can change without a geometry edit.
+Ordinary rigid strips use their own winding and omit repeated-index joins.
+Small ridges, holes and layer blending are not represented exactly at the
+coarse resolution. The original splat shader still shades the visible
+surface. Mesh-hit albedo uses the existing supported maps or factor fallback,
+which is white for TestForest's multilayer PBRTerrain.
+
+Terrain, HeightBasedTerrain, TerrainLighting, PBRTerrain and
+AdvancedPBRTerrain opt into Forward and GBuffer RayFlux. The two legacy
+unlit receivers keep their base and signal indirect lighting in record4.
+Static UV2 lightmaps and movable receivers with baked probes retain priority.
+Both PBR definitions also accept baked direct bands. Terrain direct lighting
+now supplies source size and the managed shadow inputs.
+
+Validation on RTX 5080 with JDK 25
+
+- Gradle offline passed 120 plugin SDF tests, 20 terrain tests and 5
+  GiReceiverCacheTest tests. Run :jme3-examples:rayFluxTerrainVulkanSmoke
+  to include the GL 4.3 smoke. TestRayFluxTerrain verified indirect output
+  and pixel increases from UV2 maps and GiProbeVolume in all five materials
+  across Forward and TiledDeferredGPU on both backends (60 cases).
+- An isolated GL PBRTerrain adaptation of the single-band direct-light
+  fixture checked Forward, Deferred and both tiled paths. Disabling the
+  baked red sun retained its saved diffuse. No editor integration was tested.
+- Vulkan isolated Jungle.j3o terrain, original starting location, 256 strip
+  patches, 25 selected, 12,800 GI triangles. Dirtying every index buffer
+  produced zero voxel work and zero upload. A height edit caused one
+  614,400-byte snapshot upload and 4,194,304 voxel cells, then zero again.
+  This does not remove scene-specific exclusion workarounds in TestForest.
+- Vulkan offscreen TestGame replays at 1386 x 614, fixed 1/60 time step,
+  TiledDeferredGPU, RayFlux on and SSGI off. Only verified and verifiedrev
+  under build/rayflux_terrain are valid comparisons. Earlier diagnostics
+  had an escaped Windows classpath. Each of the 12 final processes checked
+  the loaded mesh budget, voxel classes and unshaded shader resource paths.
+  Both orders ran eight alternating 500-frame blocks per version per scene.
+  Aggregate FPS over 8,000 measured frames per version and median block P95
+  in ms (old to new) follow. This measures submission and GPU work together,
+  excluding Windows presentation. No isolated GPU timing or speedup claim.
+  - TestSDFGI.j3o (first scene) 920.89 to 886.80 FPS, P95 1.620 to 1.593.
+    All 18 RGB pairs matched exactly.
+  - TestSDFGI2.j3o 641.49 to 640.22 FPS, P95 2.420 to 2.184. 14/18 exact.
+    Worst mean absolute RGB difference 0.1183/255 after moving the sun.
+    Both versions logged 112 card overflows at frame 360.
+  - TestScene5.j3o (ship) 193.39 to 186.34 FPS, P95 6.975 to 6.857.
+    9/18 exact. At most 117 of 851,004 pixels differed per frame.
+  The local comparison.html uses the PNGs in those two build directories.
+  These captures are machine-local diagnostics, not checked-in assets.
+
 ## 2026-12-22 RayFlux VT color input and resource checks
 
 Engine change in this commit against bd7086bbc. SDK source 40d540553,

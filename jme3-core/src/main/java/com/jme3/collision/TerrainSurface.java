@@ -12,4 +12,24 @@ package com.jme3.collision;
  * </pre>
  */
 public interface TerrainSurface {
+    /**
+     * Opt-in for square height-field geometries whose row-major vertices
+     * (X fastest, then Z) remain available across render LOD changes.
+     * RayFlux samples up to 16 cells per edge including both endpoints.
+     * Update the position buffer revision after editing heights on the update
+     * thread. Ordinary strips without this contract follow their draw indices.
+     * <pre>
+     * // 第一步：创建标准地形，TerrainPatch 已实现 GridPatch。
+     * TerrainQuad terrain = new TerrainQuad("Hills", 65, 129, heights);
+     * // 第二步：挂入 RayFlux 的不透明场景，渲染 LOD 仍由地形控制。
+     * rootNode.attachChild(terrain);
+     * // 第三步：通过地形 API 更新高度，移除地形时解除挂接。
+     * terrain.setHeight(new Vector2f(0, 0), 3f);
+     * terrain.removeFromParent();
+     * </pre>
+     */
+    interface GridPatch {
+        /** @return number of vertices per edge (a power of two plus one) */
+        int getSize();
+    }
 }

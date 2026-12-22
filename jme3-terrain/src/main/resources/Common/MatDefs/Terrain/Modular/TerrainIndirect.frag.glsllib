@@ -1,12 +1,13 @@
 #import "Common/ShaderLib/GI/ProbeSampling.glsllib"
 #import "Common/ShaderLib/EnvironmentLighting.glsllib"
+#import "Common/ShaderLib/GI/SdfGi.glsllib"
 #import "Common/ShaderLib/DeferredSurface.glsllib"
 
-#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
+#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP) || defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI)
     #define TERRAIN_INDIRECT
     varying vec3 terrainPosition;
     varying vec3 terrainGeometryNormal;
-    #ifdef ENVIRONMENT_LIGHTING
+    #if defined(ENVIRONMENT_LIGHTING) || defined(FORWARD_SDF_GI)
         uniform vec3 g_CameraPosition;
     #endif
     #if defined(TERRAIN_LIT) && !defined(DEFERRED_GBUFFER)
@@ -23,7 +24,14 @@
         #endif
         vec3 result = vec3(0.0);
         vec3 geometryNormal = normalize(terrainGeometryNormal);
-        #ifdef DEFERRED_GI_LIGHT
+        #if defined(FORWARD_SDF_GI)
+            result = sdfGiForward(terrainPosition - g_CameraPosition, normal, diffuse, true);
+            if (m_SdfGiDebug != 0) {
+                return result;
+            }
+        #elif defined(DEFERRED_SDF_GI)
+            giSkyDiffuseWeight = 0.0;
+        #elif defined(DEFERRED_GI_LIGHT)
             bool sky = false;
             #ifdef ENVIRONMENT_LIGHTING
                 sky = g_EnvironmentData.z > 0.5;
@@ -42,18 +50,42 @@
     }
 #endif
 
+#ifdef DEFERRED_SDF_GI
+    // Lighting and the opt-in unlit terrain layout share bits 3 (GI) and 4 (sky).
+    void terrainRayFluxReceiver(vec3 base) {
+        outGBuffer4.a = 8.0;
+        #ifdef ENVIRONMENT_LIGHTING
+            if (g_EnvironmentData.z > 0.5) {
+                outGBuffer4.a = 24.0;
+                outGBuffer2.a = sdfGiPackSky(sdfGiSkySpecular, base);
+            }
+        #endif
+    }
+#endif
+
 #ifndef TERRAIN_LIT
     // Keep the unlit base of the legacy splat and height materials, just as
     // the Unshaded receiver does. Its decoder reads the final color in record3.
     void writeTerrainColor(vec4 color) {
         vec3 normal = vec3(0.0, 1.0, 0.0);
+        vec3 response = color.rgb;
         #ifdef TERRAIN_INDIRECT
             normal = normalize(terrainGeometryNormal);
-            color.rgb += terrainIndirect(color.rgb, normal, vec3(0.04), 0.0);
+            vec3 indirect = terrainIndirect(response, normal, vec3(0.04), 0.0);
+            #ifdef FORWARD_SDF_GI
+                if (m_SdfGiDebug != 0) {
+                    gl_FragColor = vec4(indirect, color.a);
+                    return;
+                }
+            #endif
+            color.rgb += indirect;
         #endif
         #ifdef DEFERRED_GBUFFER
-            writeDeferredSurface(vec3(0.0), normal, 0.0, vec3(0.0), color.rgb,
+            writeDeferredSurface(response, normal, 0.0, vec3(0.0), color.rgb,
                     color.a, vec3(0.0), 0.0, m_DeferredShadingId);
+            #ifdef DEFERRED_SDF_GI
+                terrainRayFluxReceiver(color.rgb);
+            #endif
         #else
             gl_FragColor = color;
         #endif

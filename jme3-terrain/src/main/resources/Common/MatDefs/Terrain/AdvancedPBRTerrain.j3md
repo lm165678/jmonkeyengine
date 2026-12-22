@@ -305,7 +305,12 @@ MaterialDef AdvancedPBRTerrain {
         // Same GI receiver inputs as the non-array terrain material.
         Texture2D GiStaticLightmap -LINEAR
         Texture2D GiDirectionalLightmap -LINEAR
+        Texture2D GiBakedDirect -LINEAR
+        Boolean BakedDirectionalShadows
         Float GiLightmapAtlasInset : 0.0
+        Boolean DeferredSdfGi
+        Boolean ForwardSdfGi
+        Int SdfGiFeatures
         Texture2D GiIrradiance -LINEAR
         Texture2D GiMoments -LINEAR
         Texture2D GiSkyVisibility -LINEAR
@@ -686,6 +691,10 @@ MaterialDef AdvancedPBRTerrain {
 
             SPECULAR_AA : UseSpecularAA
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            FORWARD_SDF_GI : ForwardSdfGi
+            BAKED_DIRECT_LIGHTMAP : GiBakedDirect
+            BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
             GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
@@ -977,6 +986,8 @@ MaterialDef AdvancedPBRTerrain {
 
             SPECULAR_AA : UseSpecularAA
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            DEFERRED_SDF_GI : DeferredSdfGi
+            BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             GI_PROBES : GiIrradiance
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
             GI_SPECULAR_OCCLUSION : GiSpecularOcclusion

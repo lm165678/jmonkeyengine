@@ -301,7 +301,12 @@ MaterialDef PBR Terrain {
         // Scene GI supplies probes to dynamic terrain and resident UV2 lightmaps to static patches.
         Texture2D GiStaticLightmap -LINEAR
         Texture2D GiDirectionalLightmap -LINEAR
+        Texture2D GiBakedDirect -LINEAR
+        Boolean BakedDirectionalShadows
         Float GiLightmapAtlasInset : 0.0
+        Boolean DeferredSdfGi
+        Boolean ForwardSdfGi
+        Int SdfGiFeatures
         Texture2D GiIrradiance -LINEAR
         Texture2D GiMoments -LINEAR
         Texture2D GiSkyVisibility -LINEAR
@@ -677,6 +682,10 @@ MaterialDef PBR Terrain {
 
             SPECULAR_AA : UseSpecularAA
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            FORWARD_SDF_GI : ForwardSdfGi
+            BAKED_DIRECT_LIGHTMAP : GiBakedDirect
+            BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
             GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
@@ -976,6 +985,8 @@ MaterialDef PBR Terrain {
 
             SPECULAR_AA : UseSpecularAA
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            DEFERRED_SDF_GI : DeferredSdfGi
+            BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             GI_PROBES : GiIrradiance
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
             GI_SPECULAR_OCCLUSION : GiSpecularOcclusion
