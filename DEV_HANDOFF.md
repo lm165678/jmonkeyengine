@@ -1,3 +1,23 @@
+## 2026-12-23 Optional Vulkan compute queue
+
+Engine implementation 5d2385fb1 pairs with SDK 398cf6339. The game reads
+vulkan.asyncCompute in Render/project.properties on the startup classpath
+when using AppSettings. Default off. An explicit setVulkanAsyncComputeEnabled
+overrides the asset. Restart the game to change it. Caps.AsyncComputeQueue
+reports acquisition. Prefer graphics family queue 1, otherwise a separate
+compute family or the existing single queue. No draw replay or RayFlux edits.
+
+* Offline ProjectRenderSettingsTest (2) and Vulkan* (258) passed. Examples
+  compiled. TestVulkanAsyncCompute offscreen verified absent, explicit on,
+  project JAR on and explicit off over project on. RTX 5080 isolated native
+  smoke in build/rayflux_shader/async verified distinct handles in family 0,
+  a no-output compute dispatch and fence completion. Other family and
+  single-queue selection have synthetic coverage only.
+* Queue acquisition only. No production pass has moved. Any future overlap
+  needs explicit producer/consumer synchronization and exclusive resource
+  ownership transfers across families. No speedup or present timing measured.
+  The Jungle CPU snapshot invalidation below remains independent.
+
 ## 2026-12-23 Jungle movement spikes and VT controls
 
 Same isolated terrain exclusion and settings as below. Engine 577843359
