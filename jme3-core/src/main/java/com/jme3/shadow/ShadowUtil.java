@@ -369,6 +369,7 @@ public class ShadowUtil {
         BoundingBox splitBB, casterBB;
         GeometryList splitOccluders;
         TempVars vars;
+        private ShadowManager owner;
 
         public OccludersExtractor() {}
 
@@ -397,6 +398,9 @@ public class ShadowUtil {
         }
 
         private void process(Spatial scene) {
+            if (scene instanceof Geometry && ((Geometry) scene).isGrouped()) {
+                return;
+            }
             if (scene.getCullHint() == Spatial.CullHint.Always) return;
 
             RenderQueue.ShadowMode shadowMode = scene.getShadowMode();
@@ -404,7 +408,7 @@ public class ShadowUtil {
                 // convert bounding box to light's viewproj space
                 Geometry occluder = (Geometry)scene;
                 if (shadowMode != RenderQueue.ShadowMode.Off && shadowMode != RenderQueue.ShadowMode.Receive
-                        && !occluder.isGrouped() && occluder.getWorldBound()!=null) {
+                        && occluder.getWorldBound()!=null) {
                     BoundingVolume bv = occluder.getWorldBound();
                     BoundingVolume occBox = bv.transform(viewProjMatrix, vars.bbox);
 
@@ -464,7 +468,8 @@ public class ShadowUtil {
                 }
 
                 if (intersects) {
-                    for (Spatial child : ((Node)scene).getChildren()) {
+                    Node node = (Node) scene;
+                    for (Spatial child : shadowChildren(node, owner)) {
                         process(child);
                     }
                 }
@@ -494,6 +499,11 @@ public class ShadowUtil {
             Vector3f[] points,
             GeometryList splitOccluders,
             float shadowMapSize) {
+        updateShadowCamera(viewPort, receivers, shadowCam, points, splitOccluders, shadowMapSize, null);
+    }
+
+    static void updateShadowCamera(ViewPort viewPort, GeometryList receivers, Camera shadowCam,
+            Vector3f[] points, GeometryList splitOccluders, float shadowMapSize, ShadowManager owner) {
 
         boolean ortho = shadowCam.isParallelProjection();
 
@@ -532,6 +542,7 @@ public class ShadowUtil {
 
         // collect splitOccluders through scene recursive traverse
         OccludersExtractor occExt = new OccludersExtractor(viewProjMatrix, casterCount, splitBB, casterBB, splitOccluders, vars);
+        occExt.owner = owner;
         for (Spatial scene : viewPort.getScenes()) {
             occExt.addOccluders(scene);
         }
@@ -672,11 +683,20 @@ public class ShadowUtil {
      * camera frustum
      */
     public static void getGeometriesInCamFrustum(Spatial rootScene, Camera camera, RenderQueue.ShadowMode mode, GeometryList outputGeometryList) {
+        getGeometriesInCamFrustum(rootScene, camera, mode, outputGeometryList, null);
+    }
+
+    static void getGeometriesInCamFrustum(Spatial rootScene, Camera camera, RenderQueue.ShadowMode mode,
+            GeometryList outputGeometryList, ShadowManager owner) {
         if (rootScene != null && rootScene instanceof Node) {
             int planeState = camera.getPlaneState();
-            addGeometriesInCamFrustumFromNode(camera, (Node)rootScene, mode, outputGeometryList);
+            addGeometriesInCamFrustumFromNode(camera, (Node)rootScene, mode, outputGeometryList, owner);
             camera.setPlaneState(planeState);
         }
+    }
+
+    private static List<Spatial> shadowChildren(Node node, ShadowManager owner) {
+        return owner == null ? node.getChildren() : owner.shadowChildren(node);
     }
 
     /**
@@ -711,16 +731,18 @@ public class ShadowUtil {
      * @param mode the ShadowMode to test for
      * @param outputGeometryList
      */
-    private static void addGeometriesInCamFrustumFromNode(Camera camera, Node scene, RenderQueue.ShadowMode mode, GeometryList outputGeometryList) {
+    private static void addGeometriesInCamFrustumFromNode(Camera camera, Node scene, RenderQueue.ShadowMode mode,
+            GeometryList outputGeometryList, ShadowManager owner) {
         if (scene.getCullHint() == Spatial.CullHint.Always) return;
         camera.setPlaneState(0);
         if (camera.contains(scene.getWorldBound()) != Camera.FrustumIntersect.Outside) {
-            for (Spatial child: scene.getChildren()) {
-                if (child instanceof Node) addGeometriesInCamFrustumFromNode(camera, (Node)child, mode, outputGeometryList);
-                else if (child instanceof Geometry && child.getCullHint() != Spatial.CullHint.Always) {
+            for (Spatial child : shadowChildren(scene, owner)) {
+                if (child instanceof Node) {
+                    addGeometriesInCamFrustumFromNode(camera, (Node) child, mode, outputGeometryList, owner);
+                } else if (child instanceof Geometry && !((Geometry) child).isGrouped()
+                        && child.getCullHint() != Spatial.CullHint.Always) {
                     camera.setPlaneState(0);
                     if (checkShadowMode(child.getShadowMode(), mode) &&
-                            !((Geometry)child).isGrouped() &&
                             camera.contains(child.getWorldBound()) != Camera.FrustumIntersect.Outside) {
                       outputGeometryList.add((Geometry)child);
                     }

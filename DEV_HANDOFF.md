@@ -1,3 +1,32 @@
+## 2026-12-23 Managed directional shadow submission
+
+Engine changes based on 89c1a9dc3, compatible with SDK d352c2b44. No SDK
+build, Vulkan backend, RayFlux or TestForest changes. Directional shadow
+collection skips grouped sources before inherited settings and caches the
+remaining draw packets and mixed children of geometry groups. Bounds, camera
+and visibility remain live. PreShadow switches reuse tracked defines and
+standard two-stage draws omit unused non-resource parameters. No complete
+draw replay. Keep camera, time, overrides and indirect arguments live.
+
+* Offline jme3-core tests for shadow, material, renderer.gpuscene and
+  scene.instancing passed (201 tests). Isolated Vulkan TiledDeferredGPU,
+  RTX 5080, 2560x1440, FXAA, no VT or RayFlux, 3 x 1024 shadows at 180 m.
+  No Windows presentation. TestForest JungleFoliage.j3o start camera,
+  60 Hz simulation, 12 m radius circle and full turn over 600 frames.
+  588 matched frames after excluding capture slots and two adjacent frames.
+* GPUScene enabled: median managed shadow render-thread wall time fell
+  6.129 to 1.334 ms, P95 8.256 to 2.707 ms, FPS 82.67 to 126.90.
+  Two GPU timestamp windows were 0.593 and 0.548 ms after. At fixed
+  camera the earlier 0.72 ms sample was not consistent across runs.
+* GPUScene disabled: wall time 13.434 to 13.379 ms, framebuffer switches
+  7.091 to 12.116 ms, GPU 7.090 and 7.181 ms after. Fence waits dominate.
+  Frame 320 spiked before and after (392 and 362 ms), with no grass slots
+  relocated. Cause unconfirmed. The 0.5 ms total CPU target remains open.
+* Four matched RGB captures per mode. With GPUScene, two exact matches,
+  10 and 23 pixels changed on the others. Without it all four matched.
+  Local report, logs and diagnostics in build/rayflux_shader/grass,
+  Jungle-Moving-Shadows.html. One run per moving configuration.
+
 ## 2026-12-23 TestForest shadow timing follow-up
 
 Engine 759919b42 with the local plugin overlay and existing SDK libraries

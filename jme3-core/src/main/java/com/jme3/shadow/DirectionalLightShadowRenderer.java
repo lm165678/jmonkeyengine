@@ -190,10 +190,12 @@ public class DirectionalLightShadowRenderer extends AbstractShadowRenderer {
         //Updating shadow cam with current split frusta
         if (lightReceivers.size()==0) {
             for (Spatial scene : viewPort.getScenes()) {
-              ShadowUtil.getGeometriesInCamFrustum(scene, viewPort.getCamera(), RenderQueue.ShadowMode.Receive, lightReceivers);
+                ShadowUtil.getGeometriesInCamFrustum(scene, viewPort.getCamera(),
+                        RenderQueue.ShadowMode.Receive, lightReceivers, managedOwner);
             }
         }
-        ShadowUtil.updateShadowCamera(viewPort, lightReceivers, shadowCam, points, shadowMapOccluders, stabilize?shadowMapSize:0);
+        ShadowUtil.updateShadowCamera(viewPort, lightReceivers, shadowCam, points,
+                shadowMapOccluders, stabilize ? shadowMapSize : 0, managedOwner);
 
         return shadowMapOccluders;
     }

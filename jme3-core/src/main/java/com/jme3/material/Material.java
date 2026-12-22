@@ -1010,6 +1010,12 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      * Any candidate technique for selection (either default or named)
      * must be verified to be compatible with the system, for that, the
      * <code>renderManager</code> is queried for capabilities.
+     * <p>
+     * Switching to and from PreShadow can reuse unchanged defines. Standard
+     * shadow draws retain the order of resource bindings and read live values
+     * for the uniforms referenced by the shader. Continue to edit parameters
+     * on the render thread through the material setters. Custom technique
+     * logic retains the complete parameter list.
      *
      * @param name The name of the technique to select, pass
      * {@link TechniqueDef#DEFAULT_TECHNIQUE_NAME} to select one of the default
@@ -1064,8 +1070,10 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             return;
         }
 
+        boolean shadowSwitch = "PreShadow".equals(name)
+                || (technique != null && "PreShadow".equals(technique.getDef().getName()));
         technique = tech;
-        tech.notifyTechniqueSwitched();
+        tech.notifyTechniqueSwitched(shadowSwitch);
 
         // shader was changed
         sortingId = -1;
@@ -1200,10 +1208,11 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             applyOverrides(renderer, shader, forcedOverrides, bindUnits, bindless);
         }
 
-        for (int i = 0; i < paramValues.size(); i++) {
-            MatParam param = paramValues.getValue(i);
-            VarType type = param.getVarType();
-            updateShaderMaterialParameter(renderer, type, shader, param, bindUnits, false, bindless);
+        MatParam[] shadow = technique.shadowParameters(shader);
+        int count = shadow == null ? paramValues.size() : shadow.length;
+        for (int i = 0; i < count; i++) {
+            MatParam param = shadow == null ? paramValues.getValue(i) : shadow[i];
+            updateShaderMaterialParameter(renderer, param.getVarType(), shader, param, bindUnits, false, bindless);
         }
 
         // TODO: HACKY HACK remove this when texture unit is handled by the uniform.

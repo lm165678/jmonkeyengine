@@ -7,6 +7,9 @@ import com.jme3.renderer.framegraph.FrameGraph;
 import com.jme3.renderer.gpuscene.ShadowCasterBatch;
 import com.jme3.renderer.queue.GeometryList;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.instancing.InstancedNode;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.shape.Box;
 import com.jme3.shader.bufferobject.BufferObject;
@@ -17,6 +20,53 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ShadowManagerTest {
+    @Test
+    public void cachedShadowChildrenPreserveMixedNodesAndFollowRegrouping() {
+        for (boolean gpu : new boolean[]{false, true}) {
+            RenderManager manager = new RenderManager(new NullRenderer());
+            manager.setGpuSceneEnabled(gpu);
+            ViewPort view = new ViewPort("test", new Camera(32, 32));
+            InstancedNode plants = new InstancedNode("plants");
+            Material material = new Material(new DesktopAssetManager(true),
+                    "Common/MatDefs/Misc/Unshaded.j3md");
+            material.setBoolean("UseInstancing", true);
+            Geometry plant = new Geometry("source", new Box(1, 1, 1));
+            plant.setMaterial(material);
+            plants.attachChild(plant);
+            plants.instance();
+            Geometry packet = plants.getInstanceBatch(plant);
+            Node mixed = new Node("other");
+            plants.attachChild(mixed);
+            plants.updateGeometricState();
+            view.attachScene(plants);
+            ShadowManager shadows = manager.getShadowManager(view);
+            shadows.setEnabled(false);
+            try (FrameGraph graph = new FrameGraph()) {
+                shadows.appendPasses(graph);
+                List<Spatial> children = shadows.shadowChildren(plants);
+                assertEquals(List.of(packet, mixed), children);
+                plant.move(1, 0, 0);
+                assertSame(children, shadows.shadowChildren(plants));
+                Geometry extra = new Geometry("new", plant.getMesh());
+                extra.setMaterial(material);
+                plants.attachChild(extra);
+                plants.updateGeometricState();
+                shadows.appendPasses(graph);
+                assertTrue(shadows.shadowChildren(plants).contains(extra));
+                plants.instance(extra);
+                plants.updateGeometricState();
+                shadows.appendPasses(graph);
+                assertEquals(List.of(packet, mixed), shadows.shadowChildren(plants));
+                mixed.removeFromParent();
+                plants.updateGeometricState();
+                shadows.appendPasses(graph);
+                assertEquals(List.of(packet), shadows.shadowChildren(plants));
+            } finally {
+                shadows.close();
+            }
+        }
+    }
+
     @Test
     public void shadowCameraAndBiasChooseDetailWithoutChangingSource() {
         Camera camera = new Camera(512, 512);

@@ -72,8 +72,10 @@ import java.util.*;
  * the legacy path without changing Light.castShadow. Spatial's default ShadowMode
  * is unchanged: enable Cast/Receive on the scene or appropriate geometries.
  * Scenes without any casting geometry skip managed shadow allocation and passes.
- * Normal attachment and ShadowMode setters invalidate this cached eligibility;
- * transform changes alone do not require rediscovering shadow casters.
+ * Managed directional lights reuse the ungrouped children and draw packets of
+ * geometry groups across cascades. Attach, detach, regroup and ShadowMode
+ * changes invalidate membership. Moving the camera or a caster updates
+ * visibility against live bounds without rebuilding that membership.
  */
 public final class ShadowManager implements AutoCloseable {
     private static final int RECORD_WIDTH = 36;
@@ -87,6 +89,7 @@ public final class ShadowManager implements AutoCloseable {
     private List<Spatial> observedRoots = Collections.emptyList();
     private AssetManager assets;
     private boolean catalogDirty = true;
+    private final Map<Node, List<Spatial>> shadowChildren = new IdentityHashMap<>();
     private boolean hasCasters;
     private final List<Geometry> casters = new ArrayList<>();
     private final Set<Geometry> casterSet = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -200,6 +203,25 @@ public final class ShadowManager implements AutoCloseable {
         return preference == null ? light.getShadowSettings() : preference;
     }
 
+    // Group membership emits RENDERING, just like the catalog's other structural
+    // changes. Keep live nodes and packets, never cached bounds or visibility.
+    List<Spatial> shadowChildren(Node node) {
+        if (catalogDirty || !(node instanceof GeometryGroupNode)) {
+            return node.getChildren();
+        }
+        return shadowChildren.computeIfAbsent(node, ShadowManager::collectShadowChildren);
+    }
+
+    private static List<Spatial> collectShadowChildren(Node node) {
+        List<Spatial> result = new ArrayList<>();
+        for (Spatial child : node.getChildren()) {
+            if (!(child instanceof Geometry) || !((Geometry) child).isGrouped()) {
+                result.add(child);
+            }
+        }
+        return result;
+    }
+
     private void refreshCatalog() {
         List<Spatial> roots = new ArrayList<>();
         for (Spatial scene : viewport.getScenes()) {
@@ -226,6 +248,7 @@ public final class ShadowManager implements AutoCloseable {
             return;
         }
         catalog.clear();
+        shadowChildren.clear();
         assets = null;
         hasCasters = false;
         casters.clear();
@@ -985,6 +1008,7 @@ public final class ShadowManager implements AutoCloseable {
         observedRoots = Collections.emptyList();
         catalogScenes = Collections.emptyList();
         catalog.clear();
+        shadowChildren.clear();
         casters.clear();
         releaseIndirectCasters();
         assets = null;

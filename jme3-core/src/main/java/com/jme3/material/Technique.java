@@ -62,6 +62,10 @@ public final class Technique {
     private final Material owner;
     private final DefineList paramDefines;
     private final DefineList dynamicDefines;
+    private long defineBindings = -1;
+    private long defineInputs;
+    private int defineCount;
+    private ShadowInputs shadowInputs;
     private final boolean terrainDetailMaterial;
     private final Integer terrainDetailDefineId;
     private final Integer terrainTileScaleDefineId;
@@ -163,11 +167,98 @@ public final class Technique {
      * currently set material parameters.
      */
     final void notifyTechniqueSwitched() {
+        notifyTechniqueSwitched(false);
+    }
+
+    void notifyTechniqueSwitched(boolean shadowSwitch) {
         ListMap<String, MatParam> paramMap = owner.getParamsMap();
+        // A shadow draw switches to PreShadow and back for every cascade.
+        // Each technique retains its own defines. Track value edits as well as
+        // map replacements; foreign parameters cannot publish through owner.
+        long bindings = shadowSwitch ? paramMap.getBindingRevision() : -1;
+        long inputs = shadowSwitch ? owner.getInputChangeTracker().getRevision() : -1;
+        if (bindings >= 0 && bindings == defineBindings && inputs == defineInputs
+                && paramMap.size() == defineCount) {
+            return;
+        }
         paramDefines.clear();
         for (int i = 0; i < paramMap.size(); i++) {
             MatParam param = paramMap.getValue(i);
+            if (bindings >= 0 && !param.isOwnedBy(owner)) {
+                bindings = -1;
+            }
             notifyParamChanged(param.getName(), param.getVarType(), param.getValue());
+        }
+        defineBindings = bindings;
+        defineInputs = inputs;
+        defineCount = paramMap.size();
+    }
+
+    // Keep the original order of all resource bindings. Only omit ordinary
+    // uniforms absent from both expanded stages of a standard PreShadow draw.
+    // Custom logic can consume undeclared uniforms on the CPU.
+    MatParam[] shadowParameters(Shader shader) {
+        if (defineBindings < 0 || !"PreShadow".equals(def.getName())
+                || def.getLogic() == null || def.getLogic().getClass() != DefaultTechniqueDefLogic.class
+                || shader.getSources().size() != 2) {
+            return null;
+        }
+        ListMap<String, MatParam> params = owner.getParamsMap();
+        long revision = params.getBindingRevision();
+        if (revision != defineBindings || params.size() != defineCount) {
+            return null;
+        }
+        if (shadowInputs == null || !shadowInputs.matches(shader, revision, params.size())) {
+            shadowInputs = new ShadowInputs(shader, revision, params);
+        }
+        return shadowInputs.parameters;
+    }
+
+    private static final class ShadowInputs {
+        final long revision;
+        final int count;
+        final String[] stages = new String[4];
+        final MatParam[] parameters;
+
+        ShadowInputs(Shader shader, long revision, ListMap<String, MatParam> params) {
+            this.revision = revision;
+            count = params.size();
+            int index = 0;
+            for (Shader.ShaderSource stage : shader.getSources()) {
+                stages[index++] = stage.getSource();
+                stages[index++] = stage.getDefines();
+            }
+            String code = String.join("\n", stages);
+            // The preprocessor could construct a name absent in the source text.
+            if (code.contains("##") || code.contains("#include") || code.contains("\\\n")
+                    || code.contains("\\\r")) {
+                parameters = null;
+                return;
+            }
+            MatParam[] selected = new MatParam[count];
+            int used = 0;
+            for (int i = 0; i < count; i++) {
+                MatParam param = params.getValue(i);
+                VarType type = param.getVarType();
+                if (type.isTextureType() || type.isImageType() || type == VarType.UniformBufferObject
+                        || type == VarType.ShaderStorageBufferObject || code.contains(param.getPrefixedName())) {
+                    selected[used++] = param;
+                }
+            }
+            parameters = java.util.Arrays.copyOf(selected, used);
+        }
+
+        boolean matches(Shader shader, long bindings, int size) {
+            if (revision != bindings || count != size) {
+                return false;
+            }
+            int index = 0;
+            for (Shader.ShaderSource stage : shader.getSources()) {
+                if (stages[index++] != stage.getSource() || stages[index++] != stage.getDefines()) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 
