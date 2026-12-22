@@ -1,3 +1,30 @@
+## 2026-12-22 CPU sampling across the RayFlux changes
+
+Validation only. Engine 48ec3104f pairs with SDK f338bd0ef. The local
+build/rayflux_shader/comparison.html now defaults to CPU before GPU
+sampling vs current CPU. A second selector compares pre-repair CPU with
+current CPU. The earlier same-build TAA repeats remain independent.
+The local cpu_history directory contains frames, logs and metrics.
+Checked all 189 comparison and heatmap pairs and 22 CPU frame shortcuts.
+
+* Recompiled the SDF package separately from faee952b4, 2ee1d54f8 and
+  48ec3104f, with resource archives from each revision and common runtime
+  dependencies. VERIFIED in each log checks class and material origins.
+  CPU mesh colors, GPU near field, TAA on, SSGI off, Vulkan offscreen
+  TiledDeferredGPU, 1386 x 614, fixed timestep, nine captures per scene.
+* Each baseline matched current CPU exactly in 19/27 captures, including
+  all frame 360 and mesh albedo pairs. TestSDFGI matched 9/9. TestSDFGI2
+  and TestScene5 each matched 5/9. The largest frame mean absolute RGB
+  channel difference was 0.1396930 / 255 against faee952b4 and 0.1393303
+  against 2ee1d54f8, both at hall frame 1260 after the sun moved. Peak
+  channel difference was 6. Ship worst frame mean was below 0.000048.
+* Aggregate stationary FPS in the revision order above, six rotating
+  500-frame rounds, three resident JVMs. Room 761.15 / 749.76 / 799.19,
+  hall 229.01 / 218.69 / 229.13, ship 188.85 / 179.64 / 196.84.
+  No measured regression in this run. Variation across rounds precludes
+  a speedup claim. Combined submission and GPU rendering, no presentation.
+  See roadmap P0 before inferring windowed performance.
+
 ## 2026-12-22 RayFlux coverage repair and GPU triangle colors
 
 Engine change in this commit on 2ee1d54f8, paired with the SDK triangle
