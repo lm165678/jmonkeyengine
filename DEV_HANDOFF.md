@@ -1,3 +1,26 @@
+## 2026-12-23 TestForest shadow timing follow-up
+
+Engine 759919b42 with the local plugin overlay and existing SDK libraries
+(SDK checkout d352c2b44). Isolated JungleDemo, JungleFoliage.j3o start
+camera, 2560x1440 Vulkan offscreen, GPUScene, FXAA, VT and depth prepass
+off. Frame intervals include pacing and waits. No Windows presentation
+or SDK run. No runtime or asset changes.
+
+* ShadowCheck measured the last 200 frames per 300-frame block in both
+  orders. With managed shadows off and RayFlux on, 115.82 and 136.22 FPS
+  pooled to 125.20 FPS (7.99 ms). RayFlux off gave 182.42 FPS (5.48 ms).
+  The earlier 230.10 FPS with both off was a 60-frame sample. Rates vary
+  substantially between runs. With both enabled the two blocks measured
+  44.89 and 67.01 FPS. Do not use these as fullscreen predictions.
+* Separate sampled blocks with shadows on and RayFlux off found 2178 of
+  3240 shadow-map thread samples in receiver or caster traversal. In
+  ShadowLocal, assigning effective cull and shadow settings locally to
+  35,058 grouped geometries reduced the sum of three CPU shadow-map
+  scopes from 5.18/5.37 to 4.15 ms between restores. Indirect caster
+  counts stayed at 126. No visual parity test. Investigate skipping
+  grouped leaves before inherited lookups while retaining batch casters.
+  Local scripts, logs and JungleShadow.csv in build/rayflux_shader/grass.
+
 ## 2026-12-23 Optional open boundary for probe lighting
 
 Engine change on 98ff0d5b0 (runtime baseline 61259ca51), paired with the
