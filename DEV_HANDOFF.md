@@ -1,3 +1,72 @@
+## 2026-12-22 RayFlux material voxelization
+
+Engine implementation in this commit, based on faee952b4. Pair with the
+SDK GPU material voxelization change based on 45cd800f2. Rebuild core,
+plugins, terrain and foliage materials together. No VulkanDrv edits.
+
+* SDFGISettings.setShaderVoxelization(true) selects the Voxelization
+  technique for supported opaque rigid meshes in the GPU mesh near field.
+  Set false to restore the default CPU triangle sampling and compute raster.
+  The project and scene key is sdfgi.shaderVoxelization. The SDK requests
+  a true default when loading projects without the key. Existing explicit
+  choices take precedence. Applications using load(assets) still default
+  to false. Apply a settings copy between frames on the application thread.
+* The material pass reuses checked-in shaders with SDF_VOXELIZATION.
+  It evaluates texture layers, alpha, diffuse color and emission without
+  direct or indirect lighting. PBR diffuse includes metallic attenuation.
+  Inputs without the technique use compute pages in the same rings.
+  Card-only scenes keep baked attributes. Shared voxelization is inactive
+  while the shader option is selected. Forward, deferred and tiled viewers
+  consume the same records. Three orthographic draws per admitted batch
+  per dirty grid use fragment atomics and a storage barrier. Compatible
+  instances share transforms in a separate InstancedGeometry. The terrain
+  index cache is independent of render LOD. Source materials are untouched.
+* A static snapshot skips raster work. Scrolls still submit overlapping
+  batches, rejecting retained cells before writes. Source set, transforms,
+  material or texture edits can force full rebuilds. Pure time-driven WPO
+  is sampled at refresh. First fragment wins per signed cell, no averaging
+  or conservative coverage guarantee. Thin geometry and small emitters
+  can be lost. Two 128-cubed record levels alone use 256 MiB. Additional
+  storage and dirty frame cost have not been profiled separately.
+
+Windows diagnostics on RTX 5080 and JDK 25
+
+* Plugin SDF tests and terrain tests passed (120 + 20). Run
+  :jme3-examples:rayFluxVoxelVulkanSmoke for OpenGL and Vulkan. The
+  TestRayFluxTerrain --shader --verify fixture checks actual green mesh
+  albedo, indirect light, grouping and restoration for all five terrains,
+  Lighting, PBRLighting and foliage across Forward, Deferred, TiledDeferredCPU
+  and TiledDeferredGPU. The existing rayFluxTerrainVulkanSmoke also passed.
+* External TestForest JungleDemo supports -Djungle.shaderVoxelization=true
+  with the full jungle including terrain. False restores Forest-only CPU
+  sampling. Its project-local foliage and terrain definitions were updated.
+  In the isolated Vulkan launcher VT was bound, 13,747 admitted meshes
+  formed 244 batches with zero CPU triangle uploads and 11,449 omitted
+  by the existing budget. Moving 1 m changed admission and rebuilt both
+  distance levels. Static checks showed zero voxel work. This is not a
+  full-scene frame-rate claim. No texture baking or J3O conversion.
+* Three-way replay with pre-edit compiled classes and resources, CPU and
+  shader versions, Vulkan TiledDeferredGPU offscreen 1386 x 614. Six rounds
+  of 500 frames rotating the submission order, fixed timestep, SSGI off.
+  FPS includes submission and GPU work without presentation. Timed frames
+  used a stationary camera. Results vary across runs. Local report and
+  nine captures per version and scene in build/rayflux_shader/comparison.html.
+  TestSDFGI.j3o is the first room. TestScene5.j3o is the ship.
+  Latest same-round FPS in original CPU / new CPU / new GPU order:
+  TestSDFGI 710.68 / 704.73 / 715.95, TestSDFGI2 208.89 / 211.20 /
+  328.25, TestScene5 200.78 / 184.38 / 211.73. Across three runs
+  of CPU controls (10k timed frames per side), differences were -4.81%,
+  -0.50%, -0.64%. Ship CPU varied from -8.17% to +7.63%. Do not infer
+  stage cost or display FPS from these results. The second test has 112
+  overflow entries in all versions. 19/27 CPU image pairs matched exactly.
+  Worst frame mean absolute RGB channel difference was 0.140 of 255.
+  New CPU to shader mean absolute differences for six lit frames each
+  were 1.07, 6.77 and 14.47 of 255. Shader meshes 4, 103 and 682,
+  with 258 CPU fallback triangles on the ship. The hall is brighter and
+  the ship has a bright white underside in place of colored bounces.
+  Material response, small emitters, raster coverage and competing owners
+  need further isolation. No claim of parity between CPU and shader modes.
+
 ## 2026-12-22 RayFlux terrain grids and built-in terrain receivers
 
 Engine implementation in this commit on 7244679fa. Local SDK source

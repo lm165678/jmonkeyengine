@@ -8,6 +8,7 @@ MaterialDef Runtime SDFGI voxelization {
         Boolean WritePlanes
         Vector3 PlaneOrigin
         Boolean SharedCells
+        Boolean BufferOwners
         Boolean LargeGrid
         ShaderStorageBufferObject VoxelFaces
         Image3D SeedOwners
@@ -27,6 +28,7 @@ MaterialDef Runtime SDFGI voxelization {
             PAGED_SURFACE : PagedSurface
             WRITE_PLANES : WritePlanes
             SHARED_CELLS : SharedCells
+            BUFFER_OWNERS : BufferOwners
             LARGE_GRID : LargeGrid
             DISTANCE_SEEDS : DistanceSeeds
         }

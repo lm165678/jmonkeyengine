@@ -3,7 +3,7 @@
 #import "Common/ShaderLib/GI/SdfGi.glsllib"
 #import "Common/ShaderLib/DeferredSurface.glsllib"
 
-#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP) || defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI)
+#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP) || defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI) || defined(SDF_VOXELIZATION)
     #define TERRAIN_INDIRECT
     varying vec3 terrainPosition;
     varying vec3 terrainGeometryNormal;
@@ -67,6 +67,10 @@
     // Keep the unlit base of the legacy splat and height materials, just as
     // the Unshaded receiver does. Its decoder reads the final color in record3.
     void writeTerrainColor(vec4 color) {
+        #ifdef SDF_VOXELIZATION
+            writeRayFluxVoxel(terrainPosition, terrainGeometryNormal, color.rgb, vec3(0.0), false);
+            return;
+        #endif
         vec3 normal = vec3(0.0, 1.0, 0.0);
         vec3 response = color.rgb;
         #ifdef TERRAIN_INDIRECT

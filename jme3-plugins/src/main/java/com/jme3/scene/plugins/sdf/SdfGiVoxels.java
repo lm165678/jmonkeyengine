@@ -12,6 +12,7 @@ import com.jme3.math.Vector4f;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.Renderer;
+import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.renderer.rgi.RGIBarrier;
 import com.jme3.scene.Geometry;
@@ -56,6 +57,8 @@ final class SdfGiVoxels implements AutoCloseable {
     private final RenderManager manager;
     private final Renderer renderer;
     private final Material raster;
+    private final SdfGiShaderVoxels shader;
+    private final BufferObject emptyInputs = new BufferObject();
     private BufferObject virtualColors;
     // Keep the existing single-dispatch path for snapshots that fit. Oversized
     // inputs use independent GPU ranges, never rebinding a rewritten buffer.
@@ -128,6 +131,11 @@ final class SdfGiVoxels implements AutoCloseable {
 
 
     SdfGiVoxels(AssetManager assets, RenderManager manager, SDFGISettings options, boolean meshAttributes) {
+        this(assets, manager, options, meshAttributes, null);
+    }
+
+    SdfGiVoxels(AssetManager assets, RenderManager manager, SDFGISettings options,
+            boolean meshAttributes, ViewPort view) {
         automatic = options.isAutomaticVoxelLod();
         policy = options.getNearBudgetPolicy();
         lodBias = options.getVoxelLodBias();
@@ -140,6 +148,9 @@ final class SdfGiVoxels implements AutoCloseable {
         distanceSize = options.effectiveGpuGridSize();
         halfJump = options.useHalfJumpFlood();
         visibilitySize = options.getVisibilityGridSize();
+        shader = view != null && attributes && options.isGpuDistanceField() && options.isShaderVoxelization()
+                && SdfGiShaderVoxels.supported(renderer)
+                ? new SdfGiShaderVoxels(manager, view, Math.max(distanceSize, visibilitySize)) : null;
         halfVisibility = options.isHalfVisibility() && visibilitySize == 128;
         yScale = options.getYScale();
         propagation = options.getPropagationCells() == 0
@@ -148,6 +159,10 @@ final class SdfGiVoxels implements AutoCloseable {
         distanceBytes = distanceSize * distanceSize * distanceSize * Integer.BYTES;
         probeSpacing = options.getBaseProbeSpacing();
         raster = new Material(assets, PATH + "Voxelize.j3md");
+        if (shader != null) {
+            raster.setBoolean("BufferOwners", true);
+            emptyInputs.initializeEmpty(64);
+        }
         // The visibility-only raster writes a single facing mask per cell.
         faces.initializeEmpty(visibilitySize * visibilitySize * visibilitySize * Integer.BYTES);
         raster.setShaderStorageBufferObject("VoxelFaces", faces);
@@ -395,7 +410,7 @@ final class SdfGiVoxels implements AutoCloseable {
         while (batches.size() > index) {
             batches.remove(batches.size() - 1).release();
         }
-        paged = attributes && batches.size() > 1;
+        paged = attributes && (shader != null || batches.size() > 1);
         if (attributes) {
             // Two signed owners per ring cell. The largest 128^3 level uses
             // 128 MiB, independent of the number of source triangles.
@@ -452,7 +467,7 @@ final class SdfGiVoxels implements AutoCloseable {
             size += mesh.getTriangleCount();
         }
         SdfGiMeshBudget plan = null;
-        if (hasStrip || !automatic || lodBias != 0 || size > LIMIT) {
+        if (shader != null || hasStrip || !automatic || lodBias != 0 || size > LIMIT) {
             plan = new SdfGiMeshBudget(meshes, eye, LIMIT, policy, lodBias, automatic);
             limited = automatic && (plan.omitted != 0 || plan.reduced != 0 && size > LIMIT);
             priorityCenter.set(eye);
@@ -472,6 +487,15 @@ final class SdfGiVoxels implements AutoCloseable {
             resident.addAll(meshes);
         }
         count = size;
+        if (shader != null) {
+            shader.reset();
+            size = 0;
+            for (SdfGiMeshBudget.Entry entry : plan.accepted) {
+                if (!SdfGiShaderVoxels.accepts(entry.geometry)) {
+                    size += entry.triangles;
+                }
+            }
+        }
         allocateBatches(size);
         SnapshotWriter writer = new SnapshotWriter();
         boundsMin.set(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY);
@@ -479,8 +503,14 @@ final class SdfGiVoxels implements AutoCloseable {
         Vector3f corner = new Vector3f();
         for (int i = 0; i < meshes.size(); i++) {
             Geometry geometry = meshes.get(i);
-            copyMesh(geometry, cards != null && cards.covers(geometry),
-                    plan == null ? null : plan.accepted.get(i), writer);
+            boolean cardOwner = cards != null && cards.covers(geometry);
+            SdfGiMeshBudget.Entry entry = plan == null ? null : plan.accepted.get(i);
+            if (shader != null && SdfGiShaderVoxels.accepts(geometry)) {
+                inputs.add(new MeshInput(geometry, entry.level));
+                shader.add(entry, cardOwner);
+            } else {
+                copyMesh(geometry, cardOwner, entry, writer);
+            }
             if (geometry.getWorldBound() instanceof BoundingBox) {
                 BoundingBox box = (BoundingBox) geometry.getWorldBound();
                 boundsMin.minLocal(box.getMin(corner));
@@ -509,6 +539,10 @@ final class SdfGiVoxels implements AutoCloseable {
         }
         planesReady = false;
         uploaded = size * 48;
+        if (shader != null) {
+            budgetStatus += ", shader meshes " + shader.size() + ", CPU triangles " + size
+                    + ", shader batches " + shader.finish();
+        }
         if (writer.colors != null) {
             uploaded += writer.colors.bytes();
         }
@@ -519,8 +553,18 @@ final class SdfGiVoxels implements AutoCloseable {
     }
 
     private boolean inputsUnchanged() {
+        if (shader != null && !shader.texturesUnchanged()) {
+            return false;
+        }
         for (int i = 0; i < resident.size(); i++) {
-            if (!inputs.get(i).matches(resident.get(i), checkColor)) {
+            MeshInput input = inputs.get(i);
+            if (shader != null) {
+                Material material = resident.get(i).getMaterial();
+                if (material != input.material || material != null && material.getContentRevision() != input.revision) {
+                    return false;
+                }
+            }
+            if (!input.matches(resident.get(i), checkColor)) {
                 return false;
             }
         }
@@ -646,7 +690,13 @@ final class SdfGiVoxels implements AutoCloseable {
         }
         raster.setBoolean("StoreSurface", distanceField && attributes);
         raster.setBoolean("DistanceSeeds", distanceField && !attributes);
-        batches.get(0).bind();
+        if (batches.isEmpty()) {
+            // The clear dispatch never reads triangles, but its descriptors must be valid.
+            raster.setShaderStorageBufferObject("VoxelTriangles", emptyInputs);
+            raster.setShaderStorageBufferObject("TriangleBounds", emptyInputs);
+        } else {
+            batches.get(0).bind();
+        }
         raster.setInt("TriangleCount", 0);
         raster.dispatchCompute(manager, size * size * size / 64, 1, 1);
         int barrier = imageSeeds ? RGIBarrier.STORAGE_IMAGE | RGIBarrier.STORAGE_BUFFER : RGIBarrier.STORAGE_BUFFER;
@@ -662,6 +712,10 @@ final class SdfGiVoxels implements AutoCloseable {
                 raster.dispatchCompute(manager, size * size * size / 64, 1, 1);
                 renderer.resourceBarrier(barrier);
             }
+        }
+        if (shader != null) {
+            shader.draw(distanceField ? seeds[level] : faces, distanceField ? surfaceBuffer(level) : surfaces,
+                    origin, step, scaleY, scroll, ring, surfaceOrigin, size, distanceField);
         }
     }
 
@@ -727,7 +781,7 @@ final class SdfGiVoxels implements AutoCloseable {
         Vector3f min = new Vector3f(x, y, z);
         Vector3f scroll = scroll(previous, min, cell, 8, distanceSize);
         Vector3f ring = wrap(min, cell, distanceSize);
-        if (attributes && !shared) {
+        if (attributes && !shared && shader == null) {
             // Both owner slabs stay on the GPU. The first jump reads up to
             // 27 pairs per cell, which is costly from a large mapped buffer.
             if (owners[level] == null) {
@@ -746,7 +800,7 @@ final class SdfGiVoxels implements AutoCloseable {
         if (jump == null) {
             jump = new Material(assets, PATH + "Distance.j3md");
             jump.setBoolean("StoreSurface", attributes);
-            jump.setBoolean("SharedCells", shared);
+            jump.setBoolean("SharedCells", shared || shader != null);
             jump.setBoolean("LargeGrid", distanceSize == 128);
             jump.setBoolean("HalfJump", halfJump);
             jump.setInt("FirstStride", firstStride);
@@ -1055,6 +1109,10 @@ final class SdfGiVoxels implements AutoCloseable {
 
     @Override
     public void close() {
+        if (shader != null) {
+            shader.close();
+            dispose(emptyInputs);
+        }
         candidates.clear();
         for (Batch batch : batches) {
             batch.release();

@@ -35,6 +35,12 @@ varying vec2 texCoord;
 #endif
 
 varying vec3 AmbientSum;
+#if defined(SDF_VOXELIZATION) && defined(HAS_GLOWMAP)
+    uniform sampler2D m_GlowMap;
+#endif
+#if defined(SDF_VOXELIZATION) && defined(HAS_GLOWCOLOR)
+    uniform vec4 m_GlowColor;
+#endif
 varying vec4 DiffuseSum;
 varying vec3 SpecularSum;
 
@@ -213,7 +219,21 @@ void main(){
       vec4 specularColor = vec4(1.0);
     #endif
 
-    #ifdef SURFACE_CAPTURE
+    #ifdef SDF_VOXELIZATION
+        // Back-face lighting flips toward the projection camera. The distance
+        // field needs one fixed orientation regardless of projection axis.
+        vec3 glow = vec3(0.0);
+        #ifdef HAS_GLOWMAP
+            glow = texture2D(m_GlowMap, newTexCoord).rgb;
+            #ifdef HAS_GLOWCOLOR
+                glow *= m_GlowColor.rgb;
+            #endif
+        #elif defined(HAS_GLOWCOLOR)
+            glow = m_GlowColor.rgb;
+        #endif
+        writeRayFluxVoxel(giWorldPosition, giWorldNormal, DiffuseSum.rgb * diffuseColor.rgb, glow, true);
+        return;
+    #elif defined(SURFACE_CAPTURE)
         #ifdef NORMALMAP
             vec3 captureNormal = normalize(transpose(mat3(g_ViewMatrix)) * tbnMat * normal);
         #else

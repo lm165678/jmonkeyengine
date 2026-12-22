@@ -651,6 +651,10 @@ void main(){
 #endif
     vec3 worldNormal = normalize(viewNormal * mat3(g_ViewMatrix));
 #endif
+    #ifdef SDF_VOXELIZATION
+        writeRayFluxVoxel(terrainPosition, terrainGeometryNormal, DiffuseSum.rgb * diffuseColor.rgb, vec3(0.0), true);
+        return;
+    #endif
     vec3 base = AmbientSum.rgb * diffuseColor.rgb;
     #ifdef TERRAIN_INDIRECT
         vec3 indirect = terrainIndirect(diffuseColor.rgb, worldNormal, specularColor.rgb * 0.04, finalShininessValue);

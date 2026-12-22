@@ -11,6 +11,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.RenderPath;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.Mesh;
 import com.jme3.scene.Mobility;
 import com.jme3.scene.Node;
 import com.jme3.scene.VertexBuffer;
@@ -38,6 +39,10 @@ import java.util.List;
  * {@code gradlew :jme3-examples:rayFluxTerrainVulkanSmoke} for an
  * offscreen sweep of the five built-in materials in Forward and deferred.
  * Add {@code --vulkan} for Vulkan. No SDF bake or terrain proxy is needed.
+ * Add {@code --shader} for fragment SSBO voxelization. The automated
+ * {@code gradlew :jme3-examples:rayFluxVoxelVulkanSmoke} checks both APIs,
+ * four render paths, Phong, PBR, foliage and terrain, then restores CPU sampling.
+ * Requires GLSL 430 and fragment storage atomics on the selected device.
  * Verification checks an indirect-only image, then compares a static UV2
  * lightmap and a small baked probe volume against the unbound materials.
  *
@@ -54,6 +59,11 @@ import java.util.List;
  * // 第三步：检查间接光，恢复正常光照。卸载时移除自己创建的状态。
  * gi.setDebugMode(1);
  * gi.setDebugMode(0);
+ * // 在更新线程切换体素化路径。每次切换会重建近场，默认使用 CPU 采样。
+ * options.setShaderVoxelization(true);
+ * gi.setSettings(options);
+ * options.setShaderVoxelization(false);
+ * gi.setSettings(options);
  * stateManager.detach(gi);
  * // 第四步：静态地块有 UV2 时可挂接烘焙光照贴图，传 null 卸载。
  * patch.setMobility(Mobility.Static);
@@ -74,6 +84,9 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         "Terrain", "HeightBasedTerrain", "TerrainLighting", "PBRTerrain", "AdvancedPBRTerrain"
     };
     private boolean verify;
+    private boolean shader;
+    private static final RenderPath[] PATHS = {RenderPath.Forward, RenderPath.Deferred,
+        RenderPath.TiledDeferredCPU, RenderPath.TiledDeferredGPU};
     private TerrainQuad terrain;
     private SDFGIAppState gi;
     private DirectionalLight sun;
@@ -88,6 +101,7 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         var app = new TestRayFluxTerrain();
         var flags = Arrays.asList(args);
         app.verify = flags.contains("--verify");
+        app.shader = flags.contains("--shader");
         AppSettings settings = new AppSettings(true);
         settings.setRenderer(flags.contains("--vulkan") ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(640, 360);
@@ -171,6 +185,23 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         options.setEnabled(true);
         options.setBaseProbeSpacing(0.5f);
         options.setProbeCascades(2);
+        if (shader) {
+            options.setShaderVoxelization(true);
+            Material leaf = new Material(assetManager, "Common/MatDefs/Foliage/FoliagePBRLighting.j3md");
+            leaf.setTexture("BaseColorMap", pixel(0x40a020ff));
+            leaf.setFloat("AlphaDiscardThreshold", 0.5f);
+            Material phong = new Material(assetManager, "Common/MatDefs/Light/Lighting.j3md");
+            phong.setTexture("DiffuseMap", pixel(0x2050ffff));
+            phong.setTexture("GlowMap", pixel(0x102040ff));
+            phong.setColor("GlowColor", new ColorRGBA(0.1f, 0.3f, 0.6f, 1f));
+            Mesh box = new Box(0.5f, 1, 0.5f);
+            for (int i = 0; i < 3; i++) {
+                Geometry block = new Geometry("Material " + i, box);
+                block.setMaterial(i == 0 ? phong : leaf);
+                block.setLocalTranslation(i == 0 ? -3 : i + 1, 1, 0);
+                rootNode.attachChild(block);
+            }
+        }
         gi = stateManager.getState(SDFGIAppState.class);
         if (gi == null) {
             gi = new SDFGIAppState(rootNode, viewPort, options);
@@ -187,6 +218,11 @@ public final class TestRayFluxTerrain extends SimpleApplication {
     }
 
     private void selectMaterial() {
+        if (shader) {
+            viewPort.setRenderPath(PATHS[stage / MATERIALS.length % PATHS.length]);
+            terrain.setMaterial(material(MATERIALS[stage % MATERIALS.length]));
+            return;
+        }
         viewPort.setRenderPath(stage / MATERIALS.length % 2 == 0 ? RenderPath.TiledDeferredGPU : RenderPath.Forward);
         terrain.setMaterial(material(MATERIALS[stage % MATERIALS.length]));
     }
@@ -231,6 +267,30 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         if (!verify) {
             return;
         }
+        if (shader) {
+            if (stage < PATHS.length * MATERIALS.length) {
+                if (frame == 40) {
+                    gi.setDebugMode(10);
+                } else if (frame == 44) {
+                    gi.setDebugMode(1);
+                }
+            }
+            if (frame == 60) {
+                frame = 0;
+                stage++;
+                if (stage > PATHS.length * MATERIALS.length) {
+                    stop();
+                    return;
+                }
+                if (stage == PATHS.length * MATERIALS.length) {
+                    SDFGISettings cpu = gi.getEffectiveSettings();
+                    cpu.setShaderVoxelization(false);
+                    gi.setSettings(cpu);
+                }
+                selectMaterial();
+            }
+            return;
+        }
         if (stage >= MATERIALS.length * 2 && frame == 4) {
             bindBakedLighting();
         }
@@ -259,7 +319,11 @@ public final class TestRayFluxTerrain extends SimpleApplication {
             return;
         }
         frame++;
-        boolean live = stage < MATERIALS.length * 2;
+        boolean live = shader || stage < MATERIALS.length * 2;
+        if (shader && frame == 44 && stage < PATHS.length * MATERIALS.length) {
+            verifyTerrainAlbedo();
+            return;
+        }
         if (live ? frame != 60 : frame != 4 && frame != 8) {
             return;
         }
@@ -282,9 +346,35 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         String source = live ? gi.getStatus() : stage < MATERIALS.length * 4 ? "Lightmap" : "ProbeVolume";
         String result = viewPort.getRenderPath() + " " + MATERIALS[stage % MATERIALS.length]
                 + " red=" + red + " reference=" + unbound + " " + source;
+        if (shader && source.contains("shader meshes 8, CPU triangles 0, shader batches 7")
+                != (stage < PATHS.length * MATERIALS.length)) {
+            throw new AssertionError(result);
+        }
         if (red <= unbound + 0.5) {
             throw new AssertionError(result);
         }
         System.out.println(result);
+    }
+
+    private void verifyTerrainAlbedo() {
+        pixels.clear();
+        renderer.readFrameBufferWithFormat(viewPort.getOutputFrameBuffer(), pixels, Image.Format.RGBA8);
+        int green = 0;
+        for (int y = 112; y < 144; y++) {
+            for (int x = 288; x < 352; x++) {
+                int offset = 4 * (y * 640 + x);
+                int r = pixels.get(offset) & 255;
+                int g = pixels.get(offset + 1) & 255;
+                int b = pixels.get(offset + 2) & 255;
+                if (g > r + 5 && r > b + 5) {
+                    green++;
+                }
+            }
+        }
+        // The CPU fallback cannot read the terrain layer and would show white.
+        if (green < 1536) {
+            throw new AssertionError(viewPort.getRenderPath() + " " + MATERIALS[stage % MATERIALS.length]
+                    + " terrain albedo pixels " + green + "/2048");
+        }
     }
 }

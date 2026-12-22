@@ -86,6 +86,7 @@ public final class SDFGISettings {
     private boolean halfResolution;
     private boolean voxelOcclusion = true;
     private boolean sharedVoxelization;
+    private boolean shaderVoxelization;
     private boolean gpuDistanceField = true;
     private boolean asyncFarField = true;
     private boolean farField;
@@ -129,6 +130,7 @@ public final class SDFGISettings {
         halfResolution = source.halfResolution;
         voxelOcclusion = source.voxelOcclusion;
         sharedVoxelization = source.sharedVoxelization;
+        shaderVoxelization = source.shaderVoxelization;
         gpuDistanceField = source.gpuDistanceField;
         asyncFarField = source.asyncFarField;
         farField = source.farField;
@@ -170,8 +172,30 @@ public final class SDFGISettings {
 
     /** Reads one project using its own asset locators, including packaged assets. */
     public static SDFGISettings load(AssetManager assets) {
+        return load(assets, false);
+    }
+
+    /**
+     * Loads a project with a host preference for an absent voxelization key.
+     * A saved true or false always wins. Does not write the asset or enable
+     * RayFlux. Load on the asset-loading thread before applying scene overrides.
+     * <pre>{@code
+     * // 第一步：编辑器读取项目，缺省时预览 GPU 材质体素化。
+     * SDFGISettings preview = SDFGISettings.load(assets, true);
+     * // 第二步：合并场景的显式选择，在更新线程应用。
+     * gi.setSettings(preview.withOverrides(world.getSdfGiOverrides()));
+     * // 第三步：恢复应用默认值，缺省时使用 CPU 采样。
+     * gi.setSettings(SDFGISettings.load(assets));
+     * }</pre>
+     * @param assets project asset manager, or null for an empty project
+     * @param shaderDefault fallback for the absent sdfgi.shaderVoxelization property
+     * @return independent settings snapshot
+     */
+    public static SDFGISettings load(AssetManager assets, boolean shaderDefault) {
+        SDFGISettings fallback = new SDFGISettings();
+        fallback.setShaderVoxelization(shaderDefault);
         if (assets == null) {
-            return new SDFGISettings();
+            return fallback;
         }
         try {
             AssetKey<?> key = new AssetKey<>(ProjectRenderSettings.ASSET);
@@ -182,13 +206,14 @@ public final class SDFGISettings {
                 try (var reader = new InputStreamReader(info.openStream(), StandardCharsets.UTF_8)) {
                     project.load(reader);
                 }
+                project.putIfAbsent("sdfgi.shaderVoxelization", Boolean.toString(shaderDefault));
                 return fromProperties(project);
             }
         } catch (IOException | RuntimeException error) {
             Logger.getLogger(SDFGISettings.class.getName()).log(Level.WARNING,
                     "Unable to load SDFGI settings. Leaving SDFGI disabled.", error);
         }
-        return new SDFGISettings();
+        return fallback;
     }
 
     /**
@@ -238,6 +263,7 @@ public final class SDFGISettings {
         settings.setHalfResolution(Boolean.parseBoolean(half));
         settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion", settings.voxelOcclusion));
         settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
+        settings.setShaderVoxelization(readSwitch(project, "sdfgi.shaderVoxelization"));
         settings.setLinkProbeSpacing(readSwitch(project, "sdfgi.linkProbeSpacing"));
         settings.setFarField(readSwitch(project, "sdfgi.farField", false));
         settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", settings.isSurfaceCards()));
@@ -317,6 +343,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.halfResolution", String.valueOf(halfResolution));
         project.setProperty("sdfgi.voxelOcclusion", String.valueOf(voxelOcclusion));
         project.setProperty("sdfgi.sharedVoxelization", String.valueOf(sharedVoxelization));
+        project.setProperty("sdfgi.shaderVoxelization", String.valueOf(shaderVoxelization));
         project.setProperty("sdfgi.farField", String.valueOf(farField));
         project.setProperty("sdfgi.surfaceCards", String.valueOf(surfaceCards));
         project.setProperty("sdfgi.nearBudgetPolicy", nearBudgetPolicy.name());
@@ -400,8 +427,46 @@ public final class SDFGISettings {
         sharedVoxelization = value;
     }
 
+    /** @return whether material shader voxelization is requested (default false) */
+    public boolean isShaderVoxelization() {
+        return shaderVoxelization;
+    }
+
+    /**
+     * Selects material rasterization for the GPU mesh near field. Requires
+     * GLSL 4.30 and fragment storage writes. Uses separate visibility grids.
+     * Unsupported materials keep CPU triangle sampling and compute rasterization.
+     * Card-only scenes retain their baked surfaces. The default is false.
+     * Geometry, material and resident texture edits can rebuild a snapshot.
+     * With stable inputs the renderer draws only on grid changes. Retained
+     * cells skip writes, so time-driven vertex motion is sampled at refresh
+     * time. Each dirty grid uses three orthographic projections. Small triangles
+     * can miss samples and intersecting surfaces compete for a single slot per
+     * side. The shader path reserves two 32-byte records per cell per level.
+     * Set sdfgi.shaderVoxelization in project properties or change between
+     * frames on the application thread. Switching rebuilds the near field.
+     * <pre>{@code
+     * // 第一步：保留原配置，在更新线程获取独立副本。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings trial = new SDFGISettings(saved);
+     * // 第二步：开启网格近场，使用材质 Shader 写入体素。
+     * trial.setGpuDistanceField(true);
+     * trial.setSurfaceCards(false);
+     * trial.setShaderVoxelization(true);
+     * gi.setSettings(trial);
+     * // 第三步：切回 CPU 采样，或恢复进入测试时的全部配置。
+     * trial.setShaderVoxelization(false);
+     * gi.setSettings(trial);
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param enabled true to request the Voxelization technique
+     */
+    public void setShaderVoxelization(boolean enabled) {
+        shaderVoxelization = enabled;
+    }
+
     boolean useSharedVoxelization() {
-        return !linkProbeSpacing && sharedVoxelization && gpuDistanceField && voxelOcclusion
+        return !shaderVoxelization && !linkProbeSpacing && sharedVoxelization && gpuDistanceField && voxelOcclusion
                 && visibilityGridSize == 64 && yScale == 1f;
     }
 

@@ -1,0 +1,59 @@
+// Voxelization is an orthographic material pass. Each occupied ring slot
+// owns a plane and a material record in the paged RayFlux trace layout.
+uniform vec4 m_RayFluxGrid;   // lower corner and inverse cell size
+uniform vec4 m_RayFluxWrap;   // ring offset, negative size for visibility
+uniform vec4 m_RayFluxScroll; // displacement and inverse Y scale
+uniform vec4 m_RayFluxOrigin; // plane origin and baked-card flag
+layout(std430) buffer m_RayFluxCells {
+    uint rayFluxCells[];
+};
+layout(std430) writeonly buffer m_RayFluxRecords {
+    vec4 rayFluxRecords[];
+};
+
+float rayFluxRgb(vec3 color) {
+    uvec3 rgb = uvec3(clamp(color, 0.0, 1.0) * 255.0 + 0.5);
+    return float(rgb.r | (rgb.g << 8u) | (rgb.b << 16u));
+}
+
+void writeRayFluxVoxel(vec3 position, vec3 normal, vec3 diffuse, vec3 emission, bool phong) {
+    vec3 scale = vec3(1.0, m_RayFluxScroll.w, 1.0);
+    vec3 p = (position - m_RayFluxGrid.xyz) * scale * m_RayFluxGrid.w;
+    vec3 face = cross(dFdx(p), dFdy(p));
+    if (dot(face, normal) < 0.0) {
+        face = -face;
+    }
+    vec3 magnitude = abs(face);
+    int axis = magnitude.x > magnitude.y ? 0 : 1;
+    axis = magnitude.z > magnitude[axis] ? 2 : axis;
+    int size = int(abs(m_RayFluxWrap.w));
+    ivec3 cell = ivec3(floor(p - 0.0001 * sign(face)));
+    if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, ivec3(size)))) {
+        return;
+    }
+    ivec3 old = cell + ivec3(m_RayFluxScroll.xyz);
+    if (all(greaterThanEqual(old, ivec3(0))) && all(lessThan(old, ivec3(size)))) {
+        return;
+    }
+    ivec3 slot = (cell + ivec3(m_RayFluxWrap.xyz)) & ivec3(size - 1);
+    int address = slot.x + size * (slot.y + size * slot.z);
+    bool positive = face[axis] > 0.0;
+    if (m_RayFluxWrap.w < 0.0) {
+        atomicOr(rayFluxCells[address], 1u << uint(axis + (positive ? 0 : 3)));
+        return;
+    }
+    // Claim before writing so intersecting fragments cannot mix the plane
+    // of one surface with another's color. Consumers run after the SSBO barrier.
+    int target = address + (positive ? 0 : size * size * size);
+    if (atomicCompSwap(rayFluxCells[target], 0u, uint(target + 1)) != 0u) {
+        return;
+    }
+    // The stored normal defines the triangle plane used by jump flooding.
+    // A normal map or a smoothed vertex normal would tilt the distance field.
+    vec3 n = normalize(face);
+    float peak = max(1.0, max(emission.x, max(emission.y, emission.z)));
+    float glow = rayFluxRgb(emission / peak);
+    rayFluxRecords[2 * target] = vec4(n, dot(n, position - m_RayFluxOrigin.xyz));
+    rayFluxRecords[2 * target + 1] = vec4(rayFluxRgb(diffuse),
+            m_RayFluxOrigin.w > 0.5 ? -1.0 - glow : glow, peak, float(phong));
+}

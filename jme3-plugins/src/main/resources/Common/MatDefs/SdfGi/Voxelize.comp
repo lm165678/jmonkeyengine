@@ -4,7 +4,7 @@ layout(local_size_x = 64) in;
 layout(std430) readonly buffer m_VoxelTriangles {
     vec4 vertices[];
 };
-#if defined(STORE_SURFACE) && !defined(SHARED_CELLS)
+#if defined(STORE_SURFACE) && !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
 layout(r32ui) uniform uimage3D m_SeedOwners;
 #else
 layout(std430) buffer m_VoxelFaces {
@@ -161,12 +161,12 @@ void storePlane(int index, int target) {
 // ring slots before the next batch. Retained slots survive a grid scroll.
 const uint pending = 0x80000000u;
 void resolvePage(int index) {
-#ifndef SHARED_CELLS
+#if !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
     ivec3 slot = (ivec3(index) >> ivec3(0, gridBits, gridBits * 2)) & ivec3(gridSize - 1);
 #endif
     for (int side = 0; side < 2; side++) {
         int target = index + side * cellCount;
-#ifndef SHARED_CELLS
+#if !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
         ivec3 pos = slot + ivec3(0, 0, side * gridSize);
         uint id = imageLoad(m_SeedOwners, pos).r;
 #else
@@ -174,7 +174,7 @@ void resolvePage(int index) {
 #endif
         if ((id & pending) != 0u) {
             storePlane(int(id & ~pending) - 1, target);
-#ifndef SHARED_CELLS
+#if !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
             imageStore(m_SeedOwners, pos, uvec4(uint(target + 1)));
 #else
             faces[target] = uint(target + 1);
@@ -197,7 +197,7 @@ void main() {
         if (retained(vec3(cell), vec3(cell))) {
             return;
         }
-#if defined(STORE_SURFACE) && !defined(SHARED_CELLS)
+#if defined(STORE_SURFACE) && !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
         ivec3 slot = (cell + ivec3(m_SeedWrap)) & ivec3(gridSize - 1);
         imageStore(m_SeedOwners, slot, uvec4(0u));
         imageStore(m_SeedOwners, slot + ivec3(0, 0, gridSize), uvec4(0u));
@@ -326,7 +326,7 @@ void main() {
 #ifdef PAGED_SURFACE
                     owner |= pending;
 #endif
-#ifndef SHARED_CELLS
+#if !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
                     ivec3 slot = (cell + ivec3(m_SeedWrap)) & ivec3(gridSize - 1);
                     slot.z += normal[z] > 0.0 ? 0 : gridSize;
                     imageAtomicMax(m_SeedOwners, slot, owner);

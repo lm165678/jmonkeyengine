@@ -80,7 +80,10 @@ void main(){
     PBRLightingUtils_calculatePreLightingValues(surface);
     
     // Capture uses the latest material evaluation, without direct or probe lighting.
-    #ifdef SURFACE_CAPTURE
+    #ifdef SDF_VOXELIZATION
+        writeRayFluxVoxel(wpos, surface.geometryNormal, surface.diffuseColor, surface.emission, false);
+        return;
+    #elif defined(SURFACE_CAPTURE)
         writeSurfaceAttributes(surface.diffuseColor, surface.normal, surface.emission);
         return;
     #endif

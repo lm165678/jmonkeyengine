@@ -44,7 +44,10 @@ import java.util.logging.Logger;
  * By default, all GPU near hits use mesh material.
  * This stores one UV0 sample per triangle, tinted by the material's diffuse
  * and emissive factors, with geometric normals. Terrain layers are not
- * composited into the voxel atlas. TerrainQuad strips use a shared grid
+ * composited by this CPU sampling path. With
+ * {@link SDFGISettings#setShaderVoxelization(boolean)} compatible materials
+ * instead evaluate the surface in a three-axis GPU raster pass.
+ * TerrainQuad strips use a shared grid
  * of up to 16 by 16 cells per patch, independent of render LOD and stitching.
  * Position edits invalidate the mesh snapshot. Ordinary strips use their
  * base topology without degenerate connectors. CPU-readable BC1/2/3 and
@@ -184,6 +187,7 @@ public final class SDFGIAppState extends BaseAppState {
                 || value.getUpdateFrames() != settings.getUpdateFrames()
                 || value.useHalfJumpFlood() != settings.useHalfJumpFlood()
                 || value.isGpuDistanceField() != settings.isGpuDistanceField()
+                || value.isShaderVoxelization() != settings.isShaderVoxelization()
                 || value.isSurfaceCards() != settings.isSurfaceCards()
                 || value.getNearBudgetPolicy() != settings.getNearBudgetPolicy()
                 || value.getVoxelLodBias() != settings.getVoxelLodBias()

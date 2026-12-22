@@ -1,4 +1,4 @@
-#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP) || defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI)
+#if defined(ENVIRONMENT_LIGHTING) || defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP) || defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI) || defined(SDF_VOXELIZATION)
     #define TERRAIN_INDIRECT
     uniform mat3 g_WorldNormalMatrix;
     varying vec3 terrainPosition;

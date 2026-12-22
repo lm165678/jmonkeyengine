@@ -13,6 +13,12 @@ MaterialDef Terrain {
     // terrainSize: the total size of the terrain (used for scaling the texture)
 
     MaterialParameters {
+        ShaderStorageBufferObject RayFluxCells
+        ShaderStorageBufferObject RayFluxRecords
+        Vector4 RayFluxGrid
+        Vector4 RayFluxScroll
+        Vector4 RayFluxOrigin
+        Vector4 RayFluxWrap
         Boolean SceneDepthEqual
         // Bound by the VT session. Coverage and height inputs remain resident.
         Texture2D VtTable -LINEAR
@@ -156,6 +162,33 @@ MaterialDef Terrain {
             DEFERRED_GBUFFER
             DEFERRED_GI_PAYLOAD : DeferredGiPayload
             DEFERRED_GI_LIGHT : DeferredGiInLighting
+        }
+    }
+
+    Technique Voxelization {
+        VertexShader GLSL430: Common/MatDefs/Terrain/HeightBasedTerrain.vert
+        FragmentShader GLSL430: Common/MatDefs/Terrain/HeightBasedTerrain.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            WorldNormalMatrix
+            CameraPosition
+            WorldMatrix
+        }
+
+        Defines {
+            SDF_VOXELIZATION
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_region1ColorMap : Vtregion1ColorMap
+            VT_region2ColorMap : Vtregion2ColorMap
+            VT_region3ColorMap : Vtregion3ColorMap
+            VT_region4ColorMap : Vtregion4ColorMap
+            VT_slopeColorMap : VtslopeColorMap
+            DEFERRED_GBUFFER
         }
     }
 }

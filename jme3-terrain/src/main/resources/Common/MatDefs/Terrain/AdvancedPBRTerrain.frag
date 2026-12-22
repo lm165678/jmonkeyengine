@@ -252,6 +252,10 @@ void main(){
 
    //Calculate necessary variables in pbr surface prior to applying lighting. Ensure all texture/param reading and blending occurrs prior to this being called!
     PBRLightingUtils_calculatePreLightingValues(surface);
+    #ifdef SDF_VOXELIZATION
+        writeRayFluxVoxel(wpos, surface.geometryNormal, surface.diffuseColor, surface.emission, false);
+        return;
+    #endif
 
     #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
         // A saved direct band replaces only the covered diffuse contribution.

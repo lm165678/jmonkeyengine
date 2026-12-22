@@ -334,7 +334,7 @@ final class SdfGiProcessor implements SceneProcessor {
             voxels = null;
         }
         if (voxels == null && (cells || opts.isGpuDistanceField())) {
-            voxels = new SdfGiVoxels(assets, manager, opts, attributes);
+            voxels = new SdfGiVoxels(assets, manager, opts, attributes, view);
         }
         scene.updateIndexed(camera, renderer, proxies, voxels, opts, dirty);
         if ((opts.isGpuDistanceField() && !scene.hasGpuDistance())

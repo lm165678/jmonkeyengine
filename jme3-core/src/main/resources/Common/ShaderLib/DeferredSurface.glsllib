@@ -6,11 +6,21 @@ uniform int m_DeferredShadingId;
 #define JME_SHADOW_RECEIVE
 uniform bool g_ShadowReceive;
 #endif
+#ifdef SDF_VOXELIZATION
+#import "Common/ShaderLib/GI/RayFluxVoxel.glsllib"
+// The voxel pass uses SSBOs, with no GBuffer attachments.
+vec4 outGBuffer0;
+vec4 outGBuffer1;
+vec4 outGBuffer2;
+vec4 outGBuffer3;
+vec4 outGBuffer4;
+#else
 layout(location = 0) out vec4 outGBuffer0;
 layout(location = 1) out vec4 outGBuffer1;
 layout(location = 2) out vec4 outGBuffer2;
 layout(location = 3) out vec4 outGBuffer3;
 layout(location = 4) out vec4 outGBuffer4;
+#endif
 #ifdef SCREEN_REFLECTION
 // Lighting and PBR store only the replaceable, fogged environment specular.
 layout(location = SCREEN_REFLECTION) out vec4 outScreenEnvironment;

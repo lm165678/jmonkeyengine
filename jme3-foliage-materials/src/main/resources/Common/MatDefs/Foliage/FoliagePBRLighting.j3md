@@ -2,6 +2,12 @@ MaterialDef Foliage PBR Lighting {
     DeferredLightingShader Common/MatDefs/Foliage/foliageDeferred.frag
 
     MaterialParameters {
+        ShaderStorageBufferObject RayFluxCells
+        ShaderStorageBufferObject RayFluxRecords
+        Vector4 RayFluxGrid
+        Vector4 RayFluxScroll
+        Vector4 RayFluxOrigin
+        Vector4 RayFluxWrap
         Boolean SceneDepthEqual
         // Runtime VT bindings. Depth, motion and shadows retain the resident cutout.
         Texture2D VtTable -LINEAR
@@ -672,6 +678,64 @@ MaterialDef Foliage PBR Lighting {
             GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
 
+        }
+    }
+
+    Technique Voxelization {
+        LightModel DeferredSurface
+
+        VertexShader GLSL430:   Common/MatDefs/Foliage/foliagePBRLighting.vert
+        FragmentShader GLSL430: Common/MatDefs/Foliage/foliagePBRLighting.frag
+
+        WorldParameters {
+            Time
+            Tpf
+            CameraPosition
+            WorldViewProjectionMatrix
+            WorldMatrix
+            WorldNormalMatrix
+            ViewProjectionMatrix
+            ViewMatrix
+        }
+
+        Defines {
+            SDF_VOXELIZATION
+            INSTANCING : UseInstancing
+            VT_ENABLED : VtTable
+            VT_DIRECT : VtDirect
+            VT_SPARSE_HITS : VtSparseHits
+            VT_FEEDBACK_FRAMES : VtFeedbackFrames
+            VT_STACK : VtStack
+            VT_MASKED : VtMaskedPages
+            VT_BaseColorMap : VtBaseColorMap
+            VT_NormalMap : VtNormalMap
+            VT_MetallicRoughnessMap : VtMetallicRoughnessMap
+            FOLIAGE_BASE_MAP : BaseColorMap
+            VERTEX_COLOR : UseVertexColor
+            DISCARD_ALPHA : AlphaDiscardThreshold
+            DEFERRED_GBUFFER
+
+            BASECOLORMAP : BaseColorMap
+            NORMALMAP : NormalMap
+            NORMALSCALE : NormalScale
+            METALLICMAP : MetallicMap
+            ROUGHNESSMAP : RoughnessMap
+            EMISSIVEMAP : EmissiveMap
+            EMISSIVE : Emissive
+            SPECGLOSSPIPELINE : UseSpecGloss
+            PARALLAXMAP : ParallaxMap
+            NORMALMAP_PARALLAX : PackedNormalParallax
+            STEEP_PARALLAX : SteepParallax
+            SEPARATE_TEXCOORD : SeparateTexCoord
+            USE_PACKED_MR: MetallicRoughnessMap
+            USE_PACKED_SG: SpecularGlossinessMap
+            SPECULARMAP : SpecularMap
+            GLOSSINESSMAP : GlossinessMap
+            NORMAL_TYPE: NormalType
+            AO_MAP: LightMapAsAOMap
+            AO_PACKED_IN_MR_MAP : AoPackedInMRMap
+            AO_STRENGTH : AoStrength
+            HSV_OFFSET : HSVOffset
         }
     }
     // Static surface attributes only; no scene lighting or fog is captured.

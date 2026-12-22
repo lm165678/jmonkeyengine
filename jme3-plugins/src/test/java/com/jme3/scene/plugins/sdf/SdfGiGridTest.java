@@ -28,6 +28,7 @@ public class SdfGiGridTest {
         assertTrue(source.isGpuDistanceField());
         assertTrue(source.isVoxelOcclusion());
         assertFalse(source.isSharedVoxelization());
+        assertFalse(source.isShaderVoxelization());
         assertFalse(source.isSdfShadows());
         source.setFarField(false);
         source.setSurfaceCards(true);
@@ -57,9 +58,16 @@ public class SdfGiGridTest {
         assertTrue(copy.isVoxelOcclusion());
         assertTrue(copy.isSharedVoxelization());
         assertTrue(copy.useSharedVoxelization());
+        copy.setShaderVoxelization(true);
+        copy.writeTo(p);
+        SDFGISettings shader = new SDFGISettings(SDFGISettings.fromProperties(p));
+        assertTrue(shader.isShaderVoxelization());
+        assertFalse(shader.useSharedVoxelization());
+        shader.setShaderVoxelization(false);
+        assertTrue(shader.useSharedVoxelization());
         assertTrue(copy.isSdfShadows());
         for (String key : new String[]{"farField", "surfaceCards", "gpuDistanceField", "asyncFarField",
-                "voxelOcclusion", "sharedVoxelization", "sdfShadows"}) {
+                "voxelOcclusion", "sharedVoxelization", "shaderVoxelization", "sdfShadows"}) {
             Properties invalid = new Properties(p);
             invalid.setProperty("sdfgi." + key, "on");
             assertThrows(IllegalArgumentException.class, () -> SDFGISettings.fromProperties(invalid));
