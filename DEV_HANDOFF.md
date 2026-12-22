@@ -20,6 +20,17 @@ or SDK run. No runtime or asset changes.
   counts stayed at 126. No visual parity test. Investigate skipping
   grouped leaves before inherited lookups while retaining batch casters.
   Local scripts, logs and JungleShadow.csv in build/rayflux_shader/grass.
+* CascadeCheck with RayFlux off used the same camera and 200 measured
+  frames per block. At 180 m and 1024 per map, one, two, three and four
+  splits submitted 42/84/126/168 indirect caster commands. CPU map scopes
+  for one split were 3.31-3.43 ms versus 5.29-6.38 for three. Three
+  splits at 80/400 m took 4.52/6.39 ms. At 180 m, 512 took 5.40 ms.
+  See JungleCascade.csv. These timings include waits, not pure CPU time.
+* In GiCheck with managed shadows off, 1337 of 1438 sampled render-thread
+  stacks in SDFGI/Update included inputsUnchanged (including shader checks).
+  This is snapshot validation even when voxel uploads are zero. Investigate
+  reducing redundant checks before considering GPU queue scheduling.
+  Local gicheck.log contains stacks. Sampling ratios are not exact timers.
 
 ## 2026-12-23 Optional open boundary for probe lighting
 
