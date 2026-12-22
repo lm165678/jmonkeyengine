@@ -59,6 +59,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private RenderManager manager;
     private SdfGiScene scene;
     private SdfGiVoxels voxels;
+    private boolean refreshSampling;
     private SdfGiStream stream;
     private String streamFailure;
     private Material momentUpdate;
@@ -327,9 +328,14 @@ final class SdfGiProcessor implements SceneProcessor {
         var proxies = stream == null ? null : stream.getRoot();
         var dirty = scene.index(root, camera, renderer, proxies, opts);
         boolean attributes = scene.needsMeshAttributes();
-        if (voxels != null && voxels.attributes != attributes) {
+        boolean resample = refreshSampling && attributes && voxels != null && voxels.attributes;
+        refreshSampling = false;
+        if (voxels != null && (voxels.attributes != attributes || resample)) {
+            // Visibility and distance textures belong to the retiring snapshot.
             unpublish();
-            resetHistory();
+            if (!resample) {
+                resetHistory();
+            }
             voxels.close();
             voxels = null;
         }
@@ -350,6 +356,10 @@ final class SdfGiProcessor implements SceneProcessor {
         // Discard the old indirect light even if there was no intervening empty frame.
         if (scene.wasReplaced()) {
             resetHistory();
+        } else if (resample) {
+            // The replacement snapshot counts as an upload. Keep complementary
+            // ray pairs at unchanged probes and prioritize visible receivers.
+            grid.lightChanged();
         } else if (scene.hasNewSurfaceData()) {
             // Earlier hits may have sampled incomplete card or local SDF pages.
             grid.discardProvisionalHistory();
@@ -730,6 +740,10 @@ final class SdfGiProcessor implements SceneProcessor {
                 + (budget.lastMs < 0f ? "" : " GPU=" + budget.lastMs + " ms") + streaming;
     }
 
+    void changeVoxelSampling() {
+        refreshSampling = true;
+    }
+
     void resetHistory() {
         if (grid != null) {
             grid.reset();
@@ -760,6 +774,7 @@ final class SdfGiProcessor implements SceneProcessor {
     }
 
     void release() {
+        refreshSampling = false;
         integratedSky = null;
         matchingSky = false;
         unpublish();

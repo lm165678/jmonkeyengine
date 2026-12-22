@@ -1,3 +1,41 @@
+## 2026-12-22 RayFlux live sampling switches
+
+The engine change accompanying this entry (parent abd6b408f, previous
+implementation 48ec3104f) pairs with SDK f338bd0ef. No SDK build or
+launch. The user owns the SDK rebuild with the updated engine. No change
+to VulkanDrv. The earlier comparison.html reports same-frame captures
+from separate runs and cannot establish continuity across Apply.
+
+* SDFGIAppState formerly released the complete processor when either
+  sampling option changed. A compatible live switch now replaces only
+  the mesh voxel snapshot, rebinds visibility and distance textures and
+  prioritizes relighting with the existing probe and bounce histories.
+  Frozen views defer this until live. A triangle preference edit in CPU
+  mode has no effect on rendering. Layout, effective shared grid or far
+  field changes still take the normal rebuild path. Different material
+  samples converge over multiple updates.
+* Vulkan offscreen TestSDFGI.j3o with the SDK cluster SdfGiPreview and
+  WorldSettings overrides, baseline cluster jars vs updated engine
+  classes first. Fixed camera approximating the recording at
+  (0.03, 3.68, -8.35), +Z, 46 degrees, 1386 x 650, post disabled.
+  Forward and TiledDeferredGPU, 400 frames per stage. With far and async
+  off, switching stable CPU to GPU triangle had peak channel errors
+  148 / 106 / 48 / 1 / 0 at frames 1 / 8 / 64 / 160 / 360 before the fix.
+  Each sample now matches the prior stage's frame 399 exactly for this
+  flat-color room across five switches x 17 frames x two paths. Also
+  matched 48 samples with far enabled throughout and async disabled.
+  See local build/rayflux_shader/switch/index.html, logs and stats.json.
+  This is an isolated replay, not a capture of the live editor window.
+* TestSDFGI2 and TestScene5 on TiledDeferredGPU with far and post off
+  also matched on CPU to GPU triangle at 1/8/48/160/360/399. Fragment
+  mode differs as expected, mean absolute channel error 0.047238 and
+  0.128973 at 399, peak 2 and 43. After returning to triangle both
+  matched the initial CPU reference by 360.
+* TestRayFluxTerrain checks both cascades on the first frame of each
+  sampling switch. Passed :jme3-examples:rayFluxVoxelSmoke and
+  :jme3-examples:rayFluxVoxelVulkanSmoke, :jme3-plugins:test --tests
+  "com.jme3.scene.plugins.sdf.*" (121) and :jme3-terrain:test (20).
+
 ## 2026-12-22 CPU sampling across the RayFlux changes
 
 Validation only. Engine 48ec3104f pairs with SDK f338bd0ef. The local

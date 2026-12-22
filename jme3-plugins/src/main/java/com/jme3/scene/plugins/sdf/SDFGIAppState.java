@@ -175,9 +175,16 @@ public final class SDFGIAppState extends BaseAppState {
         // onDisable removes the processor and releases all borrowed bindings.
     }
 
-    /** Installs a copy. Layout and streaming source changes rebuild the field. */
+    /**
+     * Installs a copy between frames on the application thread. Layout and
+     * streaming source changes rebuild the field. A material sampling change
+     * alone refreshes the mesh voxels while keeping the probe atlas visible.
+     */
     public void setSettings(SDFGISettings value) {
         boolean changeCache = value.cachedOrders() != settings.cachedOrders();
+        boolean changeSampling = value.isGpuDistanceField()
+                && (value.isShaderVoxelization() != settings.isShaderVoxelization()
+                || (value.isShaderVoxelization() && value.isTriangleColor() != settings.isTriangleColor()));
         boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
                 || value.effectiveMinCellSize() != settings.effectiveMinCellSize()
                 || value.effectiveGpuGridSize() != settings.effectiveGpuGridSize()
@@ -189,8 +196,6 @@ public final class SDFGIAppState extends BaseAppState {
                 || value.getUpdateFrames() != settings.getUpdateFrames()
                 || value.useHalfJumpFlood() != settings.useHalfJumpFlood()
                 || value.isGpuDistanceField() != settings.isGpuDistanceField()
-                || value.isShaderVoxelization() != settings.isShaderVoxelization()
-                || value.isTriangleColor() != settings.isTriangleColor()
                 || value.isSurfaceCards() != settings.isSurfaceCards()
                 || value.getNearBudgetPolicy() != settings.getNearBudgetPolicy()
                 || value.getVoxelLodBias() != settings.getVoxelLodBias()
@@ -204,8 +209,13 @@ public final class SDFGIAppState extends BaseAppState {
         if (isInitialized() && processor != null) {
             if (resize) {
                 processor.release();
-            } else if (changeCache) {
-                processor.changeBounceCache(settings.cachedOrders());
+            } else {
+                if (changeSampling) {
+                    processor.changeVoxelSampling();
+                }
+                if (changeCache) {
+                    processor.changeBounceCache(settings.cachedOrders());
+                }
             }
         }
         setEnabled(settings.isEnabled());

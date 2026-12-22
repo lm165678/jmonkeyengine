@@ -60,7 +60,7 @@ import java.util.List;
  * // 第三步：检查间接光，恢复正常光照。卸载时移除自己创建的状态。
  * gi.setDebugMode(1);
  * gi.setDebugMode(0);
- * // 在更新线程切换体素化路径。每次切换会重建近场，默认使用 CPU 采样。
+ * // 在更新线程切换取色方式，默认使用 CPU。布局不变时只重建近场体素，保留探针。
  * options.setShaderVoxelization(true);
  * gi.setSettings(options);
  * // 第一步：启用单色，地形通过一个点调用原材质，混合三角形重心处的各层。
@@ -353,6 +353,13 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         }
         frame++;
         boolean live = shader || stage < MATERIALS.length * 2;
+        if (shader && frame == 1 && (stage == SWEEP || stage == 2 * SWEEP)) {
+            // Both cascades must remain populated on the very first frame
+            // after changing the sampler. A late readback misses a cold start.
+            if (!gi.getStatus().startsWith("RayFlux 8192/8192 scheduled")) {
+                throw new AssertionError("Probe history lost on sampler switch: " + gi.getStatus());
+            }
+        }
         if (shader && frame == 44 && stage < 2 * SWEEP) {
             verifyTerrainAlbedo();
             return;

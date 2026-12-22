@@ -453,7 +453,10 @@ public final class SDFGISettings {
      * subpixel detail. Each level reserves two 32-byte records per cell.
      * See {@link #setTriangleColor(boolean)} for the single-color option.
      * Set sdfgi.shaderVoxelization in project properties or change between
-     * frames on the application thread. Switching rebuilds the near field.
+     * frames on the application thread. With an unchanged grid layout the
+     * next live update rebuilds mesh voxels and refreshes existing probes
+     * over their normal update budget. Frozen views defer this refresh.
+     * Changing the effective shared grid layout still rebuilds the field.
      * <pre>{@code
      * // 第一步：保留原配置，在更新线程获取独立副本。
      * SDFGISettings saved = gi.getEffectiveSettings();
@@ -489,7 +492,8 @@ public final class SDFGISettings {
      * snapshot time. Cutouts and wind use static triangle coverage in this
      * mode. Uncheck for material cutouts and per-fragment color.
      * Set sdfgi.triangleColor in project or scene properties, or switch on
-     * the application thread between frames. A change rebuilds the snapshot.
+     * the application thread between frames. In GPU mode the next live
+     * update replaces the mesh snapshot and retains compatible probes.
      * <pre>{@code
      * // 第一步：保留原配置，打开 GPU 网格近场。
      * SDFGISettings saved = gi.getEffectiveSettings();
