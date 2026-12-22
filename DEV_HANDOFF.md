@@ -1,5 +1,10 @@
 ## 2026-12-23 PreShadow prepared submissions
 
+The user accepted the current shadow cost at engine 166dcb18d and paused
+optimization. [ScrollingShadowCache](RENDERING_QUALITY_ROADMAP.md#scrollingshadowcache)
+is a future evaluation item in [代办.md](代办.md). No shadow depth cache
+was implemented in this update.
+
 Engine based on 501b674c9, compatible with SDK d352c2b44. No SDK build,
 VulkanDrv, RayFlux or TestForest edits. Color switches still rebuild their
 defines but no longer erase the revisions verified on a shadow switch.
