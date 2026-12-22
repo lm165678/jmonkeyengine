@@ -58,6 +58,8 @@ final class SdfGiVoxels implements AutoCloseable {
     private final Renderer renderer;
     private final Material raster;
     private final SdfGiShaderVoxels shader;
+    private final Material assemble;
+    private final boolean fragmentColor;
     private final BufferObject emptyInputs = new BufferObject();
     private BufferObject virtualColors;
     // Keep the existing single-dispatch path for snapshots that fit. Oversized
@@ -65,6 +67,7 @@ final class SdfGiVoxels implements AutoCloseable {
     private final class Batch {
         final BufferObject triangles = new BufferObject();
         final SdfGiTriangleBlocks blocks = new SdfGiTriangleBlocks(assets, manager);
+        final SdfGiTriangleInputs source = shader == null ? null : new SdfGiTriangleInputs();
         final int length;
 
         Batch(int length) {
@@ -80,6 +83,9 @@ final class SdfGiVoxels implements AutoCloseable {
         void release() {
             blocks.close();
             dispose(triangles);
+            if (source != null) {
+                dispose(source.source);
+            }
         }
     }
 
@@ -159,7 +165,9 @@ final class SdfGiVoxels implements AutoCloseable {
         distanceBytes = distanceSize * distanceSize * distanceSize * Integer.BYTES;
         probeSpacing = options.getBaseProbeSpacing();
         raster = new Material(assets, PATH + "Voxelize.j3md");
-        if (shader != null) {
+        assemble = shader == null ? null : new Material(assets, PATH + "TriangleInputs.j3md");
+        fragmentColor = shader != null && !options.isTriangleColor();
+        if (fragmentColor) {
             raster.setBoolean("BufferOwners", true);
             emptyInputs.initializeEmpty(64);
         }
@@ -410,7 +418,7 @@ final class SdfGiVoxels implements AutoCloseable {
         while (batches.size() > index) {
             batches.remove(batches.size() - 1).release();
         }
-        paged = attributes && (shader != null || batches.size() > 1);
+        paged = attributes && (fragmentColor || batches.size() > 1);
         if (attributes) {
             // Two signed owners per ring cell. The largest 128^3 level uses
             // 128 MiB, independent of the number of source triangles.
@@ -491,12 +499,13 @@ final class SdfGiVoxels implements AutoCloseable {
             shader.reset();
             size = 0;
             for (SdfGiMeshBudget.Entry entry : plan.accepted) {
-                if (!SdfGiShaderVoxels.accepts(entry.geometry)) {
+                if (!fragmentColor || !SdfGiShaderVoxels.masked(entry.geometry)) {
                     size += entry.triangles;
                 }
             }
         }
         allocateBatches(size);
+        long written = 0;
         SnapshotWriter writer = new SnapshotWriter();
         boundsMin.set(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY);
         boundsMax.set(Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY);
@@ -505,9 +514,29 @@ final class SdfGiVoxels implements AutoCloseable {
             Geometry geometry = meshes.get(i);
             boolean cardOwner = cards != null && cards.covers(geometry);
             SdfGiMeshBudget.Entry entry = plan == null ? null : plan.accepted.get(i);
-            if (shader != null && SdfGiShaderVoxels.accepts(geometry)) {
-                inputs.add(new MeshInput(geometry, entry.level));
-                shader.add(entry, cardOwner);
+            if (shader != null) {
+                MeshInput input = new MeshInput(geometry, entry.level);
+                inputs.add(input);
+                if (fragmentColor && SdfGiShaderVoxels.accepts(geometry)) {
+                    shader.add(entry, cardOwner);
+                }
+                if (!fragmentColor || !SdfGiShaderVoxels.masked(geometry)) {
+                    int start = 0;
+                    while (start < entry.triangles) {
+                        Batch batch = batches.get((int) (written / LIMIT));
+                        int length = Math.min(entry.triangles - start, batch.length - (int) (written % LIMIT));
+                        // Conservative edge cells can lack a fragment. Give them the
+                        // actual terrain blend even in the per-fragment mode.
+                        boolean terrain = SdfGiShaderVoxels.centroidMaterial(geometry);
+                        int range = batch.source.add(entry, start, length, cardOwner, input.color, input.baseMap,
+                                input.emissionMap, input.alphaPower, input.phong, terrain);
+                        if (terrain) {
+                            shader.addCentroids(geometry, batch.source, range, length, cardOwner);
+                        }
+                        written += length;
+                        start += length;
+                    }
+                }
             } else {
                 copyMesh(geometry, cardOwner, entry, writer);
             }
@@ -533,15 +562,29 @@ final class SdfGiVoxels implements AutoCloseable {
             dispose(virtualColors);
             virtualColors = null;
         }
+        uploaded = 0;
         for (Batch batch : batches) {
-            batch.triangles.setUpdateNeeded();
+            if (shader == null) {
+                batch.triangles.setUpdateNeeded();
+                uploaded += batch.length * 48L;
+            } else {
+                int ranges = batch.source.rangeCount();
+                uploaded += batch.source.upload();
+                assemble.setShaderStorageBufferObject("RayFluxCells", batch.source.source);
+                assemble.setShaderStorageBufferObject("RayFluxRecords", batch.triangles);
+                assemble.setInt("RangeCount", ranges);
+                assemble.setInt("TriangleCount", batch.length);
+                assemble.dispatchCompute(manager, (batch.length + 63) / 64, 1, 1);
+                renderer.resourceBarrier(RGIBarrier.STORAGE_BUFFER);
+                shader.captureCentroids(batch.source, ranges, batch.triangles);
+            }
             batch.blocks.update(batch.triangles, batch.length);
         }
         planesReady = false;
-        uploaded = size * 48;
         if (shader != null) {
-            budgetStatus += ", shader meshes " + shader.size() + ", CPU triangles " + size
-                    + ", shader batches " + shader.finish();
+            budgetStatus += ", shader meshes " + shader.size() + ", CPU triangles 0, shader batches "
+                    + shader.finish() + ", GPU triangles " + written
+                    + (fragmentColor ? ", fragment color" : ", triangle color");
         }
         if (writer.colors != null) {
             uploaded += writer.colors.bytes();
@@ -713,7 +756,7 @@ final class SdfGiVoxels implements AutoCloseable {
                 renderer.resourceBarrier(barrier);
             }
         }
-        if (shader != null) {
+        if (fragmentColor) {
             shader.draw(distanceField ? seeds[level] : faces, distanceField ? surfaceBuffer(level) : surfaces,
                     origin, step, scaleY, scroll, ring, surfaceOrigin, size, distanceField);
         }
@@ -781,7 +824,7 @@ final class SdfGiVoxels implements AutoCloseable {
         Vector3f min = new Vector3f(x, y, z);
         Vector3f scroll = scroll(previous, min, cell, 8, distanceSize);
         Vector3f ring = wrap(min, cell, distanceSize);
-        if (attributes && !shared && shader == null) {
+        if (attributes && !shared && !fragmentColor) {
             // Both owner slabs stay on the GPU. The first jump reads up to
             // 27 pairs per cell, which is costly from a large mapped buffer.
             if (owners[level] == null) {
@@ -800,7 +843,7 @@ final class SdfGiVoxels implements AutoCloseable {
         if (jump == null) {
             jump = new Material(assets, PATH + "Distance.j3md");
             jump.setBoolean("StoreSurface", attributes);
-            jump.setBoolean("SharedCells", shared || shader != null);
+            jump.setBoolean("SharedCells", shared || fragmentColor);
             jump.setBoolean("LargeGrid", distanceSize == 128);
             jump.setBoolean("HalfJump", halfJump);
             jump.setInt("FirstStride", firstStride);

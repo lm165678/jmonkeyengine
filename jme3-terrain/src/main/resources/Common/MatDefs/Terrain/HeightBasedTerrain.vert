@@ -15,12 +15,29 @@ attribute vec3 inPosition;
 varying vec3 normal;
 varying vec4 position;
 
-void main()
-{
+#ifdef SDF_TRIANGLE_COLOR
+    #import "Common/MatDefs/Terrain/Modular/RayFluxTriangle.vert.glsllib"
+#endif
+
+void terrainVertex(vec3 inPosition, vec3 inNormal, vec2 inTexCoord, vec4 inTangent) {
     terrainIndirectVertex(inPosition, inNormal);
  	normal = normalize(inNormal);
  	position = g_WorldMatrix * vec4(inPosition, 0.0);
     gl_Position = g_WorldViewProjectionMatrix * vec4(inPosition, 1);
+}
+
+void main() {
+    #ifdef SDF_TRIANGLE_COLOR
+        vec3 positionInput;
+        vec3 normalInput;
+        vec2 uvInput;
+        vec4 tangentInput;
+        vec4 clip = terrainCentroid(positionInput, normalInput, uvInput, tangentInput);
+        terrainVertex(positionInput, normalInput, uvInput, tangentInput);
+        gl_Position = clip;
+    #else
+        terrainVertex(inPosition, inNormal, vec2(0.0), vec4(0.0));
+    #endif
 }
 
 

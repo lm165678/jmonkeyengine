@@ -9,6 +9,7 @@ MaterialDef Terrain {
         Vector4 RayFluxScroll
         Vector4 RayFluxOrigin
         Vector4 RayFluxWrap
+        Boolean RayFluxTriangle
         Boolean SceneDepthEqual
         Int BoundDrawBuffer
         Int DeferredShadingId
@@ -170,6 +171,7 @@ MaterialDef Terrain {
 
         Defines {
             SDF_VOXELIZATION
+            SDF_TRIANGLE_COLOR : RayFluxTriangle
             DEFERRED_GBUFFER
             TRI_PLANAR_MAPPING : useTriPlanarMapping
 

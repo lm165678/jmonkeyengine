@@ -45,8 +45,10 @@ import java.util.logging.Logger;
  * This stores one UV0 sample per triangle, tinted by the material's diffuse
  * and emissive factors, with geometric normals. Terrain layers are not
  * composited by this CPU sampling path. With
- * {@link SDFGISettings#setShaderVoxelization(boolean)} compatible materials
- * instead evaluate the surface in a three-axis GPU raster pass.
+ * {@link SDFGISettings#setShaderVoxelization(boolean)} the GPU assembles
+ * triangle pages. Material draws refine colors in the default three-axis
+ * mode. {@link SDFGISettings#setTriangleColor(boolean)} selects a single
+ * centroid color. Both GPU modes evaluate the terrain layer blend.
  * TerrainQuad strips use a shared grid
  * of up to 16 by 16 cells per patch, independent of render LOD and stitching.
  * Position edits invalidate the mesh snapshot. Ordinary strips use their
@@ -188,6 +190,7 @@ public final class SDFGIAppState extends BaseAppState {
                 || value.useHalfJumpFlood() != settings.useHalfJumpFlood()
                 || value.isGpuDistanceField() != settings.isGpuDistanceField()
                 || value.isShaderVoxelization() != settings.isShaderVoxelization()
+                || value.isTriangleColor() != settings.isTriangleColor()
                 || value.isSurfaceCards() != settings.isSurfaceCards()
                 || value.getNearBudgetPolicy() != settings.getNearBudgetPolicy()
                 || value.getVoxelLodBias() != settings.getVoxelLodBias()

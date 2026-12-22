@@ -10,6 +10,7 @@ MaterialDef Terrain Lighting {
         Vector4 RayFluxScroll
         Vector4 RayFluxOrigin
         Vector4 RayFluxWrap
+        Boolean RayFluxTriangle
         Boolean SceneDepthEqual
         // Bound by the VT session. Coverage and height inputs remain resident.
         Texture2D VtTable -LINEAR
@@ -609,6 +610,7 @@ MaterialDef Terrain Lighting {
 
         Defines {
             SDF_VOXELIZATION
+            SDF_TRIANGLE_COLOR : RayFluxTriangle
             VT_ENABLED : VtTable
             VT_DIRECT : VtDirect
             VT_SPARSE_HITS : VtSparseHits

@@ -39,7 +39,8 @@ import java.util.List;
  * {@code gradlew :jme3-examples:rayFluxTerrainVulkanSmoke} for an
  * offscreen sweep of the five built-in materials in Forward and deferred.
  * Add {@code --vulkan} for Vulkan. No SDF bake or terrain proxy is needed.
- * Add {@code --shader} for fragment SSBO voxelization. The automated
+ * Add {@code --shader} for per-fragment sampling or {@code --triangle}
+ * for GPU triangle colors including mixed terrain layers. The automated
  * {@code gradlew :jme3-examples:rayFluxVoxelVulkanSmoke} checks both APIs,
  * four render paths, Phong, PBR, foliage and terrain, then restores CPU sampling.
  * Requires GLSL 430 and fragment storage atomics on the selected device.
@@ -61,6 +62,12 @@ import java.util.List;
  * gi.setDebugMode(0);
  * // 在更新线程切换体素化路径。每次切换会重建近场，默认使用 CPU 采样。
  * options.setShaderVoxelization(true);
+ * gi.setSettings(options);
+ * // 第一步：启用单色，地形通过一个点调用原材质，混合三角形重心处的各层。
+ * options.setTriangleColor(true);
+ * gi.setSettings(options);
+ * // 第二步：取消勾选恢复逐片元取色，关闭 GPU 材质体素化恢复 CPU 路径。
+ * options.setTriangleColor(false);
  * gi.setSettings(options);
  * options.setShaderVoxelization(false);
  * gi.setSettings(options);
@@ -85,8 +92,10 @@ public final class TestRayFluxTerrain extends SimpleApplication {
     };
     private boolean verify;
     private boolean shader;
+    private boolean triangle;
     private static final RenderPath[] PATHS = {RenderPath.Forward, RenderPath.Deferred,
         RenderPath.TiledDeferredCPU, RenderPath.TiledDeferredGPU};
+    private static final int SWEEP = PATHS.length * MATERIALS.length;
     private TerrainQuad terrain;
     private SDFGIAppState gi;
     private DirectionalLight sun;
@@ -101,7 +110,8 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         var app = new TestRayFluxTerrain();
         var flags = Arrays.asList(args);
         app.verify = flags.contains("--verify");
-        app.shader = flags.contains("--shader");
+        app.triangle = flags.contains("--triangle") && !app.verify;
+        app.shader = flags.contains("--shader") || flags.contains("--triangle");
         AppSettings settings = new AppSettings(true);
         settings.setRenderer(flags.contains("--vulkan") ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(640, 360);
@@ -123,12 +133,16 @@ public final class TestRayFluxTerrain extends SimpleApplication {
 
     private Material material(String name) {
         var mat = new Material(assetManager, "Common/MatDefs/Terrain/" + name + ".j3md");
-        Texture2D color = pixel(0x759753ff);
-        Texture2D mask = pixel(0xff0000ff);
+        // Neither layer alone satisfies the green > red > blue readback.
+        boolean mixed = shader && !name.equals("HeightBasedTerrain");
+        Texture2D color = pixel(mixed ? 0xe03040ff : 0x759753ff);
+        Texture2D second = mixed ? pixel(0x10ff60ff) : color;
+        // The first layer is multiplied by R before the second lerps by G.
+        Texture2D mask = pixel(mixed ? 0xff800000 : 0xff0000ff);
         if (name.equals("Terrain")) {
             mat.setTexture("Alpha", mask);
             for (int i = 1; i <= 3; i++) {
-                mat.setTexture("Tex" + i, color);
+                mat.setTexture("Tex" + i, i == 2 ? second : color);
                 mat.setFloat("Tex" + i + "Scale", 1);
             }
         } else if (name.equals("HeightBasedTerrain")) {
@@ -143,14 +157,28 @@ public final class TestRayFluxTerrain extends SimpleApplication {
             mat.setTexture("AlphaMap", mask);
             mat.setTexture("DiffuseMap", color);
             mat.setFloat("DiffuseMap_0_scale", 1);
+            if (mixed) {
+                mat.setTexture("DiffuseMap_1", second);
+                mat.setFloat("DiffuseMap_1_scale", 1);
+            }
         } else {
             mat.setTexture("AlphaMap", mask);
             mat.setFloat("AlbedoMap_0_scale", 1);
+            if (mixed) {
+                mat.setFloat("AlbedoMap_1_scale", 1);
+            }
             if (name.equals("PBRTerrain")) {
                 mat.setTexture("AlbedoMap_0", color);
+                if (mixed) {
+                    mat.setTexture("AlbedoMap_1", second);
+                }
             } else {
-                mat.setParam("AlbedoTextureArray", VarType.TextureArray, new TextureArray(List.of(color.getImage())));
+                mat.setParam("AlbedoTextureArray", VarType.TextureArray,
+                        new TextureArray(List.of(color.getImage(), second.getImage())));
                 mat.setInt("AlbedoMap_0", 0);
+                if (mixed) {
+                    mat.setInt("AlbedoMap_1", 1);
+                }
             }
         }
         return mat;
@@ -187,6 +215,7 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         options.setProbeCascades(2);
         if (shader) {
             options.setShaderVoxelization(true);
+            options.setTriangleColor(triangle);
             Material leaf = new Material(assetManager, "Common/MatDefs/Foliage/FoliagePBRLighting.j3md");
             leaf.setTexture("BaseColorMap", pixel(0x40a020ff));
             leaf.setFloat("AlphaDiscardThreshold", 0.5f);
@@ -268,7 +297,7 @@ public final class TestRayFluxTerrain extends SimpleApplication {
             return;
         }
         if (shader) {
-            if (stage < PATHS.length * MATERIALS.length) {
+            if (stage < 2 * SWEEP) {
                 if (frame == 40) {
                     gi.setDebugMode(10);
                 } else if (frame == 44) {
@@ -278,11 +307,15 @@ public final class TestRayFluxTerrain extends SimpleApplication {
             if (frame == 60) {
                 frame = 0;
                 stage++;
-                if (stage > PATHS.length * MATERIALS.length) {
+                if (stage > 2 * SWEEP) {
                     stop();
                     return;
                 }
-                if (stage == PATHS.length * MATERIALS.length) {
+                if (stage == SWEEP) {
+                    SDFGISettings centroid = gi.getEffectiveSettings();
+                    centroid.setTriangleColor(true);
+                    gi.setSettings(centroid);
+                } else if (stage == 2 * SWEEP) {
                     SDFGISettings cpu = gi.getEffectiveSettings();
                     cpu.setShaderVoxelization(false);
                     gi.setSettings(cpu);
@@ -320,7 +353,7 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         }
         frame++;
         boolean live = shader || stage < MATERIALS.length * 2;
-        if (shader && frame == 44 && stage < PATHS.length * MATERIALS.length) {
+        if (shader && frame == 44 && stage < 2 * SWEEP) {
             verifyTerrainAlbedo();
             return;
         }
@@ -346,8 +379,8 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         String source = live ? gi.getStatus() : stage < MATERIALS.length * 4 ? "Lightmap" : "ProbeVolume";
         String result = viewPort.getRenderPath() + " " + MATERIALS[stage % MATERIALS.length]
                 + " red=" + red + " reference=" + unbound + " " + source;
-        if (shader && source.contains("shader meshes 8, CPU triangles 0, shader batches 7")
-                != (stage < PATHS.length * MATERIALS.length)) {
+        if (shader && (source.contains("shader meshes 8, CPU triangles 0, shader batches 7") != (stage < SWEEP)
+                || source.contains("triangle color") != (stage >= SWEEP && stage < 2 * SWEEP))) {
             throw new AssertionError(result);
         }
         if (red <= unbound + 0.5) {

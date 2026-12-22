@@ -29,6 +29,7 @@ public class SdfGiGridTest {
         assertTrue(source.isVoxelOcclusion());
         assertFalse(source.isSharedVoxelization());
         assertFalse(source.isShaderVoxelization());
+        assertFalse(source.isTriangleColor());
         assertFalse(source.isSdfShadows());
         source.setFarField(false);
         source.setSurfaceCards(true);
@@ -59,9 +60,12 @@ public class SdfGiGridTest {
         assertTrue(copy.isSharedVoxelization());
         assertTrue(copy.useSharedVoxelization());
         copy.setShaderVoxelization(true);
+        copy.setTriangleColor(true);
         copy.writeTo(p);
         SDFGISettings shader = new SDFGISettings(SDFGISettings.fromProperties(p));
         assertTrue(shader.isShaderVoxelization());
+        assertTrue(shader.isTriangleColor());
+        assertTrue(new SDFGISettings(shader).isTriangleColor());
         assertFalse(shader.useSharedVoxelization());
         shader.setShaderVoxelization(false);
         assertTrue(shader.useSharedVoxelization());

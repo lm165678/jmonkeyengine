@@ -21,7 +21,11 @@ uniform vec4 g_AmbientLightColor;
     uniform vec3 g_CameraPosition;
 #endif
 
-void main(){
+#ifdef SDF_TRIANGLE_COLOR
+    #import "Common/MatDefs/Terrain/Modular/RayFluxTriangle.vert.glsllib"
+#endif
+
+void terrainVertex(vec3 inPosition, vec3 inNormal, vec2 inTexCoord, vec4 inTangent) {
     vec4 modelSpacePos = vec4(inPosition, 1.0);
 
     gl_Position = TransformWorldViewProjection(modelSpacePos);
@@ -41,4 +45,18 @@ void main(){
         fogDistance = distance(g_CameraPosition, (g_WorldMatrix * modelSpacePos).xyz);
     #endif
     
+}
+
+void main() {
+    #ifdef SDF_TRIANGLE_COLOR
+        vec3 positionInput;
+        vec3 normalInput;
+        vec2 uvInput;
+        vec4 tangentInput;
+        vec4 clip = terrainCentroid(positionInput, normalInput, uvInput, tangentInput);
+        terrainVertex(positionInput, normalInput, uvInput, tangentInput);
+        gl_Position = clip;
+    #else
+        terrainVertex(inPosition, inNormal, inTexCoord, vec4(0.0));
+    #endif
 }

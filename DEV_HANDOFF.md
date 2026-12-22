@@ -1,3 +1,75 @@
+## 2026-12-22 RayFlux coverage repair and GPU triangle colors
+
+Engine change in this commit on 2ee1d54f8, paired with the SDK triangle
+color checkbox change on 40d424104. Rebuild core, plugins and terrain
+together. The previous material voxelization report below is historical.
+No VulkanDrv changes.
+
+* Enable GPU material voxelization as before. The new sdfgi.triangleColor
+  property defaults to false. SDFGISettings.setTriangleColor(true) selects
+  one sample per triangle. Change a settings copy between frames on the
+  application thread. Disabling shaderVoxelization restores CPU sampling.
+  Both modes ignore Transparent. The SDK defaults to GPU per-fragment for
+  missing keys. The application loader keeps its CPU default.
+* SdfGiTriangleInputs shares source vertices, indices and linear mips
+  across instances within a page. CPU decodes low-resolution mip inputs
+  and material factors. TriangleInputs.comp transforms vertices, samples
+  centroid UVs and writes triangle records. Terrain materials opt into
+  RayFluxTriangle. One point per GI triangle evaluates their layer blend
+  for both centroid mode and conservative edge fallback. The TestForest
+  PBRTerrain.j3md has the two matching declarations outside these repos.
+* Voxelize.comp determines opaque coverage and the winning plane before
+  shader refinement. Bit 30 marks buffer owners available for refinement
+  and is masked by Distance.comp. Only newly exposed cells accept writes.
+  Orthographic draws refine diffuse and emission for a matching plane.
+  Alpha-tested meshes and foliage use fragment coverage in per-fragment
+  mode. Single-color mode uses static triangles and fills cutout holes.
+  A matching plane cannot distinguish exactly coplanar overlapping faces.
+  Baked cards remain separate. Geometry, membership or material changes
+  can rebuild pages. Stable snapshots reuse the assembled triangles.
+* Run TestRayFluxTerrain --shader or --triangle. The automated engine
+  task :jme3-examples:rayFluxVoxelVulkanSmoke covers both APIs, four paths,
+  five terrain definitions, Lighting, PBRLighting and foliage including
+  restoration to CPU. The layered fixture requires a color that neither
+  of its two layers produces alone. TestForest JungleFoliage.j3o ran in
+  isolated Vulkan with 11,726 geometries, 1,048,519 admitted triangles,
+  zero CPU triangle uploads and zero stable voxel updates at frame 60.
+  This local scene check used a separate launcher, without the SDK build.
+
+Validation on JDK 25 and RTX 5080
+
+* Final Gradle run passed 121 SDF plugin tests, 20 terrain tests and
+  80 GPU rendering combinations including two-color layer checks and
+  a CPU restoration check per backend.
+* Local build/rayflux_shader/comparison.html includes 135 frame comparisons,
+  diagnostic heat maps and logs under verified. Vulkan TiledDeferredGPU,
+  1386 x 614, fixed timestep, SSGI disabled. TestSDFGI, TestSDFGI2 and
+  TestScene5 frame 360 matched CPU exactly for GPU triangle colors.
+  Mean absolute RGB differences from CPU over six lit frames in that
+  order were 0 / 0.03719 / 0.000025 for triangle colors and
+  0 / 1.20061 / 1.86099 for per-fragment. The previous GPU frame
+  comparison was rejected for large illumination shifts. The archived
+  GPU captures differ from current CPU by 1.07 / 6.80 / 14.47.
+  TestSDFGI2 still reports 112 card overflow entries in all modes.
+* Same-build CPU repeats matched 24/27 captures with TAA on and 19/27
+  off. Worst frame means were 0.000041 and 0.000075, respectively.
+  At ship frame 360 per-fragment had 5,162/851,004 pixels with any
+  channel differing by over 30, maximum 157. In isolated diagnostics
+  bypassing alpha discard at the same coverage reduced MAE from 1.85 to
+  1.08. Forcing solid compute coverage reduced it to 0.12 but filled leaf
+  holes. The 462 affected meshes reference one vegetation atlas.
+  These overrides were diagnostic only. The per-fragment mode retains
+  cutouts. The hall also differs in opaque texture sampling.
+* Stationary offscreen FPS, CPU / GPU centroid / GPU fragment, six rotating
+  500-frame runs with three resident JVMs. Room 622 / 637 / 641, hall
+  287 / 231 / 491, ship 197 / 204 / 213. A separate single JVM switching
+  modes within each scene (3 x 250 frames) measured 757 / 882 / 933,
+  563 / 578 / 587 and 217 / 243 / 249. Cold start affected early rounds,
+  especially CPU which ran first. Variability prevents an equal FPS or
+  speedup claim. The timed snapshots reported no uploads or raster work.
+  These timings combine frame submission and GPU rendering and exclude
+  presentation. Follow roadmap P0 before inferring windowed performance.
+
 ## 2026-12-22 RayFlux material voxelization
 
 Engine implementation in this commit, based on faee952b4. Pair with the

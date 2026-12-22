@@ -177,7 +177,11 @@ void resolvePage(int index) {
 #if !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
             imageStore(m_SeedOwners, pos, uvec4(uint(target + 1)));
 #else
+            // Material refinement can claim an existing conservative owner once.
             faces[target] = uint(target + 1);
+#ifdef BUFFER_OWNERS
+            faces[target] |= 0x40000000u;
+#endif
 #endif
         }
     }

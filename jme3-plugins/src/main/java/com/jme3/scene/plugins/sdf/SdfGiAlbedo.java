@@ -184,6 +184,25 @@ final class SdfGiAlbedo {
         return Math.max(0, Math.min(size - 1, (int) (value * size)));
     }
 
+    int words() {
+        return 4 + colors.length;
+    }
+
+    // Upload the small linear source mip once per texture, never a CPU
+    // lookup or a pre-tinted RGB value per triangle or per instance.
+    void writeMip(ByteBuffer data) {
+        data.putInt(width).putInt(height).putInt(wrap(wrapS)).putInt(wrap(wrapT));
+        data.asFloatBuffer().put(colors);
+        data.position(data.position() + colors.length * Float.BYTES);
+    }
+
+    private static int wrap(Texture.WrapMode mode) {
+        if (mode == Texture.WrapMode.Repeat) {
+            return 1;
+        }
+        return mode == Texture.WrapMode.MirroredRepeat ? 2 : 0;
+    }
+
     int triangle(IndexBuffer indices, int index, int tint) {
         int a = indices.get(index) * stride;
         int b = indices.get(index + 1) * stride;

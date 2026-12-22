@@ -87,6 +87,7 @@ public final class SDFGISettings {
     private boolean voxelOcclusion = true;
     private boolean sharedVoxelization;
     private boolean shaderVoxelization;
+    private boolean triangleColor;
     private boolean gpuDistanceField = true;
     private boolean asyncFarField = true;
     private boolean farField;
@@ -131,6 +132,7 @@ public final class SDFGISettings {
         voxelOcclusion = source.voxelOcclusion;
         sharedVoxelization = source.sharedVoxelization;
         shaderVoxelization = source.shaderVoxelization;
+        triangleColor = source.triangleColor;
         gpuDistanceField = source.gpuDistanceField;
         asyncFarField = source.asyncFarField;
         farField = source.farField;
@@ -264,6 +266,7 @@ public final class SDFGISettings {
         settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion", settings.voxelOcclusion));
         settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
         settings.setShaderVoxelization(readSwitch(project, "sdfgi.shaderVoxelization"));
+        settings.setTriangleColor(readSwitch(project, "sdfgi.triangleColor"));
         settings.setLinkProbeSpacing(readSwitch(project, "sdfgi.linkProbeSpacing"));
         settings.setFarField(readSwitch(project, "sdfgi.farField", false));
         settings.setSurfaceCards(readSwitch(project, "sdfgi.surfaceCards", settings.isSurfaceCards()));
@@ -344,6 +347,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.voxelOcclusion", String.valueOf(voxelOcclusion));
         project.setProperty("sdfgi.sharedVoxelization", String.valueOf(sharedVoxelization));
         project.setProperty("sdfgi.shaderVoxelization", String.valueOf(shaderVoxelization));
+        project.setProperty("sdfgi.triangleColor", String.valueOf(triangleColor));
         project.setProperty("sdfgi.farField", String.valueOf(farField));
         project.setProperty("sdfgi.surfaceCards", String.valueOf(surfaceCards));
         project.setProperty("sdfgi.nearBudgetPolicy", nearBudgetPolicy.name());
@@ -435,14 +439,19 @@ public final class SDFGISettings {
     /**
      * Selects material rasterization for the GPU mesh near field. Requires
      * GLSL 4.30 and fragment storage writes. Uses separate visibility grids.
-     * Unsupported materials keep CPU triangle sampling and compute rasterization.
+     * The compute pass determines rigid surface coverage and samples UV0
+     * at each triangle centroid. The Voxelization pass refines the selected
+     * plane's diffuse color and emission. Cutouts use raster coverage.
+     * Materials without this technique retain the compute result. Unsupported
+     * devices use CPU triangle sampling. Transparent queues are excluded.
      * Card-only scenes retain their baked surfaces. The default is false.
      * Geometry, material and resident texture edits can rebuild a snapshot.
      * With stable inputs the renderer draws only on grid changes. Retained
      * cells skip writes, so time-driven vertex motion is sampled at refresh
-     * time. Each dirty grid uses three orthographic projections. Small triangles
-     * can miss samples and intersecting surfaces compete for a single slot per
-     * side. The shader path reserves two 32-byte records per cell per level.
+     * time. Per-fragment sampling uses three orthographic projections.
+     * Uncovered opaque cells retain the compute result. Cutouts can miss
+     * subpixel detail. Each level reserves two 32-byte records per cell.
+     * See {@link #setTriangleColor(boolean)} for the single-color option.
      * Set sdfgi.shaderVoxelization in project properties or change between
      * frames on the application thread. Switching rebuilds the near field.
      * <pre>{@code
@@ -463,6 +472,42 @@ public final class SDFGISettings {
      */
     public void setShaderVoxelization(boolean enabled) {
         shaderVoxelization = enabled;
+    }
+
+    /** @return the retained GPU triangle color preference, false by default */
+    public boolean isTriangleColor() {
+        return triangleColor;
+    }
+
+    /**
+     * Selects one color per triangle in GPU voxelization. The options are
+     * independent. CPU sampling ignores this preference. Rigid meshes use
+     * UV0 centroid sampling and the same low mip and tint as the CPU path.
+     * The CPU supplies mesh data and decodes the low mip once per source
+     * texture per page. Compute evaluates per-triangle samples and transforms.
+     * Layered terrain evaluates its material with a point per triangle at
+     * snapshot time. Cutouts and wind use static triangle coverage in this
+     * mode. Uncheck for material cutouts and per-fragment color.
+     * Set sdfgi.triangleColor in project or scene properties, or switch on
+     * the application thread between frames. A change rebuilds the snapshot.
+     * <pre>{@code
+     * // 第一步：保留原配置，打开 GPU 网格近场。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings trial = new SDFGISettings(saved);
+     * trial.setGpuDistanceField(true);
+     * trial.setShaderVoxelization(true);
+     * // 第二步：在 GPU 上按三角形重心取色，地形仍混合各层。
+     * trial.setTriangleColor(true);
+     * gi.setSettings(trial);
+     * // 第三步：恢复逐片元采样，或恢复原设置。
+     * trial.setTriangleColor(false);
+     * gi.setSettings(trial);
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param enabled true for one color per triangle
+     */
+    public void setTriangleColor(boolean enabled) {
+        triangleColor = enabled;
     }
 
     boolean useSharedVoxelization() {

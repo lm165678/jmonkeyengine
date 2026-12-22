@@ -1,0 +1,107 @@
+// SdfGiTriangleInputs stores one 28-word descriptor per draw range,
+// followed by mesh-local attributes, indices and linear source mips.
+layout(local_size_x = 64) in;
+layout(std430) readonly buffer m_RayFluxCells {
+    uint src[];
+};
+layout(std430) writeonly buffer m_RayFluxRecords {
+    vec4 vertices[];
+};
+uniform int m_RangeCount;
+uniform int m_TriangleCount;
+
+vec3 triple(int p) {
+    return uintBitsToFloat(uvec3(src[p], src[p + 1], src[p + 2]));
+}
+
+vec2 uv(int p) {
+    return uintBitsToFloat(uvec2(src[p], src[p + 1]));
+}
+
+// Preserve Quaternion.mult's evaluation order at voxel boundaries.
+vec3 world(int r, int p) {
+    precise vec3 v = triple(p) * triple(r + 8);
+    vec3 q = triple(r + 12);
+    float x = q.x;
+    float y = q.y;
+    float z = q.z;
+    float w = uintBitsToFloat(src[r + 15]);
+    precise vec3 result;
+    result.x = w*w*v.x + 2*y*w*v.z - 2*z*w*v.y + x*x*v.x + 2*y*x*v.y + 2*z*x*v.z - z*z*v.x - y*y*v.x;
+    result.y = 2*x*y*v.x + y*y*v.y + 2*z*y*v.z + 2*w*z*v.x - z*z*v.y + w*w*v.y - 2*x*w*v.z - x*x*v.y;
+    result.z = 2*x*z*v.x + 2*y*z*v.y + z*z*v.z - 2*w*y*v.x - y*y*v.z + 2*w*x*v.y - x*x*v.z + w*w*v.z;
+    result += triple(r + 16);
+    return result;
+}
+
+int pixel(float value, int size, uint wrapMode) {
+    if (wrapMode != 0u) {
+        int tile = int(floor(value));
+        value -= float(tile);
+        if (wrapMode == 2u && (tile & 1) != 0) {
+            value = 1.0 - value;
+        }
+    }
+    return clamp(int(value * size), 0, size - 1);
+}
+
+float color(uint address, vec2 coord, float base) {
+    if (address == 0u) {
+        return base;
+    }
+    int p = 28 * m_RangeCount + int(address);
+    int width = int(src[p]);
+    int x = pixel(coord.x, width, src[p + 2]);
+    int y = pixel(coord.y, int(src[p + 1]), src[p + 3]);
+    uint tint = uint(base);
+    vec3 factor = vec3(uvec3(tint, tint >> 8u, tint >> 16u) & 255u);
+    precise vec3 rgb = triple(p + 4 + 3 * (x + width * y)) * factor;
+    uvec3 bytes = uvec3(clamp(floor(rgb + 0.5), 0.0, 255.0));
+    return float(bytes.r | (bytes.g << 8u) | (bytes.b << 16u));
+}
+
+void main() {
+    int id = int(gl_GlobalInvocationID.x);
+    if (id >= m_TriangleCount) {
+        return;
+    }
+    int lo = 0;
+    int hi = m_RangeCount;
+    while (lo + 1 < hi) {
+        int mid = (lo + hi) / 2;
+        if (int(src[28 * mid]) <= id) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    int r = 28 * lo;
+    int data = 28 * m_RangeCount;
+    int first = 3 * (id - int(src[r]) + int(src[r + 1]));
+    ivec3 ids = first + ivec3(0, 1, 2);
+    if (src[r + 2] != 0u) {
+        int p = data + int(src[r + 2]) + first;
+        ids = ivec3(src[p], src[p + 1], src[p + 2]);
+    }
+    vec3 values = triple(r + 20);
+    if (src[r + 4] != 0u && all(lessThan(ids, ivec3(src[r + 7])))) {
+        ivec3 t = data + int(src[r + 4]) + ids * int(src[r + 6]);
+        precise vec2 center = (uv(t.x) + uv(t.y) + uv(t.z)) / 3.0;
+        values.x = color(src[r + 19], center, values.x);
+        values.y = color(src[r + 23], center, values.y);
+    }
+    uint flags = src[r + 11];
+    if ((flags & 1u) != 0u) {
+        ids = ids.zyx;
+    }
+    if ((flags & 2u) != 0u) {
+        values.x = -1.0 - values.x;
+    }
+    if ((flags & 4u) != 0u) {
+        values.y = -1.0 - values.y;
+    }
+    ivec3 p = data + int(src[r + 3]) + ids * int(src[r + 5]);
+    vertices[3 * id] = vec4(world(r, p.x), values.x);
+    vertices[3 * id + 1] = vec4(world(r, p.y), values.y);
+    vertices[3 * id + 2] = vec4(world(r, p.z), values.z);
+}

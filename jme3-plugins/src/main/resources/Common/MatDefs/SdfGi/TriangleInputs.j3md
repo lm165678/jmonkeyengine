@@ -1,0 +1,11 @@
+MaterialDef RayFlux triangle assembly {
+    MaterialParameters {
+        ShaderStorageBufferObject RayFluxCells
+        ShaderStorageBufferObject RayFluxRecords
+        Int RangeCount
+        Int TriangleCount
+    }
+    Technique {
+        ComputeShader GLSL430: Common/MatDefs/SdfGi/TriangleInputs.comp
+    }
+}

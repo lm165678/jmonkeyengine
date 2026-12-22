@@ -1,0 +1,49 @@
+// One point per triangle. Evaluate the normal terrain material with centroid
+// inputs, then return its blended color directly to the triangle page.
+uniform vec4 m_RayFluxWrap; // range address, payload start, chunk start, target width
+layout(std430) buffer m_RayFluxCells {
+    uint rayFluxCells[];
+};
+flat out int rayFluxTriangle;
+
+vec3 terrainAttribute(int p) {
+    return uintBitsToFloat(uvec3(rayFluxCells[p], rayFluxCells[p + 1], rayFluxCells[p + 2]));
+}
+
+vec4 terrainCentroid(out vec3 position, out vec3 normal, out vec2 uv, out vec4 tangent) {
+    int r = int(m_RayFluxWrap.x);
+    int data = int(m_RayFluxWrap.y);
+    int tri = gl_VertexID + int(m_RayFluxWrap.z);
+    rayFluxTriangle = tri + int(rayFluxCells[r]);
+    int first = 3 * (tri + int(rayFluxCells[r + 1]));
+    position = vec3(0.0);
+    normal = vec3(0.0);
+    uv = vec2(0.0);
+    tangent = vec4(0.0);
+    for (int i = 0; i < 3; i++) {
+        int id = first + i;
+        if (rayFluxCells[r + 2] != 0u) {
+            id = int(rayFluxCells[data + int(rayFluxCells[r + 2]) + id]);
+        }
+        position += terrainAttribute(data + int(rayFluxCells[r + 3]) + id * int(rayFluxCells[r + 5]));
+        if (rayFluxCells[r + 4] != 0u && uint(id) < rayFluxCells[r + 7] && rayFluxCells[r + 6] >= 2u) {
+            int p = data + int(rayFluxCells[r + 4]) + id * int(rayFluxCells[r + 6]);
+            uv += uintBitsToFloat(uvec2(rayFluxCells[p], rayFluxCells[p + 1]));
+        }
+        if (rayFluxCells[r + 24] != 0u) {
+            normal += terrainAttribute(data + int(rayFluxCells[r + 24]) + id * 3);
+        }
+        if (rayFluxCells[r + 25] != 0u) {
+            int p = data + int(rayFluxCells[r + 25]) + id * 4;
+            tangent += vec4(terrainAttribute(p), uintBitsToFloat(rayFluxCells[p + 3]));
+        }
+    }
+    position /= 3.0;
+    normal = dot(normal, normal) > 0.0 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
+    uv /= 3.0;
+    tangent /= 3.0;
+    int width = int(m_RayFluxWrap.w);
+    vec2 pixel = vec2(gl_VertexID % width, gl_VertexID / width);
+    gl_PointSize = 1.0;
+    return vec4((pixel + 0.5) * (2.0 / float(width)) - 1.0, 0.5, 1.0);
+}
