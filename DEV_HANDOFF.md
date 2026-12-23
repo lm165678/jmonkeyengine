@@ -1,6 +1,6 @@
 ## 2026-12-23 RayFlux scrolling probe transitions
 
-Engine change on top of f6b138c9c, compatible SDK checkout 5742a2619.
+Engine 9205ec93a on top of f6b138c9c, compatible SDK checkout 5742a2619.
 No SDK rebuild or launch. See [motion and regression results](docs/RayFlux-Probe-Transition.md).
 Local comparison page and diagnostic logs are in build/rayflux_shader/transition/.
 
