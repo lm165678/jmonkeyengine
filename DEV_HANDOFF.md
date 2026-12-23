@@ -1,3 +1,23 @@
+## 2026-12-23 Fast deferred GI reconstruction
+
+Engine 7a1567663 pairs with SDK 8cf978fd6, measured against 82c7164d5.
+See [the four-scene report](docs/RayFlux-Fast-Reconstruction.md). Local images,
+switch logs and RayFlux-Compare.html are under build/rayflux_shader/incremental/round2/receiver/.
+
+* Enable sdfgi.fastReconstruction independently of sdfgi.halfResolution in
+  project Render or the scene inspector. Default off selects the old lighting
+  shader. Full resolution limits diffuse recovery to the local eight probes.
+  Half resolution reuses the existing guides before a full probe fallback.
+  No changes to VulkanDrv, voxel generation, tracing or probe scheduling.
+* Jungle 2560x1440 offscreen Vulkan moving, same-process medians 159.76 FPS
+  off, 177.72 fast full, 183.86 fast half. Four profiled windows per mode
+  put full Lighting at 1.863 / 1.285 ms. Windows presentation is unmeasured.
+  Prefer fast full for small bright surfaces. Inspect the spaceship stairs
+  before opting into fast half. TestSDFGI2 already reported 112 overflow.
+* 168 engine tests passed. TestRayFluxTerrain --verify --fast-gi passed on
+  OpenGL and Vulkan with and without --half-gi. SDK configuration headless
+  checks passed in English and Chinese. SDK build remains user-owned.
+
 ## 2026-12-23 Jungle incremental checks and tiled lighting
 
 Baseline 338d5df4b, engine ddf2b4f89 then 7743170d1, SDK 54371b158
