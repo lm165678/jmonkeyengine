@@ -1,6 +1,6 @@
 ## 2026-12-23 RayFlux terrain coverage and same-cell refresh
 
-Engine changes on e21e3f5d3, compatible SDK checkout 5742a2619.
+Engine 1725adabf on e21e3f5d3, compatible SDK checkout 5742a2619.
 See [coverage, motion and four-scene tests](docs/RayFlux-Terrain-Refresh.md).
 The local comparison page is build/rayflux_shader/terrainMotion/Compare.html.
 
@@ -16,9 +16,11 @@ The local comparison page is build/rayflux_shader/terrainMotion/Compare.html.
   Keep those files with the project when moving machines. The existing user
   edit to JungleFoliage.j3o was left untouched. No SDK build or launch.
 * 170 tests passed. Vulkan offscreen visual checks covered TestSDFGI,
-  TestSDFGI2, TestScene5 and JungleFoliage. Moving TestSDFGI took about
-  0.072 ms more per frame in the pooled A/B runs. Investigate independently
-  before attributing this to a specific pass. Check the original camera
+  TestSDFGI2, TestScene5 and JungleFoliage. For retests run only one Vulkan
+  benchmark JVM at a time, waiting for exit before starting the next.
+  TestSDFGI2 serial ABBA measured 1131.77 to 1133.61 moving FPS, with
+  variable static results. Do not use the dual-process 38% difference as
+  evidence of regression. Check the original camera
   route in the user's rebuilt SDK. Window presentation remains unmeasured.
 
 ## 2026-12-23 RayFlux scrolling probe transitions
