@@ -18,8 +18,11 @@ Local interactive report and logs in build/rayflux_shader/incremental/round2/Jun
   warm runs static 163.16 -> 173.95 FPS and moving 150.81 -> 170.38 FPS.
   Moving p95 10.73 -> 7.55 ms. Separate moving profiler windows show
   SDFGI update CPU 2.563 -> 0.305 ms and GPU 0.287 -> 0.373 ms.
-  Next measure the GPU timing increase, lighting and GBuffer before further
-  work toward 5 ms. Avoid adding overlapping CPU and GPU scopes.
+  Follow-up moving diagnostics in the same report measured GPU lighting
+  at 1.900 ms with RayFlux and 0.387 ms without. Half-resolution GI saved
+  only 0.054 ms including HalfEvaluate in a separate run. Keep masked
+  depth prepass. Measure receiver fallback and probe reads next. The cause
+  of the earlier GPU update timing change remains open.
 * 21 static/moving image pairs exact across TestSDFGI, TestSDFGI2 and
   TestScene5. Median moving FPS changed -4.53%, -2.14%, +1.71%.
   Eight Jungle comparisons had a worst channel difference of 19/255.
