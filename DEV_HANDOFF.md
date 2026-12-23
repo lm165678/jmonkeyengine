@@ -1,3 +1,30 @@
+## 2026-12-23 Jungle incremental checks and tiled lighting
+
+Baseline 338d5df4b, engine ddf2b4f89 then 7743170d1, SDK 54371b158
+(handoff 2892d87ee). No VulkanDrv, RayFlux shader, probe scheduling, SDK
+or project asset changes. See [results and test scope](docs/Jungle-Render-Inputs.md).
+Local interactive report and logs in build/rayflux_shader/incremental/round2/Jungle-RayFlux.html.
+
+* GPU triangle incremental snapshots now observe scene changes and recheck
+  shared resource representatives. Keep normal scene setters and forceRefresh
+  after direct local edits. Reuse ordered near-only candidates when the fixed
+  sphere retains its membership. Outside these conditions use standard checks.
+* Scalar uniforms preserve override ownership. Tiled lighting bypasses the
+  per-pixel index lookup for a sole directional light and specializes PCF
+  gather bounds. 288 core and 127 plugin tests passed. Shadow, temporal
+  and terrain velocity examples passed. No SDK build.
+* RTX 5080 Vulkan TiledDeferredGPU 2560x1440 offscreen with VT, TAA, shadows,
+  GPUScene and RayFlux. No async queue or Windows presentation. 1200-frame
+  warm runs static 163.16 -> 173.95 FPS and moving 150.81 -> 170.38 FPS.
+  Moving p95 10.73 -> 7.55 ms. Separate moving profiler windows show
+  SDFGI update CPU 2.563 -> 0.305 ms and GPU 0.287 -> 0.373 ms.
+  Next measure the GPU timing increase, lighting and GBuffer before further
+  work toward 5 ms. Avoid adding overlapping CPU and GPU scopes.
+* 21 static/moving image pairs exact across TestSDFGI, TestSDFGI2 and
+  TestScene5. Median moving FPS changed -4.53%, -2.14%, +1.71%.
+  Eight Jungle comparisons had a worst channel difference of 19/255.
+  Two bottom-edge pixels exceeded 10 on frame 456 in both rounds.
+
 ## 2026-12-23 Jungle scene traversal, material bindings and tiled shadows
 
 Engine 12205a107 compared with 3a5d870ff, compatible SDK 54371b158
