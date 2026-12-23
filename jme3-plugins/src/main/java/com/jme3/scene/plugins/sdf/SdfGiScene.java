@@ -96,6 +96,7 @@ public final class SdfGiScene implements AutoCloseable {
     private SurfaceSceneIndex meshIndex;
     private List<Spatial> meshes;
     private final Vector3f meshCenter = new Vector3f(Float.NaN, 0, 0);
+    private float meshRadius;
     private long meshCardRevision = -1;
     private boolean boundedShadows;
     private boolean newSurfaceData;
@@ -185,24 +186,28 @@ public final class SdfGiScene implements AutoCloseable {
             return;
         }
         float cell = Math.max(options.getBaseProbeSpacing(), fields.getCellSize(1));
+        boolean fixedWindow = options.isIncrementalTransforms() && options.isShaderVoxelization()
+                && nearOnly && options.isTriangleColor() && Vector3f.isValidVector(meshCenter)
+                && meshCenter.distanceSquared(eye) < 64 * cell * cell;
+        boolean sameSelection = false;
         if (meshIndex == null) {
             meshIndex = new SurfaceSceneIndex(root, 16 * cell, null);
         } else {
+            sameSelection = fixedWindow && meshes != null && !mixed && meshRadius == 72 * cell
+                    && meshIndex.retainsMeshSelection(meshCenter, meshRadius);
             meshIndex.synchronize();
         }
-        if (meshIndex.getVisitedNodeCount() == 0 && meshCardRevision == cards.instanceRevision()
+        if ((meshIndex.getVisitedNodeCount() == 0 || sameSelection) && meshCardRevision == cards.instanceRevision()
                 && meshCenter.distanceSquared(eye) < 64 * cell * cell) {
             return;
         }
-        // A moving object triggers a fresh query, but must not move the query
-        // boundary through distant trees before the normal eight-cell scroll.
-        if (!options.isIncrementalTransforms() || !options.isShaderVoxelization() || !nearOnly
-                || !options.isTriangleColor() || !Vector3f.isValidVector(meshCenter)
-                || meshCenter.distanceSquared(eye) >= 64 * cell * cell) {
+        // Changed membership alone must not move the query boundary.
+        if (!fixedWindow) {
             meshCenter.set(eye);
         }
         meshCardRevision = cards.instanceRevision();
-        List<Spatial> selected = meshIndex.query(meshCenter, 72 * cell);
+        meshRadius = 72 * cell;
+        List<Spatial> selected = meshIndex.query(meshCenter, meshRadius);
         mixed = options.isSurfaceCards() && cards.hasSources();
         if (mixed && selected.stream().allMatch(cards::covers)) {
             // Preserve the compact distance-only field for fully baked scenes.

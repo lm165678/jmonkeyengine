@@ -162,6 +162,23 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         discover(root);
     }
 
+    // For the mesh-only index, test the previous sphere before synchronize()
+    // consumes moved. A bounds update preserves entry order. Topology edits
+    // and changes to the selected set still require an ordered query.
+    boolean retainsMeshSelection(Vector3f center, float radius) {
+        if (dataKey != null || !dirty.isEmpty() || queryStamp == 0) {
+            return false;
+        }
+        for (Spatial spatial : moved) {
+            Entry entry = entries.get(spatial);
+            if (entry == null || source(spatial) != entry.data
+                    || (entry.selectedStamp == queryStamp) != (distance(spatial, center) <= radius)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Consume queued mutations after updateGeometricState(); no scene scan on unchanged frames. */
     public void synchronize() {
         checkOpen();
@@ -333,6 +350,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         if (++queryStamp == 0) {
             for (Entry entry : entries.values()) {
                 entry.queryStamp = 0;
+                entry.selectedStamp = 0;
             }
             queryStamp = 1;
         }
@@ -361,6 +379,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         selected.sort(java.util.Comparator.comparingLong(entry -> entry.order));
         List<Spatial> result = new ArrayList<>(selected.size());
         for (Entry entry : selected) {
+            entry.selectedStamp = queryStamp;
             result.add(entry.spatial);
         }
         return result;
@@ -452,6 +471,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         int[] range;
         boolean indexed;
         long queryStamp;
+        long selectedStamp;
         final List<Cell> memberships = new ArrayList<>();
 
         Entry(Spatial spatial, Object data, long order) {

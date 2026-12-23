@@ -23,6 +23,41 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SurfaceSceneIndexTest {
+    @Test
+    public void fixedWindowReusesOnlyUnchangedOrderedMembership() {
+        Node root = new Node();
+        Geometry a = new Geometry("a", new Box(1, 1, 1));
+        Geometry b = new Geometry("b", a.getMesh());
+        root.attachChild(a);
+        root.attachChild(b);
+        b.setLocalTranslation(30, 0, 0);
+        root.updateGeometricState();
+        Vector3f center = new Vector3f();
+        try (SurfaceSceneIndex index = new SurfaceSceneIndex(root, 4, null)) {
+            assertFalse(index.retainsMeshSelection(center, 10));
+            assertEquals(List.of(a), index.query(center, 10));
+            a.move(6, 0, 0);
+            b.move(3, 0, 0);
+            root.updateGeometricState();
+            assertTrue(index.retainsMeshSelection(center, 10));
+            index.synchronize();
+            assertEquals(List.of(a), index.query(center, 10));
+            b.setLocalTranslation(5, 0, 0);
+            root.updateGeometricState();
+            assertFalse(index.retainsMeshSelection(center, 10));
+            index.synchronize();
+            assertEquals(List.of(a, b), index.query(center, 10));
+            a.move(20, 0, 0);
+            root.updateGeometricState();
+            assertFalse(index.retainsMeshSelection(center, 10));
+            index.synchronize();
+            assertEquals(List.of(b), index.query(center, 10));
+            root.detachChild(b);
+            root.updateGeometricState();
+            assertFalse(index.retainsMeshSelection(center, 10));
+        }
+    }
+
     private static final class Table extends Texture2D implements VirtualTextureAtlas {
         Table() {
             super(1, 1, Image.Format.RGBA8);
