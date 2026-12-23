@@ -1,3 +1,48 @@
+## 2026-12-23 Jungle scene traversal, material bindings and tiled shadows
+
+Engine 12205a107 compared with 3a5d870ff, compatible SDK 54371b158
+(SDK handoff 2892d87ee). No changes to VulkanDrv, RayFlux, the SDK, project
+assets or draw records. No SDK build. Local comparison with 29 image pairs
+and logs in build/rayflux_shader/incremental/pipeline/Jungle-Pipeline.html.
+Keep the adjacent folders with the HTML on this machine.
+
+* RenderManager and TemporalScene use GeometryGroupNode.getRenderChildren()
+  to skip ordinary grouped sources. Children and group edits invalidate the
+  view. The authored child list remains available. Depth and GBuffer reuse
+  technique revisions and uniform lookups, retaining per-draw overrides and
+  resource ordering. Tiled raw-depth PCF gathers 2x2 neighborhoods on GLSL
+  400+ inside the atlas tile. Edges use the previous clamped comparison.
+* RTX 5080, Vulkan offscreen TiledDeferredGPU, 2560x1440 JungleFoliage.
+  GPUScene, opaque and masked depth, VT, TAA, terrain velocity, cascaded
+  shadows and GPU triangle RayFlux with incremental transforms active.
+  AsyncComputeQueue false. Each version ran twice. Static then moving,
+  120 frames of warm-up per phase and 230 measured per run excluding capture
+  windows. Horizontal motion +/-3 m and yaw +/-0.35 rad over 120 frames.
+  Pooled FPS static 92.33 -> 132.03, moving 89.30 -> 131.65. Individual
+  moving runs 87.69, 90.97 -> 124.64, 139.51. Moving p95 15.60 -> 12.03 ms.
+  No Windows presentation. The 5 ms target remains open.
+* Separate moving profiler windows at frames 1320 and 1440. Render-thread
+  scopes include waits and cannot be added to GPU timings. CPU ms for queue
+  1.780 -> 0.113, CullAndCompact 0.827 -> 0.293, DepthPrePass 0.882 -> 0.396,
+  GBuffer 1.857 -> 1.313 and SDFGI update 2.253 -> 2.393. GPU ms for GBuffer
+  1.868 -> 1.795, lighting 2.857 -> 2.092 and SDFGI update 0.289 -> 0.290.
+  JFR points to repeated uniform writes and the resident input validation in
+  SdfGiVoxels.reuseInputs. Continue profiling shared material submissions
+  and GPU lighting. Keep RayFlux and VulkanDrv outside the current scope.
+* Jungle frames 356, 475, 596, 716 in both runs had worst RGB channel MAE
+  0.000685/255, peak 44, at most 0.000298% of pixels over 10. Moving shots
+  near the cycle end cannot establish temporal stability across the path.
+  Separate 1386x614 regressions used six interleaved rounds of 300 frames
+  per view and version, with two static and five moving captures per scene.
+  Median FPS static / moving, then peak absolute channel difference:
+  TestSDFGI 653.02 -> 664.22 / 764.82 -> 787.25, peak 10.
+  TestSDFGI2 632.28 -> 636.23 / 764.99 -> 943.86, peak 1. Moving rates
+  varied widely and both logs reported 112 overflow. Treat speedup as noisy.
+  TestScene5 230.47 -> 231.97 / 227.56 -> 228.83, peak 5.
+* Passed 245 core tests covering instancing, material, GPUScene, deferred,
+  temporal and shadow packages. Examples compiled. TestManagedShadows,
+  TestTemporalAA --verify and TestRayFluxTerrain --velocity --vulkan passed.
+
 ## 2026-12-23 Jungle frame budget and Vulkan queue check
 
 Engine aa24fee14, SDK 54371b158. Diagnostics only. No runtime or project
