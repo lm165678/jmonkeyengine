@@ -1,5 +1,7 @@
 # RayFlux 地形与探针刷新修复
 
+四个场景的帧率请以[单进程复测汇总](RayFlux-Four-Scenes.md)为准。下文保留修复过程和早期交替计时结果。
+
 2026-12-23，分支 `dev_optimize_rayflux`，引擎基线 `e21e3f5d3`，SDK 源码 `5742a2619`。使用独立 Vulkan 诊断程序，没有构建或启动 SDK。未改 VulkanDrv、射线追踪、反弹算法或探针调度预算。
 
 ## 地形为什么出现黑带

@@ -1,3 +1,15 @@
+## 2026-12-23 RayFlux four-scene comparison
+
+Use the [serial four-scene report](docs/RayFlux-Four-Scenes.md) for
+e21e3f5d3 versus 1725adabf with SDK source 5742a2619. The standalone
+TestSDFGI and TestScene5 runs now use the same single-process ABBA
+protocol as TestSDFGI2. Jungle includes both the original and matched
+terrain material baselines. No SDK build, launch or engine code change.
+Local data in build/rayflux_shader/terrainMotion includes fullSolo*,
+fullSerial*, fullOld, fullNew, fullOldSame, fullOldRepeat and fullNewRepeat.
+The separate RayFlux-4Scenes offline package contains Compare.html,
+Performance.html, source PNGs and per-window data.
+
 ## 2026-12-23 RayFlux terrain coverage and same-cell refresh
 
 Engine 1725adabf on e21e3f5d3, compatible SDK checkout 5742a2619.
