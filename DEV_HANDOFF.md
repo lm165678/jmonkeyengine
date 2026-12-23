@@ -1,3 +1,14 @@
+## 2026-12-23 SDK baked GI preview and material cache follow-up
+
+Engine 82c7164d5 remains unchanged in code. SDK bfdcf024b
+removes empty preview bindings and preserves stable probe inputs across
+frames. See the SDK handoff for its isolated OpenGL checks. In a read-only
+JungleFoliage test, 600 preview updates changed zero of 287 material revisions.
+Live Vulkan viewer performance after the fix remains unmeasured.
+The pending engine cache work and Windows P0 comparison procedure are in
+[the rendering roadmap](RENDERING_QUALITY_ROADMAP.md) under geometry Pass
+material binding changes.
+
 ## 2026-12-23 Jungle incremental checks and tiled lighting
 
 Baseline 338d5df4b, engine ddf2b4f89 then 7743170d1, SDK 54371b158
@@ -2863,6 +2874,16 @@ revision when building the SDK. No vulkanDrv or project assets changed.
   Check direct lighting and shadow bias separately for the white upper seam
   in TestSDFGI, absent in indirect-only. Recheck the new panel in the
   user's SDK build. Independent SDK tests are recorded in the SDK handoff.
+
+## 2026-12-16 LightProbeVolume relighting proposal
+
+[Precomputed Radiance Transfer Volumes](docs/PRT_VOLUMES.md) records a future
+option for `GiProbeVolume` on the engine baseline `befa97b6f`. Start with the
+open-sky and closed-room tests before evaluating colored bounce transfer.
+Check the native sky SH units, static Lightmap ownership and SDFGI eligibility
+before integrating relighting. The rendering roadmap links to the plan.
+Documentation only. No PRT implementation, asset migration or runtime tests.
+The compatible engine and SDK revisions below are unchanged.
 
 ## 2026-12-16 Fork branches and SDFGI setup
 

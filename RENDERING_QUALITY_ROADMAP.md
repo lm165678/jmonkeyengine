@@ -1,5 +1,23 @@
 # 渲染质量升级路线与跨机器开发交接
 
+## 待办：降低几何 Pass 材质绑定变化时的 CPU 开销
+
+2026-12-23，基线引擎 `82c7164d5`、SDK `2892d87e`。引擎 `12205a107` 将 PreShadow
+参数筛选扩展到了 GBufferPass 和 SceneDepth。原 SDK 对没有烘焙探针的 JungleFoliage
+也逐帧绑定、恢复 GI 参数，导致绑定版本不断变化。现场 JFR 在 44 帧中记录了
+6,010 次 `Technique.PassInputs` 构造，GBufferPass 的 CPU 侧平均耗时约 759 ms。
+用户关闭 Apply baked GI 后帧率恢复。SDK 端先消除多余写入，以下引擎工作仍待实现。
+
+- [ ] 在 `Technique.passParameters` 中分开缓存 Shader 参数使用信息和材质绑定列表。
+  同一份展开源码和 defines 对同一普通参数名只做一次成员判断。共享 Shader 的地形材质应复用结果。
+  材质增删、同名替换、顺序改变时只重建必要的引用和索引，避免重复拼接和逐参数全文搜索。
+- [ ] 保留纹理、图像、UBO、SSBO 的绑定顺序，保持覆盖参数、空值、宏拼接、自定义逻辑的保守回退。
+  源码或 defines 变化、热重载、上下文重建时正确失效，避免跨材质持有 MatParam 或失效的 Uniform。
+- [ ] 覆盖 PreShadow、SceneDepth、GBufferPass 和普通 Forward。分别测稳定材质、每帧增删 GI 参数、
+  同名替换和共享 Shader 的多份地形材质。即使 SDK 已绕过无数据绑定，也要独立重放参数变更。
+  核对输出与资源绑定，记录全量源码扫描次数、分配量和 CPU 中位数/P95。
+  按 Windows P0 分列 CPU 提交、GPU 执行和窗口呈现，在相同视角和配置下对照。
+
 ## ScrollingShadowCache
 
 2026-12-23 记录，待评估。当前接受 `166dcb18d` 的 PreShadow 优化结果。TestForest 的 `JungleFoliage.j3o` 在 RTX 5080、2560×1440 Vulkan 离屏、GPUScene 开启、三级 1024² 阴影覆盖 180 m 时，移动相机下阴影渲染线程耗时中位数为 0.868 ms，P95 为 1.502 ms，GPU 两个采样窗口为 0.582 和 0.546 ms。
@@ -413,6 +431,12 @@ git pull --ff-only origin dev_feature_lightprobe
 - [ ] 专项测试普通行走、高速飞行、传送及密集区域，记录帧耗时（含尾延迟）、CPU/GPU 内存、读取/上传字节、卡片缺失率和淘汰频率；覆盖大量独特资产和重复实例。不得以普通几何体压力测试替代卡片性能验证。
 - 当前边界：已有整卡 GPU 驻留、上传限额和局部上传；完整磁盘分块流送、CPU 数据淘汰及上述规模性能尚未验证。此节仅记录计划，不表示已实现。
 - 提醒：用户要求以后提醒优化；下次继续大世界、表面缓存/卡片或流送性能工作时主动提起。本会话无可用自动提醒工具，未设置定时通知。
+
+## 待办：LightProbeVolume 升级为 Precomputed Radiance Transfer Volumes（2026-12-16）
+
+详见 [PRT 体积升级计划](docs/PRT_VOLUMES.md)。目标是让固定场景的遮挡和染色反弹随低频天光变化。
+先验证每探针的固定项与 SH9 传输矩阵，再接入动态接收、静态 Lightmap 和大世界分块更新。
+继续 Probe GI 优化时一并核对天光开关、体积边界和 SDFGI 的接收条件。当前只记录设计，尚未实现或实测。
 
 ## 待办：Probe Volume 硬黑带根因与方向细节优化（2026-11-18）
 
