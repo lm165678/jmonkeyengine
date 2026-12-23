@@ -1,0 +1,54 @@
+#import "Common/ShaderLib/GI/ProbeMath.glsllib"
+#import "Common/MatDefs/SdfGi/ProbeDisplay.glsllib"
+
+layout(local_size_x = 64) in;
+layout(rgba16f) uniform image2D m_ProbeIrradiance;
+layout(rgba16f) uniform image2D m_ProbeMeta;
+layout(std430) buffer m_ProbeHistory {
+    vec4 probeHistory[];
+};
+uniform float m_Elapsed;
+shared float remaining;
+
+void main() {
+    int slot = int(gl_WorkGroupID.x);
+    int start = slot * PROBE_STRIDE;
+    int lane = int(gl_LocalInvocationIndex);
+    if (lane == 0) {
+        remaining = probeHistory[start + FADE_TIMER].x;
+    }
+    barrier();
+    if (remaining <= 0.0) {
+        return;
+    }
+    if (lane < 9) {
+        coefficients[lane] = probeHistory[start + FADE_TARGET + lane];
+    }
+    barrier();
+    // A retarget starts from the current display. A quadratic ease-out
+    // finishes exactly at the target even when frame lengths vary.
+    float nextTime = max(remaining - m_Elapsed, 0.0);
+    float fraction = nextTime / remaining;
+    float weight = 1.0 - fraction * fraction;
+    ivec2 tile = ivec2(slot & 63, slot >> 6);
+    if (lane == 0) {
+        vec3 offset = probeHistory[start + FADE_TIMER].yzw;
+        probeHistory[start + FADE_TIMER].x = nextTime;
+        vec4 meta = imageLoad(m_ProbeMeta, tile);
+        imageStore(m_ProbeMeta, tile, vec4(mix(meta.xyz, offset, weight), meta.w));
+        ivec2 opening = tile + ivec2(64, 0);
+        vec4 old = imageLoad(m_ProbeMeta, opening);
+        // Interpolate the unnormalized first moment, not two unit axes.
+        vec3 first = vec3(coefficients[1].a, coefficients[2].a, coefficients[3].a);
+        float mean = mix(old.w, coefficients[0].a, weight);
+        vec3 bent = mix(old.xyz * old.w, first, weight) / max(mean, 1e-6);
+        imageStore(m_ProbeMeta, opening, vec4(bent, mean));
+    }
+    ivec2 within = ivec2(lane & 7, lane >> 3);
+    ivec2 texel = mirrorOct(within - 1);
+    vec3 normal = giOctDecode((vec2(texel) + 0.5) / 3.0 - 1.0);
+    ivec2 pixel = tile * 8 + within;
+    vec4 target = clamp(diffuseSH(normal), 0.0, 65504.0);
+    vec4 oldLight = imageLoad(m_ProbeIrradiance, pixel);
+    imageStore(m_ProbeIrradiance, pixel, mix(oldLight, target, weight));
+}

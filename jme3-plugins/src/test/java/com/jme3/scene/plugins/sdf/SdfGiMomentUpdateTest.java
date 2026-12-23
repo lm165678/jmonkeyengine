@@ -23,6 +23,8 @@ public class SdfGiMomentUpdateTest {
         int lastGroups;
         boolean probe;
         boolean voxel;
+        boolean display;
+        int fades;
 
         @Override
         public void setTextureImage(int unit, TextureImage image) {
@@ -32,7 +34,12 @@ public class SdfGiMomentUpdateTest {
         @Override
         public void prepareShader(Shader shader) {
             probe = false;
+            display = false;
             for (Shader.ShaderSource source : shader.getSources()) {
+                if (source.getName().endsWith("SdfGi/FadeProbes.comp")) {
+                    display = true;
+                    assertEquals(2, imageCount);
+                }
                 if (source.getName().endsWith("SdfGi/Update.comp")) {
                     probe = true;
                     voxel = source.getDefines().contains("#define VOXEL_IRRADIANCE");
@@ -43,6 +50,9 @@ public class SdfGiMomentUpdateTest {
 
         @Override
         public void dispatchCompute(int x, int y, int z) {
+            if (display) {
+                fades++;
+            }
             if (probe) {
                 updates++;
                 lastGroups = x;
@@ -52,6 +62,53 @@ public class SdfGiMomentUpdateTest {
 
         @Override
         public void resourceBarrier(int domains) {
+        }
+    }
+
+    @Test
+    public void scrollingFadesUntilSettledUnlessFrozenOrHistoryDisabled() {
+        TrackingRenderer renderer = new TrackingRenderer();
+        renderer.initialize();
+        RenderManager manager = new RenderManager(renderer);
+        Camera camera = new Camera(64, 64);
+        ViewPort view = manager.createMainView("scroll", camera);
+        Node root = new Node();
+        root.attachChild(new Geometry("mesh", new Box(1f, 1f, 1f)));
+        root.updateGeometricState();
+        SDFGISettings options = new SDFGISettings();
+        options.setEnabled(true);
+        options.setProbeCascades(1);
+        options.setMaxProbesPerFrame(2048);
+        options.setGpuDistanceField(true);
+        options.setSurfaceCards(false);
+        options.setFarField(false);
+        options.setVoxelOcclusion(true);
+        SDFGIAppState state = new SDFGIAppState(root, view, options);
+        SdfGiProcessor processor = new SdfGiProcessor(state, root, view, new DesktopAssetManager(true));
+        processor.initialize(manager, view);
+        try {
+            processor.preFrame(0.025f);
+            processor.postQueue(null);
+            assertEquals(0, renderer.fades);
+            camera.setLocation(new Vector3f(options.getBaseProbeSpacing(), 0, 0));
+            processor.postQueue(null);
+            assertEquals(1, renderer.fades);
+            state.setFrozen(true);
+            processor.postQueue(null);
+            assertEquals(1, renderer.fades);
+            state.setFrozen(false);
+            for (int i = 0; i < 20; i++) {
+                processor.postQueue(null);
+            }
+            assertEquals(11, renderer.fades);
+            options.setHysteresis(0f);
+            options.setConvergenceFrames(0);
+            state.setSettings(options);
+            camera.setLocation(Vector3f.ZERO);
+            processor.postQueue(null);
+            assertEquals(11, renderer.fades);
+        } finally {
+            processor.cleanup();
         }
     }
 

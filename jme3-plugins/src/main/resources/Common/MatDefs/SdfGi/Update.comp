@@ -1,6 +1,7 @@
 #import "Common/ShaderLib/SdfGiTrace.glsllib"
 #import "Common/ShaderLib/GI/ProbeMath.glsllib"
 #import "Common/ShaderLib/GI/SdfGiSky.glsllib"
+#import "Common/MatDefs/SdfGi/ProbeDisplay.glsllib"
 
 // One workgroup owns an entire tile, including the mirrored octahedral gutter.
 // Cross-level reads use only untouched parent records, never another writer.
@@ -18,6 +19,8 @@ layout(std430) readonly buffer m_SdfJobs {
 uniform float m_BaseSpacing;
 uniform float m_History;
 uniform float m_MovingHistory;
+uniform float m_FadeSeconds;
+shared bool keepDisplay;
 uniform float m_ProbeBias;
 uniform float m_BounceFeedback;
 uniform int m_BounceCount;
@@ -40,12 +43,12 @@ shared int settleVisits;
 
 // Header x packs phase in bit 0 and the remaining settling visits above it.
 // Per physical slot: header (phase/countdown, known rays, solid angle, signed light stamp),
-// nine raw + nine filtered SH records, then 6x6 directional distance sums.
+// nine raw + nine filtered SH records, 6x6 directional distance sums,
+// then a timer with the latest ray offset and nine display targets.
 layout(std430) buffer m_ProbeHistory {
     vec4 probeHistory[];
 };
 shared vec4 lastBatch;
-shared vec4 coefficients[9];
 shared int phase;
 shared int known;
 #ifndef VOXEL_IRRADIANCE
@@ -69,23 +72,6 @@ float basis(int k, vec3 v) {
     return k == 8 ? 3.0 * v.z * v.z - 1.0 : terms[k - 4];
 }
 
-// The cosine convolution multiplies the l=0,1,2 bands by 1, 2/3, 1/4.
-// Store E/pi in the existing octahedral atlas, not per-pixel SH data.
-vec4 diffuseSH(vec3 n) {
-    // Window the two non-constant RGB bands like the baked probe
-    // evaluator. Leave scalar sky visibility and the spherical mean intact.
-    const vec4 band1 = vec4(0.70710678, 0.70710678, 0.70710678, 1.0);
-    const vec4 band2 = band1 * band1 * band1;
-    vec4 result = coefficients[0];
-    result += band1 * 2.0 * (coefficients[1] * n.x + coefficients[2] * n.y + coefficients[3] * n.z);
-    result += band2 * 3.75 * (coefficients[4] * (n.x * n.y) + coefficients[5] * (n.y * n.z)
-            + coefficients[6] * (n.z * n.x));
-    result += band2 * 0.9375 * coefficients[7] * (n.x * n.x - n.y * n.y);
-    result += band2 * 0.3125 * coefficients[8] * (3.0 * n.z * n.z - 1.0);
-    result.a = clamp(result.a, 0.0, 1.0);
-    result.rgb = max(result.rgb, vec3(0.0));
-    return result;
-}
 
 vec3 rayDirection(int index, int count, float rotation, out float solidAngle) {
     float y = 1.0 - (float(index) + 0.5) * 2.0 / float(count);
@@ -240,16 +226,6 @@ vec3 relocate(vec3 position, float spacing) {
     return normalize(gradient) * min(0.35, (threshold - clearance) / spacing);
 }
 
-ivec2 mirrorOct(ivec2 p) {
-    if (p.x < 0 || p.x >= 6) {
-        p = ivec2(clamp(p.x, 0, 5), 5 - p.y);
-    }
-    if (p.y < 0 || p.y >= 6) {
-        p = ivec2(5 - p.x, clamp(p.y, 0, 5));
-    }
-    return p;
-}
-
 // Scrolling jobs may borrow the parent's filtered SH for display. The
 // scheduler excludes all parents written or cleared in this dispatch.
 // Do not feed a coarse estimate into the raw ray pair or bounce cache.
@@ -270,7 +246,7 @@ vec4 coarseCoefficient(int flags, int band) {
         for (int y = 0; y <= odd.y; ++y) {
             for (int z = 0; z <= odd.z; ++z) {
                 ivec3 p = (base + ivec3(x, y, z)) & ivec3(15);
-                int record = (level * 4096 + p.x + 16 * p.y + 256 * p.z) * 55;
+                int record = (level * 4096 + p.x + 16 * p.y + 256 * p.z) * PROBE_STRIDE;
                 if (probeHistory[record].w != float(m_LightVersion + 1)) {
                     return vec4(0.0, 0.0, 0.0, -1.0);
                 }
@@ -287,8 +263,10 @@ void main() {
     int flags = int(job.w);
     int slot = flags & 16383;
     ivec2 tile = ivec2(slot & 63, slot >> 6);
+    int start = slot * PROBE_STRIDE;
     if ((flags & 32768) != 0) {
         if (lane == 0) {
+            probeHistory[start + FADE_TIMER] = vec4(0.0);
             imageStore(m_ProbeMeta, tile, vec4(0.0));
         }
         return;
@@ -300,8 +278,8 @@ void main() {
     // Frozen probes may need a missing distance tile for the moment view.
     bool fill = (flags & 65536) != 0;
 #endif
-    int start = slot * 55;
     if (lane == 0) {
+        keepDisplay = false;
         lastBatch = vec4(0.0);
         radianceHistory = 0.0;
         relightHistory = 0.0;
@@ -328,10 +306,17 @@ void main() {
             } else if ((flags & 16384) == 0 && m_History > 0.0) {
                 vec4 old = imageLoad(m_ProbeMeta, tile);
                 vec4 header = probeHistory[start];
+                int age = m_LightVersion + 1 - int(abs(header.w));
+                keepDisplay = old.w > 0.0 && m_FadeSeconds > 0.0 && age == 0;
+                // The atlas contains the displayed offset. Compare traces
+                // against the actual last ray origin, even during a fade.
+                vec4 timer = probeHistory[start + FADE_TIMER];
+                if (timer.x > 0.0) {
+                    old.xyz = timer.yzw;
+                }
                 // A sparse first half may not be publishable yet. It must
                 // still advance the phase and participate in the next pair.
                 if (distance(old.xyz, probeOffset.xyz) < 0.025) {
-                    int age = m_LightVersion + 1 - int(abs(header.w));
                     if (age == 0) {
                         lastBatch = header;
                         int remaining = int(header.x) >> 1;
@@ -565,6 +550,21 @@ void main() {
         barrier();
     }
     ivec2 pixel = tile * 8 + within;
+    // A new strip can start from a compatible coarser estimate, never
+    // from the previous occupant on the opposite side of the ring.
+    bool fromParent = seed && (flags & 16384) != 0 && m_FadeSeconds > 0.0
+            && parentWeight > 0.5 && known * 2 >= sampleCount;
+    bool transition = (keepDisplay || fromParent) && known * 2 >= sampleCount;
+    if (transition && lane < 9) {
+        probeHistory[start + FADE_TARGET + lane] = coefficients[lane];
+        if (fromParent) {
+            coefficients[lane] = parentSH[lane];
+        }
+    }
+    if (fromParent) {
+        barrier();
+    }
+    bool writeDisplay = !fill && (!transition || fromParent);
     if (lane == 0) {
         // Bit 10 (before bias) denotes a missing distance tile.
         // Only the SSBO uses the full revision. Keep metadata exact in FP16.
@@ -577,8 +577,12 @@ void main() {
         } else if (known * 2 < sampleCount) {
             stamp = 0.0;
         }
-        imageStore(m_ProbeMeta, tile, vec4(probeOffset.xyz, stamp));
+        vec3 displayOffset = transition && keepDisplay ? imageLoad(m_ProbeMeta, tile).xyz : probeOffset.xyz;
+        imageStore(m_ProbeMeta, tile, vec4(displayOffset, stamp));
         if (!fill) {
+            probeHistory[start + FADE_TIMER] = vec4(transition ? m_FadeSeconds : 0.0, probeOffset.xyz);
+        }
+        if (writeDisplay) {
             // Raw visibility SH is already temporally filtered. Unlike baked
             // SH, its first band has no cosine or basis scale to undo.
             vec3 first = vec3(coefficients[1].a, coefficients[2].a, coefficients[3].a);
@@ -587,7 +591,7 @@ void main() {
             imageStore(m_ProbeMeta, tile + ivec2(64, 0), vec4(bent, mean));
         }
     }
-    if (!fill) {
+    if (writeDisplay) {
         imageStore(m_ProbeIrradiance, pixel, clamp(diffuseSH(normal), 0.0, 65504.0));
     }
 #ifndef VOXEL_IRRADIANCE

@@ -1,3 +1,27 @@
+## 2026-12-23 RayFlux scrolling probe transitions
+
+Engine change on top of f6b138c9c, compatible SDK checkout 5742a2619.
+No SDK rebuild or launch. See [motion and regression results](docs/RayFlux-Probe-Transition.md).
+Local comparison page and diagnostic logs are in build/rayflux_shader/transition/.
+
+* Keep the Java history allocation, Update.comp, ProbeDisplay.glsllib and
+  FadeProbes material together. The slot stride is now 65 vec4s. Rebuild
+  engine classes and refresh resources together, including in the user's
+  next SDK build. No asset migration or new configuration is required.
+* History-enabled scrolling eases displayed light, sky opening and offset
+  over 240 ms. New slots can start from compatible parent SH. Ray positions,
+  bounce transport and scheduling remain independent of display history.
+  Zero hysteresis with zero convergence frames disables both accumulation
+  and this transition. Frozen views pause it.
+* 169 plugin SDF and core deferred tests passed. Vulkan offscreen Jungle
+  return-stop peak fell from 2353 to 610 changed pixels in Forward and
+  2331 to 624 on all three deferred paths. Residual localized changes
+  remain. Matched preview captures were identical on TestSDFGI and
+  TestSDFGI2. The ship's worst moving channel difference was 6/255.
+  The paired runs showed no consistent FPS loss. Individual processes
+  varied substantially. Check actual SDK motion and Windows presentation
+  separately. No change to VulkanDrv.
+
 ## 2026-12-23 Fast deferred GI reconstruction
 
 Engine 7a1567663 pairs with SDK 8cf978fd6, measured against 82c7164d5.

@@ -1387,6 +1387,25 @@ public final class SDFGISettings {
      * pages discard raw hits and can retain up to 78 percent filtered SH
      * during motion. Cuts keep the 35 percent first-visit cap and use only
      * the new light on the next complete pair.
+     * <p>
+     * When history is enabled, camera scrolling also eases the displayed
+     * irradiance, sky opening and probe offset over 0.24 seconds per update.
+     * Frozen frames pause this transition. A new slot can start from a
+     * compatible parent, otherwise it publishes its own estimate immediately.
+     * This does not delay new ray samples or affect bounce feedback.
+     * <pre>{@code
+     * // 第一步：在应用线程帧间保存当前设置，使用默认历史权重和移动过渡。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings live = gi.getEffectiveSettings();
+     * live.setConvergenceFrames(0);
+     * live.setHysteresis(0.9f);
+     * gi.setSettings(live);
+     * // 第二步：需要逐次直接显示时，同时关闭累积和移动过渡。
+     * live.setHysteresis(0f);
+     * gi.setSettings(live);
+     * // 第三步：对照结束后，恢复原设置。
+     * gi.setSettings(saved);
+     * }</pre>
      */
     public void setHysteresis(float value) {
         if (!Float.isFinite(value) || value < 0f || value > 0.99f) {

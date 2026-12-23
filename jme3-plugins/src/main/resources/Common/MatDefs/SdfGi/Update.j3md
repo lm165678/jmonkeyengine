@@ -43,6 +43,7 @@ MaterialDef SDFGI probe update {
         Float BounceFeedback
         Float History
         Float MovingHistory
+        Float FadeSeconds
         Int Rays
         Int MaxSteps
         Int Lights

@@ -65,6 +65,10 @@ final class SdfGiProcessor implements SceneProcessor {
     private String streamFailure;
     private Material momentUpdate;
     private Material voxelUpdate;
+    private Material fadeProbes;
+    private float frameSeconds = 1f / 60f;
+    private float fadeRemaining;
+    private boolean scrolling;
     private BufferObject jobs;
     private BufferObject scrollJobs;
     private BufferObject probeHistory;
@@ -159,9 +163,10 @@ final class SdfGiProcessor implements SceneProcessor {
         float cpuCell = SdfGiScene.cpuCellSize(options);
         scene = new SdfGiScene(cpuCell, 1024);
         // Update.comp stores a header, two sets of nine SH records,
-        // and 36 unique directional moment sums per slot. No gutters.
+        // 36 directional moment sums, a display timer and nine target SHs.
+        // Keep this stride in sync with ProbeDisplay.glsllib.
         probeHistory = new BufferObject();
-        probeHistory.initializeEmpty(levels * SdfGiGrid.COUNT * 55 * 4 * Float.BYTES);
+        probeHistory.initializeEmpty(levels * SdfGiGrid.COUNT * 65 * 4 * Float.BYTES);
         changeBounceCache(options.cachedOrders());
         boolean onlyMesh = options.isGpuDistanceField() && !options.isSurfaceCards() && !options.isFarField();
         if (!onlyMesh && !options.getWorldIndex().isEmpty()) {
@@ -187,6 +192,8 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         releaseBounceCache();
         grid.reset();
+        scrolling = false;
+        fadeRemaining = 0f;
         if (orders > 0) {
             int levels = grid.origins.length;
             // Two headers and one raw/paired RGB L1 record per order.
@@ -621,6 +628,9 @@ final class SdfGiProcessor implements SceneProcessor {
         Vector3f eye = view.getCamera().getLocation();
         if (!frozen) {
             float speed = lastCount == 0 ? 0f : eye.distance(lastEye) / opts.getBaseProbeSpacing();
+            if (speed > 0f && (moved || responsive > 0)) {
+                scrolling = true;
+            }
             float target = Math.min(1f, speed * 8f);
             motion += (target - motion) * 0.25f;
             lastEye.set(eye);
@@ -634,6 +644,8 @@ final class SdfGiProcessor implements SceneProcessor {
             history = (float) Math.pow(0.05, interval / opts.getConvergenceFrames());
         }
         compute.setFloat("History", history);
+        float duration = scrolling && responsive > 0 && accumulate ? 0.24f : 0f;
+        compute.setFloat("FadeSeconds", duration);
         // Streaming caps geometry history. A compatible light step can still
         // soften the displayed radiance without reusing provisional samples.
         compute.setFloat("MovingHistory", opts.getConvergenceFrames() != 0 ? history : opts.getHysteresis());
@@ -661,7 +673,33 @@ final class SdfGiProcessor implements SceneProcessor {
             publishBounces.dispatchCompute(manager, groups, 1, 1);
             renderer.resourceBarrier(RGIBarrier.STORAGE_BUFFER);
         }
+        if (!frozen) {
+            if (duration > 0f || fadeRemaining > 0f) {
+                advanceDisplay(renderer, duration, accumulate ? frameSeconds : 1f);
+            }
+            if (responsive == 0) {
+                scrolling = false;
+            }
+        }
         lastCount = frozen ? groups : count;
+    }
+
+    // Only the receiver atlases fade. Feedback bounces and ray pairs continue
+    // to see the latest transport solution, independent of the render path.
+    private void advanceDisplay(Renderer renderer, float duration, float elapsed) {
+        if (fadeProbes == null) {
+            fadeProbes = new Material(assets, "Common/MatDefs/SdfGi/FadeProbes.j3md");
+            fadeProbes.setShaderStorageBufferObject("ProbeHistory", probeHistory);
+            fadeProbes.setParam("ProbeIrradiance", VarType.Image2D, images[0]);
+            fadeProbes.setParam("ProbeMeta", VarType.Image2D, images[2]);
+        }
+        fadeRemaining = Math.max(0f, Math.max(duration, fadeRemaining) - elapsed);
+        fadeProbes.setFloat("Elapsed", elapsed);
+        images[0].setUpdateNeeded();
+        images[2].setUpdateNeeded();
+        fadeProbes.dispatchCompute(manager, grid.origins.length * SdfGiGrid.COUNT, 1, 1);
+        renderer.resourceBarrier(RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE
+                | RGIBarrier.STORAGE_BUFFER);
     }
 
     private void publish(boolean moved) {
@@ -754,6 +792,8 @@ final class SdfGiProcessor implements SceneProcessor {
     }
 
     void resetHistory() {
+        scrolling = false;
+        fadeRemaining = 0f;
         if (grid != null) {
             grid.reset();
             if (bounceCache != null) {
@@ -799,6 +839,9 @@ final class SdfGiProcessor implements SceneProcessor {
             budget.release(manager.getRenderer());
             lastCount = 0;
             responsive = 0;
+            fadeProbes = null;
+            fadeRemaining = 0f;
+            scrolling = false;
             motion = 0f;
             scene.close();
             if (stream != null) {
@@ -840,6 +883,7 @@ final class SdfGiProcessor implements SceneProcessor {
 
     @Override
     public void preFrame(float tpf) {
+        frameSeconds = Float.isFinite(tpf) && tpf > 0f ? Math.min(tpf, 0.05f) : 1f / 60f;
     }
 
     @Override

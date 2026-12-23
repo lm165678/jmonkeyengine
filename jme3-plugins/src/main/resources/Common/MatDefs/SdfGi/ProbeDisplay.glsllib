@@ -1,0 +1,34 @@
+// Keep the presentation timer and nine target coefficients separate from
+// transport history so the display delay cannot feed back into later bounces.
+const int PROBE_STRIDE = 65;
+const int FADE_TIMER = 55;
+const int FADE_TARGET = 56;
+shared vec4 coefficients[9];
+
+// The cosine convolution multiplies the l=0,1,2 bands by 1, 2/3, 1/4.
+// Store E/pi in the existing octahedral atlas, not per-pixel SH data.
+vec4 diffuseSH(vec3 n) {
+    // Window the two non-constant RGB bands like the baked probe
+    // evaluator. Leave scalar sky visibility and the spherical mean intact.
+    const vec4 band1 = vec4(0.70710678, 0.70710678, 0.70710678, 1.0);
+    const vec4 band2 = band1 * band1 * band1;
+    vec4 result = coefficients[0];
+    result += band1 * 2.0 * (coefficients[1] * n.x + coefficients[2] * n.y + coefficients[3] * n.z);
+    result += band2 * 3.75 * (coefficients[4] * (n.x * n.y) + coefficients[5] * (n.y * n.z)
+            + coefficients[6] * (n.z * n.x));
+    result += band2 * 0.9375 * coefficients[7] * (n.x * n.x - n.y * n.y);
+    result += band2 * 0.3125 * coefficients[8] * (3.0 * n.z * n.z - 1.0);
+    result.a = clamp(result.a, 0.0, 1.0);
+    result.rgb = max(result.rgb, vec3(0.0));
+    return result;
+}
+
+ivec2 mirrorOct(ivec2 p) {
+    if (p.x < 0 || p.x >= 6) {
+        p = ivec2(clamp(p.x, 0, 5), 5 - p.y);
+    }
+    if (p.y < 0 || p.y >= 6) {
+        p = ivec2(5 - p.x, clamp(p.y, 0, 5));
+    }
+    return p;
+}
