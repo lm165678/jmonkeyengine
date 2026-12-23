@@ -52,6 +52,10 @@ import java.util.List;
  * Add {@code --shader} for per-fragment sampling or {@code --triangle}
  * for GPU triangle colors including mixed terrain layers. Add
  * {@code --incremental} to update a moving block in GPU triangle mode.
+ * Run {@code java -cp <runtime-classpath> jme3test.sdf.TestRayFluxTerrain --vulkan --fast-gi --verify}
+ * for the optional fast deferred receiver. Forward retains full resolution.
+ * Add {@code --half-gi} to test half resolution independently.
+ * Omit {@code --fast-gi} to restore regular GI. No additional input is needed.
  * Run {@code java -cp <runtime-classpath> jme3test.sdf.TestRayFluxTerrain --vulkan --shader --incremental --verify}
  * to exercise this path during the triangle sweep. No input is required.
  * The automated
@@ -109,6 +113,8 @@ public final class TestRayFluxTerrain extends SimpleApplication {
     private boolean shader;
     private boolean triangle;
     private boolean incremental;
+    private boolean fastGi;
+    private boolean halfGi;
     private boolean velocity;
     private TemporalAAFilter taa;
     private FrameBuffer motion;
@@ -137,6 +143,8 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         app.triangle = flags.contains("--triangle") && !app.verify;
         app.shader = flags.contains("--shader") || flags.contains("--triangle");
         app.incremental = flags.contains("--incremental");
+        app.fastGi = flags.contains("--fast-gi");
+        app.halfGi = flags.contains("--half-gi");
         AppSettings settings = new AppSettings(true);
         settings.setRenderer(flags.contains("--vulkan") ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(640, 360);
@@ -240,6 +248,11 @@ public final class TestRayFluxTerrain extends SimpleApplication {
         rootNode.addLight(sun);
         SDFGISettings options = new SDFGISettings();
         options.setEnabled(true);
+        // 第一步：在挂载状态前选择快速重建，默认保留原有采样。
+        options.setFastReconstruction(fastGi);
+        options.setHalfResolution(halfGi);
+        // 第二步：在更新线程用 gi.getEffectiveSettings() 取得副本，
+        // 对副本调用 setFastReconstruction(false)，再用 gi.setSettings 恢复。
         options.setBaseProbeSpacing(0.5f);
         options.setProbeCascades(2);
         if (shader) {

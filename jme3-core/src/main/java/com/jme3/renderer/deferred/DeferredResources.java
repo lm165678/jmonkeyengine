@@ -66,6 +66,7 @@ final class DeferredResources {
     BufferObject gpuIndices;
     final Mesh quad = new Quad(1, 1);
     private final Map<Integer, Shader> lightingShaders = new java.util.HashMap<>();
+    static final int FAST_SDF_GI = 16;
     private final Shader[] sdfGiHalfShaders = new Shader[8];
     private final Shader[] probeGiShaders = new Shader[4];
     private Shader computeShader;
@@ -203,6 +204,7 @@ final class DeferredResources {
                         + (sdfGi ? "#define DEFERRED_SDF_GI\n" : "")
                         + (visualizeProbes ? "#define DEFERRED_SDF_GI_PROBES\n" : "")
                         + (sdfGi && halfSdfGi != null ? "#define DEFERRED_SDF_GI_HALF\n" : "")
+                        + ((screenMode & FAST_SDF_GI) != 0 ? "#define DEFERRED_SDF_GI_FAST\n" : "")
                         + (environmentSpecular ? "#define GI_ENVIRONMENT_SPECULAR\n" : "")
                         + (bakedShadows ? "#define BAKED_DIRECTIONAL_SHADOWS\n" : "")
                         + (directLightmaps ? "#define DEFERRED_BAKED_DIRECT\n" : "")

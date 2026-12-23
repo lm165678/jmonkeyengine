@@ -74,6 +74,9 @@ final class DeferredLightingPass implements DeferredPass {
         DeferredProbeGi probeGi = frame.batch.probeGi;
         SdfGiLighting sdfGi = frame.batch.sdfGi;
         int screenMode = frame.batch.screenMode;
+        if (sdfGi != null && sdfGi.getDebugMode() == 0 && sdfGi.isFastReconstruction()) {
+            screenMode |= DeferredResources.FAST_SDF_GI;
+        }
         ScreenSpaceShadowFilter contacts = ScreenSpaceShadowFilter.active(vp);
         if (contacts != null && !frame.batch.visualizeSdfGi && (sdfGi == null || sdfGi.getDebugMode() == 0)) {
             for (Light light : lights) {

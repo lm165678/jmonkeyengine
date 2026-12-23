@@ -90,6 +90,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private float publishedGain;
     private float publishedBias;
     private boolean publishedHalf;
+    private boolean publishedFast;
     private Texture3D publishedVisibility;
     private boolean publishedShadows;
     private String inactive = "Waiting for first frame";
@@ -669,14 +670,16 @@ final class SdfGiProcessor implements SceneProcessor {
         if (binding == null || moved || visibility != publishedVisibility || publishedShadows != opts.isSdfShadows()
                 || publishedMode != state.getDebugMode()
                 || publishedGain != opts.getIntensity() || publishedBias != opts.getNormalBias()
-                || publishedHalf != opts.isHalfResolution()) {
+                || publishedHalf != opts.isHalfResolution() || publishedFast != opts.isFastReconstruction()) {
             publishedMode = state.getDebugMode();
             publishedGain = opts.getIntensity();
             publishedBias = opts.getNormalBias();
             publishedHalf = opts.isHalfResolution();
+            publishedFast = opts.isFastReconstruction();
             binding = new SdfGiLighting((Texture2D) images[0].getTexture(), (Texture2D) images[1].getTexture(),
                     (Texture2D) images[2].getTexture(), grid.origins, opts.getBaseProbeSpacing(),
                     publishedGain, publishedBias, publishedMode >= 8 ? 0 : publishedMode, publishedHalf);
+            binding.setFastReconstruction(publishedFast && publishedMode == 0);
             binding.setProbeLayout(opts.getYScale(), opts.isUseOcclusion());
             binding.setUnifiedSkySH(integratedSky != null, matchingSky);
             publishedVisibility = visibility;

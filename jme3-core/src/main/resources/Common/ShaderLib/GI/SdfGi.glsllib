@@ -253,12 +253,18 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         // weights linear so small changes do not switch probes abruptly.
         probability *= min(1.0, 4.0 * probability);
 #endif
+#ifdef DEFERRED_SDF_GI_FAST
+        // Keep the eight resident corners for low-confidence diffuse recovery.
+        // A linear footprint needs no taps beyond the current cell.
+        float spatialWeight = trilinear;
+#else
         vec3 correction = mix(adjustment, -tail - adjustment, vec3(offset));
         float extra = dot(correction, hat.yzx * hat.zxy);
         if (!unoccluded && extra > 0.0) {
             extra = sdfGiTailWeight(extra, irradiance.a);
         }
         float spatialWeight = trilinear + extra;
+#endif
         bounce += sdfGiBounceSample(irradiance.rgb, spatialWeight, planeDistance, linearSum);
         float weight = frontWeight * probability;
         float peak = max(irradiance.r, max(irradiance.g, irradiance.b));
@@ -335,6 +341,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
     float deficit = smoothstep(0.0, 0.5, darkWeight / max(front.a, 0.025));
     float recovery = unoccluded ? 1.0 : 0.55 * sparse * deficit;
     if (recovery > 0.0) {
+#ifndef DEFERRED_SDF_GI_FAST
         // Only the four neighbours across each near face are needed.
         // Secondary axes retain linear support. Diagonal outer probes
         // would cross two cell boundaries and can leak between floors.
@@ -369,6 +376,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                         dot(normal * m_SdfGiBias - delta, normal), linearSum);
             }
         }
+#endif
         vec3 amplitude = bounce.rgb / max(bounce.a, 0.025);
         // Preserve dim returns but give more weight to the stabilized
         // estimate when the outer taps have no verified visibility.
@@ -595,6 +603,10 @@ bool sdfGiReconstruct(vec3 position, vec3 normal, bool useSky, out vec3 incident
     vec3 sum = vec3(0.0);
     float skySum = 0.0;
     float total = 0.0;
+    #ifdef DEFERRED_SDF_GI_FAST
+        vec4 nearby = vec4(0.0);
+        float support = 0.0;
+    #endif
     for (int y = 0; y <= odd.y; ++y) {
         for (int x = 0; x <= odd.x; ++x) {
             ivec2 tap = base + ivec2(x, y);
@@ -609,11 +621,26 @@ bool sdfGiReconstruct(vec3 position, vec3 normal, bool useSky, out vec3 incident
             float alignment = smoothstep(0.7, 0.96, dot(guide.xyz, normal));
             float depth = 1.0 - smoothstep(tolerance, 2.0 * tolerance, abs(guide.w - distanceToEye));
             float weight = alignment * depth;
+            #ifdef DEFERRED_SDF_GI_FAST
+                // Reuse the same taps for thin edges. Prefer a nearby plane
+                // with a similar normal, still respecting sky ownership.
+                float gap = abs(guide.w - distanceToEye) / tolerance;
+                float proximity = (0.05 + alignment) / (1.0 + gap * gap);
+                nearby += vec4(light.rgb, abs(light.a) - 1.0) * proximity;
+                support += proximity;
+            #endif
             sum += light.rgb * weight;
             skySum += (abs(light.a) - 1.0) * weight;
             total += weight;
         }
     }
+    #ifdef DEFERRED_SDF_GI_FAST
+        if (total <= 0.15 && support > 0.0) {
+            incident = nearby.rgb / support;
+            sdfGiSkyWeight = nearby.a / support;
+            return true;
+        }
+    #endif
     incident = sum / max(total, 0.001);
     sdfGiSkyWeight = skySum / max(total, 0.001);
     return total > 0.15;

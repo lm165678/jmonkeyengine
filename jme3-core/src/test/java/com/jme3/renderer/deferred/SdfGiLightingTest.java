@@ -48,6 +48,19 @@ public class SdfGiLightingTest {
     }
 
     @Test
+    public void fastReconstructionDoesNotChangeResolution() {
+        SdfGiLighting gi = field(1f, new Vector3f());
+        int features = gi.features();
+        gi.setFastReconstruction(true);
+        assertTrue(gi.isFastReconstruction());
+        assertFalse(gi.isHalfResolution());
+        assertFalse(gi.useHalf(32, false));
+        assertEquals(features, gi.features());
+        gi.setFastReconstruction(false);
+        assertFalse(gi.isFastReconstruction());
+    }
+
+    @Test
     public void gridsUseSignedWorldSlotsAndCameraRelativeCoordinates() {
         Vector3f near = new Vector3f(-8.5f, -1.5f, 1000000.5f);
         SdfGiLighting gi = field(1f, near, new Vector3f(-9, -5, 999997));
@@ -105,6 +118,7 @@ public class SdfGiLightingTest {
         boolean sdfGiGBuffer;
         boolean sdfGiLighting;
         boolean halfLighting;
+        boolean fastLighting;
         int probeMode;
 
         @Override
@@ -122,11 +136,13 @@ public class SdfGiLightingTest {
                 boolean enabled = source.getDefines().contains("#define DEFERRED_SDF_GI");
                 if (source.getName().endsWith("SdfGiHalf.frag")) {
                     halfPasses++;
+                    assertFalse(source.getDefines().contains("#define DEFERRED_SDF_GI_FAST"));
                     assertEquals(33, width);
                     assertEquals(25, height);
                 } else if (source.getName().endsWith("Tiled/Lighting.frag")) {
                     sdfGiLighting = enabled;
                     halfLighting = source.getDefines().contains("#define DEFERRED_SDF_GI_HALF");
+                    fastLighting = source.getDefines().contains("#define DEFERRED_SDF_GI_FAST");
                     if (source.getDefines().contains("#define DEFERRED_SDF_GI_PROBES")) {
                         probeMode = (int) shader.getUniform("m_SdfGiProbeMode").getValue();
                         assertEquals(0, shader.getUniform("m_SdfGiDebug").getValue());
@@ -168,11 +184,24 @@ public class SdfGiLightingTest {
                 assertEquals(units >= 16, renderer.sdfGiLighting);
                 assertEquals(units >= 18, renderer.halfLighting);
             }
+            for (boolean fast : new boolean[]{true, false}) {
+                for (SdfGiLighting gi : new SdfGiLighting[]{field(1f, new Vector3f()), half(0)}) {
+                    gi.setFastReconstruction(fast);
+                    view.setSdfGiLighting(gi);
+                    view.getQueue().getOpaqueQueue().add(geometry);
+                    pipeline.render(view.getQueue());
+                    assertEquals(fast, renderer.fastLighting);
+                    assertEquals(gi.isHalfResolution(), renderer.halfLighting);
+                }
+            }
             for (int mode = 5; mode <= 7; mode++) {
-                view.setSdfGiLighting(half(mode));
+                SdfGiLighting debug = half(mode);
+                debug.setFastReconstruction(true);
+                view.setSdfGiLighting(debug);
                 view.getQueue().getOpaqueQueue().add(geometry);
                 pipeline.render(view.getQueue());
                 assertEquals(mode, renderer.probeMode);
+                assertFalse(renderer.fastLighting);
                 assertFalse(renderer.halfLighting);
             }
             view.setSdfGiLighting(null);
@@ -181,7 +210,7 @@ public class SdfGiLightingTest {
             assertFalse(renderer.sdfGiGBuffer);
             assertFalse(renderer.sdfGiLighting);
             assertEquals(0, renderer.probeMode);
-            assertEquals(2, renderer.halfPasses);
+            assertEquals(4, renderer.halfPasses);
             assertNull(material.getParam(MaterialParams.DEFERRED_SDF_GI));
         } finally {
             pipeline.cleanup();

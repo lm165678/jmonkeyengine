@@ -84,6 +84,7 @@ public final class SDFGISettings {
     private int voxelLodBias;
     private boolean enabled;
     private boolean halfResolution;
+    private boolean fastReconstruction;
     private boolean voxelOcclusion = true;
     private boolean sharedVoxelization;
     private boolean shaderVoxelization;
@@ -131,6 +132,7 @@ public final class SDFGISettings {
     public SDFGISettings(SDFGISettings source) {
         enabled = source.enabled;
         halfResolution = source.halfResolution;
+        fastReconstruction = source.fastReconstruction;
         voxelOcclusion = source.voxelOcclusion;
         sharedVoxelization = source.sharedVoxelization;
         shaderVoxelization = source.shaderVoxelization;
@@ -267,6 +269,7 @@ public final class SDFGISettings {
             throw new IllegalArgumentException("Invalid sdfgi.halfResolution");
         }
         settings.setHalfResolution(Boolean.parseBoolean(half));
+        settings.setFastReconstruction(readSwitch(project, "sdfgi.fastReconstruction"));
         settings.setVoxelOcclusion(readSwitch(project, "sdfgi.voxelOcclusion", settings.voxelOcclusion));
         settings.setSharedVoxelization(readSwitch(project, "sdfgi.sharedVoxelization"));
         settings.setShaderVoxelization(readSwitch(project, "sdfgi.shaderVoxelization"));
@@ -350,6 +353,7 @@ public final class SDFGISettings {
     public void writeTo(Properties project) {
         project.setProperty("sdfgi.enabled", String.valueOf(enabled));
         project.setProperty("sdfgi.halfResolution", String.valueOf(halfResolution));
+        project.setProperty("sdfgi.fastReconstruction", String.valueOf(fastReconstruction));
         project.setProperty("sdfgi.voxelOcclusion", String.valueOf(voxelOcclusion));
         project.setProperty("sdfgi.sharedVoxelization", String.valueOf(sharedVoxelization));
         project.setProperty("sdfgi.shaderVoxelization", String.valueOf(shaderVoxelization));
@@ -754,6 +758,37 @@ public final class SDFGISettings {
      */
     public void setHalfResolution(boolean value) {
         halfResolution = value;
+    }
+
+    /** @return whether fast deferred reconstruction is requested, independent of the legacy half-size setting */
+    public boolean isFastReconstruction() {
+        return fastReconstruction;
+    }
+
+    /**
+     * Optimizes the deferred GI receiver at the selected resolution.
+     * Disabled by default. Full resolution still evaluates every receiver,
+     * using the eight cell corners instead of a wider diffuse recovery kernel.
+     * This can change shading at dark contacts.
+     * At half resolution thin edges can borrow light from nearby surfaces.
+     * Forward draws and debug views retain the regular receiver. Without two
+     * spare texture units deferred GI uses the full-resolution variant.
+     * The {@code sdfgi.halfResolution} preference is preserved when switching.
+     * Set {@code sdfgi.fastReconstruction=true} in Render/project.properties
+     * or apply a copy on the application thread between frames.
+     * <pre>{@code
+     * // 第一步：保存当前配置，在副本上启用快速重建。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings trial = new SDFGISettings(saved);
+     * trial.setFastReconstruction(true);
+     * gi.setSettings(trial);
+     * // 第二步：对比结束后恢复原来的分辨率和重建方式。
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param enabled true to opt in
+     */
+    public void setFastReconstruction(boolean enabled) {
+        fastReconstruction = enabled;
     }
 
     /** @return effective horizontal probe spacing in world units */

@@ -350,7 +350,8 @@ public class ViewPort {
         if (temporalScene != null && sdfGiLighting != lighting
                 && (sdfGiLighting == null || lighting == null
                 || sdfGiLighting.getDebugMode() != lighting.getDebugMode()
-                || sdfGiLighting.isHalfResolution() != lighting.isHalfResolution())) {
+                || sdfGiLighting.isHalfResolution() != lighting.isHalfResolution()
+                || sdfGiLighting.isFastReconstruction() != lighting.isFastReconstruction())) {
             temporalScene.resetHistory();
         }
         sdfGiLighting = lighting;

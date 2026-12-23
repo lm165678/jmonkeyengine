@@ -8,6 +8,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SdfGiDirtyRegionTest {
     @Test
+    void fastReconstructionPreservesLegacyResolution() {
+        SDFGISettings defaults = new SDFGISettings();
+        assertFalse(defaults.isFastReconstruction());
+        Properties values = new Properties();
+        values.setProperty("sdfgi.fastReconstruction", "true");
+        SDFGISettings fast = defaults.withOverrides(values);
+        assertTrue(fast.isFastReconstruction());
+        assertFalse(fast.isHalfResolution());
+        fast.setHalfResolution(true);
+        new SDFGISettings(fast).writeTo(values);
+        SDFGISettings restored = SDFGISettings.fromProperties(values);
+        assertTrue(restored.isFastReconstruction());
+        restored.setFastReconstruction(false);
+        assertTrue(restored.isHalfResolution());
+        assertFalse(defaults.isFastReconstruction());
+        values.setProperty("sdfgi.fastReconstruction", "invalid");
+        assertThrows(IllegalArgumentException.class, () -> defaults.withOverrides(values));
+    }
+
+    @Test
     void includesOldAndNewPlacementAndAlignsVisibility() {
         var region = new SdfGiDirtyRegion();
         Vector3f low = new Vector3f(-10, -10, -10);

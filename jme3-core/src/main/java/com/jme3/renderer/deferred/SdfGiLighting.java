@@ -113,6 +113,7 @@ public final class SdfGiLighting {
     private final Vector3f probeLayout = new Vector3f(1f, 1f, 1f);
     private final int debugMode;
     private final boolean halfResolution;
+    private boolean fastReconstruction;
     private Texture3D visibility;
     private Texture[] distance;
     private Vector4f[] distanceGrids;
@@ -327,6 +328,30 @@ public final class SdfGiLighting {
     /** @return whether the producer requests half-resolution incident lighting */
     public boolean isHalfResolution() {
         return halfResolution;
+    }
+
+    /** @return whether fast deferred reconstruction was requested */
+    public boolean isFastReconstruction() {
+        return fastReconstruction;
+    }
+
+    /**
+     * Configure a new binding before publishing it on the render thread.
+     * Applications normally set sdfgi.fastReconstruction on the producer.
+     * Both modes respect the constructor's resolution choice. Debug views
+     * retain the standard receiver. False (default) restores regular sampling.
+     * <pre>{@code
+     * // 第一步：在新绑定发布前设置重建方式。
+     * SdfGiLighting previous = view.getSdfGiLighting();
+     * lighting.setFastReconstruction(true);
+     * view.setSdfGiLighting(lighting);
+     * // 第二步：恢复先前保存的绑定，避免复用已发布的对象。
+     * view.setSdfGiLighting(previous);
+     * }</pre>
+     * @param enabled request fast reconstruction at the selected resolution
+     */
+    public void setFastReconstruction(boolean enabled) {
+        fastReconstruction = enabled;
     }
 
     boolean enabled(int units, boolean mixedProbeGi) {
