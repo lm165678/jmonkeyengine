@@ -1,3 +1,23 @@
+## 2026-12-23 Jungle frame budget and Vulkan queue check
+
+Engine aa24fee14, SDK 54371b158. Diagnostics only. No runtime or project
+settings changes. Local build/rayflux_shader/incremental/budget/Jungle-budget.html
+and Jungle-stages.csv. RTX 5080, 2560x1440 Vulkan offscreen TiledDeferredGPU,
+JungleFoliage, terrain velocity active, GPUScene, shadows, VT, TAA and RayFlux
+GPU triangle incremental. No Windows presentation. Each run measured 240
+frames per view after 120 warm-up frames, then separate profiler windows.
+
+* Default / explicit on / explicit off acquired Caps.AsyncComputeQueue false /
+  true / false. Static FPS 90.74 / 97.11 / 92.64, moving 93.72 / 93.38 / 96.97.
+  One process per setting. RayFlux does not submit to the second queue yet.
+  Differences do not establish any async speedup.
+* Default moving DetailedProfiler samples averaged 9.81 ms render-thread
+  scopes including waits and 6.97 ms GPU scopes. Exclude EndFrame duplication.
+  Do not sum CPU and GPU. RayFlux update 2.19 / 0.29 ms excludes shading.
+  Scene collection 1.68 ms CPU. GBuffer 1.81 / 1.80 ms. Deferred lighting
+  0.15 / 2.82 ms. For a 5 ms budget, profile scene collection, GI preparation
+  and lighting sub-stages before attributing savings to async compute.
+
 ## 2026-12-23 RayFlux local transforms and terrain velocity
 
 RayFlux 058eeda26 and terrain/TAA aa24fee14 pair with SDK 54371b158.
