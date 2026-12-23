@@ -7,6 +7,27 @@ import static org.junit.Assert.*;
 
 public class UniformValueRevisionTest {
     @Test
+    public void repeatedScalarKeepsOwnershipWithoutHidingOverridesOrSamplerChanges() {
+        Uniform uniform = new Uniform();
+        Integer unit = 0;
+        uniform.setValue(VarType.Int, unit);
+        long revision = uniform.getValueRevision();
+        uniform.clearSetByCurrentMaterial();
+        uniform.clearUpdateNeeded();
+        uniform.setValue(VarType.Int, unit);
+        assertTrue(uniform.isSetByCurrentMaterial());
+        assertFalse(uniform.isUpdateNeeded());
+        assertEquals(revision, uniform.getValueRevision());
+        uniform.setValue(VarType.Int, 2);
+        uniform.setValue(VarType.Int, unit);
+        assertEquals(unit, uniform.getValue());
+        assertNotEquals(revision, uniform.getValueRevision());
+        uniform.setTextureHandle(20L);
+        uniform.setValue(VarType.Int, unit);
+        assertFalse(uniform.hasTextureHandle());
+    }
+
+    @Test
     public void acknowledgementDoesNotHideChangesFromAnotherConsumer() {
         Uniform uniform = new Uniform();
         uniform.setValue(VarType.Matrix4, new Matrix4f());

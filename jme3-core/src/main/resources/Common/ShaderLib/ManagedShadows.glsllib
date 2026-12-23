@@ -16,8 +16,13 @@ uniform vec4 g_ShadowViewRow;
 #endif
 
 vec4 managedShadowRecord(float light, float texel) {
+    #ifdef GPU_TILES
+    // Records are addressed by integer row and column, with no filtering.
+    return texelFetch(g_ShadowRecords, ivec2(texel, light), 0);
+    #else
     return texture2D(g_ShadowRecords, vec2((texel + 0.5) / 36.0,
             (light + 0.5) / g_ShadowRecordCount));
+    #endif
 }
 
 #import "Common/ShaderLib/ShadowFilter.glsllib"

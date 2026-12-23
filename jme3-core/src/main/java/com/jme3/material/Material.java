@@ -1219,8 +1219,15 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         int count = inputs == null ? paramValues.size() : inputs.length;
         for (int i = 0; i < count; i++) {
             MatParam param = inputs == null ? paramValues.getValue(i) : inputs[i];
-            updateShaderMaterialParameter(renderer, param.getVarType(), shader, param,
-                    bindUnits, false, bindless, uniforms == null ? null : uniforms[i]);
+            Uniform destination = uniforms == null ? null : uniforms[i];
+            VarType type = param.getVarType();
+            if (destination != null && (type == VarType.Float || type == VarType.Int || type == VarType.Boolean)) {
+                if (!destination.isSetByCurrentMaterial()) {
+                    destination.setValue(type, param.getValue());
+                }
+            } else {
+                updateShaderMaterialParameter(renderer, type, shader, param, bindUnits, false, bindless, destination);
+            }
         }
 
         // TODO: HACKY HACK remove this when texture unit is handled by the uniform.

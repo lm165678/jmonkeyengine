@@ -340,6 +340,18 @@ public class Uniform extends ShaderVariable {
     }
 
     public void setValue(VarType type, Object value) {
+        // Repeated draws using the same material usually share the boxed
+        // scalar. Keep override ownership even when no upload is necessary.
+        if (this.value == value && value != null && varType == type
+                && (type == VarType.Float || type == VarType.Int || type == VarType.Boolean)
+                && !textureHandleSet && location != LOC_NOT_DEFINED) {
+            setByCurrentMaterial = true;
+            return;
+        }
+        assignValue(type, value);
+    }
+
+    private void assignValue(VarType type, Object value) {
         assert !(value instanceof BindUnits);
         if (textureHandleSet) {
             textureHandleSet = false;

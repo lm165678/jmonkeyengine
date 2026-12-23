@@ -4,6 +4,7 @@ import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
+import com.jme3.scene.Node;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.plugins.sdf.SDFGISettings.NearBudgetPolicy;
 import com.jme3.scene.shape.Box;
@@ -16,6 +17,45 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SdfGiMeshBudgetTest {
+    @Test
+    public void incrementalChecksIncludeSharedDataAndChangedInstancesInSnapshotOrder() {
+        Mesh shared = new Box(1, 1, 1);
+        Geometry a = new Geometry("a", shared);
+        Geometry b = new Geometry("b", shared);
+        Geometry c = new Geometry("c", shared);
+        Node root = new Node("root");
+        Node branch = new Node("branch");
+        root.attachChild(a);
+        root.attachChild(branch);
+        branch.attachChild(b);
+        branch.attachChild(c);
+        root.updateGeometricState();
+        var geometries = List.of(a, b, c);
+        var inputs = List.of(new SdfGiVoxels.MeshInput(a), new SdfGiVoxels.MeshInput(b),
+                new SdfGiVoxels.MeshInput(c));
+        var checks = new SdfGiVoxels.InputChecks();
+        checks.watch(geometries, inputs);
+        var pending = checks.begin(geometries, inputs);
+        assertArrayEquals(new int[]{0}, pending.stream().toArray());
+        pending.clear();
+        branch.move(2, 0, 0);
+        c.move(0, 1, 0);
+        root.updateGeometricState();
+        assertArrayEquals(new int[]{0, 1, 2}, checks.begin(geometries, inputs).stream().toArray());
+        pending.clear();
+        b.setMesh(new Box(2, 2, 2));
+        assertArrayEquals(new int[]{0, 1}, checks.begin(geometries, inputs).stream().toArray());
+        pending.clear();
+        shared.getBuffer(VertexBuffer.Type.Position).updateData(shared.getBuffer(VertexBuffer.Type.Position).getData());
+        assertFalse(inputs.get(0).matches(a, new float[3]));
+        root.detachChild(branch);
+        assertEquals(3, checks.begin(geometries, inputs).cardinality());
+        checks.clear();
+        a.move(1, 0, 0);
+        assertNull(checks.begin(geometries, inputs));
+        assertTrue(pending.isEmpty());
+    }
+
     @Test
     public void terrainIgnoresRenderStitchingButTracksHeightEdits() {
         TerrainQuad terrain = new TerrainQuad("tile", 65, 129, new float[129 * 129]);

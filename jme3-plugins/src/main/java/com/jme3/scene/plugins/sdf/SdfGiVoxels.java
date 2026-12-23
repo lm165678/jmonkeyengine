@@ -17,6 +17,7 @@ import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.renderer.rgi.RGIBarrier;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
+import com.jme3.scene.SceneChangeListener;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.mesh.IndexBuffer;
@@ -31,6 +32,7 @@ import com.jme3.texture.VirtualTextureAtlas;
 import com.jme3.texture.image.ColorSpace;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -166,6 +168,7 @@ final class SdfGiVoxels implements AutoCloseable {
     private final IdentityHashMap<Spatial, GlobalDistanceField.Instance> nearRoots = new IdentityHashMap<>();
     private final ArrayList<Geometry> resident = new ArrayList<>();
     private final ArrayList<MeshInput> inputs = new ArrayList<>();
+    private final InputChecks checks = new InputChecks();
     private final float[] checkColor = new float[3];
     private long count;
     long uploaded;
@@ -252,6 +255,7 @@ final class SdfGiVoxels implements AutoCloseable {
     // Physics can publish an unchanged pose, and streaming can update
     // unrelated texture parameters. Neither changes the triangle payload.
     static final class MeshInput {
+        private final Mesh mesh;
         private final Transform transform;
         private final VertexBuffer positions;
         private final VertexBuffer indices;
@@ -290,7 +294,7 @@ final class SdfGiVoxels implements AutoCloseable {
             this.level = level;
             lodIndex = level == 0 ? null : geometry.getMesh().getLodLevel(level);
             lodRevision = lodIndex == null ? 0 : lodIndex.getDataRevision();
-            Mesh mesh = geometry.getMesh();
+            mesh = geometry.getMesh();
             transform = geometry.getWorldTransform().clone();
             positions = mesh.getBuffer(VertexBuffer.Type.Position);
             mode = mesh.getMode();
@@ -489,6 +493,84 @@ final class SdfGiVoxels implements AutoCloseable {
         }
     }
 
+    // One listener per snapshot. Node propagates transform refreshes to its
+    // descendants. Resource edits can bypass scene notifications, so poll one
+    // representative per shared mesh/material/LOD and all custom geometries.
+    static final class InputChecks implements SceneChangeListener {
+        private final IdentityHashMap<Spatial, Integer> slots = new IdentityHashMap<>();
+        private final BitSet resources = new BitSet();
+        private final BitSet pending = new BitSet();
+        private Spatial root;
+        private boolean detached;
+
+        void watch(List<Geometry> geometries, List<MeshInput> inputs) {
+            IdentityHashMap<Mesh, MeshInput> first = new IdentityHashMap<>();
+            for (int i = 0; i < geometries.size(); i++) {
+                Geometry geometry = geometries.get(i);
+                if (geometry.getClass() != Geometry.class) {
+                    resources.set(i);
+                    continue;
+                }
+                Spatial top = geometry;
+                while (top.getParent() != null) {
+                    top = top.getParent();
+                }
+                if (root == null) {
+                    root = top;
+                } else if (top != root) {
+                    resources.set(i);
+                    continue;
+                }
+                slots.put(geometry, i);
+                MeshInput input = inputs.get(i);
+                MeshInput previous = first.putIfAbsent(input.mesh, input);
+                if (previous == null || previous.material != input.material || previous.level != input.level) {
+                    resources.set(i);
+                }
+            }
+            if (root != null) {
+                root.addSceneChangeListener(this);
+            }
+        }
+
+        @Override
+        public void sceneChanged(Spatial spatial, Change change) {
+            if (change == Change.DETACHING && (!(spatial instanceof Geometry) || slots.containsKey(spatial))) {
+                // Notifications may no longer reach this root after reparenting.
+                detached = true;
+            } else if (change == Change.TRANSFORM || change == Change.RENDERING) {
+                Integer index = slots.get(spatial);
+                if (index != null) {
+                    pending.set(index);
+                }
+            }
+        }
+
+        BitSet begin(List<Geometry> geometries, List<MeshInput> inputs) {
+            if (detached) {
+                clear();
+                watch(geometries, inputs);
+                pending.set(0, geometries.size());
+            }
+            if (root == null) {
+                return null;
+            }
+            pending.or(resources);
+            return pending;
+        }
+
+        void clear() {
+            if (root != null) {
+                root.removeSceneChangeListener(this);
+                root = null;
+            }
+            slots.clear();
+            resources.clear();
+            pending.clear();
+            detached = false;
+        }
+    }
+
     private boolean snapshot(Iterable<Spatial> sources, SurfaceAttributeAtlas cards, Vector3f eye) {
         budgetStatus = "";
         limited = false;
@@ -497,6 +579,7 @@ final class SdfGiVoxels implements AutoCloseable {
         Set<Geometry> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         ArrayList<Geometry> meshes = new ArrayList<>();
         long size = 0;
+        checks.clear();
         resident.clear();
         inputs.clear();
         for (Spatial root : sources) {
@@ -653,6 +736,9 @@ final class SdfGiVoxels implements AutoCloseable {
         if (!automatic) {
             budgetStatus += ", GPU batches " + batches.size();
         }
+        if (patch != null && !limited && !resident.isEmpty()) {
+            checks.watch(resident, inputs);
+        }
         return true;
     }
 
@@ -660,7 +746,9 @@ final class SdfGiVoxels implements AutoCloseable {
         if (shader != null && !shader.inputsUnchanged()) {
             return false;
         }
-        for (int i = 0; i < resident.size(); i++) {
+        BitSet pending = checks.begin(resident, inputs);
+        for (int i = pending == null ? 0 : pending.nextSetBit(0); i >= 0 && i < resident.size();
+                i = pending == null ? i + 1 : pending.nextSetBit(i + 1)) {
             MeshInput input = inputs.get(i);
             // Shader parameters are checked once per shared material above.
             // Keep checking identity here because proxies share that material.
@@ -668,6 +756,10 @@ final class SdfGiVoxels implements AutoCloseable {
                 return false;
             }
             Geometry geometry = resident.get(i);
+            // Even a replacement mesh with identical buffers breaks sharing.
+            if (pending != null && geometry.getMesh() != input.mesh) {
+                return false;
+            }
             if (!input.matchesData(geometry, checkColor)) {
                 return false;
             }
@@ -683,6 +775,9 @@ final class SdfGiVoxels implements AutoCloseable {
                 }
                 moved.add(input);
             }
+        }
+        if (pending != null) {
+            pending.clear();
         }
         // Validate the entire snapshot before mutating any resident triangle.
         if (!moved.isEmpty()) {
@@ -1292,6 +1387,7 @@ final class SdfGiVoxels implements AutoCloseable {
 
     @Override
     public void close() {
+        checks.clear();
         if (shader != null) {
             shader.close();
             dispose(emptyInputs);

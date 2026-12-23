@@ -31,6 +31,7 @@
  */
 package com.jme3.renderer.deferred;
 
+import com.jme3.light.DirectionalLight;
 import com.jme3.light.Light;
 import com.jme3.material.RenderState;
 import com.jme3.math.Matrix4f;
@@ -129,7 +130,10 @@ final class DeferredLightingPass implements DeferredPass {
             bindTexture(renderer,
                 8, frame.batch.colorRamp == null ? frame.resources.targets[0] : frame.batch.colorRamp);
             uniform(shader, "ColorRamp", VarType.Int, 8);
-            uniform(shader, "Untiled", VarType.Boolean, frame.untiled);
+            // A sole directional light covers every tile at index zero.
+            // Keep the GPU tile buffer available to custom shading models.
+            boolean globalLight = gpu && lights.size() == 1 && lights.get(0) instanceof DirectionalLight;
+            uniform(shader, "Untiled", VarType.Boolean, frame.untiled || globalLight);
             uniform(shader, "Columns", VarType.Int, columns);
             uniform(shader, "TileSize", VarType.Int, tileSize);
             uniform(shader, "LightCount", VarType.Int, lights.size());
