@@ -1,5 +1,7 @@
 # RayFlux 移动时的辐照度过渡
 
+后续复测发现表面数据到达时仍会跳变。当前实现和新测试见[地形与探针刷新修复](RayFlux-Terrain-Refresh.md)。下文保留第一版 240 ms 的测试记录。
+
 2026-12-23，分支 `dev_optimize_rayflux`，修改前引擎 `f6b138c9c`。本次仅修改引擎插件。没有改 VulkanDrv、SDK、场景或渲染路径的接收端材质。
 
 ## 现象和修复

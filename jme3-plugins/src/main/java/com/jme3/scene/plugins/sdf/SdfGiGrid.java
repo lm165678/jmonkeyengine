@@ -21,6 +21,8 @@ final class SdfGiGrid {
     private static final int PARENT_BITS = 19;
     // Same occupant, but its provisional geometry samples must be replaced.
     static final int PROVISIONAL = 1 << 22;
+    // A page upload invalidates ray history without reassigning this world cell.
+    static final int SAME_CELL = 1 << 23;
 
     private static final int[] PRIORITY = {0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0};
     private static final int STRIDE = 1583;
@@ -508,8 +510,11 @@ final class SdfGiGrid {
         float step = spacing * (1 << level);
         boolean fresh = !live.get(index) || staleHistory.get(index);
         int flags = index | (fresh ? FRESH : 0);
-        if (nearVisits > 0 && fresh && live.get(index)) {
-            flags |= PROVISIONAL;
+        if (fresh && live.get(index)) {
+            flags |= SAME_CELL;
+            if (nearVisits > 0) {
+                flags |= PROVISIONAL;
+            }
         }
         boolean firstVisit = entering.get(index);
         boolean secondVisit = incomplete.get(index) && !fresh;

@@ -66,6 +66,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private Material momentUpdate;
     private Material voxelUpdate;
     private Material fadeProbes;
+    private static final float DISPLAY_SECONDS = 0.36f;
     private float frameSeconds = 1f / 60f;
     private float fadeRemaining;
     private boolean scrolling;
@@ -644,7 +645,7 @@ final class SdfGiProcessor implements SceneProcessor {
             history = (float) Math.pow(0.05, interval / opts.getConvergenceFrames());
         }
         compute.setFloat("History", history);
-        float duration = scrolling && responsive > 0 && accumulate ? 0.24f : 0f;
+        float duration = scrolling && responsive > 0 && accumulate ? DISPLAY_SECONDS : 0f;
         compute.setFloat("FadeSeconds", duration);
         // Streaming caps geometry history. A compatible light step can still
         // soften the displayed radiance without reusing provisional samples.
@@ -689,6 +690,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private void advanceDisplay(Renderer renderer, float duration, float elapsed) {
         if (fadeProbes == null) {
             fadeProbes = new Material(assets, "Common/MatDefs/SdfGi/FadeProbes.j3md");
+            fadeProbes.setFloat("Duration", DISPLAY_SECONDS);
             fadeProbes.setShaderStorageBufferObject("ProbeHistory", probeHistory);
             fadeProbes.setParam("ProbeIrradiance", VarType.Image2D, images[0]);
             fadeProbes.setParam("ProbeMeta", VarType.Image2D, images[2]);

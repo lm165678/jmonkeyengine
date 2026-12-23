@@ -1389,7 +1389,9 @@ public final class SDFGISettings {
      * the new light on the next complete pair.
      * <p>
      * When history is enabled, camera scrolling also eases the displayed
-     * irradiance, sky opening and probe offset over 0.24 seconds per update.
+     * irradiance, sky opening and probe offset over 0.36 seconds per update.
+     * Surface uploads discard provisional ray pairs but retain the displayed
+     * tile for the same world cell under unchanged lighting.
      * Frozen frames pause this transition. A new slot can start from a
      * compatible parent, otherwise it publishes its own estimate immediately.
      * This does not delay new ray samples or affect bounce feedback.

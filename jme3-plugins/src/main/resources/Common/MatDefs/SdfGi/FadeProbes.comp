@@ -8,7 +8,15 @@ layout(std430) buffer m_ProbeHistory {
     vec4 probeHistory[];
 };
 uniform float m_Elapsed;
+uniform float m_Duration;
 shared float remaining;
+
+// Residual weight u^2 (2-u) starts at half the previous quadratic speed.
+// Nonzero initial velocity lets repeatedly refreshed probes keep advancing.
+float residual(float seconds) {
+    float u = seconds / m_Duration;
+    return u * u * (2.0 - u);
+}
 
 void main() {
     int slot = int(gl_WorkGroupID.x);
@@ -25,11 +33,9 @@ void main() {
         coefficients[lane] = probeHistory[start + FADE_TARGET + lane];
     }
     barrier();
-    // A retarget starts from the current display. A quadratic ease-out
-    // finishes exactly at the target even when frame lengths vary.
+    // Retarget from the current display and finish exactly at the new value.
     float nextTime = max(remaining - m_Elapsed, 0.0);
-    float fraction = nextTime / remaining;
-    float weight = 1.0 - fraction * fraction;
+    float weight = 1.0 - residual(nextTime) / residual(remaining);
     ivec2 tile = ivec2(slot & 63, slot >> 6);
     if (lane == 0) {
         vec3 offset = probeHistory[start + FADE_TIMER].yzw;

@@ -1,3 +1,26 @@
+## 2026-12-23 RayFlux terrain coverage and same-cell refresh
+
+Engine changes on e21e3f5d3, compatible SDK checkout 5742a2619.
+See [coverage, motion and four-scene tests](docs/RayFlux-Terrain-Refresh.md).
+The local comparison page is build/rayflux_shader/terrainMotion/Compare.html.
+
+* An empty retained box must have zero endpoints. A negative X end
+  denotes an offset local edit in Distance.comp. Using this sentinel for a
+  rebuild skipped the first X slabs. The terrain-only reproduction now covers
+  the previously missing four-metre band.
+* Deploy plugin classes and resources together. Job flag bit 23 identifies
+  a refresh of the same world cell. Discard invalid ray history while easing
+  compatible displayed probes over 360 ms. No new settings or buffer stride.
+* TestForest has local updates to assets/MatDefs/Jungle/Terrain/PBRTerrain.j3md
+  and AdvancedPBRTerrain.frag for receiving GI and debug visualizations.
+  Keep those files with the project when moving machines. The existing user
+  edit to JungleFoliage.j3o was left untouched. No SDK build or launch.
+* 170 tests passed. Vulkan offscreen visual checks covered TestSDFGI,
+  TestSDFGI2, TestScene5 and JungleFoliage. Moving TestSDFGI took about
+  0.072 ms more per frame in the pooled A/B runs. Investigate independently
+  before attributing this to a specific pass. Check the original camera
+  route in the user's rebuilt SDK. Window presentation remains unmeasured.
+
 ## 2026-12-23 RayFlux scrolling probe transitions
 
 Engine 9205ec93a on top of f6b138c9c, compatible SDK checkout 5742a2619.

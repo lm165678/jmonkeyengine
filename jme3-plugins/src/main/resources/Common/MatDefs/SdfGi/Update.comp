@@ -292,6 +292,12 @@ void main() {
             probeOffset = imageLoad(m_ProbeMeta, tile);
         } else {
             probeOffset = vec4(relocate(job.xyz, spacing), 1.0);
+            // SAME_CELL survives a snapshot refresh. Keep the displayed tile
+            // for cross-fading, but never pair the invalidated rays or depths.
+            if ((flags & 8388608) != 0 && m_FadeSeconds > 0.0) {
+                keepDisplay = imageLoad(m_ProbeMeta, tile).w > 0.0
+                        && abs(probeHistory[start].w) == float(m_LightVersion + 1);
+            }
             if ((flags & 4194304) != 0 && m_MovingHistory > 0.0) {
                 // A page update invalidates raw hits and moments. Only blend
                 // the prior filtered SH at an unchanged, occupied location.

@@ -100,13 +100,13 @@ public class SdfGiMomentUpdateTest {
             for (int i = 0; i < 20; i++) {
                 processor.postQueue(null);
             }
-            assertEquals(11, renderer.fades);
+            assertEquals(16, renderer.fades);
             options.setHysteresis(0f);
             options.setConvergenceFrames(0);
             state.setSettings(options);
             camera.setLocation(Vector3f.ZERO);
             processor.postQueue(null);
-            assertEquals(11, renderer.fades);
+            assertEquals(16, renderer.fades);
         } finally {
             processor.cleanup();
         }

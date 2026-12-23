@@ -149,6 +149,8 @@ public class SdfGiGridTest {
                 assertEquals((groups - 2 - 2 * halo) * (groups - 4 - 2 * halo) * groups, retained);
                 Vector3f teleport = SdfGiVoxels.scroll(Vector3f.ZERO, new Vector3f(-size, 0, 0), 1f, 8, size);
                 assertEquals(0, SdfGiVoxels.retainedGroups(teleport, stride, size, begin, end));
+                assertEquals(Vector3f.ZERO, begin);
+                assertEquals(Vector3f.ZERO, end);
                 assertEquals(size * size * size, SdfGiVoxels.changedCells(teleport, size));
             }
         }
@@ -368,10 +370,26 @@ public class SdfGiGridTest {
                 int flags = (int) data.get(4 * i + 3);
                 int slot = flags & 4095;
                 assertEquals(!replaced.get(slot), flags >= SdfGiGrid.FRESH);
+                assertEquals(!replaced.get(slot), (flags & SdfGiGrid.SAME_CELL) != 0);
                 replaced.set(slot);
             }
         }
         assertEquals(4096, replaced.cardinality());
+    }
+
+    @Test
+    public void scrollDuringPageRefreshDoesNotFadeFromReassignedTiles() {
+        SdfGiGrid grid = new SdfGiGrid(1, 1f);
+        grid.move(Vector3f.ZERO);
+        verify(grid, 4096);
+        grid.discardProvisionalHistory();
+        grid.move(Vector3f.UNIT_X);
+        verify(grid, 4096);
+        for (int i = 0; i < 4096; i++) {
+            int flags = (int) data.get(4 * i + 3);
+            assertTrue((flags & SdfGiGrid.FRESH) != 0);
+            assertEquals(data.get(4 * i) != 8f, (flags & SdfGiGrid.SAME_CELL) != 0);
+        }
     }
 
     @Test

@@ -1179,6 +1179,13 @@ final class SdfGiVoxels implements AutoCloseable {
             }
             retained *= Math.max(0, (int) (end.get(axis) - first.get(axis)));
         }
+        if (retained == 0) {
+            // A full dispatch has no retained box. A negative end.x is
+            // reserved for offset local edits in Distance.comp. Leaving the
+            // halo here would skip the first X slabs after a rebuild.
+            first.zero();
+            end.zero();
+        }
         return retained;
     }
 
