@@ -1,5 +1,10 @@
 package com.jme3.scene;
 
+import com.jme3.renderer.Camera;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
  * An abstract class for implementations that perform grouping of geometries
  * via instancing or batching.
@@ -7,6 +12,49 @@ package com.jme3.scene;
  * @author Kirill Vainer
  */
 public abstract class GeometryGroupNode extends Node {
+    private transient Spatial[] renderSource;
+    private transient List<Spatial> renderChildren;
+
+    void invalidateRenderChildren() {
+        renderSource = null;
+        renderChildren = null;
+    }
+
+    /**
+     * Returns a borrowed view for queue and motion traversal on the scene thread.
+     * Only ordinary grouped geometries are omitted. Subclasses may implement
+     * their own culling. Child list edits replace the SafeArrayList snapshot,
+     * while group membership edits invalidate this view explicitly.
+     * <pre>{@code
+     * // 第一步：构建实例后，渲染遍历只取批次及仍需独立处理的子物体。
+     * plants.instance();
+     * for (Spatial child : plants.getRenderChildren()) {
+     *     renderManager.renderScene(child, viewPort);
+     * }
+     * // 第二步：编辑或保存场景仍用 getChildren() 访问全部源物体。
+     * List<Spatial> authored = plants.getChildren();
+     * }</pre>
+     * @return current draw children in scene order, valid until the next edit
+     */
+    public final List<Spatial> getRenderChildren() {
+        if (getChildren() != children) {
+            return getChildren();
+        }
+        Spatial[] source = children.getArray();
+        if (source != renderSource) {
+            ArrayList<Spatial> visible = new ArrayList<>();
+            for (Spatial child : source) {
+                if (child.getClass() == Geometry.class && ((Geometry) child).isGrouped()) {
+                    child.setLastFrustumIntersection(Camera.FrustumIntersect.Outside);
+                } else {
+                    visible.add(child);
+                }
+            }
+            renderChildren = Collections.unmodifiableList(visible);
+            renderSource = source;
+        }
+        return renderChildren;
+    }
     
     public static int getGeometryStartIndex(Geometry geom) {
         return geom.startIndex;

@@ -48,6 +48,7 @@ import com.jme3.scene.Geometry;
 import com.jme3.scene.Mobility;
 import com.jme3.shader.DefineList;
 import com.jme3.shader.Shader;
+import com.jme3.shader.Uniform;
 import com.jme3.shader.VarType;
 import com.jme3.util.ListMap;
 import com.jme3.util.SafeArrayList;
@@ -65,7 +66,7 @@ public final class Technique {
     private long defineBindings = -1;
     private long defineInputs;
     private int defineCount;
-    private ShadowInputs shadowInputs;
+    private PassInputs passInputs;
     private final boolean terrainDetailMaterial;
     private final Integer terrainDetailDefineId;
     private final Integer terrainTileScaleDefineId;
@@ -170,13 +171,13 @@ public final class Technique {
         notifyTechniqueSwitched(false);
     }
 
-    void notifyTechniqueSwitched(boolean shadowSwitch) {
+    void notifyTechniqueSwitched(boolean passSwitch) {
         ListMap<String, MatParam> paramMap = owner.getParamsMap();
-        // A shadow draw switches to PreShadow and back for every cascade.
+        // Depth, GBuffer and shadow draws switch techniques per geometry.
         // Each technique retains its own defines. Track value edits as well as
         // map replacements; foreign parameters cannot publish through owner.
-        long bindings = shadowSwitch ? paramMap.getBindingRevision() : -1;
-        long inputs = shadowSwitch ? owner.getInputChangeTracker().getRevision() : -1;
+        long bindings = passSwitch ? paramMap.getBindingRevision() : -1;
+        long inputs = passSwitch ? owner.getInputChangeTracker().getRevision() : -1;
         if (bindings >= 0 && bindings == defineBindings && inputs == defineInputs
                 && paramMap.size() == defineCount) {
             return;
@@ -189,10 +190,7 @@ public final class Technique {
             }
             notifyParamChanged(param.getName(), param.getVarType(), param.getValue());
         }
-        // A color pass can switch from GBuffer back to Default between shadow
-        // passes. It rebuilds the same defines but has no ownership snapshot.
-        // Keep the last verified revisions for the next PreShadow round trip.
-        if (shadowSwitch) {
+        if (passSwitch) {
             defineBindings = bindings;
             defineInputs = inputs;
             defineCount = paramMap.size();
@@ -200,12 +198,15 @@ public final class Technique {
     }
 
     // Keep the original order of all resource bindings. Only omit ordinary
-    // uniforms absent from both expanded stages of a standard PreShadow draw.
+    // uniforms absent from both expanded stages of a standard geometry pass.
     // Custom logic can consume undeclared uniforms on the CPU.
-    MatParam[] shadowParameters(Shader shader) {
-        if (defineBindings < 0 || !"PreShadow".equals(def.getName())
-                || def.getLogic() == null || def.getLogic().getClass() != DefaultTechniqueDefLogic.class
-                || shader.getSources().size() != 2) {
+    MatParam[] passParameters(Shader shader) {
+        if (defineBindings < 0 || !Material.isGeometryPass(def.getName()) || shader.getSources().size() != 2) {
+            return null;
+        }
+        TechniqueDefLogic logic = def.getLogic();
+        if (logic == null || (logic.getClass() != DefaultTechniqueDefLogic.class
+                && !(logic instanceof DeferredSurfaceLightingLogic))) {
             return null;
         }
         ListMap<String, MatParam> params = owner.getParamsMap();
@@ -213,20 +214,47 @@ public final class Technique {
         if (revision != defineBindings || params.size() != defineCount) {
             return null;
         }
-        if (shadowInputs == null || !shadowInputs.matches(shader, revision, params.size())) {
-            shadowInputs = new ShadowInputs(shader, revision, params);
+        if (passInputs == null || !passInputs.matches(shader, revision, params.size())) {
+            passInputs = new PassInputs(shader, revision, params);
         }
-        return shadowInputs.parameters;
+        return passInputs.parameters;
     }
 
-    private static final class ShadowInputs {
-        final long revision;
+    // Cache lookup destinations only. Values, overrides and resource units are
+    // still evaluated in material order for every draw.
+    Uniform[] passUniforms(Shader shader) {
+        ListMap<String, Uniform> map = shader.getUniformMap();
+        long revision = map.getBindingRevision();
+        if (revision < 0) {
+            return null;
+        }
+        if (passInputs.map != map || passInputs.revision != revision || passInputs.size != map.size()) {
+            MatParam[] parameters = passInputs.parameters;
+            if (passInputs.uniforms == null) {
+                passInputs.uniforms = new Uniform[parameters.length];
+            }
+            for (int i = 0; i < parameters.length; i++) {
+                passInputs.uniforms[i] = map.get(parameters[i].getPrefixedName());
+            }
+            passInputs.map = map;
+            passInputs.revision = revision;
+            passInputs.size = map.size();
+        }
+        return passInputs.uniforms;
+    }
+
+    private static final class PassInputs {
+        final long bindings;
+        ListMap<String, Uniform> map;
+        long revision;
+        int size;
+        Uniform[] uniforms;
         final int count;
         final String[] stages = new String[4];
         final MatParam[] parameters;
 
-        ShadowInputs(Shader shader, long revision, ListMap<String, MatParam> params) {
-            this.revision = revision;
+        PassInputs(Shader shader, long revision, ListMap<String, MatParam> params) {
+            this.bindings = revision;
             count = params.size();
             int index = 0;
             for (Shader.ShaderSource stage : shader.getSources()) {
@@ -254,7 +282,7 @@ public final class Technique {
         }
 
         boolean matches(Shader shader, long bindings, int size) {
-            if (revision != bindings || count != size) {
+            if (this.bindings != bindings || count != size) {
                 return false;
             }
             int index = 0;

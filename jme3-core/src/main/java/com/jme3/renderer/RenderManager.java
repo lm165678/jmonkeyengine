@@ -1789,7 +1789,8 @@ public class RenderManager {
         if (scene instanceof Node) {
             // Recurse for all children
             Node n = (Node) scene;
-            List<Spatial> children = n.getChildren();
+            List<Spatial> children = n instanceof com.jme3.scene.GeometryGroupNode
+                    ? ((com.jme3.scene.GeometryGroupNode) n).getRenderChildren() : n.getChildren();
             // Saving cam state for culling
             int camState = vp.getCamera().getPlaneState();
             for (int i = 0; i < children.size(); i++) {

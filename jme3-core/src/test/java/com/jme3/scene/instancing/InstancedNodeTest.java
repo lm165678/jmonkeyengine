@@ -55,6 +55,43 @@ public class InstancedNodeTest {
     private static final AssetManager assetManager = new DesktopAssetManager();
 
     @Test
+    public void renderChildrenFollowMembershipOrderAndFallbackDraws() {
+        for (InstancedNode node : new InstancedNode[]{new InstancedNode("regular"), new ClusteredInstancedNode("tree")}) {
+            Material material = new Material(new DesktopAssetManager(true), "Common/MatDefs/Misc/Unshaded.j3md");
+            material.setBoolean("UseInstancing", true);
+            Quad mesh = new Quad(1, 1);
+            Geometry source = new Geometry("source", mesh);
+            Geometry custom = new Geometry("custom", mesh) {
+                @Override
+                public boolean checkCulling(com.jme3.renderer.Camera camera) {
+                    return true;
+                }
+            };
+            source.setMaterial(material);
+            custom.setMaterial(material);
+            node.attachChild(source);
+            node.attachChild(custom);
+            assertTrue(node.getRenderChildren().contains(source));
+            node.instance();
+            InstancedGeometry group = node.getInstanceBatch(source);
+            assertNotNull(group);
+            assertEquals(java.util.List.of(custom, group), node.getRenderChildren());
+            assertTrue(node.getChildren().contains(source));
+            var cached = node.getRenderChildren();
+            source.setLocalTranslation(1, 2, 3);
+            assertSame(cached, node.getRenderChildren());
+            Geometry extra = new Geometry("extra", mesh);
+            node.attachChildAt(extra, 0);
+            assertEquals(java.util.List.of(extra, custom, group), node.getRenderChildren());
+            node.swapChildren(0, node.getChildIndex(custom));
+            assertEquals(java.util.List.of(custom, extra, group), node.getRenderChildren());
+            extra.removeFromParent();
+            source.unassociateFromGroupNode();
+            assertEquals(java.util.List.of(custom, source, group), node.getRenderChildren());
+        }
+    }
+
+    @Test
     public void residentTransformsSurviveCameraMovementAndSwapRemoval() {
         for (InstancedNode node : new InstancedNode[]{new InstancedNode("regular"), new ClusteredInstancedNode("tree")}) {
             Material material = new Material(new DesktopAssetManager(true), "Common/MatDefs/Misc/Unshaded.j3md");

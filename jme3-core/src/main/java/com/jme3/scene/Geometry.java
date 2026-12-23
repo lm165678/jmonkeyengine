@@ -571,6 +571,9 @@ public class Geometry extends Spatial {
 
         this.groupNode = node;
         this.startIndex = startIndex;
+        if (parent instanceof GeometryGroupNode) {
+            ((GeometryGroupNode) parent).invalidateRenderChildren();
+        }
     }
 
     /**
@@ -586,6 +589,9 @@ public class Geometry extends Spatial {
             // from the parent, the group node needs to be updated.
             groupNode.onGeometryUnassociated(this);
             groupNode = null;
+            if (parent instanceof GeometryGroupNode) {
+                ((GeometryGroupNode) parent).invalidateRenderChildren();
+            }
 
             // change the default to -1 to make error detection easier
             startIndex = -1;

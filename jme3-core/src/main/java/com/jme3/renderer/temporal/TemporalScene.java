@@ -222,7 +222,9 @@ public final class TemporalScene implements AutoCloseable {
             return;
         }
         if (spatial instanceof Node) {
-            for (Spatial child : ((Node) spatial).getChildren()) {
+            List<Spatial> children = spatial instanceof GeometryGroupNode
+                    ? ((GeometryGroupNode) spatial).getRenderChildren() : ((Node) spatial).getChildren();
+            for (Spatial child : children) {
                 capture(child);
             }
         } else if (spatial instanceof Geometry) {

@@ -1070,10 +1070,10 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             return;
         }
 
-        boolean shadowSwitch = "PreShadow".equals(name)
-                || (technique != null && "PreShadow".equals(technique.getDef().getName()));
+        boolean passSwitch = isGeometryPass(name)
+                || (technique != null && isGeometryPass(technique.getDef().getName()));
         technique = tech;
-        tech.notifyTechniqueSwitched(shadowSwitch);
+        tech.notifyTechniqueSwitched(passSwitch);
 
         // shader was changed
         sortingId = -1;
@@ -1130,6 +1130,11 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         return bindlessTextures;
     }
 
+    static boolean isGeometryPass(String name) {
+        return "PreShadow".equals(name) || TechniqueDef.SCENE_DEPTH.equals(name)
+                || TechniqueDef.G_BUFFER.equals(name);
+    }
+
     private void applyOverrides(Renderer renderer, Shader shader, SafeArrayList<MatParamOverride> overrides, BindUnits bindUnits, boolean bindless) {
         for (MatParamOverride override : overrides.getArray()) {
             VarType type = override.getVarType();
@@ -1143,14 +1148,15 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             Uniform uniform = shader.getUniform(override.getPrefixedName());
 
             if (override.getValue() != null) {
-                updateShaderMaterialParameter(renderer, type, shader, override, bindUnits, true, bindless);
+                updateShaderMaterialParameter(renderer, type, shader, override, bindUnits, true, bindless, uniform);
             } else {
                 uniform.clearValue();
             }
         }
     }
 
-    private void updateShaderMaterialParameter(Renderer renderer, VarType type, Shader shader, MatParam param, BindUnits unit, boolean override, boolean bindless) {
+    private void updateShaderMaterialParameter(Renderer renderer, VarType type, Shader shader, MatParam param,
+            BindUnits unit, boolean override, boolean bindless, Uniform cached) {
         if (type == VarType.UniformBufferObject || type == VarType.ShaderStorageBufferObject) {
             ShaderBufferBlock bufferBlock = shader.getBufferBlock(param.getPrefixedName());
             BufferObject bufferObject = (BufferObject) param.getValue();
@@ -1167,7 +1173,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             }
             unit.bufferUnit++;
         } else {
-            Uniform uniform = shader.getUniform(param.getPrefixedName());
+            Uniform uniform = cached != null ? cached : shader.getUniform(param.getPrefixedName());
             if (!override && uniform.isSetByCurrentMaterial())
                 return;
 
@@ -1208,11 +1214,13 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             applyOverrides(renderer, shader, forcedOverrides, bindUnits, bindless);
         }
 
-        MatParam[] shadow = technique.shadowParameters(shader);
-        int count = shadow == null ? paramValues.size() : shadow.length;
+        MatParam[] inputs = technique.passParameters(shader);
+        Uniform[] uniforms = inputs == null ? null : technique.passUniforms(shader);
+        int count = inputs == null ? paramValues.size() : inputs.length;
         for (int i = 0; i < count; i++) {
-            MatParam param = shadow == null ? paramValues.getValue(i) : shadow[i];
-            updateShaderMaterialParameter(renderer, param.getVarType(), shader, param, bindUnits, false, bindless);
+            MatParam param = inputs == null ? paramValues.getValue(i) : inputs[i];
+            updateShaderMaterialParameter(renderer, param.getVarType(), shader, param,
+                    bindUnits, false, bindless, uniforms == null ? null : uniforms[i]);
         }
 
         // TODO: HACKY HACK remove this when texture unit is handled by the uniform.
