@@ -4,7 +4,7 @@ layout(local_size_x = 64) in;
 layout(std430) readonly buffer m_VoxelTriangles {
     vec4 vertices[];
 };
-#if defined(STORE_SURFACE) && !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
+#if defined(IMAGE_FACES) || (defined(STORE_SURFACE) && !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS))
 layout(r32ui) uniform uimage3D m_SeedOwners;
 #else
 layout(std430) buffer m_VoxelFaces {
@@ -31,6 +31,7 @@ uniform vec3 m_VoxelScroll;
 #ifdef LOCAL_EDIT
 uniform vec3 m_DirtyBegin;
 uniform vec3 m_DirtyEnd;
+uniform vec4 m_DirtyGap;
 #endif
 uniform vec3 m_SeedWrap;
 
@@ -44,7 +45,9 @@ const int cellCount = gridSize * gridSize * gridSize;
 
 bool retained(vec3 low, vec3 high) {
 #ifdef LOCAL_EDIT
-    return any(lessThan(high, m_DirtyBegin)) || any(greaterThanEqual(low, m_DirtyEnd));
+    return any(lessThan(high, m_DirtyBegin)) || any(greaterThanEqual(low, m_DirtyEnd))
+            || (low.x >= m_DirtyGap.x && high.x < m_DirtyGap.z)
+            || (low.z >= m_DirtyGap.y && high.z < m_DirtyGap.w);
 #else
     return all(greaterThanEqual(low + m_VoxelScroll, vec3(0.0)))
             && all(lessThan(high + m_VoxelScroll, vec3(gridSize)));
@@ -196,20 +199,76 @@ void resolvePage(int index) {
 }
 #endif
 
-void main() {
-    int index = int(gl_GlobalInvocationID.x);
-#ifdef PAGED_SURFACE
-    if (m_TriangleCount < 0) {
-        resolvePage(index);
-        return;
+// Both clear and page resolve visit each changed cell exactly once.
+ivec3 updateCell() {
+    ivec3 lane = (ivec3(gl_LocalInvocationIndex) >> ivec3(0, 2, 4)) & 3;
+    ivec3 block = ivec3(gl_WorkGroupID);
+#ifdef LOCAL_EDIT
+    // Pack the two sides into one dispatch. Both the clear and all page
+    // resolves use these same addresses, leaving the middle untouched.
+    ivec3 cell = block * 4 + lane + ivec3(m_DirtyBegin);
+    ivec2 skip = ivec2(m_DirtyGap.zw - m_DirtyGap.xy);
+    cell.xz += ivec2(greaterThanEqual(cell.xz, ivec2(m_DirtyGap.xy))) * skip;
+    return cell;
+#else
+    if (gl_NumWorkGroups.y != 1u || gl_NumWorkGroups.z != 1u) {
+        ivec3 span = ivec3(gl_NumWorkGroups) * 4;
+        return block * 4 + lane + ivec3(greaterThan(m_VoxelScroll, vec3(0.0))) * (ivec3(gridSize) - span);
     }
+    // The X slab spans YZ. Y excludes X, and Z excludes both X and Y.
+    const int groups = gridSize / 4;
+    ivec3 delta = ivec3(m_VoxelScroll) / 4;
+    ivec3 first = max(-delta, ivec3(0));
+    ivec3 kept = ivec3(groups) - abs(delta);
+    int id = block.x;
+    int nx = abs(delta.x) * groups * groups;
+    int ny = abs(delta.y) * kept.x * groups;
+    if (id < nx) {
+        block = ivec3(id / (groups * groups), id % groups, (id / groups) % groups);
+        block.x += delta.x > 0 ? kept.x : 0;
+    } else if (id < nx + ny) {
+        id -= nx;
+        block = ivec3(first.x + id % kept.x, id / (groups * kept.x), (id / kept.x) % groups);
+        block.y += delta.y > 0 ? kept.y : 0;
+    } else {
+        id -= nx + ny;
+        block = ivec3(first.x + id % kept.x, first.y + (id / kept.x) % kept.y, id / (kept.x * kept.y));
+        block.z += delta.z > 0 ? kept.z : 0;
+    }
+    return block * 4 + lane;
 #endif
-    if (m_TriangleCount == 0) {
-        ivec3 cell = (ivec3(index) >> ivec3(0, gridBits, gridBits * 2)) & ivec3(gridSize - 1);
-        if (retained(vec3(cell), vec3(cell))) {
+}
+
+void rasterTriangle(int index, vec3 scale);
+
+#ifndef WRITE_PLANES
+// The caller binds the current cascade and either its local edit or scroll.
+// Clip to the grid before testing the retained interior on every axis.
+bool intersectsUpdate(int group, vec3 scale) {
+    vec3 low = (bounds[group * 2].xyz - m_VoxelGrid.xyz) * scale - 0.0003;
+    vec3 high = (bounds[group * 2 + 1].xyz - m_VoxelGrid.xyz) * scale + 0.0003;
+    return !any(lessThan(high, vec3(0.0))) && !any(greaterThanEqual(low, vec3(gridSize)))
+            && !retained(max(low, vec3(0.0)), min(high, vec3(gridSize - 0.5)));
+}
+#endif
+
+void main() {
+    if (m_TriangleCount <= 0) {
+        ivec3 cell = updateCell();
+#ifdef LOCAL_EDIT
+        if (any(greaterThanEqual(cell, ivec3(m_DirtyEnd)))) {
             return;
         }
-#if defined(STORE_SURFACE) && !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
+#endif
+#ifdef PAGED_SURFACE
+        if (m_TriangleCount < 0) {
+            resolvePage(ringIndex(cell));
+            return;
+        }
+#endif
+#ifdef IMAGE_FACES
+        imageStore(m_SeedOwners, cell, uvec4(0u));
+#elif defined(STORE_SURFACE) && !defined(SHARED_CELLS) && !defined(BUFFER_OWNERS)
         ivec3 slot = (cell + ivec3(m_SeedWrap)) & ivec3(gridSize - 1);
         imageStore(m_SeedOwners, slot, uvec4(0u));
         imageStore(m_SeedOwners, slot + ivec3(0, 0, gridSize), uvec4(0u));
@@ -226,20 +285,44 @@ void main() {
 #endif
         return;
     }
-    if (index >= m_TriangleCount) {
-        return;
-    }
     vec3 scale = vec3(1.0, m_YMultiplier, 1.0) * m_VoxelGrid.w;
+    int lane = int(gl_LocalInvocationIndex);
+#ifdef COMPACT_BLOCKS
+    // Stripe consecutive blocks across workgroups so nearby geometry
+    // cannot serialize a whole cluster of active blocks in a single group.
+    int first = int(gl_WorkGroupID.x);
+    int stride = int(gl_NumWorkGroups.x);
+    // Uniform bounds reads let each lane build the same mask in a register
+    // without shared atomics or synchronization between waves.
+    uint mask = 0u;
+    for (int i = 0; i < 8; ++i) {
+        int candidate = first + i * stride;
+        if (candidate * 64 < m_TriangleCount && intersectsUpdate(candidate, scale)) {
+            mask |= 1u << i;
+        }
+    }
+    while (mask != 0u) {
+        int index = (first + findLSB(mask) * stride) * 64 + lane;
+        mask &= mask - 1u;
+        if (index < m_TriangleCount) {
+            rasterTriangle(index, scale);
+        }
+    }
+#else
+    int group = int(gl_WorkGroupID.x);
 #ifndef WRITE_PLANES
-    // Reject a whole spatial block before fetching its 192 positions.
-    int block = int(gl_WorkGroupID.x) * 2;
-    vec3 blockLow = (bounds[block].xyz - m_VoxelGrid.xyz) * scale - 0.0003;
-    vec3 blockHigh = (bounds[block + 1].xyz - m_VoxelGrid.xyz) * scale + 0.0003;
-    if (any(lessThan(blockHigh, vec3(0.0))) || any(greaterThanEqual(blockLow, vec3(gridSize)))
-            || retained(blockLow, blockHigh)) {
+    if (!intersectsUpdate(group, scale)) {
         return;
     }
 #endif
+    int index = group * 64 + lane;
+    if (index < m_TriangleCount) {
+        rasterTriangle(index, scale);
+    }
+#endif
+}
+
+void rasterTriangle(int index, vec3 scale) {
     vec3 a = (vertices[3 * index].xyz - m_VoxelGrid.xyz) * scale;
     vec3 b = (vertices[3 * index + 1].xyz - m_VoxelGrid.xyz) * scale;
     vec3 c = (vertices[3 * index + 2].xyz - m_VoxelGrid.xyz) * scale;
@@ -295,7 +378,9 @@ void main() {
         return;
     }
 #ifdef LOCAL_EDIT
-    bool singleAxis = true;
+    // A triangle spanning an untouched strip still needs a per-cell test.
+    bool singleAxis = !((low.x < m_DirtyGap.z && high.x >= m_DirtyGap.x)
+            || (low.z < m_DirtyGap.w && high.z >= m_DirtyGap.y));
     low = max(low, m_DirtyBegin);
     high = min(high, m_DirtyEnd - 1.0);
 #else
@@ -353,6 +438,8 @@ void main() {
 #endif
 #elif defined(DISTANCE_SEEDS)
                     atomicMax(faces[address], surfaceSeed(a - center, b - center, c - center, normal));
+#elif defined(IMAGE_FACES)
+                    imageAtomicOr(m_SeedOwners, cell, flag);
 #else
                     atomicOr(faces[address], flag);
 #endif

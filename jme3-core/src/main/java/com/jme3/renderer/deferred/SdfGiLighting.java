@@ -120,6 +120,10 @@ public final class SdfGiLighting {
     private final Vector4f[] shadowGrids = {new Vector4f(), new Vector4f(), new Vector4f()};
     private final Vector3f[] shadowWraps = {new Vector3f(), new Vector3f(), new Vector3f()};
 
+    int cascadeCount() {
+        return cascadeCount;
+    }
+
     /**
      * Configures vertical spacing and visibility weighting before publishing
      * this binding on the render thread. Defaults are cubic and occluded.

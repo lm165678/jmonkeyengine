@@ -28,6 +28,25 @@ class SdfGiDirtyRegionTest {
     }
 
     @Test
+    void skipsPlacementsOnOppositeSidesOfTheRing() {
+        var region = new SdfGiDirtyRegion();
+        Vector3f low = new Vector3f(-200, -200, -200);
+        Vector3f high = new Vector3f(200, 200, 200);
+        var placement = new BoundingBox(new Vector3f(-8, 5, 6), 1, 1, 1);
+        assertTrue(region.includeInterior(placement, low, high));
+        placement.setCenter(new Vector3f(80, 5, 6));
+        assertTrue(region.includeInterior(placement, low, high));
+        assertFalse(region.clip(Vector3f.ZERO, 1, 1, 64, 1));
+        assertFalse(region.clip(Vector3f.ZERO, 1, 1, 64, 4));
+        assertTrue(region.clip(Vector3f.ZERO, 1, 1, 128, 1));
+        assertEquals(new Vector3f(78, 3, 4), region.begin);
+        assertEquals(new Vector3f(83, 8, 9), region.end);
+        assertTrue(region.clip(new Vector3f(-32, 0, 0), 1, 1, 64, 1));
+        assertEquals(new Vector3f(22, 3, 4), region.begin);
+        assertEquals(new Vector3f(27, 8, 9), region.end);
+    }
+
+    @Test
     void includesOldAndNewPlacementAndAlignsVisibility() {
         var region = new SdfGiDirtyRegion();
         Vector3f low = new Vector3f(-10, -10, -10);
@@ -45,6 +64,39 @@ class SdfGiDirtyRegionTest {
         region.reset();
         assertFalse(region.clip(Vector3f.ZERO, 1, 1, 64, 1));
         assertFalse(region.includeInterior(new BoundingBox(new Vector3f(29, 0, 0), 1, 1, 1), low, high));
+    }
+
+    @Test
+    void recyclesOppositeRowsWithoutClearingTheMiddle() {
+        var region = new SdfGiDirtyRegion();
+        Vector3f low = new Vector3f(-10, -10, -10);
+        Vector3f high = new Vector3f(150, 150, 150);
+        for (int x : new int[]{7, 119}) {
+            var box = new BoundingBox(new Vector3f(x, 4, x), 1, 1, 1);
+            assertTrue(region.includeInterior(box, low, high));
+        }
+        assertTrue(region.clip(Vector3f.ZERO, 1, 1, 128, 1));
+        assertEquals(5, region.begin.x);
+        assertEquals(122, region.end.x);
+        assertEquals(12, region.gap.x);
+        assertEquals(116, region.gap.z);
+        assertEquals(13 * 5 * 13, region.cells());
+
+        // The visibility pass must preserve entire probe blocks.
+        assertTrue(region.clip(Vector3f.ZERO, 1, 1, 128, 8));
+        assertEquals(16, region.gap.y);
+        assertEquals(112, region.gap.w);
+        assertEquals(32 * 8 * 32, region.cells());
+
+        // A wide moving object bridges the X gap but leaves Z unchanged.
+        var bridge = new BoundingBox(new Vector3f(64, 4, 7), 60, 1, 1);
+        assertTrue(region.includeInterior(bridge, low, high));
+        assertTrue(region.clip(Vector3f.ZERO, 1, 1, 128, 8));
+        assertEquals(128, region.width());
+        assertEquals(32, region.depth());
+        assertTrue(region.clip(Vector3f.ZERO, 1, 1, 64, 4));
+        assertEquals(64, region.width());
+        assertEquals(8, region.depth());
     }
 
     @Test

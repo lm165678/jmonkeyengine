@@ -1,10 +1,12 @@
 MaterialDef SDFGI cell visibility {
     MaterialParameters {
         ShaderStorageBufferObject VoxelFaces
+        Image3D FaceImage
         Image3D VoxelAtlas
         Vector3 VoxelScroll
         Vector3 DirtyBegin
         Vector3 DirtyEnd
+        Vector4 DirtyGap
         Vector3 VoxelWrap
         Boolean LargeGrid
         Boolean HalfVisibility
@@ -18,6 +20,7 @@ MaterialDef SDFGI cell visibility {
             LOCAL_EDIT : DirtyBegin
             LARGE_GRID : LargeGrid
             HALF_VISIBILITY : HalfVisibility
+            IMAGE_FACES : FaceImage
         }
     }
 }

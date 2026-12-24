@@ -1,3 +1,231 @@
+## 2026-12-24 Jungle pass diagnostics
+
+Engine 10c994ebe working tree with SDK 5742a2619. See
+docs/Jungle-GBuffer-Lighting.md for two serial Vulkan offscreen runs.
+Foliage contributed about 0.886 ms of GBuffer GPU time and terrain
+renderGeometry took 0.708 ms CPU in the first run. In the second run,
+skipping RayFlux reception alone reduced lighting from 1.605 to 0.372 ms
+with probe updates still active. Check actual geometry counts and GPU
+stalls before changing sampling quality. No product changes or presentation
+measurements.
+
+## 2026-12-24 RayFlux receiver and local edits
+
+Working tree on engine 10c994ebe with SDK 5742a2619. See
+docs/RayFlux-Receiver-Updates.md. GPU tiled fast full-resolution lighting
+groups probe sampling by the next covering grid for 4+ cascades. Keep
+the original sequential search for short stacks. No change to fades or
+coverage. Local edits skip empty X/Z strips in raster and visibility.
+Keep DirtyGap bindings and both material definitions together. Distance
+propagation still uses the full envelope. No scene graph or driver changes.
+
+132 unit tests and five region/configuration checks passed. Serial Vulkan
+offscreen runs showed 42 identical indoor pairs and 34 Jungle pairs with
+differences close to repeat noise. Jungle five-level 1440p moving FPS
+166.34 to 172.47. TestSDFGI1 static was still down 5.8% in an adjacent
+recheck, unresolved. No Windows presentation or SDK preview validation.
+Node-level CPU filtering skipped 16 of 21216 page candidates in a trial
+and was omitted. Profile GBuffer before trading probe quality for speed.
+
+## 2026-12-24 Jungle Godot and RayFlux toggle measurements
+
+No runtime or SDK edits. Engine worktree on 10c994ebe with SDK 5742a2619.
+See docs/Jungle-Godot-GI.md. The original 4.3 beta2 Forward+ executable
+and PCK were driven by an external script, with a separate serial Vulkan
+JME replay at 0.2 m. Both used 2560x1440 output and a matched camera path.
+Moving five levels versus GI off cost 0.964 ms of frame time in Godot
+and 1.855 ms in JME. Godot had visibly sparser foreground and used a
+window, JME ran offscreen. The Godot harness emitted all measurements
+and cleanup markers before an unresolved 0xC0000005 exit. Local Godot
+sources are 4.1 dev. Do not treat timings as equal-quality comparisons.
+JME five versus two levels added 0.427 ms update GPU and 0.379 ms
+lighting GPU. Investigate both. GI-off lighting samples were noisy.
+
+## 2026-12-24 Jungle cascade and depth diagnostics
+
+No runtime or SDK changes. Engine worktree on 10c994ebe, SDK on 5742a2619.
+See docs/Jungle-Cascade-Prepass.md for three serial offscreen experiments
+and their limits. At 2560x1440, 256 m nominal width, moving 5/5 averaged
+161.1 FPS, 3/3 180.9 and 2/2 184.2 with progressively coarser probes.
+Keeping the fine pitch at 2/2 gave 196.7 but only 32 m width. The 256 m
+2/2 mesh query included 23 GPU batches versus 8 at 5/5. Investigate
+selection bounds and count per-pixel cascade work before changing either.
+Keep OpaqueAndMasked in comparisons. Parking VT alone changed the implicit
+depth policy to Disabled. At fixed VT the combined depth and GBuffer GPU
+time was 2.234 ms with both depth classes versus 4.640 ms disabled.
+
+## 2026-12-24 RayFlux strict manual limit and Jungle diagnosis
+
+Engine worktree on 10c994ebe, SDK worktree on 5742a2619. This supersedes
+the manual budget below. With automatic steps off, upload the configured
+limit unchanged across all levels. Verified MaxSteps 32 with five fields.
+Open boundary treats ordinary exhaustion as sky for probe and diffuse
+sky rays. Closed remains unknown. Short budgets can miss distant blockers.
+No shader, VulkanDrv or saved scene changes in this adjustment.
+
+See docs/RayFlux-Manual-Steps-Performance.md for serial Vulkan tests.
+132 unit tests, four region checks and six standalone SDK smokes passed.
+All 21 indoor frame pairs matched. Jungle changes locally with shorter rays.
+At 2560x1440 offscreen, 0.125 m five-level moving averaged 166.20 FPS
+at 32 steps and 163.48 at 80. Restoring 3 probe and 2 field levels at
+0.5 m gave 180.87 in a separate replay. Of 1200 moving frames, 140 grass
+relocations accounted for 53.41% of raster region volume. No full level
+rebuild observed. Next measure dirty box sparsity and per-pixel cascade
+work before changing either. No Windows presentation or live SDK test.
+
+## 2026-12-24 RayFlux probe transitions and trace budgets
+
+Use this engine worktree on 10c994ebe with SDK changes on 5742a2619.
+Manual mode retains the configured base (default 32) and adds 16 per
+GPU distance field level above two. The new sdfgi.automaticTraceSteps
+switch defaults off. It bounds the loop by the ray segment in the outer
+grid and minimum fine advance. The short automatic secondary bounce
+retains its own cap. With sdfgi.openBoundary, normal budget exhaustion
+is now a sky miss for probe and diffuse sky rays. This supersedes the
+older conservative exhaustion notes when the switch is on. Distant
+occluders can leak. Explicit blockers and missing fields are distinct.
+The last two probe intervals fade to the environment. A revisit after
+the scroll sweep keeps the remaining display time for the same slot,
+world cell and lighting revision.
+
+See docs/RayFlux-GI-Fade-Performance.md for serial Vulkan runs, static
+and moving FPS, and RGB differences. 132 JUnit and four region checks
+passed. Forward and TiledDeferredGPU stop tests at simulated 240 Hz
+reduced the maximum adjacent channel delta from 62 to 2. Manual mode
+matched all 21 indoor samples. Jungle 0.125 m moving FPS was 167.34
+before, 160.71 manual and 160.93 automatic. Near probes now receive
+light in both modes. These are single-run offscreen results without
+Windows presentation. Large teleports, GL and live SDK remain untested.
+Do not infer parity with Godot or a guaranteed FPS from these tests.
+
+## 2026-12-24 RayFlux GPU-only block selection
+
+Engine working tree on 10c994ebe with SDK 5742a2619. Supersedes the CPU
+instance masks described below. No SDK or VulkanDrv edits. For partial
+multi-page updates Voxelize.comp intersects eight striped blocks per
+workgroup with the cascade and incoming slabs or dirty box. A local uint
+keeps the survivors, preserving triangle IDs. No CPU placement prefilter,
+extra dispatch or readback. The CPU still tracks changed transforms and
+dirty bounds. Single pages and full rebuilds dispatch one group per block.
+Keep BLOCKS_PER_GROUP in sync with the compact loop in Voxelize.comp.
+
+[GPU block benchmark](docs/RayFlux-GPU-Blocks-Performance.md) compares
+the CPU mask snapshot with the GPU version. Serial Windows RTX 5080 Vulkan
+offscreen tests, 131 JUnit and four dirty-region tests passed. Five-level
+Jungle grass-change frames used 1.708 to 0.934 ms CPU for RayFlux. GPU
+update at sample 4200 grew from 0.562 to 0.679 ms. Moving FPS was 167.97
+to 166.25, original Jungle 180.00 to 181.87. All 42 indoor image pairs
+matched. Investigate lower ship FPS in both orders and TestSDFGI2 static
+variance before claiming performance parity. Other vendors and OpenGL
+remain unverified. Continue serial testing as documented below.
+
+## 2026-12-24 Serial testing policy and Jungle retest
+
+User request for all subsequent tests: run one test process at a time,
+wait for exit before starting the next, and defer monitoring, analysis and
+other workloads until the test finishes. Record start/exit times. The
+earlier Jungle paired runs used sequential JVMs with concurrent telemetry.
+The repeat had 493 and 658 ms static stalls of unknown origin. Keep these
+samples separate from the subsequent isolated run without telemetry.
+
+The [updated report](docs/RayFlux-Transition-Performance.md) includes the
+isolated five-level 1440p Vulkan offscreen run. Old JVM exited 02:37:05.205,
+new JVM started 02:37:08.217. Static 179.55 to 177.48 FPS, moving 165.60 to
+167.20 FPS, moving P95 9.583 to 8.613 ms. No frames over 20 ms in either
+measured window. This single pair does not establish a sustained FPS gain.
+
+## 2026-12-24 RayFlux instance filtering and probe transitions
+
+Working tree on engine 10c994ebe with SDK 5742a2619. Engine only, no SDK
+build, new settings or VulkanDrv changes. For partial updates of multi-page
+GPU triangle snapshots, test instance bounds against the incoming slabs or
+local edit. Carry the selected segments in a 32-bit page mask, skip empty
+pages and keep 64-triangle GPU bounds checks and original page-local IDs.
+The separate fragment material draw path is unchanged. Clear and resolve
+only the disjoint incoming slabs for diagonal scrolls. Refresh triangle
+block bounds between the first and last changed block per page.
+
+With probe history enabled, blend both receiver radiance and probe support
+over 0.5 s when scrolling. Continue from the displayed value if retargeted.
+Never reuse light from the opposite edge of the ring. Transport history and
+the update budget remain separate. Keep the shared SdfGiCoverage.glsllib
+resource with the plugin shaders.
+
+[Benchmark and visual checks](docs/RayFlux-Transition-Performance.md) use
+serial Windows Vulkan offscreen runs. 131 JUnit tests and four directly
+invoked dirty-region cases passed. Across 1560 partial distance updates
+in Jungle with five linked levels, the selected segments averaged 14.48%
+of the original triangle candidates. This does not imply an equivalent
+frame-time saving. CPU selection has a cost. A GBuffer and lighting shader
+trial had no reliable gain and was removed. Five-level movement still
+falls short of 180 FPS (164.91 to 165.22 and 152.46 to 162.07 FPS).
+The reverse-order TestSDFGI2 run lost 17.64% static and 12.72% moving
+despite pixel equality. Its single page bypasses instance filtering.
+Repeat under controlled CPU load before concluding performance parity.
+
+Forward and TiledDeferredGPU indirect-only camera cuts in TestSDFGI
+reduced the peak post-cut mean frame-to-frame RGB change from 10.41 to
+0.86 out of 255. The continuous-motion case kept blending after the stop.
+The return stop had no changing light to test. The standalone TestBigScene1
+replay was too dark to reproduce the original SDK video. Recheck that
+specific view in the user's SDK build before declaring full parity.
+
+## 2026-12-24 RayFlux scroll and visibility costs
+
+Engine-only follow-up to the cascade changes below (working trees based on
+engine 10c994ebe and SDK 5742a2619). No new settings, SDK build or VulkanDrv
+changes. Retain individual old/new placement bounds through per-level
+clipping. Limit per-page surface resolve to the dirty box or single incoming
+slab, retaining full dispatch on diagonal scrolls. Use an R32UI image for
+visibility face atomics on the multi-page, non-shared, non-fragment
+attribute path. Probe budgets, page order and cell resolution are unchanged.
+
+[Scroll benchmark and image comparisons](docs/RayFlux-Scroll-Performance.md)
+cover serial Vulkan offscreen runs on Windows, not swapchain presentation.
+129 JUnit tests and four directly invoked dirty-region cases passed. Jungle
+at 2560x1440, five linked levels and 0.2 m cells improved from 89.64 moving
+FPS to 148.19 and 155.97. Frames over 20 ms dropped from 141/1200 to 0 and
+1. At two levels and 400 m total width, movement improved from 145.69 to
+169.25 FPS. All 42 indoor RGB screenshot pairs matched across both run
+orders. Indoor FPS varied across trials (ship moving -12.70% then +1.04%,
+TestSDFGI2 +9.16% then -5.55%). Jungle had small differences, at most 38
+pixels per capture over 10 RGB levels. Timings use GPU triangle color,
+not fragment color. The intermediate clipping and slab changes had a slow
+repeat, so retain all timing samples. The linked case remains short of
+180 FPS. Investigate candidate batch rejection per region and steady-state
+GBuffer and lighting costs. Do not infer Godot triangle counts from JME.
+
+## 2026-12-24 RayFlux GPU distance field cascades
+
+Pair engine working changes based on 10c994ebe with SDK changes based on
+5742a2619. Both are needed for the new inspector and preview. Probe count
+and GPU distance level count each accept 1–8. GPU defaults to two levels
+with linking off. Link distance field cascades follows the probe count and
+preserves the manual value. The independent 8 cells per probe switch and
+128-cell grid match spans. Three or more GPU levels replace the CPU far
+distance level. The CPU-only layout and VulkanDrv are unchanged.
+
+See [four-scene measurements and settings](docs/RayFlux-Distance-Cascades.md).
+Two serial Vulkan ABBA rounds following the Godot interference report
+showed exact RGB matches in all indoor pairs and up to 9 pixels over 10
+per Jungle pair. Jungle was within 0.2% in both camera states. TestSDFGI1
+remains a performance follow-up. Including two more rounds, static and
+moving frame times rose 0.059 and 0.071 ms. Do not infer Windows presentation
+performance from offscreen throughput. Retain the P0 separation for follow-up.
+
+129 JUnit 4 tests and three directly invoked dirty-region cases passed.
+Vulkan Jungle switched through all eight GPU counts in one process with
+36 debug readbacks. Five linked Jungle levels and eight linked TestSDFGI
+levels scheduled 20480 and 32768 probes. Headless SDK project and scene
+settings checks passed in both locales. No SDK build or packaging performed.
+OpenGL, interactive SDK and long-running memory stability remain unverified.
+
+Jungle follow-up at 0.2 m and five probe levels showed moving FPS of 131.84
+with two GPU grids and 89.64 with five. The five-grid run had 141 of 1200
+frames above 20 ms. Profile individual GPU scroll and voxel passes before
+recommending the wider layout. The original two-grid scene stayed at 182.43
+moving FPS with no such frames across two rounds.
+
 ## 2026-12-23 RayFlux four-scene comparison
 
 Use the [serial four-scene report](docs/RayFlux-Four-Scenes.md) for

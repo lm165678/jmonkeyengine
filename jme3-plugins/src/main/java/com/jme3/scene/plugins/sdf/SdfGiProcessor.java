@@ -47,6 +47,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private TextureCubeMap integratedSky;
     private boolean matchingSky;
     private boolean openBoundary;
+    private boolean automaticTraceSteps;
     private DirectionalLight skySun;
     private final SDFGIAppState state;
     private final Spatial root;
@@ -66,7 +67,9 @@ final class SdfGiProcessor implements SceneProcessor {
     private Material momentUpdate;
     private Material voxelUpdate;
     private Material fadeProbes;
-    private static final float DISPLAY_SECONDS = 0.36f;
+    // Half a second at any refresh rate. Only the displayed result blends,
+    // never the trace budget, feedback cache or an outgoing ring occupant.
+    private static final float DISPLAY_SECONDS = 0.5f;
     private float frameSeconds = 1f / 60f;
     private float fadeRemaining;
     private boolean scrolling;
@@ -132,6 +135,9 @@ final class SdfGiProcessor implements SceneProcessor {
             if (openBoundary) {
                 compute.setBoolean("OpenBoundary", true);
             }
+            if (automaticTraceSteps) {
+                compute.setBoolean("AutomaticTraceSteps", true);
+            }
             if (matchingSky) {
                 compute.setBoolean("MatchSkyIntensity", true);
             }
@@ -174,6 +180,10 @@ final class SdfGiProcessor implements SceneProcessor {
             try {
                 SdfGiWorld index = SdfGiWorld.load(assets, options.getWorldIndex());
                 float radius = (options.isFarField() ? 112f : 56f) * Math.max(spacing, 2f * cpuCell);
+                if (options.isGpuDistanceField()) {
+                    radius = Math.max(radius, Math.scalb(56f * Math.max(spacing, 2f * cpuCell),
+                            options.getEffectiveGpuDistanceFieldCascades() - 2));
+                }
                 stream = new SdfGiStream(assets, index, radius, (long) options.getStreamMiB() << 20);
             } catch (IOException | IllegalArgumentException failure) {
                 streamFailure = "Cannot load " + options.getWorldIndex();
@@ -388,9 +398,10 @@ final class SdfGiProcessor implements SceneProcessor {
         manager.getShadowManager(view).forEachSceneLight(this::collect);
         boolean match = integratedSky != null && opts.isMatchSkyIntensity();
         if (hadIntegratedSky != (integratedSky != null) || matchingSky != match
-                || openBoundary != opts.isOpenBoundary()) {
+                || openBoundary != opts.isOpenBoundary() || automaticTraceSteps != opts.isAutomaticTraceSteps()) {
             matchingSky = match;
             openBoundary = opts.isOpenBoundary();
+            automaticTraceSteps = opts.isAutomaticTraceSteps();
             // Never expose an atlas to a receiver using the other RGB convention.
             unpublish();
             resetHistory();
@@ -588,10 +599,11 @@ final class SdfGiProcessor implements SceneProcessor {
         // Never pair samples collected with incompatible quadrature.
         boolean accumulate = opts.getHysteresis() > 0f || opts.getConvergenceFrames() != 0;
         int rays = accumulate ? opts.getRaysPerProbe() : -opts.getRaysPerProbe();
-        if (!frozen && (historyRays != rays || historySteps != opts.getMaxTraceSteps())) {
+        int traceSteps = opts.getMaxTraceSteps();
+        if (!frozen && (historyRays != rays || historySteps != traceSteps)) {
             grid.discardProvisionalHistory();
             historyRays = rays;
-            historySteps = opts.getMaxTraceSteps();
+            historySteps = traceSteps;
         }
         compute.setShaderStorageBufferObject("ProbeHistory", probeHistory);
         BufferObject buffer = moved ? scrollJobs : jobs;
@@ -620,7 +632,7 @@ final class SdfGiProcessor implements SceneProcessor {
             compute.setInt("CacheRevision", bounceRevision);
         }
         compute.setInt("Rays", opts.getRaysPerProbe());
-        compute.setInt("MaxSteps", opts.getMaxTraceSteps());
+        compute.setInt("MaxSteps", traceSteps);
         compute.setInt("Lights", lightCount);
         compute.setInt("LightVersion", lightVersion);
         // A moving field needs fresh hits as well. Ramp the temporal
@@ -764,8 +776,10 @@ final class SdfGiProcessor implements SceneProcessor {
                 return "GPU near field unavailable " + (voxels == null ? "" : voxels.reason);
             }
             if (scene != null) {
-                return "GPU near field " + state.settings().effectiveGpuGridSize() + "^3, cells "
-                        + scene.grids()[0].w + " / " + scene.grids()[1].w
+                return "GPU near field " + state.settings().effectiveGpuGridSize() + "^3, "
+                        + state.settings().getEffectiveGpuDistanceFieldCascades() + " levels, cell range "
+                        + scene.grids()[0].w + " to " + (state.settings().getEffectiveGpuDistanceFieldCascades() > 2
+                                ? scene.grids()[2].w : scene.grids()[1].w)
                         + (state.isFrozen() ? " (frozen)" : "") + ", " + scene.sources();
             }
         }

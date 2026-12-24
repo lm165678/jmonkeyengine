@@ -25,6 +25,61 @@ public class SdfGiWorldSettingsTest {
     public final TemporaryFolder project = new TemporaryFolder();
 
     @Test
+    public void manualTraceLimitSurvivesCascadeChangesAndAutomaticMode() {
+        SDFGISettings settings = new SDFGISettings();
+        assertEquals(32, settings.getMaxTraceSteps());
+        assertFalse(settings.isAutomaticTraceSteps());
+        settings.setMaxTraceSteps(73);
+        settings.setLinkDistanceFieldCascades(true);
+        for (int levels = 1; levels <= 8; levels++) {
+            settings.setProbeCascades(levels);
+            settings.setOpenBoundary(levels % 2 == 1);
+            assertEquals(73, settings.getMaxTraceSteps());
+        }
+        settings.setAutomaticTraceSteps(true);
+        Properties values = new Properties();
+        new SDFGISettings(settings).writeTo(values);
+        SDFGISettings loaded = SDFGISettings.fromProperties(values);
+        assertTrue(loaded.isAutomaticTraceSteps());
+        values.setProperty("sdfgi.automaticTraceSteps", "false");
+        SDFGISettings manual = loaded.withOverrides(values);
+        assertFalse(manual.isAutomaticTraceSteps());
+        assertEquals(73, manual.getMaxTraceSteps());
+    }
+
+    @Test
+    public void distanceCascadesRoundTripAndFollowProbeCountOnlyWhenLinked() {
+        SDFGISettings settings = SDFGISettings.fromProperties(new Properties());
+        assertEquals(2, settings.getEffectiveGpuDistanceFieldCascades());
+        settings.setProbeCascades(4);
+        settings.setMaxDistance(400f);
+        assertEquals(3.125f, settings.getBaseProbeSpacing(), 0f);
+        assertEquals(0.390625f, settings.getMinCellSize(), 0f);
+        settings.setGpuDistanceFieldCascades(1);
+        settings.setLinkDistanceFieldCascades(true);
+        settings.setProbeCascades(5);
+        assertEquals(800f, settings.getMaxDistance(), 0f);
+        settings.setMaxDistance(400f);
+        assertEquals(1.5625f, settings.getBaseProbeSpacing(), 0f);
+        assertEquals(0.1953125f, settings.getMinCellSize(), 0f);
+        assertEquals(5, settings.getEffectiveGpuDistanceFieldCascades());
+        Properties project = new Properties();
+        new SDFGISettings(settings).writeTo(project);
+        SDFGISettings copy = SDFGISettings.fromProperties(project);
+        assertEquals(5, copy.getEffectiveGpuDistanceFieldCascades());
+        copy.setProbeCascades(8);
+        assertEquals(8, copy.getEffectiveGpuDistanceFieldCascades());
+        copy.setLinkDistanceFieldCascades(false);
+        assertEquals(1, copy.getEffectiveGpuDistanceFieldCascades());
+        copy.setGpuDistanceFieldCascades(8);
+        assertEquals(8, copy.getEffectiveGpuDistanceFieldCascades());
+        for (int invalid : new int[]{0, 9}) {
+            assertThrows(IllegalArgumentException.class, () -> copy.setGpuDistanceFieldCascades(invalid));
+            assertThrows(IllegalArgumentException.class, () -> copy.setProbeCascades(invalid));
+        }
+    }
+
+    @Test
     public void cachedOrdersAreInactiveAtOneHitAndRestorable() {
         SDFGISettings defaults = SDFGISettings.fromProperties(new Properties());
         assertTrue(defaults.isCachedBounces());

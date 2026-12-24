@@ -26,7 +26,19 @@ void main() {
         remaining = probeHistory[start + FADE_TIMER].x;
     }
     barrier();
-    if (remaining <= 0.0) {
+    if (remaining == 0.0) {
+        return;
+    }
+    ivec2 tile = ivec2(slot & 63, slot >> 6);
+    if (remaining < 0.0) {
+        if (lane == 0) {
+            float nextTime = max(-remaining - m_Elapsed, 0.0);
+            vec4 meta = imageLoad(m_ProbeMeta, tile);
+            float support = sdfGiDisplayWeight(meta.w) * residual(nextTime) / residual(-remaining);
+            meta.w = nextTime > 0.0 ? sdfGiPartialStamp(support, meta.w) : 0.0;
+            imageStore(m_ProbeMeta, tile, meta);
+            probeHistory[start + FADE_TIMER].x = -nextTime;
+        }
         return;
     }
     if (lane < 9) {
@@ -36,11 +48,19 @@ void main() {
     // Retarget from the current display and finish exactly at the new value.
     float nextTime = max(remaining - m_Elapsed, 0.0);
     float weight = 1.0 - residual(nextTime) / residual(remaining);
-    ivec2 tile = ivec2(slot & 63, slot >> 6);
     if (lane == 0) {
         vec3 offset = probeHistory[start + FADE_TIMER].yzw;
         probeHistory[start + FADE_TIMER].x = nextTime;
         vec4 meta = imageLoad(m_ProbeMeta, tile);
+        float support = sdfGiDisplayWeight(meta.w);
+        if (support < 1.0) {
+            if (nextTime > 0.0) {
+                meta.w = sdfGiPartialStamp(mix(support, 1.0, weight), meta.w);
+            } else {
+                int revision = int(abs(probeHistory[start].w)) - 1;
+                meta.w = float(1 + (revision & 1023)) + (meta.w > 1024.0 ? 1024.0 : 0.0);
+            }
+        }
         imageStore(m_ProbeMeta, tile, vec4(mix(meta.xyz, offset, weight), meta.w));
         ivec2 opening = tile + ivec2(64, 0);
         vec4 old = imageLoad(m_ProbeMeta, opening);

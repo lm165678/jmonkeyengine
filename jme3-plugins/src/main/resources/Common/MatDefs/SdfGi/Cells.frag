@@ -1,3 +1,4 @@
+#import "Common/ShaderLib/SdfGiCascades.glsllib"
 #ifdef MESH_SURFACE
 #define NEAR_ONLY 1
 #import "Common/ShaderLib/SdfGiTrace.glsllib"
@@ -10,8 +11,8 @@ uniform sampler3D m_VoxelAtlas;
 uniform float m_YMultiplier;
 #endif
 uniform mat4 m_Inverse;
-uniform vec4 m_Grids[4];
-uniform vec3 m_Wraps[4];
+uniform vec4 m_Grids[8];
+uniform vec3 m_Wraps[8];
 uniform int m_Levels;
 in vec2 ndc;
 out vec4 outColor;
@@ -20,7 +21,11 @@ out vec4 outColor;
 // Use the probe tracer's owner selection and packed material decode at
 // the sample center. Magenta indicates an unresolved surface record.
 vec3 meshColor(int level, ivec3 cell, vec3 ray) {
+#if GPU_LEVELS > 2
+    vec4 field = m_GpuGrids[level];
+#else
     vec4 field = level == 0 ? m_SdfGrid0 : m_SdfGrid1;
+#endif
     vec3 p = (field.xyz - m_SdfGrid2.xyz) + vec3(cell) * field.w;
     SdfGiHit hit = SdfGiHit(SDFGI_UNKNOWN, 0.0, vec3(0.0), vec3(0.0), vec3(0.0));
     float offset;
@@ -88,6 +93,11 @@ void main() {
             // band within half a cell diagonal of the sample center.
             float distanceCells = (level == 0 ? texelFetch(m_SdfField0, address, 0).r
                     : texelFetch(m_SdfField1, address, 0).r) * grid.w;
+#if GPU_LEVELS > 2
+            if (level >= 2) {
+                distanceCells = sdfGiExtraFetch(level, address).r * grid.w;
+            }
+#endif
             bool occupied = distanceCells <= 0.866026;
 #else
             address += ivec3(1 + 2 * (side + 2), 1, 1 + (side + 2) * level);

@@ -61,6 +61,9 @@ MaterialDef Terrain Lighting {
         Boolean DeferredGiPayload
         Boolean DeferredGiInLighting
         Boolean EnvironmentLighting : true
+        // RayFlux only. On the render thread use material.setBoolean("DisableSkyOcclusion", true)
+        // for open sky on this terrain. Set false or clear the parameter to restore occlusion.
+        Boolean DisableSkyOcclusion : false
         // Dynamic terrain reads probes. Static patches use resident UV2 lightmaps.
         Texture2D GiStaticLightmap -LINEAR
         Texture2D GiDirectionalLightmap -LINEAR
@@ -247,6 +250,7 @@ MaterialDef Terrain Lighting {
             VT_NormalMap_10 : VtNormalMap_10
             VT_NormalMap_11 : VtNormalMap_11
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            TERRAIN_DISABLE_SKY_OCCLUSION : DisableSkyOcclusion
             FORWARD_SDF_GI : ForwardSdfGi
             SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
@@ -357,6 +361,7 @@ MaterialDef Terrain Lighting {
             VT_NormalMap_10 : VtNormalMap_10
             VT_NormalMap_11 : VtNormalMap_11
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            TERRAIN_DISABLE_SKY_OCCLUSION : DisableSkyOcclusion
             FORWARD_SDF_GI : ForwardSdfGi
             SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
@@ -542,6 +547,7 @@ MaterialDef Terrain Lighting {
             VT_NormalMap_10 : VtNormalMap_10
             VT_NormalMap_11 : VtNormalMap_11
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            TERRAIN_DISABLE_SKY_OCCLUSION : DisableSkyOcclusion
             DEFERRED_SDF_GI : DeferredSdfGi
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap

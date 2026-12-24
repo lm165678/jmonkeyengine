@@ -1,3 +1,5 @@
+#import "Common/ShaderLib/GI/SdfGiCoverage.glsllib"
+
 // Keep the presentation timer and nine target coefficients separate from
 // transport history so the display delay cannot feed back into later bounces.
 const int PROBE_STRIDE = 65;

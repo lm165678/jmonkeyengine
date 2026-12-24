@@ -16,14 +16,19 @@ const int size = 16 * blockSize;
 const int pitch = size + 2;
 const int area = side * side;
 const int volume = area * side;
+#ifdef IMAGE_FACES
+layout(r32ui) uniform readonly uimage3D m_FaceImage;
+#else
 layout(std430) readonly buffer m_VoxelFaces {
     uint faces[];
 };
+#endif
 layout(rgba8) uniform writeonly image3D m_VoxelAtlas;
 uniform vec3 m_VoxelScroll;
 #ifdef LOCAL_EDIT
 uniform vec3 m_DirtyBegin;
 uniform vec3 m_DirtyEnd;
+uniform vec4 m_DirtyGap;
 #endif
 uniform vec3 m_VoxelWrap;
 uniform int m_Level;
@@ -131,7 +136,10 @@ void main() {
     ivec3 block = ivec3(gl_WorkGroupID);
     vec3 previous = vec3(block * blockSize) + m_VoxelScroll;
 #ifdef LOCAL_EDIT
-    if (any(lessThan(previous, m_DirtyBegin)) || any(greaterThanEqual(previous, m_DirtyEnd))) {
+    // Gap endpoints are aligned to complete, independent probe blocks.
+    if (any(lessThan(previous, m_DirtyBegin)) || any(greaterThanEqual(previous, m_DirtyEnd))
+            || (previous.x >= m_DirtyGap.x && previous.x < m_DirtyGap.z)
+            || (previous.z >= m_DirtyGap.y && previous.z < m_DirtyGap.w)) {
         return;
     }
 #else
@@ -141,6 +149,9 @@ void main() {
 #endif
     ivec3 p = ivec3(gl_GlobalInvocationID);
     uint face;
+#ifdef IMAGE_FACES
+    face = imageLoad(m_FaceImage, p).r;
+#else
     if (m_FaceOffset != 0) {
         ivec3 fine = (p + ivec3(m_FineWrap)) & ivec3(127);
         ivec3 slot = fine >> 1;
@@ -150,6 +161,7 @@ void main() {
     } else {
         face = faces[p.x + size * (p.y + size * p.z)];
     }
+#endif
     if (gl_LocalInvocationIndex == 0u) {
         occupied = 0u;
     }

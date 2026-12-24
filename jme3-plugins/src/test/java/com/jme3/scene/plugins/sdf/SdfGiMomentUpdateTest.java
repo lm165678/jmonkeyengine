@@ -97,16 +97,17 @@ public class SdfGiMomentUpdateTest {
             processor.postQueue(null);
             assertEquals(1, renderer.fades);
             state.setFrozen(false);
-            for (int i = 0; i < 20; i++) {
+            for (int i = 0; i < 30; i++) {
                 processor.postQueue(null);
             }
-            assertEquals(16, renderer.fades);
+            // Two update batches, including the final 0.5 s fade at 40 Hz.
+            assertEquals(21, renderer.fades);
             options.setHysteresis(0f);
             options.setConvergenceFrames(0);
             state.setSettings(options);
             camera.setLocation(Vector3f.ZERO);
             processor.postQueue(null);
-            assertEquals(16, renderer.fades);
+            assertEquals(21, renderer.fades);
         } finally {
             processor.cleanup();
         }
@@ -218,7 +219,7 @@ public class SdfGiMomentUpdateTest {
                 }
                 int slot = level * SdfGiGrid.COUNT + SdfGiGrid.slot(Math.round(position.x / step),
                         Math.round(position.y / step), Math.round(position.z / step));
-                assertEquals(65536 + slot, (int) jobs.get());
+                assertEquals(SdfGiGrid.FILL + slot, (int) jobs.get());
                 assertFalse(visited.get(slot));
                 visited.set(slot);
             }

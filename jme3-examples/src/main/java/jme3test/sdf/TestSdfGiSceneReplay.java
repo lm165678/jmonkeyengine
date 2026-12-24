@@ -39,6 +39,15 @@ import javax.imageio.ImageIO;
  * <pre>{@code
  * gradlew :jme3-examples:sdfGiSceneReplay -Psdfgi.vulkan=true -Psdfgi.assets=../TestGame/assets -Psdfgi.model=Scenes/TestSDFGI2.j3o -Psdfgi.near=3.4576,5.5833,2.8036 -Psdfgi.dir=0.9802,-0.0517,0.1912 -Psdfgi.far=-6.1,5.5833,2.8036 -Psdfgi.spacing=1 -Psdfgi.voxelOcclusion=true
  * }</pre>
+ * For five matching GPU and probe rings append these options to the command above:
+ * <pre>{@code
+ * -Psdfgi.gpuDistanceField=true -Psdfgi.probeCascades=5 -Psdfgi.linkDistanceFieldCascades=true -Psdfgi.linkProbeSpacing=true -Psdfgi.minCellSize=0.2
+ * }</pre>
+ * Set linkDistanceFieldCascades=false to restore the manual gpuDistanceFieldCascades
+ * count (default 2). The saved project and scene are never rewritten.
+ * Append -Psdfgi.automaticTraceSteps=true for per-ray traversal limits.
+ * False restores a single manual limit across all GPU levels (default 32).
+ * Use -Psdfgi.openBoundary=true for sky on budget exhaustion in open scenes.
  * The default is TiledDeferredGPU with the saved exposure and post filters.
  * Add -Psdfgi.unifiedSkySH=true to integrate sky radiance into diffuse probes,
  * false for separate sky shading, or omit it to inherit the scene and project.
@@ -64,11 +73,18 @@ import javax.imageio.ImageIO;
  * // 第二步：加载 J3O，仅在内存中开启 SDFGI，未指定的参数继承场景和项目。
  * Properties overrides = world.getSdfGiOverrides();
  * overrides.setProperty("sdfgi.enabled", "true");
- * overrides.setProperty("sdfgi.baseProbeSpacing", "0.5");
+ * // 第三步，固定首级体素和间距，按探针级数扩展 GPU 距离场。
+ * overrides.setProperty("sdfgi.gpuDistanceField", "true");
+ * overrides.setProperty("sdfgi.probeCascades", "5");
+ * overrides.setProperty("sdfgi.linkDistanceFieldCascades", "true");
+ * overrides.setProperty("sdfgi.linkProbeSpacing", "true");
+ * overrides.setProperty("sdfgi.minCellSize", "0.2");
+ * // 在应用线程启用按距离计算步数，设为 false 恢复手动值。天光回退独立设置。
+ * overrides.setProperty("sdfgi.automaticTraceSteps", "true");
  * world.setSdfGiOverrides(overrides);
- * // 第三步：应用线程挂载场景，按相同路线往返，比较中点与返回原位的画面。
+ * // 第四步：应用线程挂载场景，按相同路线往返，比较中点与返回原位的画面。
  * rootNode.attachChild(scene);
- * // 第四步：结束时自动释放视口，重新启动并省略间距参数可恢复原间距。
+ * // 第五步，结束时自动释放视口，重启并省略覆盖参数即可恢复原设置。
  * // 可选：在起点截图中选一块不含物体轮廓的受光平墙，检查往返后的黑块和竖带。
  * // 例如 1600×900 截图中用 -Psdfgi.wallCheck=948,270,112,295 指定矩形。
  * }</pre>

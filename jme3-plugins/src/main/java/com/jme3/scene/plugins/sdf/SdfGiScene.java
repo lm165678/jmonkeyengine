@@ -27,7 +27,7 @@ import java.util.Objects;
  * Overlapping geometry beyond those limits can still lose coverage. The public
  * update methods compose all fields on the CPU. The probe processor chooses a
  * finer base cell for independent GPU voxelization. Each level doubles the span.
- * The two GPU levels can use 128 cells per axis. The CPU far field and CPU
+ * The GPU can use 1 to 8 levels of 128 cells per axis. The CPU far field and CPU
  * fallback retain 64 cells across the corresponding span. A scroll updates
  * newly exposed slabs. Independent grids also try to keep compact scenes
  * in the coarse grid as the camera backs away. A complete mesh snapshot
@@ -43,7 +43,8 @@ import java.util.Objects;
  * all concavities or alpha holes. The approximate tracer does not replace mesh
  * intersection. Coordinates must remain within scene float precision.</p>
  *
- * <p>The trace pass binds nine samplers. Keep the four volume names
+ * <p>The original trace layout uses up to nine samplers, with one additional
+ * volume per GPU level beyond the first two. Keep the four base volume names
  * (SdfField0..2, SdfLocal), five 2D names (SdfTable, SdfDiffuse, SdfNormal,
  * SdfEmission, SdfDepth), three grid vectors and SdfTableOffset in
  * {@code Common/MatDefs/SdfGi/Update.j3md} synchronized with
@@ -159,11 +160,13 @@ public final class SdfGiScene implements AutoCloseable {
         owner = Objects.requireNonNull(renderer, "renderer");
         boolean previousNearOnly = nearOnly;
         boolean previousMixed = mixed;
-        nearOnly = options != null && !options.isFarField();
+        int gpuLevels = options != null && options.isGpuDistanceField()
+                ? options.getEffectiveGpuDistanceFieldCascades() : 0;
+        nearOnly = options != null && (!options.isFarField() || gpuLevels >= 3);
         int levels = nearOnly ? 2 : 3;
         boolean meshOnly = options != null && options.isGpuDistanceField() && nearOnly && !options.isSurfaceCards();
         List<GlobalDistanceField.Instance> dirty = meshOnly ? java.util.Collections.emptyList()
-                : fields.index(root, camera, proxyRoot, levels);
+                : fields.index(root, camera, proxyRoot, Math.max(levels, gpuLevels));
         if (!meshOnly) {
             cards.updateTrace(root, camera, renderer, fields.candidates());
         }
@@ -185,7 +188,8 @@ public final class SdfGiScene implements AutoCloseable {
             meshes = null;
             return;
         }
-        float cell = Math.max(options.getBaseProbeSpacing(), fields.getCellSize(1));
+        float cell = Math.max(options.getBaseProbeSpacing(), Math.scalb(fields.getCellSize(1),
+                Math.max(0, options.getEffectiveGpuDistanceFieldCascades() - 2)));
         boolean fixedWindow = options.isIncrementalTransforms() && options.isShaderVoxelization()
                 && nearOnly && options.isTriangleColor() && Vector3f.isValidVector(meshCenter)
                 && meshCenter.distanceSquared(eye) < 64 * cell * cell;
@@ -243,18 +247,16 @@ public final class SdfGiScene implements AutoCloseable {
         }
         int firstCpu = gpu == null ? 0 : 2;
         fields.compose(probeCenter, renderer, dirty, firstCpu, options != null && options.isAsyncFarField(), levels);
-        for (int level = 0; level < levels; level++) {
-            float cell = fields.getCellSize(level);
-            if (level < firstCpu) {
-                float gpuCell = cell * (64f / options.effectiveGpuGridSize());
-                active[level] = gpu.distance(level, gpuCell, probeCenter, grids[level]);
-            } else {
-                Vector3f min = fields.getMin(level);
-                grids[level].set(min.x, min.y, min.z, cell);
-                active[level] = fields.getTexture(level);
-            }
+        if (gpu != null) {
+            gpu.updateDistances(fields.getCellSize(0) * (64f / options.effectiveGpuGridSize()),
+                    probeCenter, active, grids);
         }
-        if (nearOnly) {
+        for (int level = firstCpu; level < levels; level++) {
+            Vector3f min = fields.getMin(level);
+            grids[level].set(min.x, min.y, min.z, fields.getCellSize(level));
+            active[level] = fields.getTexture(level);
+        }
+        if (nearOnly && gpu == null) {
             active[2] = active[1];
             grids[2].set(grids[1]);
         }
@@ -287,7 +289,9 @@ public final class SdfGiScene implements AutoCloseable {
         bytes += localBytes;
         // The card table always uses 64 buckets across the outer field,
         // including a 128-cell middle field when the CPU far level is off.
-        bytes += table.rebuild(nearby, cards, local, outer, fields.getCellSize(levels - 1), fine);
+        float tablePitch = nearOnly && gpu != null
+                ? grids[2].w * (options.effectiveGpuGridSize() / 64f) : fields.getCellSize(levels - 1);
+        bytes += table.rebuild(nearby, cards, local, outer, tablePitch, fine);
         instanceRevision = fields.instanceRevision();
         cardRevision = cards.instanceRevision();
         anchor.set(outer);
@@ -381,6 +385,9 @@ public final class SdfGiScene implements AutoCloseable {
         }
         // The standalone trace material predates the configurable probe producer.
         if (compute.getMaterialDef().getMaterialParam("NearOnly") != null) {
+            if (gpu != null && compute.getMaterialDef().getMaterialParam("GpuLevels") != null) {
+                gpu.bindDistances(compute);
+            }
             compute.setBoolean("NearOnly", nearOnly);
             compute.setBoolean("MeshSurface", meshSurface);
             if (compute.getMaterialDef().getMaterialParam("MixedSurface") != null) {

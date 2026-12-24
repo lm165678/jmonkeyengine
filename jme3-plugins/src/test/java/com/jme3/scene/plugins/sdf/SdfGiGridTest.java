@@ -12,7 +12,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SdfGiGridTest {
-    private final FloatBuffer data = FloatBuffer.allocate(3 * 4096 * 4);
+    private final FloatBuffer data = FloatBuffer.allocate(8 * SdfGiGrid.COUNT * 4);
 
     @Test
     public void projectSettingsAreBoundedAndRoundTripIndependently() {
@@ -159,6 +159,24 @@ public class SdfGiGridTest {
     }
 
     @Test
+    public void eightLevelsDoNotAliasFreshOrInvalidatedJobs() {
+        SdfGiGrid grid = new SdfGiGrid(8, 0.5f);
+        grid.move(Vector3f.ZERO);
+        BitSet seen = new BitSet();
+        for (int frame = 0; frame < 128; frame++) {
+            verify(grid, 256);
+            for (int job = 0; job < 256; job++) {
+                int flags = (int) data.get(job * 4 + 3);
+                assertTrue((flags & SdfGiGrid.FRESH) != 0);
+                seen.set(flags & (SdfGiGrid.FRESH - 1));
+            }
+        }
+        assertEquals(32768, seen.cardinality());
+        grid.move(new Vector3f(130, -65, 92));
+        assertTrue(verify(grid, 256) > 256);
+    }
+
+    @Test
     public void stationaryGridPairsEverySlotWithinTwoSweeps() {
         SdfGiGrid grid = new SdfGiGrid(3, 0.5f);
         grid.move(Vector3f.ZERO);
@@ -274,7 +292,7 @@ public class SdfGiGridTest {
         assertTrue((first & SdfGiGrid.FRESH) != 0);
         verify(grid, 64, camera, bounds);
         int second = (int) data.get(3);
-        assertEquals(first & 16383, second & 16383);
+        assertEquals(first & (SdfGiGrid.FRESH - 1), second & (SdfGiGrid.FRESH - 1));
         assertTrue((second & SdfGiGrid.SECOND) != 0);
         assertEquals(0, second & SdfGiGrid.FRESH);
     }
@@ -293,11 +311,11 @@ public class SdfGiGridTest {
             int tasks = verify(grid, 1024);
             BitSet busy = new BitSet();
             for (int job = 0; job < tasks; job++) {
-                busy.set((int) data.get(job * 4 + 3) & 16383);
+                busy.set((int) data.get(job * 4 + 3) & (SdfGiGrid.FRESH - 1));
             }
             for (int job = 0; job < 1024; job++) {
                 int flags = (int) data.get(job * 4 + 3);
-                int level = (flags & 16383) / SdfGiGrid.COUNT;
+                int level = (flags & (SdfGiGrid.FRESH - 1)) / SdfGiGrid.COUNT;
                 if (level == 2 || (flags & SdfGiGrid.FRESH) == 0) {
                     continue;
                 }
@@ -430,7 +448,7 @@ public class SdfGiGridTest {
             grid.trackMovingLight();
             assertEquals(256, verify(grid, 256, camera, null));
             for (int i = 0; i < 256; i++) {
-                visits[(int) data.get(i * 4 + 3) & 16383]++;
+                visits[(int) data.get(i * 4 + 3) & (SdfGiGrid.FRESH - 1)]++;
             }
         }
         assertTrue(visits[SdfGiGrid.slot(0, 0, 1)] >= 3);
@@ -457,7 +475,7 @@ public class SdfGiGridTest {
             assertEquals(256, verify(grid, 256, camera, room));
             BitSet slots = new BitSet();
             for (int i = 0; i < 256; i++) {
-                slots.set((int) data.get(i * 4 + 3) & 16383);
+                slots.set((int) data.get(i * 4 + 3) & (SdfGiGrid.FRESH - 1));
             }
             // Include the back wall and its far interpolation corners.
             for (int z = 0; z <= 4; z++) {
@@ -623,7 +641,7 @@ public class SdfGiGridTest {
         BitSet used = new BitSet();
         for (int i = 0; i < tasks; i++) {
             int flags = (int) data.get(i * 4 + 3);
-            int index = flags & 16383;
+            int index = flags & (SdfGiGrid.FRESH - 1);
             assertFalse(used.get(index));
             used.set(index);
             assertTrue(index < grid.origins.length * 4096);

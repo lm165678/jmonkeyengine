@@ -323,8 +323,19 @@ void main(){
     prepareDeferredPbrIndirect(surface);
 
     #ifdef FORWARD_SDF_GI
-        vec3 dynamicDiffuse = sdfGiForward(wpos - g_CameraPosition, surface.normal,
-                surface.diffuseColor * surface.ao.r, g_IsFirstLightPass);
+        #if defined(TERRAIN_DISABLE_SKY_OCCLUSION) && defined(ENVIRONMENT_LIGHTING)
+            // Keep probe RGB (including any integrated sky). Ordinary IBL owns the live sky.
+            vec3 dynamicDiffuse = vec3(0.0);
+            if (g_IsFirstLightPass) {
+                dynamicDiffuse = sdfGiIncident(wpos - g_CameraPosition, surface.normal, false);
+                if (m_SdfGiDebug <= 1) {
+                    dynamicDiffuse *= surface.diffuseColor * surface.ao.r;
+                }
+            }
+        #else
+            vec3 dynamicDiffuse = sdfGiForward(wpos - g_CameraPosition, surface.normal,
+                    surface.diffuseColor * surface.ao.r, g_IsFirstLightPass);
+        #endif
         if (m_SdfGiDebug != 0) {
             gl_FragColor = vec4(dynamicDiffuse, surface.alpha);
             return;
@@ -359,7 +370,7 @@ void main(){
                 float skyHemisphere;
                 vec3 skyMask = giCaptureSkyMask(wpos, surface.geometryNormal, surface.normal, skyHemisphere);
             #endif
-            #if !defined(DEFERRED_GI_LIGHT) && !defined(DEFERRED_SDF_GI) && !defined(FORWARD_SDF_GI)
+            #if !defined(DEFERRED_GI_LIGHT) && (defined(TERRAIN_DISABLE_SKY_OCCLUSION) || (!defined(DEFERRED_SDF_GI) && !defined(FORWARD_SDF_GI)))
             surface.envLightContribution += shLambertResponse(shNativeIrradiance(g_SkySh, giSkyDirection(surface.normal)),
                     surface.diffuseColor, surface.ao.r) * giSkyDiffuseWeight * g_SkyIntensity
                     #ifdef GI_CAPTURE_SKY
@@ -386,7 +397,7 @@ void main(){
                             * skyHemisphere
                         #endif
                         ;
-                #if defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI)
+                #if !defined(TERRAIN_DISABLE_SKY_OCCLUSION) && (defined(FORWARD_SDF_GI) || defined(DEFERRED_SDF_GI))
                     skySpecular *= sdfGiSkyReflection;
                     sdfGiSkySpecular = skySpecular;
                 #endif
@@ -484,7 +495,7 @@ void main(){
             // PbrModel consumes diffuse AO, dynamic receiver and optional sky.
             outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
             outGBuffer4.a = 3.0;
-            #ifdef ENVIRONMENT_LIGHTING
+            #if defined(ENVIRONMENT_LIGHTING) && !defined(TERRAIN_DISABLE_SKY_OCCLUSION)
                 if (g_EnvironmentData.z > 0.5) {
                     outGBuffer4.a = 7.0;
                     outGBuffer2.a = sdfGiPackSky(sdfGiSkySpecular * transmission, gl_FragColor.rgb);

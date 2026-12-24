@@ -1,5 +1,6 @@
 // SdfGiScene owns these resources. GPU coordinates are relative to the
 // outer grid minimum. Distances, directions and returned normals use world units.
+#import "Common/ShaderLib/SdfGiCascades.glsllib"
 uniform sampler3D m_SdfField0;
 uniform sampler3D m_SdfField1;
 uniform sampler3D m_SdfField2;
@@ -42,7 +43,7 @@ struct SdfGiHit {
 };
 
 // The grids contain samples at their endpoints. Do not extrapolate the
-// outermost field. A step budget or a coverage failure is not a sky ray.
+// outermost field. Missing field data is distinct from a spent step budget.
 bool sdfGiInside(vec3 grid, float side) {
     return all(greaterThanEqual(grid, vec3(0.0))) && all(lessThanEqual(grid, vec3(side - 1.0)));
 }
@@ -61,11 +62,23 @@ float sdfGiField(vec3 p, out float cell) {
         cell = m_SdfGrid0.w;
         return textureLod(m_SdfField0, sdfGiRing(grid, m_SdfGrid0, side), 0.0).r;
     }
+#if GPU_LEVELS > 1
     grid = (p - (m_SdfGrid1.xyz - m_SdfGrid2.xyz)) / m_SdfGrid1.w;
     if (sdfGiInside(grid, side)) {
         cell = m_SdfGrid1.w;
         return textureLod(m_SdfField1, sdfGiRing(grid, m_SdfGrid1, side), 0.0).r;
     }
+#endif
+#if GPU_LEVELS > 2
+    for (int i = 2; i < GPU_LEVELS; ++i) {
+        vec4 field = m_GpuGrids[i];
+        grid = (p - (field.xyz - m_SdfGrid2.xyz)) / field.w;
+        if (sdfGiInside(grid, side)) {
+            cell = field.w;
+            return sdfGiExtraDistance(i, sdfGiRing(grid, field, side));
+        }
+    }
+#endif
 #ifndef NEAR_ONLY
     grid = p / m_SdfGrid2.w;
     if (sdfGiInside(grid, 64.0)) {
@@ -101,9 +114,41 @@ float sdfGiExit(vec3 world, vec3 dir, float distanceLimit) {
     return exitAt;
 }
 
+#if defined(SDFGI_AUTO_STEPS) || defined(SDFGI_OPEN_BOUNDARY)
+float sdfGiExitCells(vec3 world, vec3 dir) {
+#ifdef NEAR_ONLY
+    float side = float(textureSize(m_SdfField1, 0).x);
+#else
+    const float side = 64.0;
+#endif
+    vec3 point = (world - m_SdfGrid2.xyz) / m_SdfGrid2.w;
+    if (!sdfGiInside(point, side)) {
+        return -1.0;
+    }
+    vec3 edge = mix(point, vec3(side - 1.0) - point, greaterThan(dir, vec3(0.0)));
+    bvec3 parallel = lessThan(abs(dir), vec3(1e-7));
+    vec3 exits = edge / mix(abs(dir), vec3(1.0), parallel);
+    exits = mix(exits, vec3(1e30), parallel);
+    return min(exits.x, min(exits.y, exits.z));
+}
+#endif
+
+#ifdef SDFGI_AUTO_STEPS
+// The loop limit is a safety bound, not a requested sample count. Measure
+// the ray segment in the outer grid and divide by the smallest possible
+// advance in the fine grid. Normal SDF jumps still skip empty space.
+int sdfGiStepLimit(vec3 world, vec3 dir, float range, float minAdvance) {
+    float cells = max(0.0, sdfGiExitCells(world, dir));
+    float span = min(range, cells * m_SdfGrid2.w);
+    // Include the exit sample and a round-off guard. The original range
+    // still decides whether leaving the grid is a verified escape.
+    return 2 + int(ceil(span / (minAdvance * m_SdfGrid0.w)));
+}
+#endif
+
 // March all the way to the blocker, local light or scene boundary. Jumping
 // to the exit on the last iteration skips interior floors and ceilings.
-float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit, int steps) {
+float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit, int steps, bool skyRay) {
     vec3 p = world - m_SdfGrid2.xyz;
     float t = m_SdfGrid0.w * 0.5;
     float exitAt = sdfGiExit(world, dir, distanceLimit);
@@ -112,6 +157,9 @@ float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit, int steps) {
     }
     float previous = -1.0;
     float visibility = 1.0;
+#ifdef SDFGI_AUTO_STEPS
+    steps = sdfGiStepLimit(world, dir, exitAt, 0.55);
+#endif
     t = min(t, exitAt);
     for (int stepIndex = 0; stepIndex < steps; stepIndex++) {
         float cell;
@@ -152,8 +200,18 @@ float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit, int steps) {
         previous = d;
         t = min(exitAt, t + max(d * 0.9, 0.55 * cell));
     }
-    // A ray that exhausted its budget in geometry has no verified light path.
+#ifdef SDFGI_OPEN_BOUNDARY
+    // Retain any partial occlusion along the sampled path. A light-source
+    // shadow still needs a verified path even when the sky is open.
+    if (skyRay) {
+        return visibility;
+    }
+#endif
     return 0.0;
+}
+
+float sdfGiShadow(vec3 world, vec3 dir, float distanceLimit, int steps) {
+    return sdfGiShadow(world, dir, distanceLimit, steps, false);
 }
 
 #ifdef SDFGI_HAS_CARDS
@@ -254,11 +312,21 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
     phong = false;
     cardOwner = false;
     bool first = cell == m_SdfGrid0.w;
+#if GPU_LEVELS > 2
+    int ring = clamp(int(round(log2(cell / m_SdfGrid0.w))), 0, GPU_LEVELS - 1);
+    vec4 level = m_GpuGrids[ring];
+#else
     vec4 level = first ? m_SdfGrid0 : m_SdfGrid1;
+#endif
     vec3 grid = (p - (level.xyz - m_SdfGrid2.xyz)) / cell;
     ivec3 mask = textureSize(m_SdfField0, 0) - 1;
     ivec3 slot = (ivec3(round(grid)) + ivec3(round(level.xyz / cell))) & mask;
     ivec2 owners = ivec2(first ? texelFetch(m_SdfField0, slot, 0).gb : texelFetch(m_SdfField1, slot, 0).gb);
+#if GPU_LEVELS > 2
+    if (ring >= 2) {
+        owners = ivec2(sdfGiExtraFetch(ring, slot).gb);
+    }
+#endif
     planeOffset = 0.0;
     float best = cell * tolerance;
     for (int i = 0; i < 2; i++) {
@@ -267,7 +335,11 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
         }
         int start = 2 * (owners[i] - 1);
 #ifdef PAGED_SURFACE
-        vec4 plane = first ? surfaces[start] : outerSurfaces[start];
+        vec4 plane =
+#if GPU_LEVELS > 2
+                ring >= 2 ? sdfGiExtraSurface(ring, start) :
+#endif
+                first ? surfaces[start] : outerSurfaces[start];
 #else
         vec4 plane = surfaces[start];
 #endif
@@ -282,7 +354,11 @@ void sdfGiMeshOwner(vec3 p, vec3 direction, float cell, float tolerance,
             planeOffset = distanceToPlane;
             hit.normal = n;
 #ifdef PAGED_SURFACE
-            vec4 material = first ? surfaces[start + 1] : outerSurfaces[start + 1];
+            vec4 material =
+#if GPU_LEVELS > 2
+                    ring >= 2 ? sdfGiExtraSurface(ring, start + 1) :
+#endif
+                    first ? surfaces[start + 1] : outerSurfaces[start + 1];
 #else
             vec4 material = surfaces[start + 1];
 #endif
@@ -315,7 +391,12 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
     bool blocked = false;
 #ifdef MESH_SURFACE
     bool cardOwner = false;
-    if (cell <= m_SdfGrid1.w) {
+#if GPU_LEVELS > 2
+    float lastMeshPitch = m_SdfGrid2.w;
+#else
+    float lastMeshPitch = m_SdfGrid1.w;
+#endif
+    if (cell <= lastMeshPitch) {
         sdfGiMeshOwner(p, direction, cell, 0.78, hit, planeOffset, phong, cardOwner);
         // The nearest seed carries a plane even beyond the triangle edge.
         // If its plane is much closer than the surface, keep marching to
@@ -330,7 +411,7 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
 #ifdef SDFGI_HAS_CARDS
 #ifdef MESH_SURFACE
     // A mesh-only hit must never borrow a card from another nearby surface.
-    if (cell > m_SdfGrid1.w || cardOwner)
+    if (cell > lastMeshPitch || cardOwner)
 #endif
     {
 #ifdef MESH_SURFACE
@@ -437,13 +518,25 @@ float sdfGiRefine(vec3 p, vec3 direction, float coarse, float cell, inout SdfGiH
     return sdfGiRefine(p, direction, coarse, cell, hit, planeOffset, phong);
 }
 
-// The input direction is normalized. A finite miss indicates all requested
-// steps through the range completed, not an intersection test at infinity.
+// The input direction is normalized. Open fields also accept completion
+// of the step budget as a sky miss, even short of the outermost grid.
 SdfGiHit sdfGiTrace(vec3 origin, vec3 direction, float maxDistance, int maxSteps, out bool phong) {
     phong = false;
     SdfGiHit hit = SdfGiHit(SDFGI_UNKNOWN, 0.0, vec3(0.0), vec3(0.0), vec3(0.0));
     vec3 start = origin - m_SdfGrid2.xyz;
     float exitAt = sdfGiExit(origin, direction, maxDistance);
+#ifdef SDFGI_AUTO_STEPS
+    // A negative argument selects distance-based tracing. Keep the short
+    // secondary bounce's explicit positive budget intact.
+    if (maxSteps < 0) {
+#ifdef SDFGI_HAS_CARDS
+        const float minAdvance = 0.035;
+#else
+        const float minAdvance = 0.3;
+#endif
+        maxSteps = sdfGiStepLimit(origin, direction, maxDistance, minAdvance);
+    }
+#endif
     for (int stepIndex = 0; stepIndex < maxSteps; stepIndex++) {
         vec3 p = start + hit.distance * direction;
         float cell;
@@ -480,5 +573,10 @@ SdfGiHit sdfGiTrace(vec3 origin, vec3 direction, float maxDistance, int maxSteps
             return hit;
         }
     }
+#ifdef SDFGI_OPEN_BOUNDARY
+    // Only normal loop exhaustion qualifies. Keep explicit blockers,
+    // missing grids and invalid surface data on their original paths.
+    hit.status = SDFGI_MISS;
+#endif
     return hit;
 }

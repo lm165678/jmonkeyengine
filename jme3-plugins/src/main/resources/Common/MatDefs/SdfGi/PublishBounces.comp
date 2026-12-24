@@ -15,9 +15,9 @@ uniform int m_RecordSize;
 void main() {
     int job = int(gl_WorkGroupID.x);
     int flags = int(jobs[33 + job].w);
-    int slot = (flags & 16383) * m_RecordSize;
+    int slot = (flags & 32767) * m_RecordSize;
     int lane = int(gl_LocalInvocationIndex);
-    if ((flags & 32768) != 0) {
+    if ((flags & 98304) == 65536) {
         if (lane == 0) {
             cache[slot] = vec4(0.0);
         }

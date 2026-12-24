@@ -107,6 +107,8 @@ ivec2 sdfGiTile(ivec3 position, int level) {
     return ivec2(index & 63, (index >> 6) + 64 * level);
 }
 
+#import "Common/ShaderLib/GI/SdfGiCoverage.glsllib"
+
 bool sdfGiResident(float stamp) {
 #ifndef SDFGI_VOXEL_VISIBILITY
     // A voxel-only update leaves the old distance tile untouched.
@@ -222,7 +224,10 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         vec3 toProbe = normal * m_SdfGiBias - delta;
         float planeDistance = dot(toProbe, normal);
         vec3 hat = 1.0 - abs(spatial);
-        float trilinear = hat.x * hat.y * hat.z;
+        // Fade the support as well as the light. This lets the next cascade
+        // supply the uncovered part until a new probe is fully visible.
+        float displayWeight = sdfGiDisplayWeight(metadata.w);
+        float trilinear = hat.x * hat.y * hat.z * displayWeight;
         valid += trilinear;
 #ifdef SDFGI_VOXEL_VISIBILITY
         ivec3 parity = (base + offset) & ivec3(1);
@@ -263,7 +268,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         if (!unoccluded && extra > 0.0) {
             extra = sdfGiTailWeight(extra, irradiance.a);
         }
-        float spatialWeight = trilinear + extra;
+        float spatialWeight = trilinear + extra * displayWeight;
 #endif
         bounce += sdfGiBounceSample(irradiance.rgb, spatialWeight, planeDistance, linearSum);
         float weight = frontWeight * probability;
@@ -372,7 +377,7 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
                 if (!unoccluded) {
                     tapWeight = sdfGiTailWeight(tapWeight, neighbour.a);
                 }
-                bounce += sdfGiBounceSample(neighbour.rgb, tapWeight,
+                bounce += sdfGiBounceSample(neighbour.rgb, tapWeight * sdfGiDisplayWeight(metadata.w),
                         dot(normal * m_SdfGiBias - delta, normal), linearSum);
             }
         }
@@ -456,6 +461,17 @@ vec3 sdfGiSkyDiffuse(vec3 bands[9], vec3 normal, vec3 direction) {
     return tint * (energy / max(max(0.25 * energy, tintEnergy), 1e-7) / 3.14159265359);
 }
 
+// The origin moves in whole cells. Blend with the continuous center inside
+// the intersection of successive grids. For origin=floor(eye)-8 it is [-8,6].
+float sdfGiGridMargin(int level, vec3 position, vec3 normal, out vec3 local) {
+    vec4 grid = m_SdfGiGrids[level];
+    vec3 scaleY = vec3(1.0, m_SdfGiLayout.y, 1.0);
+    local = ((position - grid.xyz) * grid.w + normal * m_SdfGiBias) * scaleY;
+    vec3 margin = 7.0 - abs(((position - m_SdfGiCascadeOffset) * grid.w + normal * m_SdfGiBias) * scaleY + 1.0);
+    margin = min(margin, min(local, 15.0 - local));
+    return min(min(margin.x, margin.y), margin.z);
+}
+
 vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
     vec2 atlasScale = vec2(1.0 / 512.0, 1.0 / (512.0 * float(m_SdfGiCount)));
     vec2 normalUv = giOctEncode(normal) * (3.0 * atlasScale);
@@ -466,28 +482,35 @@ vec3 sdfGiIncident(vec3 position, vec3 normal, bool useSky) {
     vec3 diffuseMoment = vec3(0.0);
     vec3 cascadeColor = vec3(0.0);
     for (int level = 0; level < m_SdfGiCount; ++level) {
-        vec4 grid = m_SdfGiGrids[level];
-        vec3 scaleY = vec3(1.0, m_SdfGiLayout.y, 1.0);
-        vec3 local = ((position - grid.xyz) * grid.w + normal * m_SdfGiBias) * scaleY;
-        // The origin moves in whole cells. Blend with the continuous center
-        // position inside the intersection of successive 16-probe grids.
-        // For origin=floor(eye)-8 that common interval is [-8, 6].
-        vec3 margin = 7.0 - abs(((position - m_SdfGiCascadeOffset) * grid.w + normal * m_SdfGiBias) * scaleY + 1.0);
-        margin = min(margin, min(local, 15.0 - local));
-        float edge = min(min(margin.x, margin.y), margin.z);
+        vec3 local;
+    #ifdef SDF_GI_GROUP_SAMPLES
+        // Find each lane's next covering grid before the eight-corner loop.
+        // Pixels at different depths can evaluate their first cell together.
+        float edge;
+        for (; level < m_SdfGiCount; ++level) {
+            edge = sdfGiGridMargin(level, position, normal, local);
+            if (edge > 0.0) {
+                break;
+            }
+        }
+        if (level == m_SdfGiCount) {
+            break;
+        }
+    #else
+        float edge = sdfGiGridMargin(level, position, normal, local);
         if (edge <= 0.0) {
             continue;
         }
+    #endif
         float valid;
         float cellVisibility;
         vec4 cellSky;
         vec3 cellMoment;
         vec4 sampleValue = sdfGiCell(level, local, normal, normalUv, atlasScale,
                 useSky, valid, cellVisibility, cellSky, cellMoment);
-        // Cross-fade over two probe intervals and borrow a coarser field
-        // for new slots. The resident interior still samples only one cell.
-        float width = level + 1 < m_SdfGiCount ? 2.0 : 1.0;
-        float weight = (1.0 - coverage) * smoothstep(0.0, width, edge) * clamp(valid, 0.0, 1.0);
+        // Use the same two-interval ramp when handing off to the environment
+        // as between cascades. The outer boundary stays at the same position.
+        float weight = (1.0 - coverage) * smoothstep(0.0, 2.0, edge) * clamp(valid, 0.0, 1.0);
         radiance += sampleValue * weight;
         sky += cellSky * weight;
         diffuseMoment += cellMoment * weight;

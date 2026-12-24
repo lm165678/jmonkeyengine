@@ -7,12 +7,13 @@ layout(std430) writeonly buffer m_TriangleBounds {
     vec4 bounds[];
 };
 uniform int m_TriangleCount;
+uniform int m_FirstBlock;
 shared vec3 lower[64];
 shared vec3 upper[64];
 
 void main() {
     uint lane = gl_LocalInvocationIndex;
-    uint block = gl_WorkGroupID.x;
+    uint block = uint(m_FirstBlock) + gl_WorkGroupID.x;
     // Load three contiguous runs. Duplicate the last vertex in a partial
     // block so every lane reaches the barriers without widening the bounds.
     uint first = block * 192u + lane;

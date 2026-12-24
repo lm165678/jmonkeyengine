@@ -312,6 +312,9 @@ MaterialDef PBR Terrain {
 
         // Receive diffuse sky irradiance and roughness-filtered sky reflections.
         Boolean EnvironmentLighting : true
+        // RayFlux only. On the render thread use material.setBoolean("DisableSkyOcclusion", true)
+        // for open sky on this terrain. Set false or clear the parameter to restore occlusion.
+        Boolean DisableSkyOcclusion : false
         // Scene GI supplies probes to dynamic terrain and resident UV2 lightmaps to static patches.
         Texture2D GiStaticLightmap -LINEAR
         Texture2D GiDirectionalLightmap -LINEAR
@@ -696,6 +699,7 @@ MaterialDef PBR Terrain {
 
             SPECULAR_AA : UseSpecularAA
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            TERRAIN_DISABLE_SKY_OCCLUSION : DisableSkyOcclusion
             FORWARD_SDF_GI : ForwardSdfGi
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
@@ -1001,6 +1005,7 @@ MaterialDef PBR Terrain {
 
             SPECULAR_AA : UseSpecularAA
             ENVIRONMENT_LIGHTING : EnvironmentLighting
+            TERRAIN_DISABLE_SKY_OCCLUSION : DisableSkyOcclusion
             DEFERRED_SDF_GI : DeferredSdfGi
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             GI_PROBES : GiIrradiance

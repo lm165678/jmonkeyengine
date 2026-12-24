@@ -2,6 +2,20 @@ MaterialDef SDFGI occupied cells {
     MaterialParameters {
         Boolean GpuDistance
         Boolean PagedSurface
+        Int GpuLevels
+        Vector4Array GpuGrids
+        Texture3D GpuField2
+        Texture3D GpuField3
+        Texture3D GpuField4
+        Texture3D GpuField5
+        Texture3D GpuField6
+        Texture3D GpuField7
+        ShaderStorageBufferObject GpuSurfaces2
+        ShaderStorageBufferObject GpuSurfaces3
+        ShaderStorageBufferObject GpuSurfaces4
+        ShaderStorageBufferObject GpuSurfaces5
+        ShaderStorageBufferObject GpuSurfaces6
+        ShaderStorageBufferObject GpuSurfaces7
         ShaderStorageBufferObject OuterSurfaces
         Boolean MeshSurface
         Texture3D SdfField0
@@ -25,6 +39,7 @@ MaterialDef SDFGI occupied cells {
         Defines {
             GPU_DISTANCE : GpuDistance
             PAGED_SURFACE : PagedSurface
+            GPU_LEVELS : GpuLevels
             MESH_SURFACE : MeshSurface
         }
         RenderState {

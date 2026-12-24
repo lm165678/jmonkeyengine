@@ -25,12 +25,22 @@
         vec3 result = vec3(0.0);
         vec3 geometryNormal = normalize(terrainGeometryNormal);
         #if defined(FORWARD_SDF_GI)
-            result = sdfGiForward(terrainPosition - g_CameraPosition, normal, diffuse, true);
+            #if defined(TERRAIN_DISABLE_SKY_OCCLUSION) && defined(ENVIRONMENT_LIGHTING)
+                // Leave sky diffuse and reflection to environmentPhong, retaining probe RGB.
+                result = sdfGiIncident(terrainPosition - g_CameraPosition, normal, false);
+                if (m_SdfGiDebug <= 1) {
+                    result *= diffuse;
+                }
+            #else
+                result = sdfGiForward(terrainPosition - g_CameraPosition, normal, diffuse, true);
+            #endif
             if (m_SdfGiDebug != 0) {
                 return result;
             }
         #elif defined(DEFERRED_SDF_GI)
-            giSkyDiffuseWeight = 0.0;
+            #ifndef TERRAIN_DISABLE_SKY_OCCLUSION
+                giSkyDiffuseWeight = 0.0;
+            #endif
         #elif defined(DEFERRED_GI_LIGHT)
             bool sky = false;
             #ifdef ENVIRONMENT_LIGHTING
@@ -54,7 +64,7 @@
     // Lighting and the opt-in unlit terrain layout share bits 3 (GI) and 4 (sky).
     void terrainRayFluxReceiver(vec3 base) {
         outGBuffer4.a = 8.0;
-        #ifdef ENVIRONMENT_LIGHTING
+        #if defined(ENVIRONMENT_LIGHTING) && !defined(TERRAIN_DISABLE_SKY_OCCLUSION)
             if (g_EnvironmentData.z > 0.5) {
                 outGBuffer4.a = 24.0;
                 outGBuffer2.a = sdfGiPackSky(sdfGiSkySpecular, base);

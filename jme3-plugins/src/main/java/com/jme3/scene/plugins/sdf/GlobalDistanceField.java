@@ -187,7 +187,9 @@ public final class GlobalDistanceField implements AutoCloseable {
         } else {
             sceneIndex.synchronize();
         }
-        float radius = (float) Math.sqrt(3) * (resolution / 2f + 8) * levels[activeLevels - 1].cell;
+        // GPU rings can extend beyond the three CPU volumes. Only the
+        // spatial query needs their reach, not CPU storage for those rings.
+        float radius = (float) Math.sqrt(3) * (resolution / 2f + 8) * Math.scalb(levels[0].cell, activeLevels - 1);
         for (Spatial candidate : sceneIndex.query(camera, radius)) {
             discover(candidate, next, dirty);
         }

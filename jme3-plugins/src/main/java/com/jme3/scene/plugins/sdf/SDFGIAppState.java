@@ -189,6 +189,7 @@ public final class SDFGIAppState extends BaseAppState {
         boolean resize = value.getBaseProbeSpacing() != settings.getBaseProbeSpacing()
                 || value.effectiveMinCellSize() != settings.effectiveMinCellSize()
                 || value.effectiveGpuGridSize() != settings.effectiveGpuGridSize()
+                || value.getEffectiveGpuDistanceFieldCascades() != settings.getEffectiveGpuDistanceFieldCascades()
                 || value.getVisibilityGridSize() != settings.getVisibilityGridSize()
                 || value.isHalfVisibility() != settings.isHalfVisibility()
                 || value.getPropagationCells() != settings.getPropagationCells()

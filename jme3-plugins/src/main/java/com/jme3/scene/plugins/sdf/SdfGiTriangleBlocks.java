@@ -13,6 +13,8 @@ import com.jme3.shader.bufferobject.BufferObject;
  */
 final class SdfGiTriangleBlocks implements AutoCloseable {
     private static final int GROUP_SIZE = 64;
+    // One bit per candidate block in the workgroup-local mask in Voxelize.comp.
+    private static final int BLOCKS_PER_GROUP = 8;
     private final RenderManager manager;
     private final Material reduce;
     private final BufferObject bounds = new BufferObject();
@@ -23,7 +25,18 @@ final class SdfGiTriangleBlocks implements AutoCloseable {
         reduce.setShaderStorageBufferObject("TriangleBounds", bounds);
     }
 
+    static int rasterGroups(int triangles, boolean compact) {
+        int span = compact ? GROUP_SIZE * BLOCKS_PER_GROUP : GROUP_SIZE;
+        return (triangles + span - 1) / span;
+    }
+
     void update(BufferObject triangles, int count) {
+        update(triangles, count, 0, count);
+    }
+
+    // A transform patch preserves page-local triangle IDs. Rebuild the
+    // touched interval including both partial workgroups at its ends.
+    void update(BufferObject triangles, int count, int first, int end) {
         if (count == 0) {
             return;
         }
@@ -32,10 +45,15 @@ final class SdfGiTriangleBlocks implements AutoCloseable {
         if (bounds.getDataSize() < bytes) {
             bounds.initializeEmpty(bytes);
             bounds.setUpdateNeeded();
+            first = 0;
+            end = count;
         }
+        int firstBlock = first / GROUP_SIZE;
+        int endBlock = (end + GROUP_SIZE - 1) / GROUP_SIZE;
         reduce.setShaderStorageBufferObject("VoxelTriangles", triangles);
         reduce.setInt("TriangleCount", count);
-        reduce.dispatchCompute(manager, groups, 1, 1);
+        reduce.setInt("FirstBlock", firstBlock);
+        reduce.dispatchCompute(manager, endBlock - firstBlock, 1, 1);
         manager.getRenderer().resourceBarrier(RGIBarrier.STORAGE_BUFFER);
     }
 

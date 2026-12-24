@@ -20,6 +20,7 @@ uniform float m_BaseSpacing;
 uniform float m_History;
 uniform float m_MovingHistory;
 uniform float m_FadeSeconds;
+shared float displayTime;
 shared bool keepDisplay;
 uniform float m_ProbeBias;
 uniform float m_BounceFeedback;
@@ -97,24 +98,14 @@ float traceRange() {
 }
 
 #ifdef SDFGI_OPEN_BOUNDARY
-// End at the last supported sample so the normal trace still has to reach
-// the boundary. Never reinterpret an unresolved hit or exhausted step budget.
+// Clip to the last supported sample. Open fields can also see the sky
+// when the step budget ends before this point.
 float openBoundaryRange(vec3 start, vec3 dir, float limit) {
-#ifdef NEAR_ONLY
-    float side = float(textureSize(m_SdfField1, 0).x);
-#else
-    const float side = 64.0;
-#endif
-    vec3 grid = (start - m_SdfGrid2.xyz) / m_SdfGrid2.w;
-    if (!sdfGiInside(grid, side)) {
+    float cells = sdfGiExitCells(start, dir);
+    if (cells < 0.0) {
         return limit;
     }
-    vec3 edge = mix(grid, vec3(side - 1.0) - grid, greaterThan(dir, vec3(0.0)));
-    bvec3 parallel = lessThan(abs(dir), vec3(1e-7));
-    vec3 exits = edge / mix(abs(dir), vec3(1.0), parallel);
-    exits = mix(exits, vec3(1e30), parallel);
     // Keep the reconstructed endpoint inside the inclusive grid despite rounding.
-    float cells = min(exits.x, min(exits.y, exits.z));
     return min(limit, max(0.0, cells - 0.001) * m_SdfGrid2.w);
 }
 #endif
@@ -154,7 +145,7 @@ vec3 outgoingRadiance(SdfGiHit hit, vec3 point, int ray, float rotation, bool ph
         vec3 dir = diffuseDirection(hit.normal, ray, rotation, 0);
 #ifdef SDFGI_OPEN_BOUNDARY
         float skyRange = openBoundaryRange(start, dir, traceRange());
-        float visibility = sdfGiShadow(start, dir, skyRange, m_MaxSteps);
+        float visibility = sdfGiShadow(start, dir, skyRange, m_MaxSteps, true);
 #else
         float visibility = sdfGiShadow(start, dir, traceRange(), m_MaxSteps);
 #endif
@@ -237,7 +228,7 @@ vec4 coarseCoefficient(int flags, int band) {
     ivec3 child = (ivec3(flags) >> (shifts * 4)) & ivec3(15);
     ivec3 upper = (ivec3(flags >> 19) >> shifts) & ivec3(1);
     ivec3 base = (child >> 1) + 8 * upper;
-    int level = ((flags >> 12) & 3) + 1;
+    int level = ((flags >> 12) & 7) + 1;
     // Even coordinates coincide. Odd coordinates lie exactly halfway
     // between two parents, so the nonzero trilinear weights are equal.
     ivec3 odd = child & ivec3(1);
@@ -261,10 +252,11 @@ void main() {
     int lane = int(gl_LocalInvocationIndex);
     vec4 job = jobs[33 + gl_WorkGroupID.x];
     int flags = int(job.w);
-    int slot = flags & 16383;
+    // SdfGiGrid stores an eight-level slot in bits 0..14.
+    int slot = flags & 32767;
     ivec2 tile = ivec2(slot & 63, slot >> 6);
     int start = slot * PROBE_STRIDE;
-    if ((flags & 32768) != 0) {
+    if ((flags & 98304) == 65536) {
         if (lane == 0) {
             probeHistory[start + FADE_TIMER] = vec4(0.0);
             imageStore(m_ProbeMeta, tile, vec4(0.0));
@@ -276,10 +268,11 @@ void main() {
     const bool fill = false;
 #else
     // Frozen probes may need a missing distance tile for the moment view.
-    bool fill = (flags & 65536) != 0;
+    bool fill = (flags & 98304) == 98304;
 #endif
     if (lane == 0) {
         keepDisplay = false;
+        displayTime = m_FadeSeconds;
         lastBatch = vec4(0.0);
         radianceHistory = 0.0;
         relightHistory = 0.0;
@@ -292,9 +285,17 @@ void main() {
             probeOffset = imageLoad(m_ProbeMeta, tile);
         } else {
             probeOffset = vec4(relocate(job.xyz, spacing), 1.0);
+            // Scheduling is counted in jobs, display transitions in seconds.
+            // A revisit after the scroll sweep may still be mid-fade. Keep
+            // its deadline without borrowing time from a recycled ring slot.
+            bool sameCell = (flags & 32768) == 0 || (flags & 8388608) != 0;
+            if (sameCell && displayTime == 0.0 && m_History > 0.0
+                    && abs(probeHistory[start].w) == float(m_LightVersion + 1)) {
+                displayTime = abs(probeHistory[start + FADE_TIMER].x);
+            }
             // SAME_CELL survives a snapshot refresh. Keep the displayed tile
             // for cross-fading, but never pair the invalidated rays or depths.
-            if ((flags & 8388608) != 0 && m_FadeSeconds > 0.0) {
+            if ((flags & 8388608) != 0 && displayTime > 0.0) {
                 keepDisplay = imageLoad(m_ProbeMeta, tile).w > 0.0
                         && abs(probeHistory[start].w) == float(m_LightVersion + 1);
             }
@@ -309,11 +310,11 @@ void main() {
                     relightHistory = min(m_MovingHistory, 0.78);
                     lastBatch.x = header.x;
                 }
-            } else if ((flags & 16384) == 0 && m_History > 0.0) {
+            } else if ((flags & 32768) == 0 && m_History > 0.0) {
                 vec4 old = imageLoad(m_ProbeMeta, tile);
                 vec4 header = probeHistory[start];
                 int age = m_LightVersion + 1 - int(abs(header.w));
-                keepDisplay = old.w > 0.0 && m_FadeSeconds > 0.0 && age == 0;
+                keepDisplay = old.w > 0.0 && displayTime > 0.0 && age == 0;
                 // The atlas contains the displayed offset. Compare traces
                 // against the actual last ray origin, even during a fade.
                 vec4 timer = probeHistory[start + FADE_TIMER];
@@ -368,6 +369,11 @@ void main() {
     vec3 origin = job.xyz + probeOffset.xyz * spacing;
     float rotation = fract(float(slot) * 0.61803399) * 6.283185307;
     float limit = traceRange();
+#ifdef SDFGI_AUTO_STEPS
+    const int traceSteps = -1;
+#else
+    int traceSteps = m_MaxSteps;
+#endif
     // Interleave on successive visits, never on frame parity. A stationary
     // pair spans exactly the same sphere even under irregular scheduling.
     bool reuse = radianceHistory > 0.0;
@@ -381,9 +387,9 @@ void main() {
 #ifdef SDFGI_OPEN_BOUNDARY
         vec3 rayStart = origin + dir * rayBias;
         float rayLimit = openBoundaryRange(rayStart, dir, max(0.0, limit - rayBias));
-        SdfGiHit hit = sdfGiTrace(rayStart, dir, rayLimit, m_MaxSteps, phong);
+        SdfGiHit hit = sdfGiTrace(rayStart, dir, rayLimit, traceSteps, phong);
 #else
-        SdfGiHit hit = sdfGiTrace(origin + dir * rayBias, dir, max(0.0, limit - rayBias), m_MaxSteps, phong);
+        SdfGiHit hit = sdfGiTrace(origin + dir * rayBias, dir, max(0.0, limit - rayBias), traceSteps, phong);
 #endif
         hit.distance += rayBias;
         vec3 flux = vec3(0.0);
@@ -408,7 +414,7 @@ void main() {
             // schedule cannot alternate between two different light fields.
             int paths = !automatic && slot < 4096 ? 2 : 1;
             int hits = automatic ? 2 : m_BounceCount;
-            int steps = automatic ? min(m_MaxSteps, 16) : m_MaxSteps;
+            int steps = automatic ? (traceSteps < 0 ? 16 : min(traceSteps, 16)) : traceSteps;
             for (int path = 0; path < paths; ++path) {
                 SdfGiHit surface = hit;
                 vec3 throughput = vec3(1.0);
@@ -440,7 +446,7 @@ void main() {
 #endif
         rayDepth[i] = vec4(dir, hit.status == SDFGI_UNKNOWN ? -1.0 : d);
 #ifdef UNIFIED_SKY_SH
-        // Only verified escapes receive sky radiance. Use a filtered radiance
+        // Sky misses receive sky radiance. Use a filtered radiance
         // mip, not the cosine-convolved diffuse SH. Hits already include sky
         // illumination, so keep escapes out of the continuation cache.
         if (!fill && hit.status == SDFGI_MISS) {
@@ -558,9 +564,13 @@ void main() {
     ivec2 pixel = tile * 8 + within;
     // A new strip can start from a compatible coarser estimate, never
     // from the previous occupant on the opposite side of the ring.
-    bool fromParent = seed && (flags & 16384) != 0 && m_FadeSeconds > 0.0
+    bool fromParent = seed && (flags & 32768) != 0 && m_FadeSeconds > 0.0
             && parentWeight > 0.5 && known * 2 >= sampleCount;
-    bool transition = (keepDisplay || fromParent) && known * 2 >= sampleCount;
+    bool validDisplay = known * 2 >= sampleCount;
+    // A fresh slot has no compatible old texels. Fade its influence from
+    // zero rather than showing the previous occupant or snapping to full GI.
+    bool transition = !fill && validDisplay && displayTime > 0.0;
+    bool retiring = keepDisplay && !validDisplay;
     if (transition && lane < 9) {
         probeHistory[start + FADE_TARGET + lane] = coefficients[lane];
         if (fromParent) {
@@ -570,7 +580,7 @@ void main() {
     if (fromParent) {
         barrier();
     }
-    bool writeDisplay = !fill && (!transition || fromParent);
+    bool writeDisplay = !fill && !keepDisplay;
     if (lane == 0) {
         // Bit 10 (before bias) denotes a missing distance tile.
         // Only the SSBO uses the full revision. Keep metadata exact in FP16.
@@ -579,14 +589,26 @@ void main() {
         stamp += 1024.0;
 #endif
         if (fill) {
-            stamp = known * 2 >= sampleCount ? probeOffset.w - 1024.0 : probeOffset.w;
-        } else if (known * 2 < sampleCount) {
-            stamp = 0.0;
-        }
-        vec3 displayOffset = transition && keepDisplay ? imageLoad(m_ProbeMeta, tile).xyz : probeOffset.xyz;
-        imageStore(m_ProbeMeta, tile, vec4(displayOffset, stamp));
-        if (!fill) {
-            probeHistory[start + FADE_TIMER] = vec4(transition ? m_FadeSeconds : 0.0, probeOffset.xyz);
+            stamp = probeOffset.w;
+            if (validDisplay && stamp > 1024.0) {
+                stamp = stamp > 2048.0 ? sdfGiDisplayWeight(stamp) : stamp - 1024.0;
+            }
+            imageStore(m_ProbeMeta, tile, vec4(probeOffset.xyz, stamp));
+        } else if (retiring) {
+            // A negative timer only fades support. No invalid sample is
+            // allowed to replace the last displayed radiance or moments.
+            float timer = probeHistory[start + FADE_TIMER].x;
+            probeHistory[start + FADE_TIMER].x = timer < 0.0 ? timer : -displayTime;
+        } else {
+            vec4 old = keepDisplay ? imageLoad(m_ProbeMeta, tile) : vec4(0.0);
+            float support = sdfGiDisplayWeight(old.w);
+            if (!validDisplay) {
+                stamp = 0.0;
+            } else if (transition && support < 1.0) {
+                stamp = sdfGiPartialStamp(support, stamp);
+            }
+            imageStore(m_ProbeMeta, tile, vec4(keepDisplay ? old.xyz : probeOffset.xyz, stamp));
+            probeHistory[start + FADE_TIMER] = vec4(transition ? displayTime : 0.0, probeOffset.xyz);
         }
         if (writeDisplay) {
             // Raw visibility SH is already temporally filtered. Unlike baked
@@ -601,6 +623,9 @@ void main() {
         imageStore(m_ProbeIrradiance, pixel, clamp(diffuseSH(normal), 0.0, 65504.0));
     }
 #ifndef VOXEL_IRRADIANCE
+    if (retiring) {
+        return;
+    }
     vec2 moments = distances[texel.x + 6 * texel.y];
     if (momentHistory > 0.0) {
         vec2 previous = imageLoad(m_ProbeMoments, pixel).rg;

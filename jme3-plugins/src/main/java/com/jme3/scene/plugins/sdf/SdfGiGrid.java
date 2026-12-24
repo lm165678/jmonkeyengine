@@ -13,8 +13,11 @@ import java.util.BitSet;
 final class SdfGiGrid {
     static final int SIDE = 16;
     static final int COUNT = SIDE * SIDE * SIDE;
-    static final int FRESH = 16384;
-    static final int CLEAR = 32768;
+    // Bits 0..14 address 8 * 4096 probes. Fresh and clear are mutually
+    // exclusive, so their combination encodes the debug moment fill job.
+    static final int FRESH = 1 << 15;
+    static final int CLEAR = 1 << 16;
+    static final int FILL = FRESH | CLEAR;
     // Extra bits are kept below 2^24 so all combinations survive the float queue.
     static final int SEED = 1 << 17;
     static final int SECOND = 1 << 18;
@@ -236,7 +239,7 @@ final class SdfGiGrid {
                 // Bit 16 only fills absent distance tiles. Do not consume
                 // provisional radiance or change the live update order.
                 float step = spacing * (1 << level);
-                queue.put(x * step).put(y * step * yScale).put(z * step).put(65536 + index);
+                queue.put(x * step).put(y * step * yScale).put(z * step).put(FILL + index);
                 slots.clear(index);
             } else {
                 write(queue, index, level, x, y, z);

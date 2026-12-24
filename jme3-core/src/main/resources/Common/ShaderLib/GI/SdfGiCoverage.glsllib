@@ -1,0 +1,11 @@
+// Stable metadata uses integer revisions 1..1024 (moments) and 1025..2048
+// (voxel only). During a display fade use the spare FP16 ranges without
+// changing the moment-residency test. Zero still means an unoccupied slot.
+float sdfGiDisplayWeight(float stamp) {
+    return stamp > 2048.0 ? (stamp - 2048.0) / 2048.0 : min(stamp, 1.0);
+}
+
+float sdfGiPartialStamp(float weight, float stamp) {
+    float value = clamp(weight, 1.0 / 1024.0, 1023.0 / 1024.0);
+    return stamp > 1024.0 ? 2048.0 + 2048.0 * value : value;
+}

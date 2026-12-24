@@ -3,6 +3,7 @@ MaterialDef SDFGI triangle block bounds {
         ShaderStorageBufferObject VoxelTriangles
         ShaderStorageBufferObject TriangleBounds
         Int TriangleCount
+        Int FirstBlock : 0
     }
     Technique {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/TriangleBlocks.comp

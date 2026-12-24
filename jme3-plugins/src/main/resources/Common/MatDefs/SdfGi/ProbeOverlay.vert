@@ -1,8 +1,8 @@
 in vec3 inPosition;
 in float inTexCoord2;
 uniform sampler2D m_SdfGiMetadata;
-uniform vec4 m_Grids[4];
-uniform vec3 m_Wraps[4];
+uniform vec4 m_Grids[8];
+uniform vec3 m_Wraps[8];
 uniform mat4 m_RelativeViewProjection;
 uniform mat4 m_Inverse;
 uniform float m_YScale;

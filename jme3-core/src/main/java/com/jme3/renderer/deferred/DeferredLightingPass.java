@@ -76,6 +76,11 @@ final class DeferredLightingPass implements DeferredPass {
         int screenMode = frame.batch.screenMode;
         if (sdfGi != null && sdfGi.getDebugMode() == 0 && sdfGi.isFastReconstruction()) {
             screenMode |= DeferredResources.FAST_SDF_GI;
+            // A separate grid search helps deep, divergent receivers. Keep
+            // the short loop for small volumes and half-resolution resolve.
+            if (gpu && !sdfGi.isHalfResolution() && sdfGi.cascadeCount() > 3) {
+                screenMode |= DeferredResources.SDF_GI_GROUP_SAMPLES;
+            }
         }
         ScreenSpaceShadowFilter contacts = ScreenSpaceShadowFilter.active(vp);
         if (contacts != null && !frame.batch.visualizeSdfGi && (sdfGi == null || sdfGi.getDebugMode() == 0)) {

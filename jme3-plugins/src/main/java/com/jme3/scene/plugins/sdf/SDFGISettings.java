@@ -102,6 +102,8 @@ public final class SDFGISettings {
     private float baseProbeSpacing = 2f;
     private float minCellSize = 0.5f;
     private int gpuGridSize = 128;
+    private int gpuDistanceFieldCascades = 2;
+    private boolean linkDistanceFieldCascades;
     private boolean halfJumpFlood = true;
     private int visibilityGridSize = 128;
     private boolean halfVisibility = true;
@@ -111,6 +113,7 @@ public final class SDFGISettings {
     private boolean unifiedSkySH = true;
     private boolean matchSkyIntensity;
     private boolean openBoundary;
+    private boolean automaticTraceSteps;
     private boolean cachedBounces = true;
     private int bounceCount = 1;
     private float bounceFeedback = 1f;
@@ -153,6 +156,8 @@ public final class SDFGISettings {
         baseProbeSpacing = source.baseProbeSpacing;
         minCellSize = source.minCellSize;
         gpuGridSize = source.gpuGridSize;
+        gpuDistanceFieldCascades = source.gpuDistanceFieldCascades;
+        linkDistanceFieldCascades = source.linkDistanceFieldCascades;
         halfJumpFlood = source.halfJumpFlood;
         visibilityGridSize = source.visibilityGridSize;
         halfVisibility = source.halfVisibility;
@@ -162,6 +167,7 @@ public final class SDFGISettings {
         unifiedSkySH = source.unifiedSkySH;
         matchSkyIntensity = source.matchSkyIntensity;
         openBoundary = source.openBoundary;
+        automaticTraceSteps = source.automaticTraceSteps;
         cachedBounces = source.cachedBounces;
         bounceCount = source.bounceCount;
         bounceFeedback = source.bounceFeedback;
@@ -292,6 +298,9 @@ public final class SDFGISettings {
                 "sdfgi.baseProbeSpacing", String.valueOf(settings.baseProbeSpacing)).trim()));
         settings.setMinCellSize(Float.parseFloat(project.getProperty(
                 "sdfgi.minCellSize", String.valueOf(settings.minCellSize)).trim()));
+        settings.setGpuDistanceFieldCascades(Integer.parseInt(project.getProperty(
+                "sdfgi.gpuDistanceFieldCascades", "2").trim()));
+        settings.setLinkDistanceFieldCascades(readSwitch(project, "sdfgi.linkDistanceFieldCascades"));
         settings.setGpuGridSize(Integer.parseInt(project.getProperty(
                 "sdfgi.gpuGridSize", String.valueOf(settings.gpuGridSize)).trim()));
         settings.setHalfJumpFlood(readSwitch(project, "sdfgi.halfJumpFlood", settings.halfJumpFlood));
@@ -307,6 +316,7 @@ public final class SDFGISettings {
         settings.setUnifiedSkySH(readSwitch(project, "sdfgi.unifiedSkySH", project.getProperty("sdfgi.enabled") == null));
         settings.setMatchSkyIntensity(readSwitch(project, "sdfgi.matchSkyIntensity", false));
         settings.setOpenBoundary(readSwitch(project, "sdfgi.openBoundary", false));
+        settings.setAutomaticTraceSteps(readSwitch(project, "sdfgi.automaticTraceSteps", false));
         settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces", settings.cachedBounces));
         settings.setBounceCount(Integer.parseInt(project.getProperty(
                 "sdfgi.bounceCount", String.valueOf(settings.bounceCount)).trim()));
@@ -373,6 +383,8 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.linkProbeSpacing", String.valueOf(linkProbeSpacing));
         project.setProperty("sdfgi.baseProbeSpacing", String.valueOf(baseProbeSpacing));
         project.setProperty("sdfgi.minCellSize", String.valueOf(minCellSize));
+        project.setProperty("sdfgi.gpuDistanceFieldCascades", Integer.toString(gpuDistanceFieldCascades));
+        project.setProperty("sdfgi.linkDistanceFieldCascades", Boolean.toString(linkDistanceFieldCascades));
         project.setProperty("sdfgi.gpuGridSize", String.valueOf(gpuGridSize));
         project.setProperty("sdfgi.halfJumpFlood", String.valueOf(halfJumpFlood));
         project.setProperty("sdfgi.visibilityGridSize", String.valueOf(visibilityGridSize));
@@ -383,6 +395,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.unifiedSkySH", String.valueOf(unifiedSkySH));
         project.setProperty("sdfgi.matchSkyIntensity", String.valueOf(matchSkyIntensity));
         project.setProperty("sdfgi.openBoundary", String.valueOf(openBoundary));
+        project.setProperty("sdfgi.automaticTraceSteps", String.valueOf(automaticTraceSteps));
         project.setProperty("sdfgi.cachedBounces", String.valueOf(cachedBounces));
         project.setProperty("sdfgi.bounceCount", String.valueOf(bounceCount));
         project.setProperty("sdfgi.bounceFeedback", String.valueOf(bounceFeedback));
@@ -601,7 +614,7 @@ public final class SDFGISettings {
         return farField;
     }
 
-    /** Disable to restrict tracing and CPU composition to the two near levels. */
+    /** Enable the baked third CPU level when fewer than three GPU levels are active. */
     public void setFarField(boolean value) {
         farField = value;
     }
@@ -890,6 +903,58 @@ public final class SDFGISettings {
         gpuGridSize = value;
     }
 
+    /** @return manual GPU distance level count, retained while linked (default 2) */
+    public int getGpuDistanceFieldCascades() {
+        return gpuDistanceFieldCascades;
+    }
+
+    /**
+     * Sets the manual GPU distance level count. Each extra level doubles the
+     * horizontal span at fixed pitch and adds a distance volume and seed storage.
+     * The baked CPU far level occupies level 3 only when fewer than three GPU
+     * levels are requested. The CPU-only layout is unchanged.
+     * <pre>{@code
+     * // 第一步，在渲染线程复制当前配置，保留现有场景选项。
+     * SDFGISettings options = new SDFGISettings(state.getEffectiveSettings());
+     * options.setGpuDistanceField(true);
+     * options.setGpuDistanceFieldCascades(2);
+     * // 第二步，固定最近一级精度，让两种级联同步扩展。
+     * options.setProbeCascades(5);
+     * options.setLinkProbeSpacing(true);
+     * options.setMinCellSize(0.2f);
+     * options.setLinkDistanceFieldCascades(true);
+     * state.setSettings(options);
+     * // 第三步，取消联动可恢复手动两级。改变级数会重建相关资源。
+     * options.setLinkDistanceFieldCascades(false);
+     * state.setSettings(options);
+     * }</pre>
+     * @param value number of GPU distance levels, 1 through 8
+     */
+    public void setGpuDistanceFieldCascades(int value) {
+        if (value < 1 || value > 8) {
+            throw new IllegalArgumentException("sdfgi.gpuDistanceFieldCascades must be in [1, 8]");
+        }
+        gpuDistanceFieldCascades = value;
+    }
+
+    /** @return whether GPU distance levels follow probe levels (default false) */
+    public boolean isLinkDistanceFieldCascades() {
+        return linkDistanceFieldCascades;
+    }
+
+    /**
+     * Links counts only. Probe spacing and cell pitch are independent settings.
+     * @param value true to follow probe cascades, false to restore the manual count
+     */
+    public void setLinkDistanceFieldCascades(boolean value) {
+        linkDistanceFieldCascades = value;
+    }
+
+    /** @return GPU distance level count when the GPU near field is in use */
+    public int getEffectiveGpuDistanceFieldCascades() {
+        return linkDistanceFieldCascades ? probeCascades : gpuDistanceFieldCascades;
+    }
+
     int effectiveGpuGridSize() {
         return gpuDistanceField && !useSharedVoxelization() ? gpuGridSize : 64;
     }
@@ -1081,8 +1146,11 @@ public final class SDFGISettings {
      * Allows sky and directional light through the outer field boundary.
      * The default is false, preserving conservative escape tests. Enable for
      * open landscapes when distant meshes extend beyond field coverage.
-     * Occluders outside coverage can then leak light. Sky radiance still
-     * requires an enabled sky input. A step budget alone never proves escape.
+     * With this option on, a probe or diffuse sky ray that spends its step
+     * budget without a hit also receives sky. Unvisited occluders can then
+     * leak light. Missing grid data does not count as budget exhaustion.
+     * Direct light shadows retain their occlusion test. Sky radiance still
+     * requires an enabled sky input.
      * Apply between frames on the application thread and allow probes to settle.
      * <pre>{@code
      * // 第一步：备份当前设置，在副本上开启开放边界。
@@ -1288,10 +1356,10 @@ public final class SDFGISettings {
         return probeCascades;
     }
 
-    /** Sets the number of camera-centered levels. Default 3. */
+    /** Sets the number of camera-centered probe levels (1 through 8, default 3). */
     public void setProbeCascades(int value) {
-        if (value < 1 || value > 4) {
-            throw new IllegalArgumentException("sdfgi.probeCascades must be in [1, 4]");
+        if (value < 1 || value > 8) {
+            throw new IllegalArgumentException("sdfgi.probeCascades must be in [1, 8]");
         }
         probeCascades = value;
     }
@@ -1389,11 +1457,13 @@ public final class SDFGISettings {
      * the new light on the next complete pair.
      * <p>
      * When history is enabled, camera scrolling also eases the displayed
-     * irradiance, sky opening and probe offset over 0.36 seconds per update.
+     * irradiance, sky opening and probe offset over half a second. Revisits
+     * after the scroll sweep preserve the time left on the display fade.
      * Surface uploads discard provisional ray pairs but retain the displayed
      * tile for the same world cell under unchanged lighting.
      * Frozen frames pause this transition. A new slot can start from a
-     * compatible parent, otherwise it publishes its own estimate immediately.
+     * compatible parent and ramps up its contribution from zero. The outer
+     * grid fades to the environment over the final two probe intervals.
      * This does not delay new ray samples or affect bounce feedback.
      * <pre>{@code
      * // 第一步：在应用线程帧间保存当前设置，使用默认历史权重和移动过渡。
@@ -1428,11 +1498,43 @@ public final class SDFGISettings {
         normalBias = value;
     }
 
+    /** @return whether the GPU derives the trace budget from each ray's field extent */
+    public boolean isAutomaticTraceSteps() {
+        return automaticTraceSteps;
+    }
+
+    /**
+     * Derive a conservative step limit from the distance to the field edge
+     * and the smallest supported advance. Hits still stop the march early.
+     * This may increase GPU cost for grazing rays. The default is false.
+     * The sky fallback remains controlled by {@link #setOpenBoundary(boolean)}.
+     * <pre>{@code
+     * // 第一步：在应用线程的帧间保存当前设置，启用按射线距离计算步数。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings live = new SDFGISettings(saved);
+     * live.setAutomaticTraceSteps(true);
+     * gi.setSettings(live);
+     * // 第二步：观察收敛效果，在后续帧恢复原设置。手动步数始终保留。
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param value requested mode, persisted as sdfgi.automaticTraceSteps
+     */
+    public void setAutomaticTraceSteps(boolean value) {
+        automaticTraceSteps = value;
+    }
+
+    /** @return the manual step limit, retained while automatic tracing is on */
     public int getMaxTraceSteps() {
         return maxTraceSteps;
     }
 
-    /** Sets the maximum steps per primary ray. Default 32. */
+    /**
+     * Sets the manual trace limit (4 to 96, default 32). A ray shares this
+     * budget across all cascades. On exhaustion without a hit, probe and
+     * diffuse sky rays sample sky if the boundary is open, or remain
+     * unresolved otherwise. See {@link #setOpenBoundary(boolean)} for live
+     * application and restoration.
+     */
     public void setMaxTraceSteps(int value) {
         if (value < 4 || value > 96) {
             throw new IllegalArgumentException("sdfgi.maxTraceSteps must be in [4, 96]");

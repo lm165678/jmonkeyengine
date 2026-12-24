@@ -2,6 +2,20 @@ MaterialDef SDFGI probe update {
     MaterialParameters {
         Boolean NearOnly
         Boolean PagedSurface
+        Int GpuLevels
+        Vector4Array GpuGrids
+        Texture3D GpuField2
+        Texture3D GpuField3
+        Texture3D GpuField4
+        Texture3D GpuField5
+        Texture3D GpuField6
+        Texture3D GpuField7
+        ShaderStorageBufferObject GpuSurfaces2
+        ShaderStorageBufferObject GpuSurfaces3
+        ShaderStorageBufferObject GpuSurfaces4
+        ShaderStorageBufferObject GpuSurfaces5
+        ShaderStorageBufferObject GpuSurfaces6
+        ShaderStorageBufferObject GpuSurfaces7
         ShaderStorageBufferObject OuterSurfaces
         Boolean MeshSurface
         Boolean MixedSurface
@@ -9,6 +23,7 @@ MaterialDef SDFGI probe update {
         TextureCubeMap UnifiedSky
         Boolean MatchSkyIntensity
         Boolean OpenBoundary
+        Boolean AutomaticTraceSteps
         ShaderStorageBufferObject SdfSurfaces
         Vector3 SurfaceOrigin
         Texture3D SdfField0
@@ -56,12 +71,14 @@ MaterialDef SDFGI probe update {
             MULTI_BOUNCE : MultiBounce
             NEAR_ONLY : NearOnly
             PAGED_SURFACE : PagedSurface
+            GPU_LEVELS : GpuLevels
             MESH_SURFACE : MeshSurface
             MIXED_SURFACE : MixedSurface
             VOXEL_IRRADIANCE : VoxelIrradiance
             UNIFIED_SKY_SH : UnifiedSky
             MATCH_SKY_INTENSITY : MatchSkyIntensity
             SDFGI_OPEN_BOUNDARY : OpenBoundary
+            SDFGI_AUTO_STEPS : AutomaticTraceSteps
         }
     }
 }

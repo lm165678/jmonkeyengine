@@ -1,0 +1,145 @@
+// The original pair stays on the straight-line path. Extra samplers use
+// constant bindings so divergent rays need no descriptor indexing extension.
+#ifndef GPU_LEVELS
+    #define GPU_LEVELS 2
+#endif
+#if GPU_LEVELS > 2
+uniform vec4 m_GpuGrids[8];
+#if GPU_LEVELS > 2
+uniform sampler3D m_GpuField2;
+#if defined(MESH_SURFACE) && defined(PAGED_SURFACE)
+layout(std430) readonly buffer m_GpuSurfaces2 {
+    vec4 gpuSurfaces2[];
+};
+#endif
+#endif
+#if GPU_LEVELS > 3
+uniform sampler3D m_GpuField3;
+#if defined(MESH_SURFACE) && defined(PAGED_SURFACE)
+layout(std430) readonly buffer m_GpuSurfaces3 {
+    vec4 gpuSurfaces3[];
+};
+#endif
+#endif
+#if GPU_LEVELS > 4
+uniform sampler3D m_GpuField4;
+#if defined(MESH_SURFACE) && defined(PAGED_SURFACE)
+layout(std430) readonly buffer m_GpuSurfaces4 {
+    vec4 gpuSurfaces4[];
+};
+#endif
+#endif
+#if GPU_LEVELS > 5
+uniform sampler3D m_GpuField5;
+#if defined(MESH_SURFACE) && defined(PAGED_SURFACE)
+layout(std430) readonly buffer m_GpuSurfaces5 {
+    vec4 gpuSurfaces5[];
+};
+#endif
+#endif
+#if GPU_LEVELS > 6
+uniform sampler3D m_GpuField6;
+#if defined(MESH_SURFACE) && defined(PAGED_SURFACE)
+layout(std430) readonly buffer m_GpuSurfaces6 {
+    vec4 gpuSurfaces6[];
+};
+#endif
+#endif
+#if GPU_LEVELS > 7
+uniform sampler3D m_GpuField7;
+#if defined(MESH_SURFACE) && defined(PAGED_SURFACE)
+layout(std430) readonly buffer m_GpuSurfaces7 {
+    vec4 gpuSurfaces7[];
+};
+#endif
+#endif
+
+float sdfGiExtraDistance(int level, vec3 uv) {
+#if GPU_LEVELS > 7
+    if (level == 7) {
+        return textureLod(m_GpuField7, uv, 0.0).r;
+    }
+#endif
+#if GPU_LEVELS > 6
+    if (level == 6) {
+        return textureLod(m_GpuField6, uv, 0.0).r;
+    }
+#endif
+#if GPU_LEVELS > 5
+    if (level == 5) {
+        return textureLod(m_GpuField5, uv, 0.0).r;
+    }
+#endif
+#if GPU_LEVELS > 4
+    if (level == 4) {
+        return textureLod(m_GpuField4, uv, 0.0).r;
+    }
+#endif
+#if GPU_LEVELS > 3
+    if (level == 3) {
+        return textureLod(m_GpuField3, uv, 0.0).r;
+    }
+#endif
+    return textureLod(m_GpuField2, uv, 0.0).r;
+}
+
+vec4 sdfGiExtraFetch(int level, ivec3 slot) {
+#if GPU_LEVELS > 7
+    if (level == 7) {
+        return texelFetch(m_GpuField7, slot, 0);
+    }
+#endif
+#if GPU_LEVELS > 6
+    if (level == 6) {
+        return texelFetch(m_GpuField6, slot, 0);
+    }
+#endif
+#if GPU_LEVELS > 5
+    if (level == 5) {
+        return texelFetch(m_GpuField5, slot, 0);
+    }
+#endif
+#if GPU_LEVELS > 4
+    if (level == 4) {
+        return texelFetch(m_GpuField4, slot, 0);
+    }
+#endif
+#if GPU_LEVELS > 3
+    if (level == 3) {
+        return texelFetch(m_GpuField3, slot, 0);
+    }
+#endif
+    return texelFetch(m_GpuField2, slot, 0);
+}
+#if defined(MESH_SURFACE) && defined(PAGED_SURFACE)
+
+vec4 sdfGiExtraSurface(int level, int index) {
+#if GPU_LEVELS > 7
+    if (level == 7) {
+        return gpuSurfaces7[index];
+    }
+#endif
+#if GPU_LEVELS > 6
+    if (level == 6) {
+        return gpuSurfaces6[index];
+    }
+#endif
+#if GPU_LEVELS > 5
+    if (level == 5) {
+        return gpuSurfaces5[index];
+    }
+#endif
+#if GPU_LEVELS > 4
+    if (level == 4) {
+        return gpuSurfaces4[index];
+    }
+#endif
+#if GPU_LEVELS > 3
+    if (level == 3) {
+        return gpuSurfaces3[index];
+    }
+#endif
+    return gpuSurfaces2[index];
+}
+#endif
+#endif
