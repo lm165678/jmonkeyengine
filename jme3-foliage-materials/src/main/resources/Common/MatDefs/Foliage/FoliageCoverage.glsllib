@@ -1,4 +1,7 @@
 
+#ifdef BILLBOARD_LOD
+#import "Common/MatDefs/Foliage/BillboardLod.glsllib"
+#endif
 varying float foliageVisibility;
 varying vec2 foliageUv;
 varying float foliageVertexAlpha;
@@ -13,6 +16,9 @@ uniform vec4 m_BaseColor;
     #endif
 #endif
 void foliageCoverage() {
+#ifdef BILLBOARD_LOD
+    billboardCoverage();
+#endif
     #ifdef DISCARD_ALPHA
         float alpha = m_BaseColor.a * foliageVertexAlpha;
         #if defined(FOLIAGE_BASE_MAP) || defined(BASECOLORMAP)

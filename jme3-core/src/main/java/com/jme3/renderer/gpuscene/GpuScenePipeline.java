@@ -675,14 +675,17 @@ public final class GpuScenePipeline implements OpaquePipeline {
     private static final float[] DEFAULT_WORLD_LOD_THRESHOLDS = {80, 30, 10, 3};
     private boolean useWorldLod;
     private boolean worldLodDirty = true;
+    private final GpuLodScales lodScales = new GpuLodScales();
     private final List<com.jme3.post.WorldSettings> lodWorlds = new ArrayList<>();
     private com.jme3.post.WorldSettings lodWorld;
     private long lodWorldRevision = -1;
 
     /**
      * Lets the automatic viewport pipeline read LOD thresholds from its scene.
-     * Call before installation. Manually configured pipelines use their own
-     * thresholds by default.
+     * The highest priority threshold list remains shared. Each instance uses
+     * its nearest enabled {@link com.jme3.post.WorldSettings#setGpuLodThresholdScale(float) scale}
+     * or the viewport project multiplier. Call before installation. Manually
+     * configured pipelines use their own thresholds by default.
      */
     public void useWorldLodThresholds() {
         useWorldLod = true;
@@ -1001,7 +1004,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
     }
 
-    /** @param distance world-space cutoff; zero disables it and is the default */
+    /**
+     * Caps all adopted draws independently of their inherited distance.
+     * @param distance world-space cutoff; zero disables this global cap (default)
+     * @see Spatial#setDistanceCull(float)
+     */
     public void setMaxDistance(float distance) {
         if (!Float.isFinite(distance) || distance < 0) {
             throw new IllegalArgumentException("Invalid distance");
@@ -1101,6 +1108,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
     @Override
     public void initialize(RenderManager manager, ViewPort viewport) {
+        worldLodDirty = true;
         this.manager = manager;
         this.viewport = viewport;
         shading.initialize(manager, viewport);
@@ -1155,9 +1163,27 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
     }
 
-    /** Checks whether the registered instance already has GPU history. */
+    /** Checks GPU history ownership across the viewport's nested scene roots. */
     public boolean ownsTemporalGeometry(Geometry geometry) {
-        return isActive() && handled.contains(geometry);
+        for (OpaquePipeline layer = this; layer instanceof GpuScenePipeline; ) {
+            GpuScenePipeline gpu = (GpuScenePipeline) layer;
+            if (gpu.handled.contains(geometry) && gpu.isActive()) {
+                return true;
+            }
+            layer = gpu.shading;
+        }
+        return false;
+    }
+
+    private boolean hasDownstreamGpuScene() {
+        for (OpaquePipeline layer = shading; layer instanceof GpuScenePipeline; ) {
+            GpuScenePipeline gpu = (GpuScenePipeline) layer;
+            if (gpu.isActive()) {
+                return true;
+            }
+            layer = gpu.shading;
+        }
+        return false;
     }
 
     private void commitTemporal() {
@@ -1200,9 +1226,6 @@ public final class GpuScenePipeline implements OpaquePipeline {
             submitQueue(queue);
         }
         if (viewport.getTemporalScene() != null) {
-            // Registration is ready by now. Use GPU history and skip CPU vertex copies for
-            // native instances, even on the first frame or in a newly attached batch.
-            viewport.getTemporalScene().captureScene();
             List<Geometry> packets = new ArrayList<>();
             for (Batch batch : batches) {
                 for (int draw = 0; draw < batch.drawPacketCount(); draw++) {
@@ -1210,6 +1233,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 }
             }
             viewport.getTemporalScene().registerGpuPackets(handled, packets);
+            // Each root registers its packets, but captureScene walks the whole view.
+            // Wait for the last active root so new GPU owners are known this frame.
+            if (!hasDownstreamGpuScene()) {
+                viewport.getTemporalScene().captureScene();
+            }
         }
     }
 
@@ -1225,6 +1253,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
             worldLodDirty = false;
         }
         com.jme3.post.WorldSettings selected = null;
+        if (lodScales.update(lodWorlds, viewport.getProjectGpuLodThresholdScale())) {
+            clear();
+        }
         for (com.jme3.post.WorldSettings candidate : lodWorlds) {
             if (candidate.isEnabled() && candidate.hasGpuLodThresholds()
                     && (selected == null || candidate.getPriority() > selected.getPriority())) {
@@ -1561,8 +1592,10 @@ public final class GpuScenePipeline implements OpaquePipeline {
         GeometryList opaque = queue.getOpaqueQueue();
         List<Geometry> fallback = new ArrayList<>();
         for (int i = 0; i < opaque.size(); i++) {
-            if (!handled.contains(opaque.get(i)) && !adoptedGroups.contains(opaque.get(i))) {
-                fallback.add(opaque.get(i));
+            Geometry draw = opaque.get(i);
+            if (!handled.contains(draw) && !adoptedGroups.contains(draw)
+                    && !draw.isDistanceCulled(viewport.getCamera())) {
+                fallback.add(draw);
             }
         }
         opaque.clear();
@@ -2145,13 +2178,23 @@ public final class GpuScenePipeline implements OpaquePipeline {
         private void initialize() {
             int[] metadata = new int[totalDraws * 4];
             int[] ranges = new int[count * 2];
+            int uniformSlot = 0;
             float[] records = new float[count * 20];
             int firstVisible = 0;
             for (Batch batch : members) {
                 batch.plan.writeVisibilityLayout(metadata, ranges, batch.firstDraw, batch.firstInstance, firstVisible);
                 firstVisible += batch.plan.visibleCapacity;
                 for (int i = 0; i < batch.instances.size(); i++) {
-                    packRecord(batch.instances.get(i), records, (batch.firstInstance + i) * 20, extent);
+                    Geometry source = batch.instances.get(i);
+                    int instance = batch.firstInstance + i;
+                    int slot = lodScales.slot(source);
+                    ranges[instance * 2 + 1] |= slot << 8;
+                    if (instance == 0) {
+                        uniformSlot = slot;
+                    } else if (slot != uniformSlot) {
+                        uniformSlot = -1;
+                    }
+                    packRecord(source, records, instance * 20, extent);
                 }
                 batch.proxy.refresh(batch.instances);
                 for (int level = 1; level < batch.proxies.size(); level++) {
@@ -2161,7 +2204,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
             PackedBufferData.set(commands, new int[totalDraws * 5]);
             PackedBufferData.set(drawMetadata, metadata);
-            PackedBufferData.set(instanceDraws, ranges);
+            PackedBufferData.set(instanceDraws, lodScales.finish(ranges, uniformSlot));
             PackedBufferData.set(visible, new int[Math.multiplyExact(capacity, 16)]);
             PackedBufferData.set(data, records);
             if (compactCommands) {
@@ -2175,7 +2218,10 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 members.get(0).proxy.enableCompaction(compacted, drawCount);
             }
             cull.setInt("DrawCount", totalDraws);
-            cull.setParam("LodThresholds", VarType.FloatArray, Arrays.copyOf(lodThresholds, 8));
+            cull.setBoolean("MixedLodScales", uniformSlot < 0);
+            float[] thresholds = uniformSlot < 0 ? Arrays.copyOf(lodThresholds, 8)
+                    : lodScales.thresholds(lodThresholds, uniformSlot);
+            cull.setParam("LodThresholds", VarType.FloatArray, thresholds);
             cull.setShaderStorageBufferObject("Instances", data);
             cull.setShaderStorageBufferObject("Visible", visible);
             cull.setShaderStorageBufferObject("Commands", commands);
@@ -2285,10 +2331,20 @@ public final class GpuScenePipeline implements OpaquePipeline {
         } else {
             records[base + 3] = -1f;
             records[base + 7] = 0f;
+            // Sphere records have two unused extent lanes. Cards use one to
+            // reject the inactive near region before indirect compaction.
+            Material material = geometry.getMaterial();
+            if (material != null && Boolean.TRUE.equals(material.getParamValue("BillboardCard"))) {
+                com.jme3.math.Vector4f range = material.getParamValue("BillboardLod");
+                if (range != null) {
+                    records[base + 7] = range.x;
+                }
+            }
             records[base + 11] = 0f;
             records[base + 19] = ((BoundingSphere) bound).getRadius();
         }
-        records[base + 15] = 1f;
+        // The affine row is restored before either draw or history publication.
+        records[base + 15] = geometry.getDistanceCull();
         records[base + 16] = center.x;
         records[base + 17] = center.y;
         records[base + 18] = center.z;

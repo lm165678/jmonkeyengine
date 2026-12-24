@@ -103,6 +103,7 @@ public final class WorldSettings extends AbstractControl {
     private long revision;
     private DisplayOutput displayOutput = DisplayOutput.Sdr;
     private float[] gpuLodThresholds = new float[0];
+    private float gpuLodThresholdScale;
     private GiStreaming giStreaming = GiStreaming.DEFAULTS;
     /** New scenes prefer one hardware-filtered moment lookup per probe. */
     public static final boolean DEFAULT_SINGLE_PROBE_VISIBILITY = true;
@@ -769,6 +770,46 @@ public final class WorldSettings extends AbstractControl {
         return gpuLodThresholds.length != 0;
     }
 
+    /**
+     * Overrides the automatic GPU Scene pixel threshold multiplier for this
+     * subtree. The nearest enabled override replaces the project multiplier.
+     * Larger values switch earlier, without skipping LOD0 at close range.
+     * Edit between frames on the render thread. No effect on CPU fallback.
+     * <pre>{@code
+     * // 第一步：在项目 Render → GPU Scene LOD 启用倍率，加载有 WorldSettings 的场景。
+     * Spatial forest = assetManager.loadModel("Scenes/Forest.j3o");
+     * WorldSettings world = forest.getControl(WorldSettings.class);
+     * // 第二步：覆盖项目倍率，80 像素的切换阈值变为 100 像素。
+     * world.setGpuLodThresholdScale(1.25f);
+     * rootNode.attachChild(forest);
+     * // 第三步：需要恢复继承时清除覆盖。显式设置 1 则始终使用原阈值。
+     * world.clearGpuLodThresholdScale();
+     * }</pre>
+     * @param scale finite positive multiplier
+     */
+    public void setGpuLodThresholdScale(float scale) {
+        if (!Float.isFinite(scale) || scale <= 0f) {
+            throw new IllegalArgumentException("GPU Scene LOD threshold scale must be finite and positive");
+        }
+        if (gpuLodThresholdScale != scale) {
+            gpuLodThresholdScale = scale;
+            revision++;
+        }
+    }
+
+    /** Restore inheritance on the render thread. See {@link #setGpuLodThresholdScale(float)}. */
+    public void clearGpuLodThresholdScale() {
+        if (gpuLodThresholdScale != 0f) {
+            gpuLodThresholdScale = 0f;
+            revision++;
+        }
+    }
+
+    /** @return the authored multiplier or zero for inheritance (default) */
+    public float getGpuLodThresholdScale() {
+        return gpuLodThresholdScale;
+    }
+
     public int getPriority() {
         return priority;
     }
@@ -864,6 +905,7 @@ public final class WorldSettings extends AbstractControl {
         }
         capsule.write(displayOutput, "displayOutput", DisplayOutput.Application);
         capsule.write(gpuLodThresholds, "gpuLodThresholds", null);
+        capsule.write(gpuLodThresholdScale, "gpuLodThresholdScale", 0f);
         capsule.write(giStreaming.mode, "giResidencyMode", null);
         capsule.write(giStreaming.unloadDistance, "giUnloadDistance", -1f);
         capsule.write(giStreaming.transitionDistance, "giTransitionDistance", -1f);
@@ -950,6 +992,10 @@ public final class WorldSettings extends AbstractControl {
         }
         displayOutput = capsule.readEnum("displayOutput", DisplayOutput.class, DisplayOutput.Application);
         gpuLodThresholds = capsule.readFloatArray("gpuLodThresholds", new float[0]);
+        gpuLodThresholdScale = capsule.readFloat("gpuLodThresholdScale", 0f);
+        if (!Float.isFinite(gpuLodThresholdScale) || gpuLodThresholdScale < 0f) {
+            throw new IOException("Invalid GPU Scene LOD threshold scale");
+        }
         try {
             com.jme3.renderer.gpuscene.GpuScenePipeline.validateLodThresholds(gpuLodThresholds);
         } catch (IllegalArgumentException invalid) {

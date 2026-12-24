@@ -685,7 +685,8 @@ public class LegacyApplication implements Application, SystemListener {
 
         initDisplay();
         initCamera();
-        viewPort.setProjectDepthPrePassMode(com.jme3.renderer.ProjectRenderSettings.loadDepthMode(assetManager));
+        com.jme3.renderer.ProjectRenderSettings.apply(viewPort,
+                com.jme3.renderer.ProjectRenderSettings.load(assetManager));
 
         if (inputEnabled) {
             initInput();

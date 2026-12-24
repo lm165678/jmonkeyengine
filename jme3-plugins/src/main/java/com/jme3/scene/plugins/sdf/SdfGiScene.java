@@ -98,6 +98,8 @@ public final class SdfGiScene implements AutoCloseable {
     private List<Spatial> meshes;
     private final Vector3f meshCenter = new Vector3f(Float.NaN, 0, 0);
     private float meshRadius;
+    private boolean catalog;
+    private boolean catalogRejected;
     private long meshCardRevision = -1;
     private boolean boundedShadows;
     private boolean newSurfaceData;
@@ -166,7 +168,7 @@ public final class SdfGiScene implements AutoCloseable {
         int levels = nearOnly ? 2 : 3;
         boolean meshOnly = options != null && options.isGpuDistanceField() && nearOnly && !options.isSurfaceCards();
         List<GlobalDistanceField.Instance> dirty = meshOnly ? java.util.Collections.emptyList()
-                : fields.index(root, camera, proxyRoot, Math.max(levels, gpuLevels));
+                : fields.index(root, camera, proxyRoot, Math.max(levels, gpuLevels), true);
         if (!meshOnly) {
             cards.updateTrace(root, camera, renderer, fields.candidates());
         }
@@ -190,19 +192,24 @@ public final class SdfGiScene implements AutoCloseable {
         }
         float cell = Math.max(options.getBaseProbeSpacing(), Math.scalb(fields.getCellSize(1),
                 Math.max(0, options.getEffectiveGpuDistanceFieldCascades() - 2)));
+        boolean inside = catalog || meshCenter.distanceSquared(eye) < 64 * cell * cell;
         boolean fixedWindow = options.isIncrementalTransforms() && options.isShaderVoxelization()
-                && nearOnly && options.isTriangleColor() && Vector3f.isValidVector(meshCenter)
-                && meshCenter.distanceSquared(eye) < 64 * cell * cell;
+                && nearOnly && options.isTriangleColor() && Vector3f.isValidVector(meshCenter) && inside;
         boolean sameSelection = false;
         if (meshIndex == null) {
             meshIndex = new SurfaceSceneIndex(root, 16 * cell, null);
         } else {
-            sameSelection = fixedWindow && meshes != null && !mixed && meshRadius == 72 * cell
+            sameSelection = fixedWindow && meshes != null && !mixed && (catalog || meshRadius == 72 * cell)
                     && meshIndex.retainsMeshSelection(meshCenter, meshRadius);
-            meshIndex.synchronize();
+            meshIndex.synchronize(fixedWindow && meshes instanceof SdfGiSelection && !sameSelection);
         }
         if ((meshIndex.getVisitedNodeCount() == 0 || sameSelection) && meshCardRevision == cards.instanceRevision()
-                && meshCenter.distanceSquared(eye) < 64 * cell * cell) {
+                && inside) {
+            return;
+        }
+        if (fixedWindow && meshes instanceof SdfGiSelection && !meshIndex.meshChanges().isEmpty()
+                && meshCardRevision == cards.instanceRevision() && (catalog || meshRadius == 72 * cell)
+                && ((SdfGiSelection) meshes).update(meshIndex, meshCenter, meshRadius)) {
             return;
         }
         // Changed membership alone must not move the query boundary.
@@ -210,15 +217,36 @@ public final class SdfGiScene implements AutoCloseable {
             meshCenter.set(eye);
         }
         meshCardRevision = cards.instanceRevision();
-        meshRadius = 72 * cell;
-        List<Spatial> selected = meshIndex.query(meshCenter, meshRadius);
+        // A fixed-LOD, unstreamed forest can keep its mesh descriptors across
+        // scrolls. Budgeted LOD and streamed scenes still select around the eye.
+        catalog = false;
+        List<Spatial> selected = null;
+        if (!streaming && !catalogRejected && !options.isSurfaceCards() && !options.useSharedVoxelization()
+                && options.isIncrementalTransforms() && options.isShaderVoxelization() && options.isTriangleColor()
+                && !options.isAutomaticVoxelLod() && options.getEffectiveGpuDistanceFieldCascades() > 4
+                && meshIndex.getInstanceCount() <= 65536 && SdfGiShaderVoxels.supported(owner)) {
+            meshRadius = Float.MAX_VALUE;
+            selected = meshIndex.query(meshCenter, meshRadius);
+            catalog = SdfGiVoxels.canCacheMeshes(selected, eye, options.getVoxelLodBias());
+            catalogRejected = !catalog;
+        }
+        if (!catalog) {
+            if (inside && meshCenter.distanceSquared(eye) >= 64 * cell * cell) {
+                meshCenter.set(eye);
+            }
+            meshRadius = 72 * cell;
+            selected = meshIndex.query(meshCenter, meshRadius);
+        }
         mixed = options.isSurfaceCards() && cards.hasSources();
         if (mixed && selected.stream().allMatch(cards::covers)) {
             // Preserve the compact distance-only field for fully baked scenes.
             meshes = null;
             mixed = false;
         } else {
-            meshes = selected;
+            boolean incremental = options.isIncrementalTransforms() && options.isShaderVoxelization()
+                    && options.isTriangleColor() && !options.useSharedVoxelization() && !streaming
+                    && nearOnly && !options.isSurfaceCards() && SdfGiShaderVoxels.supported(owner);
+            meshes = incremental ? new SdfGiSelection(selected, catalog, eye, options.getVoxelLodBias()) : selected;
         }
     }
 
@@ -230,7 +258,7 @@ public final class SdfGiScene implements AutoCloseable {
             SDFGISettings options, List<GlobalDistanceField.Instance> dirty) {
         int levels = nearOnly ? 2 : 3;
         SdfGiVoxels previousGpu = gpu;
-        boolean ready = voxels != null && voxels.prepare(fields, camera, meshes, mixed ? cards : null);
+        boolean ready = voxels != null && voxels.prepare(fields, camera, meshes, mixed ? cards : null, catalog);
         gpu = ready && options.isGpuDistanceField() ? voxels : null;
         meshSurface = gpu != null && needsMeshAttributes();
         if (options != null && options.isGpuDistanceField() && !ready) {
@@ -261,7 +289,7 @@ public final class SdfGiScene implements AutoCloseable {
             grids[2].set(grids[1]);
         }
         bytes = fields.getUploadedBytes() + (voxels == null ? 0 : voxels.uploaded);
-        newSurfaceData = previousGpu != gpu || (gpu != null && gpu.uploaded != 0);
+        newSurfaceData = previousGpu != gpu || (gpu != null && gpu.hasNewSurfaceData());
         if (!fit || newSurfaceData || fields.instanceRevision() != instanceRevision) {
             boundedShadows = fit && (nearOnly || enclosesFarGeometry());
         }
@@ -426,7 +454,7 @@ public final class SdfGiScene implements AutoCloseable {
     }
 
     void prepareFrozen(SdfGiVoxels voxels, Vector3f eye) {
-        voxels.prepare(fields, eye, meshes, mixed ? cards : null);
+        voxels.prepare(fields, eye, meshes, mixed ? cards : null, catalog);
     }
 
     boolean hasSurface() {

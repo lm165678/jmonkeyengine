@@ -302,6 +302,9 @@ void main() {
         if (nearest != 0u) {
             ivec3 seedCell = seedPosition(nearest);
             uvec2 pair = owners(ringCell(seedCell));
+            // Strip edit ordering after atomic selection. Retain up to two
+            // 128^3 owner slabs, including the one-based last address.
+            pair &= uvec2(0x7fffffu);
             uint positive = pair.x;
             uint negative = pair.y;
             vec3 center = m_FieldOffset + vec3(seedCell) * m_CellSize;

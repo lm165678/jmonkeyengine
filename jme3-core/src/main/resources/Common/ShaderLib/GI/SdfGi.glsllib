@@ -215,12 +215,19 @@ vec4 sdfGiCell(int level, vec3 gridPosition, vec3 normal, vec2 normalUv,
         vec3 spatial = alpha - vec3(offset);
         ivec2 tile = sdfGiTile(base + offset, level);
         vec4 metadata = texelFetch(m_SdfGiMetadata, tile, 0);
+        vec2 center = (vec2(tile) * 8.0 + 4.0) * atlasScale;
+#ifdef SDF_GI_GROUP_SAMPLES
+        // The address is independent of residency. Issue the filtered read
+        // alongside metadata, but never accumulate a nonresident corner.
+        vec4 irradiance = textureLod(m_SdfGiIrradiance, center + normalUv, 0.0);
+#endif
         if (!sdfGiResident(metadata.w)) {
             continue;
         }
         vec3 delta = spatial * vec3(1.0, m_SdfGiLayout.x, 1.0) - metadata.xyz;
-        vec2 center = (vec2(tile) * 8.0 + 4.0) * atlasScale;
+#ifndef SDF_GI_GROUP_SAMPLES
         vec4 irradiance = textureLod(m_SdfGiIrradiance, center + normalUv, 0.0);
+#endif
         vec3 toProbe = normal * m_SdfGiBias - delta;
         float planeDistance = dot(toProbe, normal);
         vec3 hat = 1.0 - abs(spatial);

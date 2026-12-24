@@ -3,6 +3,7 @@ MaterialDef RayFlux triangle assembly {
         ShaderStorageBufferObject RayFluxCells
         ShaderStorageBufferObject RayFluxRecords
         ShaderStorageBufferObject TransformChanges
+        ShaderStorageBufferObject EditOrder
         Int RangeCount
         Int TriangleCount
     }
@@ -10,6 +11,7 @@ MaterialDef RayFlux triangle assembly {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/TriangleInputs.comp
         Defines {
             PATCH_TRANSFORMS : TransformChanges
+            EDIT_ORDER : EditOrder
         }
     }
 }

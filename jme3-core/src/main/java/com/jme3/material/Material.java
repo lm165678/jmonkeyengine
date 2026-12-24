@@ -1216,6 +1216,23 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
 
         MatParam[] inputs = technique.passParameters(shader);
         Uniform[] uniforms = inputs == null ? null : technique.passUniforms(shader);
+        Technique.TerrainScalars scalars = uniforms == null ? null : technique.terrainScalars();
+        if (scalars != null) {
+            for (int i = 0; i < inputs.length; i++) {
+                Uniform target = uniforms[i];
+                Object scalar = scalars.values[i];
+                if (scalar != null && target != null) {
+                    if (!target.isSetByCurrentMaterial()) {
+                        target.setValue(scalars.types[i], scalar);
+                    }
+                } else {
+                    MatParam input = inputs[i];
+                    updateShaderMaterialParameter(renderer, input.getVarType(), shader, input,
+                            bindUnits, false, bindless, target);
+                }
+            }
+            return bindUnits;
+        }
         int count = inputs == null ? paramValues.size() : inputs.length;
         for (int i = 0; i < count; i++) {
             MatParam param = inputs == null ? paramValues.getValue(i) : inputs[i];

@@ -14,6 +14,11 @@ layout(std430) buffer m_VoxelFaces {
 layout(std430) readonly buffer m_TriangleBounds {
     vec4 bounds[];
 };
+#ifdef EDIT_ORDER
+layout(std430) readonly buffer m_EditOrder {
+    uint priority[];
+};
+#endif
 #if defined(WRITE_PLANES) || defined(PAGED_SURFACE)
 #ifdef VT_ENABLED
 layout(std430) readonly buffer m_VtColors {
@@ -45,13 +50,15 @@ const int cellCount = gridSize * gridSize * gridSize;
 
 bool retained(vec3 low, vec3 high) {
 #ifdef LOCAL_EDIT
-    return any(lessThan(high, m_DirtyBegin)) || any(greaterThanEqual(low, m_DirtyEnd))
+    bool outside = any(lessThan(high, m_DirtyBegin)) || any(greaterThanEqual(low, m_DirtyEnd))
             || (low.x >= m_DirtyGap.x && high.x < m_DirtyGap.z)
             || (low.z >= m_DirtyGap.y && high.z < m_DirtyGap.w);
-#else
+    if (!outside) {
+        return false;
+    }
+#endif
     return all(greaterThanEqual(low + m_VoxelScroll, vec3(0.0)))
             && all(lessThan(high + m_VoxelScroll, vec3(gridSize)));
-#endif
 }
 
 int ringIndex(ivec3 cell) {
@@ -203,24 +210,34 @@ void resolvePage(int index) {
 ivec3 updateCell() {
     ivec3 lane = (ivec3(gl_LocalInvocationIndex) >> ivec3(0, 2, 4)) & 3;
     ivec3 block = ivec3(gl_WorkGroupID);
-#ifdef LOCAL_EDIT
-    // Pack the two sides into one dispatch. Both the clear and all page
-    // resolves use these same addresses, leaving the middle untouched.
-    ivec3 cell = block * 4 + lane + ivec3(m_DirtyBegin);
-    ivec2 skip = ivec2(m_DirtyGap.zw - m_DirtyGap.xy);
-    cell.xz += ivec2(greaterThanEqual(cell.xz, ivec2(m_DirtyGap.xy))) * skip;
-    return cell;
-#else
+#ifndef LOCAL_EDIT
     if (gl_NumWorkGroups.y != 1u || gl_NumWorkGroups.z != 1u) {
         ivec3 span = ivec3(gl_NumWorkGroups) * 4;
         return block * 4 + lane + ivec3(greaterThan(m_VoxelScroll, vec3(0.0))) * (ivec3(gridSize) - span);
     }
+#endif
     // The X slab spans YZ. Y excludes X, and Z excludes both X and Y.
     const int groups = gridSize / 4;
     ivec3 delta = ivec3(m_VoxelScroll) / 4;
     ivec3 first = max(-delta, ivec3(0));
     ivec3 kept = ivec3(groups) - abs(delta);
     int id = block.x;
+#ifdef LOCAL_EDIT
+    // A mixed dispatch starts with the ordinary scroll slabs, followed
+    // by edits clipped to the retained volume. Ignore padded edit lanes.
+    int slabs = groups * groups * groups - kept.x * kept.y * kept.z;
+    if (id >= slabs) {
+        ivec2 skip = ivec2(m_DirtyGap.zw - m_DirtyGap.xy);
+        if (slabs != 0) {
+            ivec2 span = (ivec2(m_DirtyEnd.xy - m_DirtyBegin.xy) - ivec2(skip.x, 0) + 3) / 4;
+            int localId = id - slabs;
+            block = ivec3(localId % span.x, (localId / span.x) % span.y, localId / (span.x * span.y));
+        }
+        ivec3 cell = block * 4 + lane + ivec3(m_DirtyBegin);
+        cell.xz += ivec2(greaterThanEqual(cell.xz, ivec2(m_DirtyGap.xy))) * skip;
+        return any(greaterThanEqual(cell, ivec3(m_DirtyEnd))) ? ivec3(-1) : cell;
+    }
+#endif
     int nx = abs(delta.x) * groups * groups;
     int ny = abs(delta.y) * kept.x * groups;
     if (id < nx) {
@@ -236,13 +253,12 @@ ivec3 updateCell() {
         block.z += delta.z > 0 ? kept.z : 0;
     }
     return block * 4 + lane;
-#endif
 }
 
 void rasterTriangle(int index, vec3 scale);
 
 #ifndef WRITE_PLANES
-// The caller binds the current cascade and either its local edit or scroll.
+// The caller binds the current cascade and the union of edits and scroll slabs.
 // Clip to the grid before testing the retained interior on every axis.
 bool intersectsUpdate(int group, vec3 scale) {
     vec3 low = (bounds[group * 2].xyz - m_VoxelGrid.xyz) * scale - 0.0003;
@@ -256,7 +272,7 @@ void main() {
     if (m_TriangleCount <= 0) {
         ivec3 cell = updateCell();
 #ifdef LOCAL_EDIT
-        if (any(greaterThanEqual(cell, ivec3(m_DirtyEnd)))) {
+        if (cell.x < 0) {
             return;
         }
 #endif
@@ -332,7 +348,13 @@ void rasterTriangle(int index, vec3 scale) {
     vec3 clipMax = min(vec3(gridSize), vec3(gridSize) - m_VoxelScroll);
     vec3 lowVertex = min(a, min(b, c));
     vec3 highVertex = max(a, max(b, c));
-#if !defined(WRITE_PLANES) && !defined(LOCAL_EDIT)
+#if defined(LOCAL_EDIT) && !defined(WRITE_PLANES)
+    // A block may span several instances. Reject individual triangles
+    // before plane setup, allowing for the conservative coverage bias.
+    if (retained(lowVertex - 0.0003, highVertex + 0.0003)) {
+        return;
+    }
+#elif !defined(WRITE_PLANES)
     if (all(greaterThan(lowVertex, clipMin + 0.0002))
             && all(lessThan(highVertex, clipMax - 0.0002))) {
         return;
@@ -379,10 +401,13 @@ void rasterTriangle(int index, vec3 scale) {
     }
 #ifdef LOCAL_EDIT
     // A triangle spanning an untouched strip still needs a per-cell test.
-    bool singleAxis = !((low.x < m_DirtyGap.z && high.x >= m_DirtyGap.x)
-            || (low.z < m_DirtyGap.w && high.z >= m_DirtyGap.y));
-    low = max(low, m_DirtyBegin);
-    high = min(high, m_DirtyEnd - 1.0);
+    bool singleAxis = all(greaterThanEqual(low, clipMin)) && all(lessThan(high, clipMax));
+    if (singleAxis) {
+        low = max(low, m_DirtyBegin);
+        high = min(high, m_DirtyEnd - 1.0);
+        singleAxis = !((low.x < m_DirtyGap.z && high.x >= m_DirtyGap.x)
+                || (low.z < m_DirtyGap.w && high.z >= m_DirtyGap.y));
+    }
 #else
     bool singleAxis = dot(sign(abs(m_VoxelScroll)), vec3(1.0)) == 1.0;
     if (singleAxis) {
@@ -426,6 +451,10 @@ void rasterTriangle(int index, vec3 scale) {
 #ifdef STORE_SURFACE
                     // A later batch wins just like a larger global triangle ID.
                     uint owner = uint(index + 1);
+#ifdef EDIT_ORDER
+                    // A later addition can occupy a lower slot than its neighbor.
+                    owner |= priority[index];
+#endif
 #ifdef PAGED_SURFACE
                     owner |= pending;
 #endif

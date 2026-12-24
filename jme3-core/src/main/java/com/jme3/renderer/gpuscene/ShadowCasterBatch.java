@@ -308,6 +308,9 @@ public final class ShadowCasterBatch implements AutoCloseable {
                 count++;
                 continue;
             }
+            if (geometry.isDistanceCulled(manager.getViewCamera())) {
+                continue;
+            }
             Mesh mesh = geometry.getMesh();
             Source source = sources.get(mesh);
             int lod = manager.getDrawLod(geometry);

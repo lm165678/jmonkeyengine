@@ -1,3 +1,10 @@
+#ifdef BILLBOARD_CARD
+#import "Common/MatDefs/Foliage/BillboardFrame.glsllib"
+#endif
+#ifdef BILLBOARD_LOD
+#define BILLBOARD_VERTEX
+#import "Common/MatDefs/Foliage/BillboardLod.glsllib"
+#endif
 attribute vec4 inColor;
 varying vec2 foliageUv;
 varying float foliageVertexAlpha;
@@ -97,13 +104,25 @@ vec3 foliageWind(vec3 position, vec2 uv, float time) {
 void foliageApply(inout vec4 position, vec2 uv) {
     foliageUv = uv;
     vec3 instanceOrigin = TransformWorld(vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+#ifdef BILLBOARD_LOD
+    billboardTransition(instanceOrigin);
+#endif
     foliageRandom = fract(sin(dot(instanceOrigin, vec3(12.9898, 78.233, 37.719)) + m_FoliageSeed) * 43758.5453);
     #ifdef VERTEX_COLOR
         foliageVertexAlpha = inColor.a;
     #else
         foliageVertexAlpha = 1.0;
     #endif
+#ifdef BILLBOARD_CARD
+    vec3 a = TransformWorld(vec4(1.0, 0.0, 0.0, 0.0)).xyz;
+    vec3 b = TransformWorld(vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    vec3 c = TransformWorld(vec4(0.0, 0.0, 1.0, 0.0)).xyz;
+    vec3 offset = cardOffset(position.xyz, a, b, g_ViewProjectionMatrix);
+    vec3 lengths = max(vec3(dot(a, a), dot(b, b), dot(c, c)), vec3(1e-12));
+    position.xyz = vec3(dot(offset, a), dot(offset, b), dot(offset, c)) / lengths;
+#else
     position.xyz = foliageWind(position.xyz, uv, foliageNow());
+#endif
     foliageWorldPosition = TransformWorld(position).xyz;
     float distanceToCamera = distance(TransformWorld(position).xyz, m_FoliageFadeCamera);
     foliageVisibility = 1.0 - smoothstep(m_FoliageFadeStart, max(m_FoliageFadeEnd, m_FoliageFadeStart + 0.001), distanceToCamera);

@@ -220,8 +220,7 @@ public final class Technique {
         return passInputs.parameters;
     }
 
-    // Cache lookup destinations only. Values, overrides and resource units are
-    // still evaluated in material order for every draw.
+    // Keep destination lookups independent of the current material values.
     Uniform[] passUniforms(Shader shader) {
         ListMap<String, Uniform> map = shader.getUniformMap();
         long revision = map.getBindingRevision();
@@ -243,12 +242,51 @@ public final class Technique {
         return passInputs.uniforms;
     }
 
+    // Large terrain materials can span hundreds of scalar defaults per patch.
+    // Pack only immutable values from tracked parameters. Overrides still win
+    // per draw and mutable inputs and resources stay on the live path.
+    TerrainScalars terrainScalars() {
+        if (!terrainDetailMaterial || !TechniqueDef.G_BUFFER.equals(def.getName())) {
+            return null;
+        }
+        long revision = owner.getInputChangeTracker().getRevision();
+        if (passInputs.scalars == null || passInputs.scalars.revision != revision) {
+            MatParam[] parameters = passInputs.parameters;
+            if (passInputs.scalars == null) {
+                passInputs.scalars = new TerrainScalars(parameters.length);
+            }
+            for (int i = 0; i < parameters.length; i++) {
+                MatParam param = parameters[i];
+                VarType type = param.getVarType();
+                if (param.getClass() == MatParam.class && (type == VarType.Float
+                        || type == VarType.Int || type == VarType.Boolean)) {
+                    passInputs.scalars.values[i] = param.getValue();
+                    passInputs.scalars.types[i] = type;
+                }
+            }
+            passInputs.scalars.revision = revision;
+        }
+        return passInputs.scalars;
+    }
+
+    static final class TerrainScalars {
+        final Object[] values;
+        final VarType[] types;
+        long revision;
+
+        TerrainScalars(int size) {
+            values = new Object[size];
+            types = new VarType[size];
+        }
+    }
+
     private static final class PassInputs {
         final long bindings;
         ListMap<String, Uniform> map;
         long revision;
         int size;
         Uniform[] uniforms;
+        TerrainScalars scalars;
         final int count;
         final String[] stages = new String[4];
         final MatParam[] parameters;

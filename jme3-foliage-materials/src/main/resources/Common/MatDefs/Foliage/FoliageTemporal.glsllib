@@ -1,4 +1,7 @@
 
+#ifdef BILLBOARD_CARD
+#import "Common/MatDefs/Foliage/BillboardFrame.glsllib"
+#endif
 #ifdef TEMPORAL_VELOCITY
 #ifdef TEMPORAL_GPU_INSTANCES
 attribute mat4 inPreviousInstanceData;
@@ -19,6 +22,20 @@ uniform float m_FoliagePreviousTime;
 float foliageNow();
 float foliageBefore();
 void foliageTemporalPosition(vec4 position, vec2 uv) {
+#ifdef BILLBOARD_CARD
+    vec3 origin = TransformWorld(vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vec3 a = TransformWorld(vec4(1.0, 0.0, 0.0, 0.0)).xyz;
+    vec3 b = TransformWorld(vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    temporalCurrent = m_TemporalCurrentVP * vec4(origin + cardOffset(position.xyz, a, b, m_TemporalCurrentVP), 1.0);
+    #ifdef TEMPORAL_GPU_INSTANCES
+        mat4 prev = inPreviousInstanceData;
+        temporalInstanceValid = prev[3].w;
+    #else
+        mat4 prev = m_TemporalPreviousWorld;
+    #endif
+    vec3 offset = cardOffset(position.xyz, prev[0].xyz, prev[1].xyz, m_TemporalPreviousVP);
+    temporalPrevious = m_TemporalPreviousVP * vec4(prev[3].xyz + offset, 1.0);
+#else
     temporalCurrent = m_TemporalCurrentVP * TransformWorld(vec4(foliageWind(position.xyz, uv, foliageNow()), 1.0));
     #ifdef TEMPORAL_GPU_INSTANCES
         mat4 previousWorld = inPreviousInstanceData;
@@ -32,5 +49,6 @@ void foliageTemporalPosition(vec4 position, vec2 uv) {
                 * vec4(foliageWindFrame(inPreviousPosition, uv, foliageBefore(), m_TemporalPreviousWorld[3].xyz,
                         m_TemporalPreviousWorld[0].xyz, m_TemporalPreviousWorld[1].xyz, m_TemporalPreviousWorld[2].xyz), 1.0);
     #endif
+#endif
 }
 #endif

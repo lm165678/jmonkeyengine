@@ -9,6 +9,27 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class GlobalDistanceFieldTest {
+    @Test
+    public void disabledBakeRootAffectsOnlyRayFlux() {
+        Node parent = new Node();
+        Geometry box = bakedBox();
+        parent.attachChild(box);
+        parent.setRayFluxMode(com.jme3.scene.RayFluxMode.Disabled);
+        parent.updateGeometricState();
+        try (GlobalDistanceField field = new GlobalDistanceField(16, 2, 1)) {
+            field.index(parent, Vector3f.ZERO, null, 2, true);
+            assertEquals(0, field.getInstanceCount());
+            box.setRayFluxMode(com.jme3.scene.RayFluxMode.Static);
+            field.index(parent, Vector3f.ZERO, null, 2, true);
+            assertEquals(1, field.getInstanceCount());
+            box.setRayFluxMode(com.jme3.scene.RayFluxMode.Inherit);
+            field.index(parent, Vector3f.ZERO, null, 2, true);
+            assertEquals(0, field.getInstanceCount());
+            field.update(parent, Vector3f.ZERO);
+            assertEquals(1, field.getInstanceCount());
+        }
+    }
+
     @Test(timeout = 10000)
     public void asyncFarSlabsMatchSynchronousFieldAndRejectStaleSnapshots() throws InterruptedException {
         Node root = new Node();

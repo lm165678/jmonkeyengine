@@ -219,7 +219,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
         // 第一步：在 0.5 单位的距离网格边界两侧往返，每次只新增 8 个切片。
         Vector3f eye = new Vector3f((step & 1) == 0 ? 3.75f : 4.25f, 2.25f, 0.25f);
         fields.index(profileScene, eye, null);
-        if (!live.prepare(fields, eye, profileMeshes, null)) {
+        if (!live.prepare(fields, eye, profileMeshes, null, false)) {
             throw new AssertionError("Missing GPU input: " + live.reason);
         }
         grid.move(eye);
@@ -286,7 +286,7 @@ public final class TestSdfGiClipmap extends SimpleApplication {
     }
 
     private void update(SdfGiVoxels source, Vector3f eye, String prefix) {
-        if (!source.prepare(fields, eye, java.util.List.of(fixture), null)) {
+        if (!source.prepare(fields, eye, java.util.List.of(fixture), null, false)) {
             throw new AssertionError("Missing GPU input: " + source.reason);
         }
         Material material = quad.getMaterial();

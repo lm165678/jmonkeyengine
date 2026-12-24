@@ -176,6 +176,23 @@ polled by retained parameter checks. Read access is unchanged. Texture sampler
 setters and image update/disposal notifications invalidate their dependents.
 Native-object read/write ordering and in-flight lifetime remain independent.
 
+### GPU buffer placement
+
+Vertex, index, storage and indirect buffers require a device-local memory
+type. This includes buffers shared by uniform and storage bindings. The
+allocator prefers non-host-visible device memory and transfers data there.
+Unified memory that also reports device-local support remains eligible.
+Only uniform-only parameters, upload staging and readback buffers can fall
+back to a host-only type. If no compatible local type is available for a
+GPU buffer, allocation fails. There is no silent host fallback.
+
+Regular mesh drawing needs no scene preload. On first use or a data revision,
+the Vulkan adapter ends an active pass if needed before uploading the buffer.
+The next draw resumes with the existing attachment contents. Cached inputs
+continue to use their existing buffers. For explicit RGI uploads, create and
+update resources on the device thread outside a render pass. Visibility in
+the main camera does not determine allocation by other passes or GPU batches.
+
 Imported CPU buffer updates can reuse unchanged contents without interrupting
 the current pass. Mirrors are bounded to256KiB per buffer and8MiB per device;
 larger/over-budget buffers use ordinary uploads. Possible shader writes invalidate

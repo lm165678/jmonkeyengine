@@ -8,6 +8,7 @@ import com.jme3.math.Vector4f;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
+import com.jme3.scene.RayFluxMode;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.shape.Box;
 import com.jme3.shader.VarType;
@@ -23,6 +24,58 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SurfaceSceneIndexTest {
+    @Test
+    public void policyChangesRefreshOnlyGeometryMembership() {
+        Node parent = new Node();
+        Geometry box = new Geometry("box", new Box(1, 1, 1));
+        Geometry skin = new Geometry("skin", new Box(1, 1, 1));
+        skin.getMesh().setBuffer(com.jme3.scene.VertexBuffer.Type.BoneIndex, 4, new byte[96]);
+        parent.attachChild(box);
+        parent.attachChild(skin);
+        parent.updateGeometricState();
+        try (SurfaceSceneIndex index = new SurfaceSceneIndex(parent, 4, null)) {
+            assertEquals(List.of(box), index.query(Vector3f.ZERO, 10));
+            parent.setRayFluxMode(RayFluxMode.Disabled);
+            index.synchronize();
+            assertTrue(index.query(Vector3f.ZERO, 10).isEmpty());
+            box.setRayFluxMode(RayFluxMode.Dynamic);
+            index.synchronize();
+            assertEquals(List.of(box), index.query(Vector3f.ZERO, 10));
+            box.setRayFluxMode(RayFluxMode.Inherit);
+            index.synchronize();
+            assertTrue(index.query(Vector3f.ZERO, 10).isEmpty());
+            parent.setRayFluxMode(RayFluxMode.Static);
+            index.synchronize();
+            assertEquals(List.of(box), index.query(Vector3f.ZERO, 10));
+        }
+    }
+
+    @Test
+    public void recycledBillboardsDoNotInvalidateMeshSelection() {
+        Node root = new Node();
+        Geometry tree = new Geometry("tree", new Box(1, 1, 1));
+        Geometry card = new Geometry("card", tree.getMesh());
+        MaterialDef def = new MaterialDef(null, "Foliage");
+        def.addMaterialParam(VarType.Boolean, "BillboardCard", null);
+        Material far = new Material(def);
+        far.setBoolean("BillboardCard", true);
+        card.setMaterial(far);
+        root.attachChild(tree);
+        root.attachChild(card);
+        root.updateGeometricState();
+        try (SurfaceSceneIndex index = new SurfaceSceneIndex(root, 4, null)) {
+            assertEquals(List.of(tree), index.query(Vector3f.ZERO, 10));
+            card.move(3, 0, 0);
+            root.updateGeometricState();
+            assertTrue(index.retainsMeshSelection(Vector3f.ZERO, 10));
+            card.setMaterial(new Material(def));
+            root.updateGeometricState();
+            assertFalse(index.retainsMeshSelection(Vector3f.ZERO, 10));
+            index.synchronize();
+            assertEquals(List.of(tree, card), index.query(Vector3f.ZERO, 10));
+        }
+    }
+
     @Test
     public void fixedWindowReusesOnlyUnchangedOrderedMembership() {
         Node root = new Node();

@@ -47,6 +47,9 @@ MaterialDef Foliage PBR Lighting {
         Float FoliageFadeStart : 100000.0
         Vector3 FoliageFadeCamera : 0.0 0.0 0.0
         Float FoliageFadeEnd : 100001.0
+        // Optional overlap start/end, card selector, and far fade cutoff.
+        Vector4 BillboardLod
+        Boolean BillboardCard
         Color FoliageVariation : 1.0 1.0 1.0 1.0
 
         Boolean BakedDirectionalShadows
@@ -344,6 +347,8 @@ MaterialDef Foliage PBR Lighting {
             SEPARATE_TEXCOORD : SeparateTexCoord
             NUM_BONES : NumberOfBones
             INSTANCING : UseInstancing
+            BILLBOARD_LOD : BillboardLod
+            BILLBOARD_CARD : BillboardCard
             USE_PACKED_MR: MetallicRoughnessMap
             USE_PACKED_SG: SpecularGlossinessMap
             SPECULARMAP : SpecularMap
@@ -404,6 +409,8 @@ MaterialDef Foliage PBR Lighting {
             TEMPORAL_VELOCITY : TemporalVelocity
             NUM_BONES : NumberOfBones
             INSTANCING : UseInstancing
+            BILLBOARD_LOD : BillboardLod
+            BILLBOARD_CARD : BillboardCard
             NUM_MORPH_TARGETS : NumberOfMorphTargets
             NUM_TARGETS_BUFFERS : NumberOfTargetsBuffers
         }
@@ -483,6 +490,8 @@ MaterialDef Foliage PBR Lighting {
             POINTLIGHT : LightViewProjectionMatrix5
             NUM_BONES : NumberOfBones
             INSTANCING : UseInstancing
+            BILLBOARD_LOD : BillboardLod
+            BILLBOARD_CARD : BillboardCard
             BACKFACE_SHADOWS: BackfaceShadows
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
@@ -528,6 +537,8 @@ MaterialDef Foliage PBR Lighting {
             BOUND_DRAW_BUFFER: BoundDrawBuffer
             NUM_BONES : NumberOfBones
             INSTANCING : UseInstancing
+            BILLBOARD_LOD : BillboardLod
+            BILLBOARD_CARD : BillboardCard
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
@@ -567,6 +578,8 @@ MaterialDef Foliage PBR Lighting {
             NEED_TEXCOORD1
             NUM_BONES : NumberOfBones
             INSTANCING : UseInstancing
+            BILLBOARD_LOD : BillboardLod
+            BILLBOARD_CARD : BillboardCard
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular
@@ -647,6 +660,8 @@ MaterialDef Foliage PBR Lighting {
             SEPARATE_TEXCOORD : SeparateTexCoord
             NUM_BONES : NumberOfBones
             INSTANCING : UseInstancing
+            BILLBOARD_LOD : BillboardLod
+            BILLBOARD_CARD : BillboardCard
             USE_PACKED_MR: MetallicRoughnessMap
             USE_PACKED_SG: SpecularGlossinessMap
             SPECULARMAP : SpecularMap
@@ -837,6 +852,8 @@ MaterialDef Foliage PBR Lighting {
         Defines {
             TEMPORAL_VELOCITY
             INSTANCING : UseInstancing
+            BILLBOARD_LOD : BillboardLod
+            BILLBOARD_CARD : BillboardCard
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             VERTEX_COLOR : UseVertexColor
             FOLIAGE_BASE_MAP : BaseColorMap

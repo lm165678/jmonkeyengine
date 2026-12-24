@@ -18,6 +18,24 @@ import static org.junit.Assert.*;
 
 public class SdfGiMeshBudgetTest {
     @Test
+    public void staticCatalogRejectsUnsupportedAndOversizedSources() {
+        Geometry tree = new Geometry("tree", new Box(1, 1, 1));
+        tree.updateGeometricState();
+        assertTrue(SdfGiVoxels.canCacheMeshes(List.of(tree), Vector3f.ZERO, 1));
+        Geometry invalid = new Geometry("empty", new Mesh());
+        assertFalse(SdfGiVoxels.canCacheMeshes(List.of(tree, invalid), Vector3f.ZERO, 1));
+        Mesh large = new Box(1, 1, 1) {
+            @Override
+            public int getTriangleCount() {
+                return 33 << 20;
+            }
+        };
+        Geometry oversized = new Geometry("oversized", large);
+        oversized.updateGeometricState();
+        assertFalse(SdfGiVoxels.canCacheMeshes(List.of(oversized), Vector3f.ZERO, 0));
+    }
+
+    @Test
     public void incrementalChecksIncludeSharedDataAndChangedInstancesInSnapshotOrder() {
         Mesh shared = new Box(1, 1, 1);
         Geometry a = new Geometry("a", shared);

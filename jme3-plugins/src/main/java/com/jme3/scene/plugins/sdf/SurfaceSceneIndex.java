@@ -9,6 +9,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
+import com.jme3.scene.RayFluxMode;
 import com.jme3.scene.SceneChangeListener;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.VirtualTextureAtlas;
@@ -62,6 +63,8 @@ public final class SurfaceSceneIndex implements AutoCloseable {
     private final Set<Entry> overflow = new LinkedHashSet<>();
     private final Set<Spatial> dirty = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Spatial> moved = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Spatial> meshChanges = new LinkedHashSet<>();
+    private boolean collectChanges;
     private final SceneChangeListener listener = this::changed;
     private long sequence;
     private long queryStamp;
@@ -89,10 +92,22 @@ public final class SurfaceSceneIndex implements AutoCloseable {
     // A runtime surface producer can index resident meshes without requiring a bake.
     private Object source(Spatial spatial) {
         if (dataKey == null) {
-            return spatial instanceof Geometry && spatial.getQueueBucket() == RenderQueue.Bucket.Opaque
-                    ? spatial : null;
+            if (!(spatial instanceof Geometry) || spatial.getQueueBucket() != RenderQueue.Bucket.Opaque
+                    || !contributes((Geometry) spatial)) {
+                return null;
+            }
+            // The actual mesh remains in the distance field at all view distances.
+            Material material = ((Geometry) spatial).getMaterial();
+            return material != null && Boolean.TRUE.equals(material.getParamValue("BillboardCard")) ? null : spatial;
         }
         return spatial.getUserData(dataKey);
+    }
+
+    // A policy override cannot turn a skinned or particle buffer into a rigid mesh.
+    static boolean contributes(Geometry geometry) {
+        return geometry.getRayFluxMode() != RayFluxMode.Disabled
+                && !(geometry instanceof com.jme3.effect.ParticleEmitter)
+                && (geometry.getMesh() == null || !geometry.getMesh().isAnimated());
     }
 
     private static boolean virtual(Geometry geometry) {
@@ -101,6 +116,12 @@ public final class SurfaceSceneIndex implements AutoCloseable {
     }
 
     private void changed(Spatial spatial, SceneChangeListener.Change change) {
+        // Moving an excluded leaf (for example a recycled impostor) cannot
+        // change mesh membership. Keep structural events and ancestor moves.
+        if (dataKey == null && change == SceneChangeListener.Change.TRANSFORM
+                && spatial instanceof Geometry && !entries.containsKey(spatial) && source(spatial) == null) {
+            return;
+        }
         // A rotating sun updates the sky material every frame. It has no
         // triangles in the opaque snapshot. Keep both bucket transitions.
         if (dataKey == null && change == SceneChangeListener.Change.RENDERING && spatial instanceof Geometry) {
@@ -153,6 +174,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
     public void rebuild() {
         checkOpen();
         entries.clear();
+        meshChanges.clear();
         indexedChildren.clear();
         cells.clear();
         overflow.clear();
@@ -181,9 +203,17 @@ public final class SurfaceSceneIndex implements AutoCloseable {
 
     /** Consume queued mutations after updateGeometricState(); no scene scan on unchanged frames. */
     public void synchronize() {
+        synchronize(false);
+    }
+
+    void synchronize(boolean captureCrossings) {
         checkOpen();
         visited = 0;
+        meshChanges.clear();
         if (dirty.isEmpty()) {
+            if (captureCrossings) {
+                meshChanges.addAll(moved);
+            }
             refreshMoved();
             return;
         }
@@ -216,15 +246,37 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         }
         // Remove all old memberships before inserting any new ones. A reparented
         // child may occur in one branch's OLD tree and another branch's NEW tree.
-        for (Spatial scope : refresh) {
-            removeBranch(scope);
-        }
-        for (Spatial scope : refresh) {
-            if (belongs(scope)) {
-                discover(scope);
+        collectChanges = dataKey == null;
+        try {
+            for (Spatial scope : refresh) {
+                removeBranch(scope);
             }
+            for (Spatial scope : refresh) {
+                if (belongs(scope)) {
+                    discover(scope);
+                }
+            }
+            if (collectChanges) {
+                meshChanges.addAll(moved);
+            }
+        } finally {
+            collectChanges = false;
         }
         refreshMoved();
+    }
+
+    Set<Spatial> meshChanges() {
+        return meshChanges;
+    }
+
+    boolean selectChanged(Geometry geometry, Vector3f center, float radius) {
+        Entry entry = entries.get(geometry);
+        if (entry == null) {
+            return false;
+        }
+        boolean inside = distance(geometry, center) <= radius;
+        entry.selectedStamp = inside ? queryStamp : 0;
+        return inside;
     }
 
     private void refreshMoved() {
@@ -251,6 +303,9 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         visited++;
         Entry entry = entries.remove(spatial);
         if (entry != null) {
+            if (collectChanges) {
+                meshChanges.add(spatial);
+            }
             overflow.remove(entry);
             for (Cell cell : entry.memberships) {
                 Set<Entry> bucket = cells.get(cell);
@@ -272,6 +327,9 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         visited++;
         Object data = source(spatial);
         if (data != null) {
+            if (collectChanges) {
+                meshChanges.add(spatial);
+            }
             Entry entry = new Entry(spatial, data, sequence++);
             entry.virtual = dataKey == null && virtual((Geometry) spatial);
             entries.put(spatial, entry);
@@ -454,6 +512,7 @@ public final class SurfaceSceneIndex implements AutoCloseable {
         if (!closed) {
             root.removeSceneChangeListener(listener);
             entries.clear();
+            meshChanges.clear();
             indexedChildren.clear();
             cells.clear();
             overflow.clear();

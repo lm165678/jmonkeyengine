@@ -61,6 +61,8 @@ final class SdfGiGrid {
     private final BitSet written = new BitSet();
     private final BitSet invalidate = new BitSet();
     private final BitSet entering = new BitSet();
+    private final BitSet visibleEntering = new BitSet();
+    private final BitSet visibleSecond = new BitSet();
     private final BitSet incomplete = new BitSet();
     private boolean checkParents;
     private final BitSet missingMoments = new BitSet();
@@ -99,6 +101,8 @@ final class SdfGiGrid {
         // A frozen view still displays the old grid. Defer invalidation
         // until move() replaces the slots on the next live update.
         started = false;
+        visibleEntering.clear();
+        visibleSecond.clear();
         loadingPages = false;
         Arrays.fill(relightRemaining, 0);
         nearVisits = 0;
@@ -149,6 +153,8 @@ final class SdfGiGrid {
                 live.clear(first, first + COUNT);
                 staleHistory.clear(first, first + COUNT);
                 entering.clear(first, first + COUNT);
+                visibleEntering.clear(first, first + COUNT);
+                visibleSecond.clear(first, first + COUNT);
                 incomplete.clear(first, first + COUNT);
                 invalidate.set(first, first + COUNT);
                 initial[level] = 0;
@@ -161,7 +167,13 @@ final class SdfGiGrid {
                 // The near field can snap even for overlapping world cells.
                 // Revisit visible slots without restarting their traversal.
                 if (level == 0) {
-                    relightRemaining[level] = 2 * COUNT;
+                    if (origins.length > 4 && !uniformCycle) {
+                        // A retained probe can now see finer geometry. Refresh
+                        // visible overlap during travel, not a sweep later.
+                        Arrays.fill(relightRemaining, 2 * COUNT);
+                    } else {
+                        relightRemaining[level] = 2 * COUNT;
+                    }
                 }
                 for (int i = 0; i < COUNT; i++) {
                     int gx = x + (i & 15);
@@ -174,6 +186,7 @@ final class SdfGiGrid {
                         staleHistory.clear(slot);
                         incomplete.clear(slot);
                         entering.set(slot);
+                        visibleSecond.clear(slot);
                         invalidate.set(slot);
                     }
                 }
@@ -214,6 +227,27 @@ final class SdfGiGrid {
         return scheduleSlots(queue, slots, budget, frozen, null, null);
     }
 
+    // Test a new strip once, before it joins the backlog. Starting every
+    // visibility scan at physical slot zero starves later cascades in flight.
+    private int scheduleVisibleStrip(FloatBuffer queue, int budget, Camera camera, BoundingVolume bounds) {
+        // Keep a visible slot through its complementary ray batch. A first
+        // partial estimate can leave a bright or dark patch after stopping.
+        for (int index = invalidate.nextSetBit(0); index >= 0; index = invalidate.nextSetBit(index + 1)) {
+            if (!entering.get(index)) {
+                continue;
+            }
+            int level = index / COUNT;
+            int[] min = minimum[level];
+            float step = spacing * (1 << level);
+            probe.set((min[0] + ((index - min[0]) & 15)) * step,
+                    (min[1] + (((index >> 4) - min[1]) & 15)) * step * yScale,
+                    (min[2] + (((index >> 8) - min[2]) & 15)) * step);
+            visibleEntering.set(index, mayContribute(camera, bounds, step * 0.5f));
+        }
+        int scheduled = scheduleSlots(queue, visibleEntering, budget, false);
+        return scheduled + scheduleSlots(queue, visibleSecond, budget - scheduled, false);
+    }
+
     private int scheduleSlots(FloatBuffer queue, BitSet slots, int budget, boolean frozen,
             Camera camera, BoundingVolume bounds) {
         int scheduled = 0;
@@ -223,6 +257,9 @@ final class SdfGiGrid {
         for (int index = slots.nextSetBit(0); index >= 0 && scheduled < budget && checks > 0;
                 index = slots.nextSetBit(index + 1)) {
             checks--;
+            if (!frozen && written.get(index)) {
+                continue;
+            }
             int level = index / COUNT;
             int[] min = minimum[level];
             int x = min[0] + ((index - min[0]) & 15);
@@ -266,7 +303,11 @@ final class SdfGiGrid {
         int incomingBudget = uniformCycle ? 0 : budget / 2;
         int scheduled = 0;
         if (camera != null && incomingBudget > 0) {
-            scheduled = scheduleSlots(queue, incomplete, incomingBudget / 2, false, camera, bounds);
+            if (origins.length > 4 && (!entering.isEmpty() || !visibleSecond.isEmpty())) {
+                scheduled = scheduleVisibleStrip(queue, budget / 2, camera, bounds);
+            }
+            scheduled += scheduleSlots(queue, incomplete, Math.min(incomingBudget / 2, incomingBudget - scheduled),
+                    false, camera, bounds);
             scheduled += scheduleSlots(queue, entering, incomingBudget - scheduled, false, camera, bounds);
         }
         scheduled += scheduleSlots(queue, entering, incomingBudget - scheduled, false);
@@ -283,8 +324,8 @@ final class SdfGiGrid {
             scheduled += scheduleSlots(queue, missingMoments, budget - scheduled, false);
             missingMoments.andNot(written);
         }
-        // Keep at least a quarter of the regular update budget circulating
-        // behind the camera. Entering strips and missing moments still win.
+        // Relighting can use three quarters of the budget. Entering
+        // strips and missing moments still win.
         if (!uniformCycle && camera != null) {
             if (nearVisits > 0) {
                 int covered = relightFootprint(queue, budget * 3 / 4 - scheduled, camera, bounds);
@@ -293,7 +334,8 @@ final class SdfGiGrid {
                 }
                 scheduled += covered;
             }
-            scheduled += relight(queue, budget * 3 / 4 - scheduled, camera, bounds);
+            int limit = origins.length > 4 ? budget * 7 / 8 : budget * 3 / 4;
+            scheduled += relight(queue, limit - scheduled, camera, bounds);
         }
         while (scheduled < budget) {
             int level;
@@ -313,12 +355,11 @@ final class SdfGiGrid {
                 continue;
             }
             if (warming > 0) {
-                // Give every cascade two visits before favoring the near grid.
+                // Give every cascade two visits before regular circulation.
                 // The two interleaved ray sets then form a complete sphere.
                 level = --warming % origins.length;
             } else {
-                level = PRIORITY[priority];
-                priority = (priority + 1) % PRIORITY.length;
+                level = nextLevel(priority++);
             }
             if (level >= origins.length) {
                 continue;
@@ -455,6 +496,13 @@ final class SdfGiGrid {
         return scheduled;
     }
 
+    // Preserve the original short-grid sequence. Longer grids share the
+    // regular budget evenly, with scroll priority handled separately.
+    private int nextLevel(int position) {
+        return origins.length > 4 ? Integer.remainderUnsigned(position, origins.length)
+                : PRIORITY[Integer.remainderUnsigned(position, PRIORITY.length)];
+    }
+
     private int relight(FloatBuffer queue, int budget, Camera camera, BoundingVolume bounds) {
         int checks = 0;
         for (int remaining : relightRemaining) {
@@ -465,8 +513,7 @@ final class SdfGiGrid {
         checks = Math.min(checks, Math.min(COUNT, budget * 24));
         int scheduled = 0;
         while (checks > 0 && scheduled < budget) {
-            int level = PRIORITY[relightPriority];
-            relightPriority = (relightPriority + 1) % PRIORITY.length;
+            int level = nextLevel(relightPriority++);
             if (level >= origins.length || relightRemaining[level] == 0) {
                 continue;
             }
@@ -484,7 +531,7 @@ final class SdfGiGrid {
             }
             float step = spacing * (1 << level);
             probe.set(x * step, y * step * yScale, z * step);
-            if (mayContribute(camera, bounds, step)) {
+            if (mayContribute(camera, bounds, origins.length > 4 ? step * 0.5f : step)) {
                 write(queue, index, level, x, y, z);
                 scheduled++;
             }
@@ -532,6 +579,10 @@ final class SdfGiGrid {
             checkParents = true;
         }
         incomplete.set(index, firstVisit);
+        if (origins.length > 4) {
+            visibleSecond.set(index, firstVisit && visibleEntering.get(index));
+            visibleEntering.clear(index);
+        }
         queue.put(x * step).put(y * step * yScale).put(z * step).put(flags);
         staleHistory.clear(index);
         written.set(index);

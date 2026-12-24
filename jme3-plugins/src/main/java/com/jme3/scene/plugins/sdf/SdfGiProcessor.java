@@ -67,7 +67,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private Material momentUpdate;
     private Material voxelUpdate;
     private Material fadeProbes;
-    // Half a second at any refresh rate. Only the displayed result blends,
+    // Up to half a second at any refresh rate. Only the displayed result blends,
     // never the trace budget, feedback cache or an outgoing ring occupant.
     private static final float DISPLAY_SECONDS = 0.5f;
     private float frameSeconds = 1f / 60f;
@@ -450,7 +450,8 @@ final class SdfGiProcessor implements SceneProcessor {
         boolean moved = grid.move(scene.probeCenter);
         if (moved || scene.getUpdatedVoxelCount() != 0 || scene.getUploadedBytes() != 0) {
             // Budget one pass of the slowest cascade (4:2:1 at three levels).
-            responsive = ((1 << grid.origins.length) - 1) * SdfGiGrid.COUNT;
+            int levels = grid.origins.length;
+            responsive = (levels > 4 ? 2 * levels : (1 << levels) - 1) * SdfGiGrid.COUNT;
             if (bounceCache != null) {
                 // Each order needs a complete pair from the previous order.
                 // Keep new returns responsive while this dependency settles.
@@ -639,8 +640,9 @@ final class SdfGiProcessor implements SceneProcessor {
         // response over several frames instead of snapping on the first
         // frame the camera happens to repeat its position.
         Vector3f eye = view.getCamera().getLocation();
+        float travel = lastCount == 0 ? 0f : eye.distance(lastEye);
         if (!frozen) {
-            float speed = lastCount == 0 ? 0f : eye.distance(lastEye) / opts.getBaseProbeSpacing();
+            float speed = travel / opts.getBaseProbeSpacing();
             if (speed > 0f && (moved || responsive > 0)) {
                 scrolling = true;
             }
@@ -658,6 +660,11 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         compute.setFloat("History", history);
         float duration = scrolling && responsive > 0 && accumulate ? DISPLAY_SECONDS : 0f;
+        if (grid.origins.length > 4 && duration > 0f && travel > 0f) {
+            // At speed a new strip can cross the fine grid within half a
+            // second. Blend while approaching, keeping a multi-frame ramp.
+            duration = Math.min(duration, Math.max(0.15f, 3f * frameSeconds * opts.getBaseProbeSpacing() / travel));
+        }
         compute.setFloat("FadeSeconds", duration);
         // Streaming caps geometry history. A compatible light step can still
         // soften the displayed radiance without reusing provisional samples.
@@ -687,7 +694,10 @@ final class SdfGiProcessor implements SceneProcessor {
             renderer.resourceBarrier(RGIBarrier.STORAGE_BUFFER);
         }
         if (!frozen) {
-            if (duration > 0f || fadeRemaining > 0f) {
+            // The first dispatch initializes every fade timer to zero.
+            // Bind the fade pipeline here so the first scroll stays warm.
+            boolean warmFade = grid.origins.length > 4 && fadeProbes == null && accumulate;
+            if (duration > 0f || fadeRemaining > 0f || warmFade) {
                 advanceDisplay(renderer, duration, accumulate ? frameSeconds : 1f);
             }
             if (responsive == 0) {

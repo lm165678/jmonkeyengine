@@ -246,6 +246,48 @@ public class SdfGiGridTest {
     }
 
     @Test
+    public void everyLongCascadeReceivesRegularAndRelightVisitsAfterWarmup() {
+        for (int levels = 5; levels <= 8; levels++) {
+            SdfGiGrid grid = new SdfGiGrid(levels, 0.5f);
+            grid.move(Vector3f.ZERO);
+            for (int frame = 0; frame < 2 * levels; frame++) {
+                verify(grid, SdfGiGrid.COUNT);
+            }
+            verify(grid, levels * 8);
+            int[] visits = new int[levels];
+            for (int i = 0; i < levels * 8; i++) {
+                visits[(int) data.get(i * 4 + 3) / SdfGiGrid.COUNT]++;
+            }
+            for (int count : visits) {
+                assertEquals(8, count);
+            }
+            Camera camera = new Camera(1280, 720);
+            camera.setFrustumPerspective(70, 16f / 9f, 0.1f, 500f);
+            grid.lightChanged();
+            verify(grid, 256, camera, null);
+            BitSet levelsSeen = new BitSet();
+            for (int i = 0; i < 192; i++) {
+                levelsSeen.set((int) data.get(i * 4 + 3) / SdfGiGrid.COUNT);
+            }
+            assertEquals(levels, levelsSeen.cardinality());
+        }
+    }
+
+    @Test
+    public void visibleStripsKeepSingleWritersAcrossRapidScrollsAndTeleports() {
+        SdfGiGrid grid = new SdfGiGrid(5, 0.5f);
+        Camera camera = new Camera(1280, 720);
+        camera.setFrustumPerspective(60, 16f / 9f, 0.1f, 500f);
+        for (int frame = 0; frame < 120; frame++) {
+            camera.setLocation(new Vector3f(frame * 0.2f, 0f, frame * 0.5f));
+            grid.move(camera.getLocation());
+            verify(grid, 256, camera, null);
+        }
+        grid.move(new Vector3f(-1024, 0, -1024));
+        assertEquals(5 * SdfGiGrid.COUNT, verify(grid, 256, camera, null));
+    }
+
+    @Test
     public void relightingRespectsScrollPrioritiesAndVariableBudgets() {
         Camera camera = new Camera(1280, 720);
         camera.setFrustumPerspective(60, 16f / 9f, 0.1f, 500f);

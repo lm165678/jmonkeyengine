@@ -3258,6 +3258,11 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         }
         ImportedBuffer entry = buffers.get(source);
         if (entry == null || entry.revision != source.getDataRevision()) {
+            // First use and replacements may need a transfer into device-local
+            // memory. The next draw resumes with the existing attachment contents.
+            if (pass) {
+                suspend();
+            }
             if (entry != null) {
                 entry.storageReplaced();
                 transientResources.add(entry.handle);

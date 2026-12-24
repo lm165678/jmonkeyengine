@@ -129,6 +129,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
             RF_GLOBAL_LIGHTS = 0x20; // world affecting lights changed
 
     protected CullHint cullHint = CullHint.Inherit;
+    private float distanceCull = -1f;
     protected BatchHint batchHint = BatchHint.Inherit;
     /**
      * Spatial's bounding volume relative to the world.
@@ -153,6 +154,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
     protected RenderQueue.Bucket queueBucket = RenderQueue.Bucket.Inherit;
     protected ShadowMode shadowMode = RenderQueue.ShadowMode.Inherit;
     private Mobility localMobility = Mobility.Inherit;
+    private RayFluxMode localRayFluxMode = RayFluxMode.Inherit;
     public transient float queueDistance = Float.NEGATIVE_INFINITY;
     protected Transform localTransform;
     protected Transform worldTransform;
@@ -1733,10 +1735,12 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
         capsule.write(name, "name", null);
         capsule.write(worldBound, "world_bound", null);
         capsule.write(cullHint, "cull_mode", CullHint.Inherit);
+        capsule.write(distanceCull, "distanceCull", -1f);
         capsule.write(batchHint, "batch_hint", BatchHint.Inherit);
         capsule.write(queueBucket, "queue", RenderQueue.Bucket.Inherit);
         capsule.write(shadowMode, "shadow_mode", ShadowMode.Inherit);
         capsule.write(localMobility, "mobility", Mobility.Inherit);
+        capsule.write(localRayFluxMode, "rayFluxMode", RayFluxMode.Inherit);
         capsule.write(localTransform, "transform", Transform.IDENTITY);
         capsule.write(localLights, "lights", null);
         capsule.writeSavableArrayList(new ArrayList(localOverrides), "overrides", null);
@@ -1754,12 +1758,14 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
         name = ic.readString("name", null);
         worldBound = (BoundingVolume) ic.readSavable("world_bound", null);
         cullHint = ic.readEnum("cull_mode", CullHint.class, CullHint.Inherit);
+        distanceCull = ic.readFloat("distanceCull", -1f);
         batchHint = ic.readEnum("batch_hint", BatchHint.class, BatchHint.Inherit);
         queueBucket = ic.readEnum("queue", RenderQueue.Bucket.class,
                 RenderQueue.Bucket.Inherit);
         shadowMode = ic.readEnum("shadow_mode", ShadowMode.class,
                 ShadowMode.Inherit);
         localMobility = ic.readEnum("mobility", Mobility.class, Mobility.Inherit);
+        localRayFluxMode = ic.readEnum("rayFluxMode", RayFluxMode.class, RayFluxMode.Inherit);
 
         localTransform = (Transform) ic.readSavable("transform", Transform.IDENTITY.clone());
 
@@ -1848,6 +1854,65 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
         return cullHint;
     }
 
+    /** @return the stored distance, or -1 to inherit (also for older J3O files) */
+    public float getLocalDistanceCull() {
+        return distanceCull;
+    }
+
+    /** @return the effective cutoff in world units, or zero if disabled */
+    public float getDistanceCull() {
+        if (distanceCull >= 0f) {
+            return distanceCull;
+        }
+        return parent == null ? 0f : parent.getDistanceCull();
+    }
+
+    /**
+     * Sets the maximum distance to the nearest point of the world bounding
+     * sphere. Nodes supply defaults to descendants, so a child can override
+     * even a shorter parent limit. InstancedNode uses its own resolved value
+     * for every instance on the GPU. CPU rendering tests the entire instance
+     * node once, including ClusteredInstancedNode. BatchNode tests each merged draw as a unit. Both
+     * start at -1 regardless of the source geometries' settings.
+     * GPU Scene applies the tighter of this and its independent global limit.
+     * Legacy draws use the same sphere test on the CPU. Set on the scene
+     * thread before rendering. Does not remove objects or affect physics.
+     * <pre>{@code
+     * // 第一步：在更新线程给整片森林设置默认距离。
+     * Node forest = new Node("forest");
+     * forest.setDistanceCull(200f);
+     * // 第二步：给其中一组实例单独指定距离，所有实例共用。
+     * InstancedNode grass = new InstancedNode("grass");
+     * forest.attachChild(grass);
+     * grass.setDistanceCull(32f);
+     * // 第三步：用 0 忽略父节点限制，用 -1 恢复继承。
+     * grass.setDistanceCull(0f);
+     * grass.setDistanceCull(-1f);
+     * }</pre>
+     * @param distance positive cutoff, 0 to disable locally, or -1 to inherit
+     */
+    public void setDistanceCull(float distance) {
+        if (!Float.isFinite(distance) || (distance < 0f && distance != -1f)) {
+            throw new IllegalArgumentException("DistanceCull must be -1 or finite and nonnegative");
+        }
+        if (distanceCull != distance) {
+            distanceCull = distance;
+            notifySceneChanged(SceneChangeListener.Change.RENDERING);
+        }
+    }
+
+    /**
+     * Tests this entire world bound after the geometric update. Use the viewing
+     * camera even for shadow draws. GPU Scene owns the test for adopted geometry.
+     * @param camera viewer, or null for an unrestricted draw
+     * @return true when the bound lies completely beyond the effective cutoff
+     * @see #setDistanceCull(float)
+     */
+    public boolean isDistanceCulled(Camera camera) {
+        float limit = getDistanceCull();
+        return limit > 0f && camera != null && Geometry.beyondDistance(getWorldBound(), camera, limit);
+    }
+
     /**
      * @return the batch hint for this Spatial
      */
@@ -1909,6 +1974,57 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
             localMobility = mobility;
             notifySceneChanged(SceneChangeListener.Change.RENDERING);
         }
+    }
+
+    /**
+     * Sets the RayFlux geometry contribution on the scene thread, before
+     * geometric updates. J3O files without this setting inherit. Static
+     * motion can leave old occlusion in retained cells until they are
+     * voxelized again. Use Dynamic for moving blockers. Source membership,
+     * material and mesh changes can still invalidate the snapshot. Baked
+     * volumes are indivisible and use the policy of their bake root.
+     * This does not enable skinning or particles in the voxelizer.
+     * <pre>{@code
+     * // 第一步：给植被父节点设置静态策略，子节点默认继承。
+     * forest.setRayFluxMode(RayFluxMode.Static);
+     * // 第二步：需要即时更新遮挡的门使用动态策略。
+     * door.setRayFluxMode(RayFluxMode.Dynamic);
+     * // 第三步：小草只接收间接光，恢复时改为继承。
+     * grass.setRayFluxMode(RayFluxMode.Disabled);
+     * grass.setRayFluxMode(RayFluxMode.Inherit);
+     * }</pre>
+     * @param mode local policy, never null
+     */
+    public void setRayFluxMode(RayFluxMode mode) {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
+        java.util.Objects.requireNonNull(mode, "mode");
+        if (localRayFluxMode != mode) {
+            localRayFluxMode = mode;
+            notifySceneChanged(SceneChangeListener.Change.RENDERING);
+        }
+    }
+
+    /** @return the authored RayFlux policy, including Inherit */
+    public RayFluxMode getLocalRayFluxMode() {
+        return localRayFluxMode;
+    }
+
+    /**
+     * @return the resolved policy. Particle emitters, skinned meshes and
+     * skeleton roots default to Disabled even under an enabled parent.
+     */
+    public RayFluxMode getRayFluxMode() {
+        if (localRayFluxMode != RayFluxMode.Inherit) {
+            return localRayFluxMode;
+        }
+        if (this instanceof com.jme3.effect.ParticleEmitter
+                || this instanceof Geometry && ((Geometry) this).getMesh() != null
+                && ((Geometry) this).getMesh().isAnimated()
+                || getControl(com.jme3.anim.SkinningControl.class) != null
+                || getControl(com.jme3.animation.SkeletonControl.class) != null) {
+            return RayFluxMode.Disabled;
+        }
+        return parent == null ? RayFluxMode.Static : parent.getRayFluxMode();
     }
 
     /** @return this object's authored policy, which may be Inherit */

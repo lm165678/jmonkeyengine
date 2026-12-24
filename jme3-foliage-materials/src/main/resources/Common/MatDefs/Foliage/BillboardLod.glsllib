@@ -1,0 +1,23 @@
+// Both halves use one origin and the same screen-door threshold.
+// x/y: overlap, z: card flag, w: optional end of the distant card.
+uniform vec4 m_BillboardLod;
+varying float billboardBlend;
+#ifdef BILLBOARD_VERTEX
+#ifndef FOLIAGE_CAMERA_DECLARED
+uniform vec3 g_CameraPosition;
+#endif
+void billboardTransition(vec3 origin) {
+    float d = distance(g_CameraPosition, origin);
+    billboardBlend = smoothstep(m_BillboardLod.x, m_BillboardLod.y, d);
+    if (m_BillboardLod.z > 0.5 && m_BillboardLod.w > 0.0) {
+        billboardBlend *= 1.0 - smoothstep(0.75 * m_BillboardLod.w, m_BillboardLod.w, d);
+    }
+}
+#else
+void billboardCoverage() {
+    float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if ((billboardBlend > threshold) != (m_BillboardLod.z > 0.5)) {
+        discard;
+    }
+}
+#endif

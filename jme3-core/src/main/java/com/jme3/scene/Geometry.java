@@ -32,6 +32,8 @@
 package com.jme3.scene;
 
 import com.jme3.asset.AssetNotFoundException;
+import com.jme3.bounding.BoundingBox;
+import com.jme3.bounding.BoundingSphere;
 import com.jme3.bounding.BoundingVolume;
 import com.jme3.collision.Collidable;
 import com.jme3.collision.CollisionResults;
@@ -337,6 +339,47 @@ public class Geometry extends Spatial {
             return false;
         }
         return super.checkCulling(cam);
+    }
+
+    @Override
+    public float getDistanceCull() {
+        return groupNode == null ? super.getDistanceCull() : groupNode.getDistanceCull();
+    }
+
+    /**
+     * Tests a CPU draw after geometric update. Instanced draws share the
+     * owning node's entire bound, including when a group spans materials.
+     * GPU Scene uses individual instance bounds in its compute pass instead.
+     * @param camera viewer, or null for an unrestricted draw
+     * @return true when the whole draw lies beyond the cutoff
+     * @see Spatial#setDistanceCull(float)
+     */
+    public boolean isDistanceCulled(Camera camera) {
+        if (groupNode instanceof com.jme3.scene.instancing.InstancedNode) {
+            return groupNode.isDistanceCulled(camera);
+        }
+        if (this instanceof com.jme3.scene.instancing.InstancedGeometry
+                && parent instanceof com.jme3.scene.instancing.InstancedNode) {
+            return parent.isDistanceCulled(camera);
+        }
+        return super.isDistanceCulled(camera);
+    }
+
+    static boolean beyondDistance(BoundingVolume bound, Camera camera, float limit) {
+        float radius;
+        if (bound instanceof BoundingBox) {
+            BoundingBox box = (BoundingBox) bound;
+            float x = box.getXExtent();
+            float y = box.getYExtent();
+            float z = box.getZExtent();
+            radius = (float) Math.sqrt(x * x + y * y + z * z);
+        } else if (bound instanceof BoundingSphere) {
+            radius = ((BoundingSphere) bound).getRadius();
+        } else {
+            return false;
+        }
+        float range = limit + radius;
+        return camera.getLocation().distanceSquared(bound.getCenter()) > range * range;
     }
 
     /**

@@ -184,7 +184,15 @@ void main() {
         return;
     }
     vec4 sphere = instances[id].sphere;
-    if (m_MaxDistance > 0.0 && distance(sphere.xyz, m_CameraPosition) - sphere.w > m_MaxDistance) {
+    if (instances[id].world[0].w < 0.0 && instances[id].world[1].w > 0.0
+            && distance(instances[id].world[3].xyz, m_CameraPosition) < instances[id].world[1].w) {
+        return;
+    }
+    float limit = instances[id].world[3].w;
+    if (m_MaxDistance > 0.0) {
+        limit = limit > 0.0 ? min(limit, m_MaxDistance) : m_MaxDistance;
+    }
+    if (limit > 0.0 && distance(sphere.xyz, m_CameraPosition) - sphere.w > limit) {
         return;
     }
     if (m_Frustum) {
@@ -231,8 +239,16 @@ void main() {
         pixels = 2.0 * sphere.w * m_ProjectionScale / (m_Orthographic ? 1.0 : depth - sphere.w);
     }
     uvec2 range = instanceDraws[id];
+#ifdef MIXED_LOD_SCALES
+    // Only mixed scenes append a scale table. Visibility and minimum size stay unchanged.
+    uint scaleIndex = range.y >> 8u;
+    range.y &= 255u;
+    float lodScale = uintBitsToFloat(instanceDraws[uint(m_Count) + (scaleIndex >> 1u)][scaleIndex & 1u]);
+#else
+    const float lodScale = 1.0;
+#endif
     int level = 0;
-    while (level + 1 < int(range.y) && pixels < m_LodThresholds[level]) {
+    while (level + 1 < int(range.y) && pixels < m_LodThresholds[level] * lodScale) {
         level++;
     }
     uint draw = range.x + uint(level);

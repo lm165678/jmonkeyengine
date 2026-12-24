@@ -134,19 +134,20 @@ float receiverVisibility(int corner, uint face) {
 
 void main() {
     ivec3 block = ivec3(gl_WorkGroupID);
-    vec3 previous = vec3(block * blockSize) + m_VoxelScroll;
-#ifdef LOCAL_EDIT
-    // Gap endpoints are aligned to complete, independent probe blocks.
-    if (any(lessThan(previous, m_DirtyBegin)) || any(greaterThanEqual(previous, m_DirtyEnd))
-            || (previous.x >= m_DirtyGap.x && previous.x < m_DirtyGap.z)
-            || (previous.z >= m_DirtyGap.y && previous.z < m_DirtyGap.w)) {
-        return;
-    }
-#else
+    vec3 current = vec3(block * blockSize);
+    vec3 previous = current + m_VoxelScroll;
     if (all(greaterThanEqual(previous, vec3(0.0))) && all(lessThan(previous, vec3(size)))) {
+#ifdef LOCAL_EDIT
+        // Edits are in the current window and cover whole probe blocks.
+        if (any(lessThan(current, m_DirtyBegin)) || any(greaterThanEqual(current, m_DirtyEnd))
+                || (current.x >= m_DirtyGap.x && current.x < m_DirtyGap.z)
+                || (current.z >= m_DirtyGap.y && current.z < m_DirtyGap.w)) {
+            return;
+        }
+#else
         return;
-    }
 #endif
+    }
     ivec3 p = ivec3(gl_GlobalInvocationID);
     uint face;
 #ifdef IMAGE_FACES

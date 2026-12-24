@@ -1584,6 +1584,9 @@ public class RenderManager {
             return;
         }
 
+        if ("PreShadow".equals(forcedTechnique) && geom.isDistanceCulled(getViewCamera())) {
+            return;
+        }
         if (geom instanceof InstancedGeometry) {
             ((InstancedGeometry) geom).prepareForDraw();
         }
@@ -1781,6 +1784,16 @@ public class RenderManager {
             return;
         }
 
+        // Opaque registration can finish later in this frame, even with view
+        // processors. Only the GPU pipeline knows the actual fallback draws.
+        boolean gpu = pipeline instanceof com.jme3.renderer.gpuscene.GpuScenePipeline
+                && ((com.jme3.renderer.gpuscene.GpuScenePipeline) pipeline).isActive();
+        if (scene instanceof Geometry && !(scene instanceof InstancedGeometry)
+                && (!gpu || scene.getQueueBucket() != Bucket.Opaque)
+                && !((Geometry) scene).isGrouped() && scene.isDistanceCulled(vp.getCamera())) {
+            return;
+        }
+
         // check culling first.
         if (!scene.checkCulling(vp.getCamera())) {
             return;
@@ -1793,10 +1806,17 @@ public class RenderManager {
                     ? ((com.jme3.scene.GeometryGroupNode) n).getRenderChildren() : n.getChildren();
             // Saving cam state for culling
             int camState = vp.getCamera().getPlaneState();
+            boolean skipInstances = !gpu && n instanceof com.jme3.scene.instancing.InstancedNode
+                    && n.isDistanceCulled(vp.getCamera());
             for (int i = 0; i < children.size(); i++) {
+                Spatial child = children.get(i);
+                if (child instanceof InstancedGeometry && (skipInstances
+                        || (gpu && child.getQueueBucket() != Bucket.Opaque && child.isDistanceCulled(vp.getCamera())))) {
+                    continue;
+                }
                 // Restoring cam state before proceeding children recursively
                 vp.getCamera().setPlaneState(camState);
-                renderSubScene(children.get(i), vp);
+                renderSubScene(child, vp);
             }
         } else if (scene instanceof Geometry) {
             // addUserEvent to the render queue
@@ -1817,6 +1837,16 @@ public class RenderManager {
      */
     public Camera getCurrentCamera() {
         return prevCam;
+    }
+
+    /**
+     * Returns the viewer for distance culling even while a shadow camera is
+     * bound. Outside viewport rendering falls back to the current camera.
+     * @return the borrowed camera, or null before the first camera binding
+     * @see Spatial#setDistanceCull(float)
+     */
+    public Camera getViewCamera() {
+        return currentViewPort == null ? prevCam : currentViewPort.getCamera();
     }
 
     /**

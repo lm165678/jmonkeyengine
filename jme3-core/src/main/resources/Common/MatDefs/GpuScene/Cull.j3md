@@ -20,6 +20,7 @@ MaterialDef GPU Scene Culling {
         Int Count
         Int DrawCount
         FloatArray LodThresholds
+        Boolean MixedLodScales
         Boolean Reset
         Boolean Occlusion
         Int HiZLevels
@@ -42,6 +43,7 @@ MaterialDef GPU Scene Culling {
         ComputeShader GLSL430: Common/MatDefs/GpuScene/Cull.comp
         Defines {
             TEMPORAL : Temporal
+            MIXED_LOD_SCALES : MixedLodScales
         }
     }
 }

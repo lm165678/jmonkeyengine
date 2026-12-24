@@ -25,6 +25,7 @@ void main() {
     world[0].w = 0.0;
     world[1].w = 0.0;
     world[2].w = 0.0;
+    world[3].w = 1.0;
     history[id].previousWorld = world;
     history[id].visibility.x = history[id].visibility.y;
     history[id].visibility.y = 0u;

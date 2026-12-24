@@ -43,6 +43,7 @@ final class ShadowInstanceBatch {
     private final BufferObject ranges = PackedBufferData.create(5);
     private final List<InstancedGeometry> groups = new ArrayList<>();
     private final List<VertexBuffer> indices = new ArrayList<>();
+    private final List<Float> distanceLimits = new ArrayList<>();
     private static final float[] THRESHOLDS = GpuScenePipeline.getDefaultWorldLodThresholds();
     private final Map<Mesh, Levels> layouts = new IdentityHashMap<>();
     private int drawCount;
@@ -149,6 +150,7 @@ final class ShadowInstanceBatch {
             proxy.refresh(Collections.singletonList(group));
             VertexBuffer index = index(group);
             indices.add(index);
+            distanceLimits.add(group.getDistanceCull());
             Levels layout = group.getLodLevel() == 0 ? layouts.get(group.getMesh()) : null;
             int levels = layout == null ? 1 : layout.buffers.length;
             for (int i = 0; i < levels; i++) {
@@ -213,6 +215,7 @@ final class ShadowInstanceBatch {
             if (proxy == null || found >= groups.size() || group != groups.get(found)
                     || proxy.getMesh() != (group.getLodLevel() == 0 && layouts.containsKey(group.getMesh())
                             ? layouts.get(group.getMesh()).plan.packed : group.getMesh()) || proxy.getMaterial() != group.getMaterial()
+                    || group.getDistanceCull() != distanceLimits.get(found)
                     || index(group) != indices.get(found)) {
                 return false;
             }
@@ -275,7 +278,7 @@ final class ShadowInstanceBatch {
         cull.setMatrix4("ViewProjection", camera.getViewProjectionMatrix());
         cull.setMatrix4("OcclusionViewProjection", camera.getViewProjectionMatrix());
         cull.setMatrix4("View", camera.getViewMatrix());
-        cull.setVector3("CameraPosition", camera.getLocation());
+        cull.setVector3("CameraPosition", manager.getViewCamera().getLocation());
         cull.setBoolean("Orthographic", camera.isParallelProjection());
         cull.setFloat("ProjectionScale", projectionScale);
         cull.setBoolean("Reset", true);

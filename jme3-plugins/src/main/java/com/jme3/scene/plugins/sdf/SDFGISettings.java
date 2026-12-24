@@ -547,11 +547,20 @@ public final class SDFGISettings {
     }
 
     /**
-     * Reuse GPU triangle pages when only rigid placements change. Enabled by
+     * Reuse GPU triangle pages for rigid placements and eligible mesh edits. Enabled by
      * default. Requires GPU near fields and one color per triangle.
-     * Changes to membership, mesh data, surface inputs, scene extents or the
-     * LOD plan still rebuild the snapshot. Budget-limited selections fall back
-     * to full rebuilds. Other sampling paths are unchanged.
+     * In a fixed near-only window without cards or streaming, additions and
+     * removals of ordinary opaque triangle geometries can reuse empty ranges.
+     * Budget changes, incompatible meshes, a page layout change or exhausted
+     * ordering bits fall back to a new snapshot. With five or more independent GPU fields, fixed
+     * voxel LOD and no cards or stream, bounded scenes cache mesh inputs
+     * and reuse GPU pages as the camera moves. This trades extra resident
+     * memory for fewer snapshot rebuilds. Larger or unsupported catalogs
+     * retain the camera-local selection. The per-object
+     * {@link com.jme3.scene.Spatial#setRayFluxMode} policy separately determines
+     * whether motion invalidates retained cells. Static placements still
+     * update resident triangle transforms for future scrolls. Without the
+     * patch path, a static transform refreshes the mesh snapshot on demand.
      * Set sdfgi.incrementalTransforms in project or scene properties, or apply
      * a copy on the application thread between frames.
      * <pre>{@code
@@ -562,11 +571,19 @@ public final class SDFGISettings {
      * trial.setTriangleColor(true);
      * // 第二步：在渲染线程帧间启用增量更新。
      * trial.setIncrementalTransforms(true);
+     * trial.setFarField(false);
+     * trial.setSurfaceCards(false);
      * gi.setSettings(trial);
-     * // 第三步：恢复原配置。
+     * // 第三步：在应用更新线程将移动遮挡物设为 Dynamic，保留其他物体的槽位。
+     * crate.setRayFluxMode(com.jme3.scene.RayFluxMode.Dynamic);
+     * rootNode.attachChild(crate);
+     * // 第四步：在后续帧移除该物体。关闭增量更新可恢复完整快照路径。
+     * crate.removeFromParent();
+     * crate.setRayFluxMode(com.jme3.scene.RayFluxMode.Inherit);
+     * // 第五步：测试结束后恢复原配置。
      * gi.setSettings(original);
      * }</pre>
-     * @param enabled true to update changed placements in place
+     * @param enabled true to update eligible placements and membership in place
      */
     public void setIncrementalTransforms(boolean enabled) {
         incrementalTransforms = enabled;
@@ -1371,8 +1388,11 @@ public final class SDFGISettings {
     /**
      * Limits traced probes per frame. Default 256. When light parameters
      * change, spare slots prioritize probes near visible surfaces for two
-     * sweeps, leaving at least a quarter for ordinary circulation unless
-     * missing moments need reconstruction. During continuous light changes,
+     * sweeps, leaving at least a quarter for ordinary circulation at one
+     * to four levels, or an eighth for longer grids, unless missing moments
+     * need reconstruction. With five to eight levels the regular jobs are
+     * split evenly. Visible strips and their second samples take priority
+     * during travel. During continuous light changes,
      * refresh the visible finest-level corners of a bounded scene together
      * if they fit within the remaining priority budget. Otherwise up to a
      * quarter of the total budget goes to nearby visible probes first.

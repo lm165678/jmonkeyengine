@@ -170,6 +170,10 @@ public final class GlobalDistanceField implements AutoCloseable {
     }
 
     List<Instance> index(Spatial root, Vector3f camera, Node proxyRoot, int activeLevels) {
+        return index(root, camera, proxyRoot, activeLevels, false);
+    }
+
+    List<Instance> index(Spatial root, Vector3f camera, Node proxyRoot, int activeLevels, boolean rayFlux) {
         checkOpen();
         if (!Vector3f.isValidVector(camera)) {
             throw new IllegalArgumentException("Invalid camera position");
@@ -191,7 +195,9 @@ public final class GlobalDistanceField implements AutoCloseable {
         // spatial query needs their reach, not CPU storage for those rings.
         float radius = (float) Math.sqrt(3) * (resolution / 2f + 8) * Math.scalb(levels[0].cell, activeLevels - 1);
         for (Spatial candidate : sceneIndex.query(camera, radius)) {
-            discover(candidate, next, dirty);
+            if (!rayFlux || candidate.getRayFluxMode() != com.jme3.scene.RayFluxMode.Disabled) {
+                discover(candidate, next, dirty);
+            }
         }
         if (proxyRoot != null && proxyRoot.getQuantity() != 0) {
             // Legacy embedded bakes win over matching index placements. Do not
@@ -202,6 +208,9 @@ public final class GlobalDistanceField implements AutoCloseable {
                         .add(instance.transform);
             }
             for (Spatial proxy : proxyRoot.getChildren()) {
+                if (rayFlux && proxy.getRayFluxMode() == com.jme3.scene.RayFluxMode.Disabled) {
+                    continue;
+                }
                 SdfVolume volume = proxy.getUserData(SdfVolume.USER_DATA_KEY);
                 if (volume != null && SurfaceSceneIndex.distance(proxy, camera) <= radius
                         && seen.computeIfAbsent(volume.getSourceGeometryHash(), key -> new HashSet<>())

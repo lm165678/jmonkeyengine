@@ -20,6 +20,9 @@ void main(void)
        Skinning_Compute(modelSpacePos,modelSpaceNormals);
    #endif
    normal = normalize(TransformNormal(modelSpaceNormals));
+#ifdef BILLBOARD_CARD
+    normal = mat3(g_ViewMatrix) * cardNormal(g_ViewProjectionMatrix);
+#endif
    foliageApply(modelSpacePos, inTexCoord.xy);
     gl_Position = TransformWorldViewProjection(modelSpacePos);
 }

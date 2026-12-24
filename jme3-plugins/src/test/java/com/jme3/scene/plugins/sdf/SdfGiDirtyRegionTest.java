@@ -100,6 +100,38 @@ class SdfGiDirtyRegionTest {
     }
 
     @Test
+    void scrollAndEditCoverEachCellOnce() {
+        var region = new SdfGiDirtyRegion();
+        for (int x : new int[]{7, 119}) {
+            region.include(new BoundingBox(new Vector3f(x, 4, x), 1, 1, 1));
+        }
+        for (int block : new int[]{1, 8}) {
+            assertTrue(region.clip(Vector3f.ZERO, 1, 1, 128, block));
+            region.retainOverlap(new Vector3f(16, 0, -16), 128);
+            assertTrue(region.active);
+            assertEquals(block == 1 ? 7 * 5 * 6 : 16 * 8 * 16, region.cells());
+            assertTrue(region.intersects(new Vector3f(6, 3, 118), new Vector3f(8, 5, 120),
+                    Vector3f.ZERO, 1, 1));
+            assertFalse(region.intersects(new Vector3f(50, 3, 50), new Vector3f(60, 5, 60),
+                    Vector3f.ZERO, 1, 1));
+            region.retainOverlap(new Vector3f(0, -16, 0), 128);
+            assertFalse(region.active);
+        }
+    }
+
+    @Test
+    void scrollCanAbsorbEntireEdit() {
+        var region = new SdfGiDirtyRegion();
+        region.include(new BoundingBox(new Vector3f(61, 3, 1), 1, 1, 1));
+        for (Vector3f scroll : new Vector3f[]{new Vector3f(8, 0, 0), new Vector3f(0, 0, -8),
+                new Vector3f(64, 0, 0)}) {
+            assertTrue(region.clip(Vector3f.ZERO, 1, 1, 64, 4));
+            region.retainOverlap(scroll, 64);
+            assertFalse(region.active);
+        }
+    }
+
+    @Test
     void preferenceIsExplicitAndRestorable() {
         var options = SDFGISettings.fromProperties(new Properties());
         assertTrue(options.isIncrementalTransforms());

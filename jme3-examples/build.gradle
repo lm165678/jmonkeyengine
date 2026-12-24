@@ -107,6 +107,17 @@ dependencies {
     implementation project(':jme3-foliage-materials')
     implementation project(':jme3-virtual-texturing')
 }
+tasks.register('rayFluxModeCheck', JavaExec) {
+    group = 'verification'
+    dependsOn classes, ':jme3-vulkan:classes'
+    classpath = (sourceSets.main.runtimeClasspath + configurations.rgiVulkanRuntime).filter {
+        !it.name.startsWith('jme3-saferallocator-')
+    }
+    mainClass = 'jme3test.sdf.TestRayFluxMode'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED',
+            '--add-opens=java.base/java.nio=ALL-UNNAMED', '--add-opens=java.base/sun.nio.ch=ALL-UNNAMED'
+    workingDir rootProject.projectDir
+}
 tasks.register('foliageVulkanSmoke', JavaExec) {
     group = 'verification'
     dependsOn classes, ':jme3-vulkan:classes'
@@ -785,6 +796,8 @@ task dist (dependsOn: ['build', ':jme3-android:jar']) {
 // engine backend class names and must never be loaded together.
 evaluationDependsOn(':jme3-lwjgl3')
 ['gpuSettingsLwjgl3Check': ['TestGpuSceneSettings', []],
+ 'gpuLodScalesCheck': ['TestGpuSceneLodScales', []],
+ 'distanceCullCheck': ['TestDistanceCull', []],
  'gpuHiZLwjgl3Check': ['TestHiZOcclusion', ['--smoke', '--compaction']],
  'gpuCombinedLwjgl3Check': ['TestGpuDrivenRendering', ['--smoke', '--mdi', '--bindless']]].each { taskName, config ->
     task(taskName, type: JavaExec, dependsOn: ['classes', ':jme3-lwjgl3:classes']) {

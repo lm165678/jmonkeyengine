@@ -6,8 +6,8 @@ import static org.lwjgl.vulkan.VK10.*;
 /** Chooses only compatible types, preferring optional properties without requiring them. */
 final class VulkanMemoryTypes {
     private static final int MAPPED = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    private static final int GPU_DATA = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
-            | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+    private static final int TRANSFER = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    private static final int LOCAL = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
 
     private VulkanMemoryTypes() {
     }
@@ -17,23 +17,34 @@ final class VulkanMemoryTypes {
     }
 
     /**
-     * Try mapped local memory, then a local transfer destination, then mapped
-     * system memory. The caller removes exhausted types between attempts.
-     * Transfers cannot be recorded inside an active render pass. Parameter
-     * arenas, upload sources and readback destinations must stay mappable.
+     * Only parameter buffers and pure transfer buffers may use system memory.
+     * A storage buffer with uniform usage still belongs to the GPU. Prefer
+     * non-mappable VRAM for transfer destinations to preserve the small mapped
+     * local heap. Unified memory devices may expose only mapped local memory.
+     * The caller removes exhausted types and retries with the remaining mask.
      */
     static int selectBuffer(int compatible, int[] flags, int usage, boolean outsidePass) {
-        int preferred = (usage & (GPU_DATA | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) == 0
-                ? 0 : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-        int mapped = select(compatible, flags, MAPPED, preferred);
-        if (outsidePass && (usage & GPU_DATA) != 0 && (usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT) != 0
-                && (mapped < 0 || (flags[mapped] & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 0)) {
-            int local = select(compatible, flags, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
-            if (local >= 0) {
-                return local;
+        if ((usage & ~TRANSFER) == VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) {
+            return select(compatible, flags, MAPPED, LOCAL);
+        }
+        if (usage == VK_BUFFER_USAGE_TRANSFER_SRC_BIT || usage == VK_BUFFER_USAGE_TRANSFER_DST_BIT) {
+            return select(compatible, flags, MAPPED, 0);
+        }
+        if (!outsidePass || (usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT) == 0) {
+            return select(compatible, flags, LOCAL | MAPPED, 0);
+        }
+        int local = -1;
+        for (int i = 0; i < flags.length; i++) {
+            if ((compatible & (1 << i)) != 0 && (flags[i] & LOCAL) != 0) {
+                if ((flags[i] & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == 0) {
+                    return i;
+                }
+                if (local < 0 || canWriteDirectly(flags[i])) {
+                    local = i;
+                }
             }
         }
-        return mapped;
+        return local;
     }
 
     static int select(int compatible, int[] flags, int required, int preferred) {

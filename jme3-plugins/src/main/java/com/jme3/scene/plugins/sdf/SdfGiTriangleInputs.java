@@ -129,10 +129,33 @@ final class SdfGiTriangleInputs {
         ranges[first + 23] = mip(emission, uv, power);
         ranges[first + 24] = terrain ? attribute(mesh.getBuffer(VertexBuffer.Type.Normal)) : 0;
         ranges[first + 25] = terrain ? attribute(mesh.getBuffer(VertexBuffer.Type.Tangent)) : 0;
-        // Words 26 and 27 pad each descriptor to a vec4 boundary.
+        // A signed destination delta lets a compact update target a hole.
+        ranges[first + 26] = 0;
+        ranges[first + 27] = 0;
         triangles += length;
         count++;
         return first;
+    }
+
+    void target(int descriptor, int destination, int priority) {
+        ranges[descriptor + 26] = destination - ranges[descriptor];
+        ranges[descriptor + 27] = priority;
+    }
+
+    void erase(int destination, int length) {
+        int first = count * STRIDE;
+        if (first >= ranges.length) {
+            ranges = java.util.Arrays.copyOf(ranges, first * 2);
+        }
+        ranges[first] = triangles;
+        ranges[first + 3] = 0; // No position stream. Emit degenerate triangles.
+        target(first, destination, 0);
+        triangles += length;
+        count++;
+    }
+
+    int triangleCount() {
+        return triangles;
     }
 
     private void vector(int address, Vector3f value) {

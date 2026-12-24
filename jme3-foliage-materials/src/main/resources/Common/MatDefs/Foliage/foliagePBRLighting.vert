@@ -6,6 +6,7 @@
 
 uniform vec4 m_BaseColor;
 uniform vec3 g_CameraPosition;
+#define FOLIAGE_CAMERA_DECLARED
 
 uniform vec4 g_AmbientLightColor;
 varying vec2 texCoord;
@@ -97,6 +98,10 @@ void main(){
     wNormal  = TransformWorldNormal(modelSpaceNorm);
 
     wTangent = vec4(TransformWorldNormal(modelSpaceTan),inTangent.w);
+#ifdef BILLBOARD_CARD
+    wTangent = vec4(cardRight(g_ViewProjectionMatrix), inTangent.w);
+    wNormal = cardNormal(g_ViewProjectionMatrix);
+#endif
 
     Color = m_BaseColor;
 

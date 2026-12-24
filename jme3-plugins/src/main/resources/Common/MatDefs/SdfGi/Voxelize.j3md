@@ -2,6 +2,7 @@ MaterialDef Runtime SDFGI voxelization {
     MaterialParameters {
         ShaderStorageBufferObject VoxelTriangles
         ShaderStorageBufferObject TriangleBounds
+        ShaderStorageBufferObject EditOrder
         ShaderStorageBufferObject VtColors
         Vector3 SeedWrap
         Boolean PagedSurface
@@ -29,6 +30,7 @@ MaterialDef Runtime SDFGI voxelization {
         ComputeShader GLSL430: Common/MatDefs/SdfGi/Voxelize.comp
         Defines {
             LOCAL_EDIT : DirtyBegin
+            EDIT_ORDER : EditOrder
             COMPACT_BLOCKS : CompactBlocks
             VT_ENABLED : VtColors
             STORE_SURFACE : StoreSurface

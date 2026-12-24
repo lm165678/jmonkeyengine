@@ -71,6 +71,7 @@ import com.jme3.util.SafeArrayList;
 public class ViewPort {
     private DepthPrePassMode depthMode;
     private DepthPrePassMode projectDepthMode;
+    private float projectGpuLodThresholdScale = 1f;
     private DepthPrePass depthPass;
 
     /**
@@ -113,6 +114,23 @@ public class ViewPort {
      */
     public void setProjectDepthPrePassMode(DepthPrePassMode mode) {
         projectDepthMode = mode;
+    }
+
+    /**
+     * Sets the automatic GPU Scene multiplier between frames on the render thread.
+     * See {@link ProjectRenderSettings} for startup and scene overrides.
+     * @param scale positive pixel threshold multiplier, 1 to restore the default
+     */
+    public void setProjectGpuLodThresholdScale(float scale) {
+        if (!Float.isFinite(scale) || scale <= 0f) {
+            throw new IllegalArgumentException("Invalid GPU Scene LOD threshold scale");
+        }
+        projectGpuLodThresholdScale = scale;
+    }
+
+    /** @return the project GPU Scene threshold multiplier before scene overrides */
+    public float getProjectGpuLodThresholdScale() {
+        return projectGpuLodThresholdScale;
     }
 
     /** @return the effective depth mode, including project and processor defaults */

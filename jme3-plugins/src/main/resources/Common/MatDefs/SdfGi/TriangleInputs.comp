@@ -15,6 +15,11 @@ layout(std430) writeonly buffer m_RayFluxRecords {
     vec4 vertices[];
 };
 uniform int m_RangeCount;
+#ifdef EDIT_ORDER
+layout(std430) writeonly buffer m_EditOrder {
+    uint priority[];
+};
+#endif
 uniform int m_TriangleCount;
 
 vec3 triple(int p) {
@@ -109,6 +114,14 @@ void main() {
     if (id >= m_TriangleCount) {
         return;
     }
+    // A growing page keeps all previously published triangle IDs.
+    if (m_RangeCount == 0) {
+        for (int i = 0; i < 3; i++) {
+            int p = 12 * id + 4 * i;
+            vertices[3 * id + i] = uintBitsToFloat(uvec4(src[p], src[p + 1], src[p + 2], src[p + 3]));
+        }
+        return;
+    }
     int lo = 0;
     int hi = m_RangeCount;
     while (lo + 1 < hi) {
@@ -120,6 +133,16 @@ void main() {
         }
     }
     int r = 28 * lo;
+    int dst = 3 * (id + int(src[r + 26]));
+#ifdef EDIT_ORDER
+    priority[dst / 3] = src[r + 27];
+#endif
+    if (src[r + 3] == 0u) {
+        vertices[dst] = vec4(0.0);
+        vertices[dst + 1] = vec4(0.0);
+        vertices[dst + 2] = vec4(0.0);
+        return;
+    }
     int data = 28 * m_RangeCount;
     int first = 3 * (id - int(src[r]) + int(src[r + 1]));
     ivec3 ids = first + ivec3(0, 1, 2);
@@ -145,8 +168,8 @@ void main() {
         values.y = -1.0 - values.y;
     }
     ivec3 p = data + int(src[r + 3]) + ids * int(src[r + 5]);
-    vertices[3 * id] = vec4(world(r, p.x), values.x);
-    vertices[3 * id + 1] = vec4(world(r, p.y), values.y);
-    vertices[3 * id + 2] = vec4(world(r, p.z), values.z);
+    vertices[dst] = vec4(world(r, p.x), values.x);
+    vertices[dst + 1] = vec4(world(r, p.y), values.y);
+    vertices[dst + 2] = vec4(world(r, p.z), values.z);
 }
 #endif

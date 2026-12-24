@@ -1,3 +1,289 @@
+## 2026-12-25 GPUScene temporal ownership in multi-root viewports
+
+Engine worktree on baa516e67, compatible SDK worktree on 94dd6cccc.
+GpuScenePipeline now checks active GPU owners throughout the wrapper
+chain. Each layer registers its own temporal packets before the last
+active layer captures fallback geometry once. SDK debug root and actual
+render path remain intact. No SDK build, deployment or launch.
+
+44 targeted core tests passed. [Ship comparison](docs/GPUScene-Temporal-Roots-20261225.md)
+uses an empty second root with the scene's TAA and SSGI enabled. Two
+serial 1550×740 Vulkan offscreen pairs went from 115.74/117.83 to
+291.56/280.33 static FPS and 116.61/129.64 to 294.69/321.84 moving FPS.
+The pre-fix single-root control already reached 289.71 static FPS.
+At 2560×1440 dual-root FPS went from 115.65/117.66 to 218.21/222.46 (static/moving).
+These are isolated engine runs. Windows presentation and live SDK FPS
+remain unmeasured after the fix. User owns the SDK rebuild.
+
+## 2026-12-25 TestScene5 live preview after buffer placement change
+
+Engine worktree on baa516e67, SDK worktree on 94dd6cccc. The SDK's
+modules/ext Vulkan jar matched both changed class files. A read-only
+inspection of the running SDK found both loaded from that jar, about
+53 MB vertex and 25 MB index storage staged, none mapped in these two
+categories. The live view was 1550×740 at 97.99 FPS uncapped with TAA,
+SSGI diffuse and SSR, full-resolution non-fast RayFlux and VT preview
+off. It differed from the earlier 1440p offscreen test with SSGI off.
+
+In an 18 s JFR sample of jME3 Vulkan Main, 1233/3868 samples included
+TemporalScene.captureScene, with 886 inside capturePositions. Samples
+also show registerGpuPackets releasing CPU poses. SDK PreviewDebugProcessor
+attaches another scene root. Automatic GPU Scene wraps each root, but
+ownership queries see the outer wrapper only. Its registered count was
+zero even though the final temporal pose map contained draw packets.
+These are thread samples, not GPU timings. No SDK settings changed.
+
+## 2026-12-25 Isolate diagnostic native libraries
+
+The user's SDK build failed copying bulletjme-x86_64.dll while the
+Forward ship diagnostic was using the SDK build/cluster copy. The
+source and target SHA-256 matched and the target opened exclusively
+after the diagnostic exited. Stage Bullet from the SDK release tree
+into an engine build scratch directory for isolated checks. Point
+java.library.path and com.jme3.NativeLibraryExtractionFolder there.
+The local ship and buffer diagnostics now stage private native copies.
+Verified System.load on the private Bullet copy. No SDK rebuild run.
+
+## 2026-12-25 TestScene5 Forward and TiledDeferredGPU SSGI diagnosis
+
+Engine worktree on baa516e67, SDK worktree on 94dd6cccc. Isolated
+Vulkan offscreen diagnostics only, no runtime or asset edits. Compare
+[local captures and FPS](build/rayflux_shader/terrainMotion/lodscale/ShipScreen/Ship-SSGI.html)
+before cleaning build. Fixed camera 1386×614, one process at a time,
+600 frames per state, FPS over 300 frame intervals. Compare rendered
+RGB after the scene's TAA, exposure and post filters. FPS drifted over
+the run and does not isolate cost or Windows presentation.
+
+With RayFlux enabled, the fraction of pixels differing by more than
+10 in any channel went from 0.036% with SSGI off to 15.639% with
+diffuse only, 1.056% with SSR only and 17.433% with both. Deferred
+PbrModel passes RayFlux indirect through screenDiffuse occlusion,
+while Forward PBR adds dynamicDiffuse and forwardBounce separately.
+With RayFlux disabled, diffuse alone differed on 0.010% and SSR alone
+on 2.572%. Forward traces previous depth in material draws. Deferred
+also checks current GBuffer normals and depth. Investigate matching
+the occlusion policy before changing probe generation. No fix applied.
+
+## 2026-12-25 Vulkan on-demand local buffers
+
+Engine worktree on baa516e67, compatible SDK worktree on 94dd6cccc.
+VulkanLegacyAdapter suspends an active pass only when importing a new
+or revised mesh buffer. VulkanMemoryTypes requires device-local GPU
+buffers and prefers staged transfers. Uniform-only, staging and readback
+buffers can still use host-only memory. No change to VulkanDrv.java,
+draw records, RayFlux or SDK in this allocation change. No SDK build.
+
+See [serial offscreen results](docs/Vulkan-Local-Buffers-20261225.md).
+The hidden mesh remained unimported for 60 frames. TestScene5 1440p
+moving FPS went from 124.46 to 292.13 and from 121.09 to 300.96 in
+reverse order. TestSDFGI2 FPS was variable. Flight and both SDFGI
+scenes matched pixel-for-pixel, Jungle had small local differences.
+259 Vulkan tests passed and rayFluxModeCheck reported RAYFLUX_MODE_PASS.
+Pending checks include hardware without coherent mapped local memory
+for direct writes, streaming spikes and Windows presentation.
+
+## 2026-12-25 TestScene5 upload order experiment
+
+Engine worktree on baa516e67, SDK worktree on 94dd6cccc. No runtime
+source changes. See [isolated flight scene results](docs/TestScene5-Upload-Diagnosis-20261225.md).
+Uploading mesh buffers before the first render raised moving FPS from
+118.97 to 227.47 at 1386×614 and from 107.89 to 179.22 at 2560×1440.
+Seven RGB pairs matched at each resolution. Heap 2 approached 214 MiB
+in both paths. Per-allocation heap placement was not captured. Measure
+startup, memory and duplicate uploads before adopting this experiment.
+
+## 2026-12-25 RayFlux geometry policies and fixed Jungle instances
+
+Engine working tree on baa516e67 and SDK working tree on 94dd6cccc.
+Spatial RayFluxMode is serialized and inherited. Ordinary meshes resolve to
+Static by default, while skinned meshes, skeleton roots and particle emitters
+default to Disabled. Use Dynamic for moving rigid occluders that need prompt
+repairs. Static preserves overlapping voxel history, so stale occlusion can
+remain until the affected region is rasterized again. See the
+[mode report](docs/RayFlux-Object-Modes-20261225.md) for limits and measurements.
+
+JDK 25 offline verification passed with 2 core tests, 149 SDF tests and
+:jme3-examples:rayFluxModeCheck. SDK property code was compiled in isolation
+only. No SDK build or launch. With the SDK closed, serial Vulkan comparisons
+matched all 21 screenshot pairs across TestSDFGI, TestSDFGI2 and TestScene5.
+Jungle differs under Static with moving plants. TestForest now uses fixed
+JungleFoliage.j3o placements. No ground-cover transformations were observed
+in either camera route. The 120 m route is outside the saved near planting
+area. Full terrain coverage would need additional authored placements.
+Do not compare this route as equivalent visual workloads.
+
+## 2026-12-25 Clipmap example and Jungle raster timings
+
+Engine worktree based on baa516e67, compatible SDK source 94dd6cccc.
+TestSdfGiClipmap passes catalog=false for both explicit mesh lists.
+Offline :jme3-examples:compileJava passed on JDK 25. Full export was not
+repeated. No SDK build or changes to RayFlux or VulkanDrv for this check.
+
+See [Jungle raster timings](docs/RayFlux-Raster-Cost-20261225.md).
+On the 120 m route, 168 near-edit frames averaged 0.874 ms for distance
+raster and 0.905 ms for visibility including its atlas (105.28 diagnostic
+FPS). CPU page tests averaged 0.019 ms. Empty-region GPU replay suggests
+about 0.224 ms combined block rejection cost, not a measured saving.
+Investigate multi-level edit coverage and per-page resolve before adding
+more CPU culling. Keep tests serial.
+
+## 2026-12-24 RayFlux simultaneous scroll and edit
+
+Engine worktree based on baa516e67, compatible SDK 94dd6cccc. No SDK build,
+VulkanDrv, GPUScene or scene edits. See [four scenes and CPU/GPU breakdown](docs/RayFlux-Scroll-Edits-20261224.md).
+Rasterize exposed slabs and retained edits together for distance and visibility.
+Cull by conservative page bounds, expanding on inserts and moves. Keep full
+distance propagation on simultaneous scroll and edit. No probe schedule change.
+147 SDF tests passed, 9/9 mixed edit voxel images matched. The 120 m route
+went from 44 to zero frames with at least one grid worth of raster work.
+FPS 111.21 to 126.98, reverse run 120.68 to 117.01. Regular Jungle motion
+declined in both runs. Do not claim a steady FPS improvement. Check CPU waits
+and investigate sharing geometry work across distance and visibility without
+assuming identical grid coordinates. Continue serial tests with FPS reporting.
+
+## 2026-12-24 Jungle static FPS and moving ground cover follow-up
+
+Diagnostics only on the incremental membership worktree based on baa516e67,
+SDK source 94dd6cccc. No engine or SDK implementation changes. Keep rendering
+tests serial with one process at a time. Report FPS for every performance
+comparison alongside timings. Follow the Windows P0 distinction between
+application throughput, GPU work and presentation.
+
+See [Jungle follow-up](docs/RayFlux-Local-Edits-20261224.md).
+The 142.52 FPS static sample did not repeat. The current 1,440-frame
+offscreen run averaged 169.21 FPS with zero geometry uploads or raster
+updates. The initial slowdown remains unattributed. Warm edits every 15
+frames gave 45.94 FPS full and 135.87 FPS local. During a separate 120 m
+profile, fixed ground cover averaged 175.01 FPS versus 130.57 FPS with
+relocation. Of 168 near transform frames, 44 refreshed at least one whole
+distance level and 98 had no scroll yet still repeated rasterization across
+levels. Investigate the edit and scroll union and visibility raster reuse.
+
+## 2026-12-24 RayFlux incremental opaque membership
+
+Engine worktree based on baa516e67, compatible SDK source 94dd6cccc.
+No SDK build, GPUScene, VulkanDrv or project edits in this step. Preserve
+the existing DistanceCull, LOD and other uncommitted work. See
+[local edits, four scenes and moving ground cover](docs/RayFlux-Local-Edits-20261224.md).
+With incremental transforms, a fixed near-only mesh selection, GPU triangle
+color and no cards/stream, ordinary additions and removals can reuse
+page-local holes. Retain the full snapshot fallback for incompatible
+layouts and budgets. Single-page owner ranking uses nine upper bits until
+the next snapshot. Edited pages stay resident. Multi-page overlap order
+is not guaranteed identical to a fresh spatial sort.
+
+145 SDF tests passed. Serial Vulkan checks covered nine albedo images
+against the full path, actual additions/removals in 26-page Jungle and
+before/after static and moving tests in four scenes. Performance varied,
+especially on repeat. Warm local edits sharply reduced RayFlux cost.
+Cold first addition still stalled for about 1.8-1.9 s in two runs.
+In a third isolated run 290 of 316 first-add render-thread samples hit
+Shaderc preprocessing/compilation or Vulkan compute/graphics pipeline
+creation. Investigate first-use preparation separately from moving ground cover.
+The latter did not use the new membership edits. Combining local edits
+with simultaneous ring scrolls can still trigger full-level updates.
+
+## 2026-12-24 DistanceCull, instanced impostors and Jungle
+
+Engine worktree based on baa516e67, SDK 94dd6cccc. No VulkanDrv or SDK
+changes. The user builds the SDK with the matching core, plugins and foliage
+modules before editing the new scene. TestForest now depends on the foliage
+library and only JungleFoliage.j3o was rewritten. Preserve unrelated edits.
+
+Spatial stores a world cutoff (-1 inherit, 0 disable). Adopted GPU Scene
+instances use the group cutoff in Cull.comp, including indirect shadow
+instances with the viewer position and light frustum. CPU instancing keeps
+stable slots and tests the aggregate node bound. BillboardLod pairs real
+meshes and camera-facing foliage quads via complementary coverage. Excluded
+impostor movement no longer invalidates RayFlux mesh selection. Changes to
+actual mesh membership can still rebuild the entire near snapshot.
+
+See [serial diagnostics and limitations](docs/Jungle-DistanceCull-20261224.md).
+Vulkan and GL 4.3 TestDistanceCull passed, as did 69 core and 9 index tests.
+21 matched images across the three non-Jungle scenes were identical. Jungle
+2K orbit improved but straight travel still showed long frames. Investigate
+the remaining spikes separately from GI CPU and repeat contemporaneous
+performance baselines. Do not infer window presentation from offscreen tests.
+
+## 2026-12-24 RayFlux scrolling and probe scheduling
+
+Engine worktree on baa516e67 with SDK 94dd6cccc. No SDK build or driver,
+scene graph or shader changes for this fix. The user builds the SDK.
+In Jungle, the old 32 m selection shift replaced the full mesh snapshot and
+reset field origins every 1.6 s at 20 m/s. For bounded unstreamed fixed-LOD
+triangle-color GPU scenes with incremental transforms, no cards, independent
+grids and 5+ GPU levels, retain the input catalog and cull spatial pages
+against exposed strips. Immutable pages can lend their GPU record buffers.
+Edits and terrain captures pin their pages. The catalog trades memory and
+startup cost for fewer rebuilds. Unsupported or oversized catalogs keep
+the local selection. Automatic LOD, streamed sources, topology changes and
+combined edits/scrolls can still need wider rebuilds.
+
+The old regular and relight sequence omitted levels 5-8. Long grids now
+share ordinary visits evenly, prioritize visible first/second samples and
+revisit visible overlap while moving. The display ramp can shorten at speed.
+The configured trace budget and explicit uniform cycle remain in effect.
+Serial Vulkan offscreen tests on RTX 5080 after the SDK closed used
+build/rayflux_shader/terrainMotion/lodscale (local diagnostics only).
+With a 20 m/s approach, 0.125 m cells, 5 levels and 256 probes/update,
+frames 401-701 at 1330x586 went from 161.26 to 197.13 FPS. P99 went from
+72.13 to 8.00 ms, median 4.49 to 4.81 ms. RayFlux CPU at the three crossings
+went from 124/78/57 ms to 0.43/0.28/0.34 ms. Cold first movement was 777
+vs 11 ms with more work at initialization. Tree-side mean luma range over
+2.39 s after stopping fell from 50.78 to 17.32 levels. Residual convergence
+remains. This does not verify live SDK presentation or exact Godot parity.
+TestSDFGI, TestSDFGI2 and TestScene5 matched pixel-for-pixel on 21 pairs.
+Jungle 2560x1440, 0.2 m, 17 pairs had maximum frame RGB MAE 1.059/255.
+Two serial runs with reversed order (before3/final and before5/final5)
+gave pooled 2K static 178.75 -> 166.11 FPS and short motion 171.13 ->
+169.00 FPS. Investigate static regression separately. Static GI GPU times
+were similar. The long approach is a different test with deliberately
+earlier GI and large differences at stop (frame 742 MAE 26.65/255).
+61 JUnit 4 tests plus five direct Jupiter test invocations passed.
+Next verify the user-built SDK on the recorded route, including turns and
+other paging boundaries. Monitor VRAM and ordinary-frame CPU time.
+
+## 2026-12-24 GPU Scene LOD Threshold Scale
+
+Pair engine worktree on baa516e67 with SDK worktree on a483bbe7d.
+LegacyApplication applies gpuScene.lodThresholdScaleEnabled and
+gpuScene.lodThresholdScale from Render/project.properties to the main
+viewport. Disabled or invalid defaults use 1. Each automatic GPU Scene
+instance takes the nearest enabled WorldSettings multiplier, with zero
+meaning inherit. Existing priority selection for the base pixel array is
+unchanged. Shared multipliers use the uniform threshold array. Only mixed
+dispatches append scale data to InstanceDraws. Changing overrides rebuilds
+registration, so use for configuration changes, not continuous animation.
+Shadow culling, CPU fallback, RayFlux and VulkanDrv are unchanged by this work.
+TestForest's optional jungle.fastLod now overrides the runtime scene scale
+with 1.25, replacing the earlier raw threshold edit. No J3O was rewritten.
+
+Serial direct javac runs passed 36 GPU Scene JUnit tests and the offscreen
+TestGpuSceneLodScales example on Vulkan 1.3 and OpenGL 4.3. Both returned
+13, 2, 13, 24 and 12 triangles within one batch. Reproduce on LWJGL3 with
+gradlew :jme3-examples:gpuLodScalesCheck. TestForest demo compiled.
+SDK English and Chinese project page smoke tests passed in isolation.
+No SDK launch or Jungle FPS comparison in this change.
+
+## 2026-12-24 Terrain submission and RayFlux receiver trial
+
+Engine worktree based on baa516e67 with SDK a483bbe7d. See
+docs/Jungle-Pass-Optimization.md for the paired serial Vulkan offscreen
+runs and exclusions. Terrain GBuffer packs immutable tracked scalar inputs.
+Grouped GI issues the irradiance read before checking metadata, preserving
+all eight corners and fade weights. No VulkanDrv or SDK changes.
+
+The external TestForest JungleDemo has an opt-in -Djungle.fastLod=true
+switch. It scales all saved GPUScene LOD thresholds by 1.25 at startup.
+Keep it off for image regression. No scene assets were edited.
+
+136 JUnit tests and five region checks passed. 42 indoor pairs were pixel
+identical. Jungle moving FPS 170.50 to 170.18 at default quality, 178.75
+with the optional LOD setting in one run. TestSDFGI1 and ship moving
+averages dropped 5.43% and 2.68%. Individual runs varied substantially.
+Recheck with controlled system load before claiming parity. No SDK, OpenGL
+or Windows presentation validation.
+
 ## 2026-12-24 RayFlux paired revisions
 
 Use engine cf3d40f99 (dev_optimize_rayflux) with SDK 0efda7a33

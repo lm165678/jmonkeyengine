@@ -29,11 +29,25 @@ final class SdfGiDirtyRegion {
         active = false;
     }
 
+    boolean isEmpty() {
+        return used == 0;
+    }
+
     boolean includeInterior(BoundingBox box, Vector3f min, Vector3f max) {
         box.getMin(corner);
         if (!(corner.x > min.x && corner.y > min.y && corner.z > min.z)) {
             return false;
         }
+        box.getMax(corner);
+        if (!(corner.x < max.x && corner.y < max.y && corner.z < max.z)) {
+            return false;
+        }
+        include(box);
+        return true;
+    }
+
+    void include(BoundingBox box) {
+        box.getMin(corner);
         // Copy both endpoints before the caller reuses the previous placement.
         if (used == boxes.length) {
             boxes = java.util.Arrays.copyOf(boxes, used * 2);
@@ -42,14 +56,10 @@ final class SdfGiDirtyRegion {
         boxes[used + 1] = corner.y;
         boxes[used + 2] = corner.z;
         box.getMax(corner);
-        if (!(corner.x < max.x && corner.y < max.y && corner.z < max.z)) {
-            return false;
-        }
         boxes[used + 3] = corner.x;
         boxes[used + 4] = corner.y;
         boxes[used + 5] = corner.z;
         used += 6;
-        return true;
     }
 
     // Include one cell for conservative triangle coverage. Visibility uses
@@ -123,6 +133,20 @@ final class SdfGiDirtyRegion {
         return (float) Math.floor((low - 1) / alignment) * alignment;
     }
 
+    // Keep edits in the overlap only. The scroll already owns the exposed
+    // slabs, including any placements that moved across the window edge.
+    void retainOverlap(Vector3f scroll, int size) {
+        for (int axis = 0; axis < 3; axis++) {
+            begin.set(axis, Math.max(begin.get(axis), -scroll.get(axis)));
+            end.set(axis, Math.min(end.get(axis), size - scroll.get(axis)));
+        }
+        gap.x = Math.max(begin.x, gap.x);
+        gap.z = Math.max(gap.x, Math.min(end.x, gap.z));
+        gap.y = Math.max(begin.z, gap.y);
+        gap.w = Math.max(gap.y, Math.min(end.z, gap.w));
+        active = width() > 0 && depth() > 0 && end.y > begin.y;
+    }
+
     int width() {
         return (int) (end.x - begin.x - (gap.z - gap.x));
     }
@@ -133,6 +157,19 @@ final class SdfGiDirtyRegion {
 
     int cells() {
         return (int) (width() * (end.y - begin.y) * depth());
+    }
+
+    // Mirror the voxelizer's box and gap tests with one extra cell at
+    // either edge. A page may straddle both sides of a recycled row.
+    boolean intersects(Vector3f low, Vector3f high, Vector3f origin, float pitch, float scaleY) {
+        float x0 = (low.x - origin.x) / pitch - 1;
+        float x1 = (high.x - origin.x) / pitch + 1;
+        float z0 = (low.z - origin.z) / pitch - 1;
+        float z1 = (high.z - origin.z) / pitch + 1;
+        return x0 < end.x && x1 >= begin.x && z0 < end.z && z1 >= begin.z
+                && low.y <= (origin.y + (end.y + 1) * pitch) * scaleY
+                && high.y >= (origin.y + (begin.y - 1) * pitch) * scaleY
+                && (x0 < gap.x || x1 >= gap.z) && (z0 < gap.y || z1 >= gap.w);
     }
 
     void bind(Material material) {
