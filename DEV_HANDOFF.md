@@ -1,3 +1,11 @@
+## 2026-12-25 Compatible engine and SDK revisions
+
+Engine `dev_optimize_rayflux` at `3c7e69959b4717c8af88395e10ddb2bde545dc5f`
+pairs with SDK `master` at `135565748892640eab4514b262a59a36240117b1`
+(nbm.revision 3059). Use this engine for the SDK's Distance Cull, RayFlux
+Mode and GPUScene LOD controls. The multi-root TAA fix is in the engine.
+The user owns the SDK build. Interactive verification remains pending.
+
 ## 2026-12-25 GPUScene temporal ownership in multi-root viewports
 
 Engine worktree on baa516e67, compatible SDK worktree on 94dd6cccc.
