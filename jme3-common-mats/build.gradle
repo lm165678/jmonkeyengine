@@ -1,0 +1,23 @@
+description = 'Optional material presets and effects for jMonkeyEngine'
+
+dependencies {
+    api project(':jme3-core')
+    testImplementation project(':jme3-plugins')
+    testRuntimeOnly project(':jme3-desktop')
+    testRuntimeOnly project(':jme3-lwjgl3')
+}
+
+def furExamples = [furDemo: 'FurDemo', furSmoke: 'FurDemo', furGiSmoke: 'FurGiSmoke',
+                   furSkinDemo: 'FurSkinDemo', furSkinSmoke: 'FurSkinDemo']
+furExamples.each { taskName, entry ->
+    tasks.register(taskName, JavaExec) {
+        group = taskName.endsWith('Demo') ? 'application' : 'verification'
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "com.jme3.commonmats.fur.${entry}"
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+        if (taskName.endsWith('Smoke')) {
+            args '--verify'
+        }
+    }
+}

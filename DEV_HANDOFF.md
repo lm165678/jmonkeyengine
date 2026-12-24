@@ -1,3 +1,26 @@
+## 2026-12-23 Optional common materials
+
+Branch dev_feature_common_mats, engine base 82c7164d5, SDK checkout 326375bb. This branch
+predates the documentation-only 20c37316e on dev_feature_opt_sdfgi.
+No SDK changes or builds. The optional jme3-common-mats module depends on
+jme3-core and supplies Matte and PolishedMetal J3M presets via
+com.jme3.commonmats.CommonMaterials. Both reuse PBRLighting.j3md. The
+examples project depends on the module.
+
+The module also provides FurPBRLighting and FurControl for rigid and skinned
+meshes. See [Fur handoff](jme3-common-mats/DEV_HANDOFF.md) for the examples,
+supported paths and limitations. Eight unit tests, jar, furSmoke, furGiSmoke
+and furSkinSmoke passed on JDK 25, RTX 5060 Ti and OpenGL 4.3. Skinning
+was verified with a generated three-joint AnimComposer clip. GI tests used
+a separate rigid mesh. Morph and object instancing remain unsupported.
+
+JDK 25 offline Gradle test (2 tests), assemble and generatePomFileForMavenPublication
+passed. Verified both resources in the JAR and the core dependency in the POM.
+Run `gradlew :jme3-examples:runExamples -Pexample=jme3test.light.TestCommonMaterials --args=--verify`
+for the offscreen smoke test. RTX 5060 Ti OpenGL 4.3 passed with 4226 and
+298 lit pixels. Omit the args option for the interactive comparison. Vulkan
+and SDK integration have not been tested for this module.
+
 ## 2026-12-23 Jungle incremental checks and tiled lighting
 
 Baseline 338d5df4b, engine ddf2b4f89 then 7743170d1, SDK 54371b158

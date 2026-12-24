@@ -214,6 +214,7 @@ tasks.register('dist') {
 
 def mergedJavadocSubprojects = [
         ":jme3-android",
+        ":jme3-common-mats",
         ":jme3-core",
         ":jme3-desktop",
         ":jme3-effects",

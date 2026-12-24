@@ -1,0 +1,7 @@
+Material Matte : Common/MatDefs/Light/PBRLighting.j3md {
+    MaterialParameters {
+        BaseColor : 0.5 0.5 0.5 1.0
+        Metallic : 0.0
+        Roughness : 0.85
+    }
+}

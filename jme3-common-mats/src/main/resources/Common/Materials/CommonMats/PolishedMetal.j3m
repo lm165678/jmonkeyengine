@@ -1,0 +1,7 @@
+Material Polished Metal : Common/MatDefs/Light/PBRLighting.j3md {
+    MaterialParameters {
+        BaseColor : 0.8 0.8 0.8 1.0
+        Metallic : 1.0
+        Roughness : 0.2
+    }
+}
