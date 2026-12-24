@@ -1,3 +1,9 @@
+## 2026-12-24 RayFlux paired revisions
+
+Use engine cf3d40f99 (dev_optimize_rayflux) with SDK 0efda7a33
+(master, nbm.revision 3055). The validation notes below refer to this
+implementation pair. No additional render tests or SDK build at commit time.
+
 ## 2026-12-24 Jungle pass diagnostics
 
 Engine 10c994ebe working tree with SDK 5742a2619. See
