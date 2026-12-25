@@ -16,7 +16,8 @@ import static com.jme3.renderer.deferred.DeferredRenderContext.uniform;
 /**
  * Internal material bridge for Forward and deferred fallback draws.
  * Configure the viewport filters on the render thread as in TestScreenGi
- * and TestContactShadows. Captures and forced techniques are excluded.
+ * and TestContactShadows. Contact rays filter neighboring hit confidence
+ * from the existing depth history. Captures and forced techniques are excluded.
  */
 public final class ForwardScreen {
     private ForwardScreen() {

@@ -21,7 +21,13 @@ import java.io.IOException;
  * gates direct light evaluation in Lighting, without a separate color pass.
  * Valid hits retain their strength up to the viewport edge. The last visible
  * surface can close a grazing contact within one step. Fully hidden casters
- * still need a shadow map. Non-receivers retain normal lighting. Defaults
+ * still need a shadow map. Each ray step filters the hit confidence of four
+ * neighboring depth pixels, with continuous transitions at the bias and
+ * thickness boundaries. Depth is not interpolated across silhouettes.
+ * Deferred comparisons fade when perspective depth precision is insufficient
+ * for the configured thickness. This softens subpixel contacts without a
+ * separate temporal history; moving or off-screen casters can still change
+ * screen-space visibility. Non-receivers retain normal lighting. Defaults
  * are 0.5 world units, 0.1 depth thickness, 12 steps and full strength.
  * Configure on the render thread. No shadow map or SSGI is required.
  * <pre>{@code

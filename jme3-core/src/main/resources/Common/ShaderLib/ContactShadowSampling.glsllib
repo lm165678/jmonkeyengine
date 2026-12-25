@@ -1,0 +1,15 @@
+#ifndef CONTACT_SHADOW_SAMPLING
+#define CONTACT_SHADOW_SAMPLING
+
+// Filter hit confidence, never depth across unrelated foreground surfaces.
+// A finite transition at both ends avoids full-strength changes when a
+// jittered sample crosses the bias or thickness boundary.
+float contactHitConfidence(float gap, float bias, float thickness, float uncertainty) {
+    float span = max(thickness - bias, 1e-6);
+    float feather = min(span * 0.45, max(thickness * 0.2, uncertainty));
+    float enter = smoothstep(bias, bias + feather, gap);
+    float leave = 1.0 - smoothstep(thickness - feather, thickness, gap);
+    return enter * leave * span / (span + 2.0 * uncertainty);
+}
+
+#endif

@@ -1,10 +1,11 @@
 #ifdef SCREEN_CONTACT_SHADOWS
+#import "Common/ShaderLib/ContactShadowSampling.glsllib"
 uniform mat4 m_ContactProjection;
 uniform vec4 m_ContactSettings;
 uniform vec2 m_ContactDepth;
 
-// Keep valid hits up to the viewport edge. Only missing or off-screen
-// samples fall back to the managed shadow. No history is required.
+// Keep valid hits up to the viewport edge. Filter coverage rather than depth
+// to keep silhouette samples independent. No history is required.
 float contactVisibility(vec3 position, vec3 normal, vec3 direction, float distanceToLight) {
     float reach = min(m_ContactSettings.x, distanceToLight);
     float thickness = m_ContactSettings.y;
@@ -16,6 +17,7 @@ float contactVisibility(vec3 position, vec3 normal, vec3 direction, float distan
     vec4 delta = m_ContactProjection * vec4(direction * reach, 0.0);
     int count = int(m_ContactSettings.w);
     bool clipped = false;
+    float occlusion = 0.0;
     for (int i = 1; i <= count && !clipped; ++i) {
         float t = float(i) / float(count);
         vec4 ray = origin + delta * t;
@@ -33,37 +35,53 @@ float contactVisibility(vec3 position, vec3 normal, vec3 direction, float distan
             uv = clamp(ray.xy / ray.w * 0.5 + 0.5, vec2(0.0), vec2(1.0) - 0.5 / Resolution);
             clipped = true;
         }
-        ivec2 pixel = ivec2(uv * Resolution);
-        if (all(equal(pixel, getGBufferPixel()))) {
-            continue;
-        }
-        float depth = texelFetch(gbufferDepth, pixel, 0).r;
-        if (depth >= 1.0) {
-            continue;
-        }
-        float z = m_ContactDepth.y / (2.0 * depth - 1.0 + m_ContactDepth.x);
-        float gap = ray.w - z;
-        bool hit = gap > bias && gap < thickness;
-        if (!hit && clipped && abs(gap) < thickness) {
-            // At a grazing junction the final pixel can lie just in front
-            // of the caster. Check its local plane within one ray step.
-            int model = int(texelFetch(gbuffer0, pixel, 0).a);
-            if (model == SHADING_MODEL_PBR || model == SHADING_MODEL_LIGHTING) {
-                vec4 record = texelFetch(gbuffer1, pixel, 0);
-                vec3 n = model == SHADING_MODEL_PBR ? decodePbrNormal(record) : decodeLightingNormal(record);
-                vec2 ndc = (vec2(pixel) + 0.5) / Resolution * 2.0 - 1.0;
-                vec4 point = InverseViewProjection * vec4(ndc, depth * 2.0 - 1.0, 1.0);
-                float facing = -dot(n, direction);
-                float separation = dot(n, position - point.xyz / point.w);
-                float stepLength = reach / float(count);
-                hit = facing > 0.05 && separation >= 0.0
-                        && separation <= facing * min(reach, t * reach + stepLength);
+        vec2 samplePosition = uv * Resolution - 0.5;
+        ivec2 lower = ivec2(floor(samplePosition));
+        vec2 blend = fract(samplePosition);
+        float coverage = 0.0;
+        for (int tap = 0; tap < 4; ++tap) {
+            ivec2 offset = ivec2(tap & 1, tap >> 1);
+            ivec2 pixel = clamp(lower + offset, ivec2(0), ivec2(Resolution) - 1);
+            if (all(equal(pixel, getGBufferPixel()))) {
+                continue;
             }
+            float depth = texelFetch(gbufferDepth, pixel, 0).r;
+            if (depth >= 1.0) {
+                continue;
+            }
+            float z = m_ContactDepth.y / (2.0 * depth - 1.0 + m_ContactDepth.x);
+            float gap = ray.w - z;
+            // Perspective depth loses precision far from a short near plane.
+            // Do not turn an uncertain depth comparison into a black pixel.
+            float uncertainty = abs(z * z / m_ContactDepth.y) * 1.1920929e-7;
+            float hit = contactHitConfidence(gap, bias, thickness, uncertainty);
+            if (hit == 0.0 && clipped && abs(gap) < thickness) {
+                // At a grazing junction the final pixel can lie just in front
+                // of the caster. Check its local plane within one ray step.
+                int model = int(texelFetch(gbuffer0, pixel, 0).a);
+                if (model == SHADING_MODEL_PBR || model == SHADING_MODEL_LIGHTING) {
+                    vec4 record = texelFetch(gbuffer1, pixel, 0);
+                    vec3 n = model == SHADING_MODEL_PBR ? decodePbrNormal(record) : decodeLightingNormal(record);
+                    vec2 ndc = (vec2(pixel) + 0.5) / Resolution * 2.0 - 1.0;
+                    vec4 point = InverseViewProjection * vec4(ndc, depth * 2.0 - 1.0, 1.0);
+                    float facing = -dot(n, direction);
+                    float separation = dot(n, position - point.xyz / point.w);
+                    float stepLength = reach / float(count);
+                    if (facing > 0.05 && separation >= 0.0
+                            && separation <= facing * min(reach, t * reach + stepLength)) {
+                        hit = 1.0;
+                    }
+                }
+            }
+            vec2 weight = mix(1.0 - blend, blend, vec2(offset));
+            coverage += hit * weight.x * weight.y;
         }
-        if (hit) {
-            return 1.0 - m_ContactSettings.z * (1.0 - smoothstep(0.75, 1.01, t));
+        float rangeWeight = 1.0 - smoothstep(0.75, 1.01, t);
+        occlusion = max(occlusion, coverage * rangeWeight);
+        if (occlusion >= rangeWeight - 1e-5) {
+            break;
         }
     }
-    return 1.0;
+    return 1.0 - m_ContactSettings.z * occlusion;
 }
 #endif

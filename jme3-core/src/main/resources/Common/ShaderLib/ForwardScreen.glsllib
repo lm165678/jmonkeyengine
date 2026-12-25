@@ -12,6 +12,7 @@ vec4 forwardSample(vec2 uv) {
 }
 
 #if FORWARD_SCREEN >= 4
+#import "Common/ShaderLib/ContactShadowSampling.glsllib"
 uniform vec4 m_ContactSettings;
 uniform bool g_ContactLight;
 
@@ -23,6 +24,13 @@ float forwardContact(vec3 p, vec3 n, vec3 toLight, bool directional) {
     float bias = min(m_ContactSettings.y * 0.2, reach * 0.035);
     vec4 start = m_SsgiPrevious * vec4(p + bias * n, 1.0);
     vec4 delta = m_SsgiPrevious * vec4(normalize(toLight) * reach, 0.0);
+    ivec2 size = textureSize(m_SsgiHistory, 0);
+    vec4 receiver = m_SsgiPrevious * vec4(p, 1.0);
+    if (receiver.w <= 0.0) {
+        return 1.0;
+    }
+    ivec2 receiverPixel = ivec2((receiver.xy / receiver.w * 0.5 + 0.5) * vec2(size));
+    float occlusion = 0.0;
     for (int i = 1; i <= int(m_ContactSettings.w); ++i) {
         float t = float(i) / m_ContactSettings.w;
         vec4 q = start + delta * t;
@@ -30,17 +38,37 @@ float forwardContact(vec3 p, vec3 n, vec3 toLight, bool directional) {
         if (q.w <= 0.0 || !forwardInside(uv)) {
             break;
         }
-        #if FORWARD_SCREEN == 4
-            float z = forwardSample(uv).r;
-        #else
-            float z = forwardSample(uv).a;
-        #endif
-        float gap = q.w - z;
-        if (z > 0.0 && gap > bias && gap < m_ContactSettings.y) {
-            return 1.0 - m_ContactSettings.z * (1.0 - smoothstep(0.75, 1.01, t));
+        vec2 samplePosition = uv * vec2(size) - 0.5;
+        ivec2 lower = ivec2(floor(samplePosition));
+        vec2 blend = fract(samplePosition);
+        float coverage = 0.0;
+        for (int tap = 0; tap < 4; ++tap) {
+            ivec2 offset = ivec2(tap & 1, tap >> 1);
+            ivec2 pixel = clamp(lower + offset, ivec2(0), size - 1);
+            if (all(equal(pixel, receiverPixel))) {
+                continue;
+            }
+            #if FORWARD_SCREEN == 4
+                float z = texelFetch(m_SsgiHistory, pixel, 0).r;
+                float uncertainty = z * 1.1920929e-7;
+            #else
+                float z = texelFetch(m_SsgiHistory, pixel, 0).a;
+                // SSGI packs linear depth into its half-float color history.
+                float uncertainty = z * 0.00048828125;
+            #endif
+            if (z > 0.0) {
+                float hit = contactHitConfidence(q.w - z, bias, m_ContactSettings.y, uncertainty);
+                vec2 weight = mix(1.0 - blend, blend, vec2(offset));
+                coverage += hit * weight.x * weight.y;
+            }
+        }
+        float rangeWeight = 1.0 - smoothstep(0.75, 1.01, t);
+        occlusion = max(occlusion, coverage * rangeWeight);
+        if (occlusion >= rangeWeight - 1e-5) {
+            break;
         }
     }
-    return 1.0;
+    return 1.0 - m_ContactSettings.z * occlusion;
 }
 #endif
 

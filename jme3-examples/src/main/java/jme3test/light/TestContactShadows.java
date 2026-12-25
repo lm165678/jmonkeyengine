@@ -26,6 +26,8 @@ import java.nio.ByteBuffer;
  * gradlew :jme3-examples:contactShadowSmoke verifies the FPP gate and
  * Light.setContactShadows on three independent RGB lights with SSGI off.
  * Add -Dssgi.forward=true for Forward depth history or -Dssgi.mixed=true for a Forward floor.
+ * Add -Dssgi.contactHistory=true to also verify contact rays using the
+ * half-float SSGI depth history, with its color contribution disabled.
  * Use -Dssgi.vulkan=true with the Vulkan runtime to repeat on Vulkan.
  */
 public final class TestContactShadows extends SimpleApplication {
@@ -98,6 +100,14 @@ public final class TestContactShadows extends SimpleApplication {
             rootNode.addLight(light);
         }
         FilterPostProcessor fpp = new FilterPostProcessor(assetManager);
+        if (Boolean.getBoolean("ssgi.contactHistory")) {
+            // 第一步：启用 SSGI 历史深度，但把反射强度设为零以独立检查接触阴影。
+            com.jme3.renderer.deferred.SSGIFilter history = new com.jme3.renderer.deferred.SSGIFilter();
+            history.setDiffuseGI(false);
+            history.setSpecularGI(true);
+            history.setIntensity(0f);
+            fpp.addFilter(history);
+        }
         fpp.addFilter(shadows);
         if (viewPort.getRenderPath() == RenderPath.Forward || Boolean.getBoolean("ssgi.mixed")) {
             // 保持相同的颜色缓冲格式，避免把切换 FPP 造成的量化差异算作逐灯串色。
@@ -125,9 +135,10 @@ public final class TestContactShadows extends SimpleApplication {
         }
         int stage = frame / 5 - 1;
         String graph = renderManager.getViewPortFrameGraph(viewPort).describe();
+        boolean ssgiHistory = Boolean.getBoolean("ssgi.contactHistory");
         boolean forwardDepth = (viewPort.getRenderPath() == RenderPath.Forward || Boolean.getBoolean("ssgi.mixed"))
-                && stage > 0 && stage < 4;
-        if (graph.contains("Screen Space Shadow") != forwardDepth || graph.contains("SSGI")) {
+                && stage > 0 && stage < 4 && !ssgiHistory;
+        if (graph.contains("Screen Space Shadow") != forwardDepth || graph.contains("SSGI") != ssgiHistory) {
             throw new AssertionError("Unexpected shadow graph at stage " + stage + "\n" + graph);
         }
         pixels.clear();
