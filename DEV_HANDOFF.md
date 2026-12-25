@@ -1,3 +1,26 @@
+## 2026-12-26 Jaime TAA order check and movie foliage audit
+
+Follow-up to engine d9073f7fe and SDK c8fbed4471ca working tree. No runtime,
+asset or SDK changes. The short Jaime numbers below are order sensitive.
+With the separate Run case first after AA-off it gave 898 FPS, versus 1421
+last. Main Idle gave 799 first and 1496 last. Do not rank passes by those runs.
+
+Two serial opposite-order JVM replays, Vulkan Forward 1536x736, 60 Hz animation
+steps. Six balanced rounds each, 240 settling and 960 timed frames per cell.
+Omitting the first round in each JVM leaves 9600 measured frames per case.
+Main Idle/Run gave 1865.5/1932.7 FPS and separate 1885.1/1961.8. Corresponding
+GPU interval medians averaged 0.379/0.338 ms and 0.418/0.362 ms. Keep main as
+default. Velocity validity mask hashes matched across passes in 12 sampled
+poses per action. Mean coverage was 22.53% Idle and 19.16% Run. Offscreen
+throughput does not isolate CPU submission or Windows presentation (P0).
+Local logs in build/jaime-model-fit/order-{A,B}.log and order-stats.txt.
+
+Read-only TestForest checks found all nine FastInstancedNode grass and clover
+layers eligible for interaction (3028199 instances), no interactor on either
+JungleFoliage.j3o or Jaime_Plush.j3o. SDK MovieRenderSession has a private
+state manager and does not attach FoliageInteractionState. Future integration
+should handle history on seek and export as well as sequential playback.
+
 ## 2026-12-26 Hardware skinning velocity history
 
 Engine dev_feature_rendering_mats on 4a7378b5c566, with the existing SDK
