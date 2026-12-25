@@ -24,6 +24,8 @@ import java.io.IOException;
  * still need a shadow map. Each ray step filters the hit confidence of four
  * neighboring depth pixels, with continuous transitions at the bias and
  * thickness boundaries. Depth is not interpolated across silhouettes.
+ * Deferred perspective rays start at the source depth pixel without a
+ * world-position reconstruction/projection round trip.
  * Deferred comparisons fade when perspective depth precision is insufficient
  * for the configured thickness. This softens subpixel contacts without a
  * separate temporal history; moving or off-screen casters can still change

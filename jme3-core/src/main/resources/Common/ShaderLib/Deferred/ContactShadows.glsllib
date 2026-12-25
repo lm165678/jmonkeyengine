@@ -13,7 +13,20 @@ float contactVisibility(vec3 position, vec3 normal, vec3 direction, float distan
     if (dot(normal, direction) <= 0.0 || reach <= 0.0) {
         return 1.0;
     }
-    vec4 origin = m_ContactProjection * vec4(position + normal * bias, 1.0);
+    vec4 origin;
+    vec3 perspectiveRow = vec3(m_ContactProjection[0].w,
+            m_ContactProjection[1].w, m_ContactProjection[2].w);
+    if (dot(perspectiveRow, perspectiveRow) > 0.5) {
+        // Keep the receiver anchored to its depth pixel. Reconstructing a
+        // distant world position and projecting it again loses precision.
+        float ndcDepth = getSurfaceDepth() * 2.0 - 1.0;
+        float viewDepth = m_ContactDepth.y / (ndcDepth + m_ContactDepth.x);
+        vec2 ndc = (vec2(getGBufferPixel()) + 0.5) / Resolution * 2.0 - 1.0;
+        origin = vec4(ndc * viewDepth, ndcDepth * viewDepth, viewDepth);
+    } else {
+        origin = m_ContactProjection * vec4(position, 1.0);
+    }
+    origin += m_ContactProjection * vec4(normal * bias, 0.0);
     vec4 delta = m_ContactProjection * vec4(direction * reach, 0.0);
     int count = int(m_ContactSettings.w);
     bool clipped = false;
