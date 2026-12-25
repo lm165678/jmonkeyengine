@@ -1,3 +1,32 @@
+## 2026-12-25 Screen-space contact shadow stability
+
+Engine implementation 23041db5b9621386889abce34894dcb39541f1d3, compatible with SDK
+c8fbed4471ca57765c71204435628ed78555ef91. No SDK source change or SDK build
+for this task. Pre-existing fog/GI working-tree changes were preserved and
+present on both sides of the comparison. No VulkanDrv, GPU Scene, RayFlux
+or PBR BRDF change in this fix.
+
+Deferred and Forward contact rays now filter four independent hit confidences
+instead of returning a binary single-pixel hit. Bias/thickness transitions
+and depth precision uncertainty soften subpixel contacts. Supports dedicated
+R32F and shared SSGI half-float depth history, with unchanged APIs/defaults.
+No new rendering pass or temporal history. The user must include this engine
+revision in their normal SDK build to see the change in the editor.
+
+Twelve Vulkan/OpenGL example combinations and five JUnit tests passed.
+JungleFoliage fixed-time comparisons with GPU Scene and TAA were captured
+with GI disabled and with RayFlux actually bound. Absolute contact variation
+decreased 38.7% and 21.7%, respectively, but the contribution also became
+lighter. The normalized GI variation did not improve. Do not claim complete
+flicker elimination or equal-strength temporal stability. GPU cost increased
+about 0.3 ms in the 1600 x 720 GI-disabled test. CPU timing varied, and the
+last baseline overlapped Gradle compilation. No FPS speedup claim. Roadmap
+P0 Windows presentation and interactive SDK checks remain outstanding.
+
+See docs/CONTACT_SHADOW_STABILITY_20261225.md. Local logs, argument files,
+captures and metrics: build/contact-stability. Interactive comparison:
+C:/Users/JohnKkk/.codex/visualizations/2026/12/20/01a292f4-a84f-7ba0-9bf6-7ecca1e301e5/ContactShadows-20261225/Compare.html.
+
 ## 2026-12-25 Common materials integration
 
 Engine dev_feature_rendering_mats at 96dc3283c6fd2937401b4876794fca439a5c796f
