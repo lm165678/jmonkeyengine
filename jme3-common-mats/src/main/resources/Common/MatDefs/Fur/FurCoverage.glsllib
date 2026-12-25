@@ -1,0 +1,45 @@
+// Shared by Forward, GBuffer, depth and shadow passes. Alpha-tested strand
+// cross sections keep depth and the deferred surface at the same position.
+varying vec2 furLayer;
+uniform float m_FurLength;
+uniform float m_FurDensity;
+uniform float m_FurThickness;
+uniform float m_FurRootAO;
+#ifdef FUR_NOISE
+    uniform sampler2D m_FurNoise;
+#endif
+
+vec3 furHash(vec2 cell) {
+    vec3 p = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+}
+
+float furCoverage(vec2 uv) {
+    float h = furLayer.x;
+    float root = 1.0 - clamp(m_FurRootAO, 0.0, 1.0);
+    if (h <= 0.0 && furLayer.y < 0.5) {
+        // The disabled control has no instance attribute (zero).
+        return furLayer.y < 0.0 && m_FurLength > 0.0 && m_FurThickness > 0.0 ? root : 1.0;
+    }
+    if (m_FurLength <= 0.0 || m_FurThickness <= 0.0) {
+        discard;
+    }
+    vec2 grid = uv * max(1.0, m_FurDensity);
+    vec3 seed = furHash(floor(grid));
+    vec2 center = mix(vec2(0.24), vec2(0.76), seed.xy);
+    vec2 d = fract(grid) - center;
+    float strand = 0.5 + 0.55 * seed.z;
+    float tint = 0.8 + 0.2 * seed.x;
+    #ifdef FUR_NOISE
+        vec2 pattern = textureLod(m_FurNoise, grid, 0.0).rg;
+        strand = pattern.r;
+        tint = pattern.g;
+    #endif
+    float relative = h / max(0.001, strand);
+    float radius = clamp(m_FurThickness, 0.0, 0.7) * (1.0 - 0.85 * relative);
+    if (relative >= 1.0 || dot(d, d) > radius * radius) {
+        discard;
+    }
+    return tint * mix(root, 1.0, relative * relative);
+}

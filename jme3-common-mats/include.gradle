@@ -1,0 +1,9 @@
+// From the engine root: gradlew -I jme3-common-mats/include.gradle :jme3-common-mats:test
+// Only the engine build should see this optional project, not its included builds.
+gradle.settingsEvaluated { settings ->
+    if (settings.findProject(':jme3-core') != null &&
+            settings.findProject(':jme3-common-mats') == null &&
+            new File(settings.settingsDir, 'jme3-common-mats/build.gradle').isFile()) {
+        settings.include 'jme3-common-mats'
+    }
+}

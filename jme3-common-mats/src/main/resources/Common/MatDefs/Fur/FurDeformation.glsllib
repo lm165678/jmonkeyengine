@@ -1,0 +1,34 @@
+// Shells use one instanced pair per layer, fins use one pair per vertex.
+// An unlayered mesh has the default (0, 0) attribute.
+attribute vec2 inTexCoord8;
+varying vec2 furLayer;
+uniform float m_FurLength;
+uniform vec3 m_FurDirection;
+
+// Evaluate after skinning, in the same model space as the PBR support vertex.
+vec3 furOffset(vec3 normal) {
+    furLayer = inTexCoord8;
+    float height = furLayer.x;
+    vec3 n = normal / max(length(normal), 1e-6);
+    vec3 bend = m_FurDirection - n * dot(n, m_FurDirection);
+    return max(m_FurLength, 0.0) * height * (n + height * bend);
+}
+
+#if defined(SDF_VOXELIZATION) || defined(SURFACE_CAPTURE)
+bool furSkipProxy() {
+    // Only the support surface writes to RayFlux voxels and surface cards.
+    return inTexCoord8.x > 0.0 || inTexCoord8.y > 0.5;
+}
+#endif
+
+#ifdef TEMPORAL_VELOCITY
+void furTemporalPosition(vec4 position, vec3 offset) {
+    temporalPosition(position);
+    #if !defined(TEMPORAL_GPU_INSTANCES) && !defined(TEMPORAL_RIGID)
+        // TemporalScene records support vertices, not the shader extrusion.
+        // Reuse the posed offset: history has positions but no previous normals.
+        temporalPrevious = m_TemporalPreviousVP
+                * (m_TemporalPreviousWorld * vec4(inPreviousPosition + offset, 1.0));
+    #endif
+}
+#endif

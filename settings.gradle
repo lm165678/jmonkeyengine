@@ -97,6 +97,7 @@ if (isJmhTaskRequested()) {
     include 'jme3-benchmark'
 }
 include 'jme3-effects'
+include 'jme3-common-mats'
 include 'jme3-foliage-materials'
 include 'jme3-virtual-texturing'
 include 'jme3-networking'
