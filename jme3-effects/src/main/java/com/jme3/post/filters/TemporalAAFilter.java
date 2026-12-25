@@ -18,8 +18,11 @@ import java.util.Map;
  * in a single-sample HDR FPP, before exposure, bloom and tone mapping. Render thread
  * only; never share an instance between viewports. Defaults: base-pass velocity on,
  * translucent velocity on with alpha threshold .5, current-frame weight .1.
- * Previous mesh positions include built-in morph/skin deformation; CPU snapshots
- * currently trade CPU/bandwidth for correctness on ordinary animated geometry.
+ * Hardware-skinned Lighting, PBRLighting, PreintegratedSkin, Unshaded and
+ * FurPBRLighting meshes automatically use the previous bone matrices in both
+ * velocity modes. Each viewport keeps a separate palette per armature. Software
+ * skinning, morph targets, materials without the temporal skinning variant and
+ * insufficient vertex uniform capacity use CPU position history instead.
  * GPU Scene rigid instances retain native indirect drawing and GPU-resident history.
  * Custom vertex displacement/instancing need a motion integration before use.
  * Output and history use an unjittered grid; current color is reconstructed from
@@ -40,6 +43,7 @@ import java.util.Map;
  * TemporalAAFilter taa = new TemporalAAFilter();
  * fpp.addFilter(taa);
  * viewPort.addProcessor(fpp);
+ * // 骨骼动画沿用 SkinningControl 的硬件蒙皮设置，不需要额外绑定上一帧矩阵。
  * // 第二步：选择主绘制 MRT，或切换独立 OpaqueVelocityPass。MRT 不足时自动回退。
  * taa.setBasePassOutputsVelocity(true);
  * // 默认开启 HDR 亮度加权，在渲染线程传 false 恢复线性混合。

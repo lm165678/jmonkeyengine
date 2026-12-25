@@ -20,6 +20,8 @@ MaterialDef Fur PBR Lighting {
         // Internal per-view motion inputs; populated by TemporalAAFilter.
         Boolean TemporalGpuInstances
         Boolean TemporalVelocity
+        Boolean TemporalSkinning
+        Matrix4Array TemporalPreviousBones
         Matrix4 TemporalCurrentVP
         Matrix4 TemporalPreviousVP
         Matrix4 TemporalPreviousWorld
@@ -288,6 +290,7 @@ MaterialDef Fur PBR Lighting {
         Defines {
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
+            TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
@@ -551,6 +554,7 @@ MaterialDef Fur PBR Lighting {
         Defines {
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
+            TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap

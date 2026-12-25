@@ -5,6 +5,10 @@ MaterialDef TemporalVelocity {
         Matrix4 TemporalPreviousWorld
         Boolean TemporalGpuInstances
         Boolean TemporalRigid
+        // Independent count avoids skinning CPU position snapshots a second time.
+        Int TemporalBoneCount
+        Matrix4Array BoneMatrices
+        Matrix4Array TemporalPreviousBones
         Boolean UseInstancing
         Boolean TemporalValid
         Texture2D ColorMap
@@ -24,6 +28,7 @@ MaterialDef TemporalVelocity {
             INSTANCING : UseInstancing
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_RIGID : TemporalRigid
+            NUM_BONES : TemporalBoneCount
             HAS_COLORMAP : ColorMap
             VERTEX_COLOR : VertexColor
         }

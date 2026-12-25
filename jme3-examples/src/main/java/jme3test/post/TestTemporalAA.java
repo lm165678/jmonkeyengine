@@ -23,6 +23,27 @@ import java.nio.ByteBuffer;
  * Run: gradlew :jme3-examples:temporalAASmoke
  * Direct: java -cp runtime jme3test.post.TestTemporalAA --verify
  * Add -Dtaa.material=Lighting or PBR, -Dtaa.deform=skin or morph for variants.
+ * Test the previous bone palette on Vulkan (or omit taa.vulkan for OpenGL 4.3):
+ * <pre>{@code
+ * java -Dtaa.vulkan=true -Dtaa.deform=skin -Dtaa.material=PBR -cp runtime jme3test.post.TestTemporalAA --verify
+ * // 第一步：为带 SkinningControl 的模型使用内置 PBR 材质，保留默认硬件蒙皮。
+ * Spatial actor = assetManager.loadModel("Models/Jaime/Jaime_Plush.j3o");
+ * rootNode.attachChild(actor);
+ * // 第二步：在渲染线程为每个视口单独创建 TAA。主通道与独立通道都自动使用骨骼历史。
+ * TemporalAAFilter aa = new TemporalAAFilter();
+ * FilterPostProcessor post = new FilterPostProcessor(assetManager);
+ * post.setNumSamples(1);
+ * post.addFilter(aa);
+ * viewPort.addProcessor(post);
+ * // 第三步：按 B 切换速度通道，按 C 清除历史。卸载时移除该视口的后处理器。
+ * aa.setBasePassOutputsVelocity(false);
+ * aa.setBasePassOutputsVelocity(true);
+ * aa.resetHistory();
+ * viewPort.removeProcessor(post);
+ * }</pre>
+ * The fixture below uses a synthetic joint, so verification requires no model.
+ * Hardware skinning needs space for both palettes. Mixed morphs, software
+ * skinning and low vertex uniform limits retain CPU vertex history.
  * Verification reads velocity/output pixels across four paths and both opaque
  * modes; success prints TEMPORAL_AA_GPU_PASS. No external assets required.
  * Static silhouette regression: gradlew :jme3-examples:temporalAAStabilitySmoke
@@ -62,7 +83,8 @@ public final class TestTemporalAA extends SimpleApplication {
         verify = stability || (args.length > 0 && "--verify".equals(args[0]));
         TestTemporalAA app = new TestTemporalAA();
         AppSettings settings = new AppSettings(true);
-        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        settings.setRenderer(Boolean.getBoolean("taa.vulkan")
+                ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(verify ? 128 : 960, verify ? 96 : 540);
         settings.setAudioRenderer(null);
         settings.setGammaCorrection(false);

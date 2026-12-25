@@ -1,3 +1,44 @@
+## 2026-12-26 Hardware skinning velocity history
+
+Engine dev_feature_rendering_mats on 4a7378b5c566, with the existing SDK
+c8fbed4471ca working tree. Engine changes only. No SDK build or launch, no
+asset changes. Use matching core classes and shader resources when rebuilding.
+
+TemporalScene now commits previous matrices per viewport and shared armature
+after rendering. Participating hardware-skinned meshes use the original mesh
+in the main and separate velocity passes. Morphs, software skinning, missing
+material support and low uniform budgets keep CPU position history. GPUScene
+and its own transform history are unchanged. See TestTemporalAA for usage.
+
+Six temporal pose and GPUScene root tests passed. TestTemporalAA verification
+passed on Vulkan (PBR, Lighting and Unshaded morph) and OpenGL (PBR), covering
+both opaque velocity modes. OpenGL FurVelocitySmoke passed. Local diagnostics
+under build/jaime-model-fit used existing SDK libraries as the old baseline
+and compiled engine overrides and source resources as the candidate.
+
+- Vulkan Forward Jaime_Plush.j3o at 1536x736, 140 warmup and 300 measured
+  frames per case. Old to final FPS with TAA, Idle 30.93 to 804.05, Run
+  32.04 to 1111.73, separate Run 28.98 to 1443.31. Idle without TAA
+  1376.57 to 1433.78. Sampled main velocity validity masks matched exactly.
+  The new separate Run sample gained 14846 valid pixels, matching main coverage.
+- Vulkan TiledDeferredGPU, TAA, GPUScene, RayFlux, saved scene settings,
+  2560x1440. Serial fixed-step replay after 540 warmup frames. No skinned
+  meshes in the four regression scenes. Static / moving FPS, old to new,
+  two rounds with 480 frames per static, outbound and return segment.
+  TestSDFGI1 350.25 to 352.75 / 262.75 to 264.33, TestSDFGI2 256.20 to
+  249.33 / 242.31 to 240.06, TestScene5 177.65 to 176.93 / 175.11 to
+  177.22, JungleFoliage 218.12 to 199.59 / 230.91 to 207.28. Across 12
+  matched screenshots the largest mean absolute RGB difference was
+  0.006284 on a 0-255 scale, peak single-channel difference 20.
+- Jungle reversed-order seven-round replay gave 225.61 to 250.02 static
+  and 229.13 to 244.31 moving. Last five rounds gave 256.13 to 259.13
+  and 252.72 to 250.61, with moving GPU segment medians averaging 3.804
+  to 3.816 ms. Short-run FPS loss did not reproduce consistently. See
+  build/jaime-model-fit/route/Compare.html for local images and timing.
+- Roadmap P0 still applies. These are isolated offscreen throughputs.
+  GPU timestamps cover the measured render interval only. CPU submission,
+  Windows presentation and live editor performance were not isolated here.
+
 ## 2026-12-25 Contact shadow original/current cost comparison
 
 No runtime changes. Engine implementation remains e6d14644b0401187b8292822f95a35bf24456dd9,

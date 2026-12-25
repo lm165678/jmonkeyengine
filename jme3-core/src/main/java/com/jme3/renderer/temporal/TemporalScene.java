@@ -19,7 +19,10 @@ import java.util.*;
  * in A. Zero validity rejects history, including newly visible/unsupported meshes.
  * Main-pass MRT and separate opaque rendering share identical position snapshots.
  * Translucency uses a nearest alpha-tested motion layer, not blended velocities.
- * CPU position snapshots support built-in skinning/morphing on ordinary geometry.
+ * Hardware-skinned draws on participating materials reuse the bind mesh and
+ * evaluate the previous bone palette in the vertex shader. Morphs, software
+ * skinning, legacy materials and small uniform budgets retain CPU positions.
+ * Each view commits its own history after rendering, never on animation update.
  * Terrain materials declare TemporalRigid to reuse local positions in both frames.
  * A changed position buffer rejects history for one frame. Index-only LOD changes
  * retain history and use the current patch topology in both projections.
@@ -33,6 +36,7 @@ public final class TemporalScene implements AutoCloseable {
     private final RenderManager manager;
     private final Material velocityMaterial;
     private final IdentityHashMap<Geometry, Pose> poses = new IdentityHashMap<>();
+    private final IdentityHashMap<Matrix4f[], Palette> palettes = new IdentityHashMap<>();
     private final List<MatParamOverride> overrides = new ArrayList<>();
     private final Matrix4f currentVP = new Matrix4f();
     private final Matrix4f previousVP = new Matrix4f();
@@ -55,6 +59,30 @@ public final class TemporalScene implements AutoCloseable {
     private int height;
     private float alphaThreshold = .5f;
 
+    // SkinningControl shares a mutable matrix array across all parts of an armature.
+    // Copy it once per viewport, after both main and supplementary draws consumed it.
+    private static final class Palette {
+        final Matrix4f[] current;
+        final Matrix4f[] saved;
+        int seen;
+        int committed = -1;
+
+        Palette(Matrix4f[] current) {
+            this.current = current;
+            saved = new Matrix4f[current.length];
+            for (int i = 0; i < saved.length; i++) {
+                saved[i] = new Matrix4f();
+            }
+        }
+
+        void commit() {
+            for (int i = 0; i < saved.length; i++) {
+                saved[i].set(current[i]);
+            }
+            committed = seen;
+        }
+    }
+
     private static final class Pose {
         Mesh mesh;
         Matrix4f world = new Matrix4f();
@@ -69,6 +97,13 @@ public final class TemporalScene implements AutoCloseable {
         boolean rigid;
         VertexBuffer source;
         long revision;
+        Palette palette;
+        Matrix4f[] previousBones;
+        int boneCount;
+        VertexBuffer indices;
+        VertexBuffer weights;
+        long indexRevision;
+        long weightRevision;
     }
 
     public TemporalScene(AssetManager assets, RenderManager manager, ViewPort view) {
@@ -194,6 +229,9 @@ public final class TemporalScene implements AutoCloseable {
                 stale.remove();
             }
         }
+        if (!palettes.isEmpty()) {
+            palettes.values().removeIf(palette -> palette.seen != frame);
+        }
     }
 
     /** Registers native indirect packets; source instances never need CPU vertex snapshots. */
@@ -256,12 +294,26 @@ public final class TemporalScene implements AutoCloseable {
             boolean compatible = pose.mesh == geometry.getMesh() && pose.frame == frame - 1
                     && pose.rigid == rigid && !reset;
             pose.rigid = rigid;
-            if (rigid) {
-                compatible &= pose.source == source && pose.revision == source.getDataRevision();
-                pose.source = source;
-                pose.revision = source.getDataRevision();
+            int boneCount = rigid || geometry.getMesh().getBuffer(VertexBuffer.Type.HWBoneWeight) == null
+                    ? 0 : temporalBoneCount(geometry, definition);
+            if (boneCount != 0) {
+                compatible = captureBones(geometry, pose, source, boneCount, compatible);
             } else {
-                compatible = capturePositions(geometry, pose, compatible);
+                if (pose.palette != null) {
+                    compatible = false;
+                    pose.palette = null;
+                    pose.previousBones = null;
+                    pose.indices = null;
+                    pose.weights = null;
+                    pose.source = null;
+                }
+                if (rigid) {
+                    compatible &= pose.source == source && pose.revision == source.getDataRevision();
+                    pose.source = source;
+                    pose.revision = source.getDataRevision();
+                } else {
+                    compatible = capturePositions(geometry, pose, compatible);
+                }
             }
             pose.valid = compatible && definition.getMaterialParam("TemporalVelocity") != null;
             pose.oldWorld.set(pose.valid ? pose.world : geometry.getWorldMatrix());
@@ -270,6 +322,61 @@ public final class TemporalScene implements AutoCloseable {
             pose.frame = frame;
             pose.mainWritten = false;
         }
+    }
+
+    private int temporalBoneCount(Geometry geometry, MaterialDef definition) {
+        if (definition.getMaterialParam("TemporalSkinning") == null
+                || definition.getMaterialParam("TemporalPreviousBones") == null
+                || definition.hasDeformationVelocity()) {
+            return 0;
+        }
+        Object count = parameter(geometry, "NumberOfBones");
+        if (!(count instanceof Number)) {
+            return 0;
+        }
+        int bones = ((Number) count).intValue();
+        // Two mat4 arrays plus headroom for transforms, lights and material uniforms.
+        int vectors = manager.getRenderer().getLimits().getOrDefault(Limits.VertexUniformVectors, 0);
+        if (bones <= 0 || bones > 255 || 8 * bones + 128 > vectors) {
+            return 0;
+        }
+        Mesh mesh = geometry.getMesh();
+        Object palette = parameter(geometry, "BoneMatrices");
+        Object morphs = parameter(geometry, "NumberOfMorphTargets");
+        if (!(palette instanceof Matrix4f[]) || ((Matrix4f[]) palette).length == 0
+                || ((Matrix4f[]) palette).length > bones
+                || (morphs instanceof Number && ((Number) morphs).intValue() > 0)
+                || parameter(geometry, "MorphWeights") != null
+                || mesh.getBuffer(VertexBuffer.Type.HWBoneIndex) == null) {
+            return 0;
+        }
+        return bones;
+    }
+
+    private boolean captureBones(Geometry geometry, Pose pose, VertexBuffer source,
+            int count, boolean compatible) {
+        Matrix4f[] bones = (Matrix4f[]) parameter(geometry, "BoneMatrices");
+        VertexBuffer indices = geometry.getMesh().getBuffer(VertexBuffer.Type.HWBoneIndex);
+        VertexBuffer weights = geometry.getMesh().getBuffer(VertexBuffer.Type.HWBoneWeight);
+        compatible &= pose.palette != null && pose.palette.committed == frame - 1
+                && pose.boneCount == count && pose.palette.saved.length == bones.length
+                && pose.source == source && pose.revision == source.getDataRevision()
+                && pose.indices == indices && pose.indexRevision == indices.getDataRevision()
+                && pose.weights == weights && pose.weightRevision == weights.getDataRevision();
+        if (pose.previous != null) {
+            releasePose(pose);
+        }
+        pose.source = source;
+        pose.revision = source.getDataRevision();
+        pose.indices = indices;
+        pose.indexRevision = indices.getDataRevision();
+        pose.weights = weights;
+        pose.weightRevision = weights.getDataRevision();
+        pose.boneCount = count;
+        pose.previousBones = compatible ? pose.palette.saved : bones;
+        pose.palette = palettes.computeIfAbsent(bones, Palette::new);
+        pose.palette.seen = frame;
+        return compatible;
     }
 
     private static boolean capturePositions(Geometry geometry, Pose pose, boolean compatible) {
@@ -401,7 +508,7 @@ public final class TemporalScene implements AutoCloseable {
         }
         VertexBuffer previous = geometry.getMesh().getBuffer(VertexBuffer.Type.PreviousPosition);
         boolean gpu = geometry instanceof com.jme3.renderer.gpuscene.GpuSceneGeometry;
-        boolean replacePosition = !gpu && !pose.rigid;
+        boolean replacePosition = !gpu && !pose.rigid && pose.palette == null;
         if (replacePosition) {
             geometry.getMesh().setBuffer(pose.previous);
         }
@@ -418,6 +525,10 @@ public final class TemporalScene implements AutoCloseable {
     }
 
     private void bind(Pose pose, boolean gpu) {
+        if (pose.palette != null) {
+            override(VarType.Boolean, "TemporalSkinning", true);
+            override(VarType.Matrix4Array, "TemporalPreviousBones", pose.previousBones);
+        }
         override(VarType.Boolean, "TemporalGpuInstances", gpu);
         override(VarType.Boolean, "TemporalVelocity", true);
         override(VarType.Matrix4, "TemporalCurrentVP", currentVP);
@@ -545,6 +656,15 @@ public final class TemporalScene implements AutoCloseable {
         velocityMaterial.setBoolean("UseInstancing", gpu);
         velocityMaterial.setBoolean("TemporalGpuInstances", gpu);
         velocityMaterial.setBoolean("TemporalRigid", pose.rigid);
+        if (pose.palette != null) {
+            velocityMaterial.setInt("TemporalBoneCount", pose.boneCount);
+            velocityMaterial.setParam("BoneMatrices", VarType.Matrix4Array, pose.palette.current);
+            velocityMaterial.setParam("TemporalPreviousBones", VarType.Matrix4Array, pose.previousBones);
+        } else if (velocityMaterial.getParam("TemporalBoneCount") != null) {
+            velocityMaterial.clearParam("TemporalBoneCount");
+            velocityMaterial.clearParam("BoneMatrices");
+            velocityMaterial.clearParam("TemporalPreviousBones");
+        }
         velocityMaterial.setColor("Color", color instanceof ColorRGBA ? (ColorRGBA) color : ColorRGBA.White);
         if (map instanceof Texture) {
             velocityMaterial.setTexture("ColorMap", (Texture) map);
@@ -561,7 +681,7 @@ public final class TemporalScene implements AutoCloseable {
         velocityMaterial.setBoolean("TemporalValid", pose.valid);
         velocityMaterial.getAdditionalRenderState().setFaceCullMode(material.getAdditionalRenderState().getFaceCullMode());
         manager.setWorldMatrix(pose.world);
-        if (gpu || pose.rigid) {
+        if (gpu || pose.rigid || pose.palette != null) {
             velocityMaterial.render(geometry, geometry.getWorldLightList(), manager);
             return;
         }
@@ -629,6 +749,9 @@ public final class TemporalScene implements AutoCloseable {
     }
 
     public void commit() {
+        for (Palette palette : palettes.values()) {
+            palette.commit();
+        }
         previousVP.set(currentVP);
         reset = false;
     }
@@ -646,6 +769,10 @@ public final class TemporalScene implements AutoCloseable {
         if (pose.sparePositions != null && pose.sparePositions != pose.positions) {
             BufferUtils.destroyDirectBuffer(pose.sparePositions);
         }
+        pose.previous = null;
+        pose.current = null;
+        pose.positions = null;
+        pose.sparePositions = null;
     }
 
     private void releaseTarget() {
@@ -670,6 +797,7 @@ public final class TemporalScene implements AutoCloseable {
             releasePose(pose);
         }
         poses.clear();
+        palettes.clear();
         if (view.getTemporalScene() == this) {
             view.setTemporalScene(null);
         }

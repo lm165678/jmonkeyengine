@@ -2,8 +2,25 @@
 #ifdef TEMPORAL_GPU_INSTANCES
 attribute mat4 inPreviousInstanceData;
 varying float temporalInstanceValid;
+#elif defined(TEMPORAL_SKINNING)
+uniform mat4 m_TemporalPreviousBones[NUM_BONES];
+
+// Start from the bind position, never from the current skinned position.
+vec3 temporalPreviousLocal() {
+    if (inHWBoneWeight.x == 0.0) {
+        return inPosition;
+    }
+    mat4 skin = m_TemporalPreviousBones[int(inHWBoneIndex.x)] * inHWBoneWeight.x;
+    skin += m_TemporalPreviousBones[int(inHWBoneIndex.y)] * inHWBoneWeight.y;
+    skin += m_TemporalPreviousBones[int(inHWBoneIndex.z)] * inHWBoneWeight.z;
+    skin += m_TemporalPreviousBones[int(inHWBoneIndex.w)] * inHWBoneWeight.w;
+    return (skin * vec4(inPosition, 1.0)).xyz;
+}
 #elif !defined(TEMPORAL_RIGID)
 attribute vec3 inPreviousPosition;
+vec3 temporalPreviousLocal() {
+    return inPreviousPosition;
+}
 #endif
 uniform mat4 m_TemporalCurrentVP;
 uniform mat4 m_TemporalPreviousVP;
@@ -24,7 +41,7 @@ void temporalPosition(vec4 position) {
         previousWorld[3].w = 1.0;
         temporalPrevious = m_TemporalPreviousVP * previousWorld * position;
     #else
-        temporalPrevious = m_TemporalPreviousVP * m_TemporalPreviousWorld * vec4(inPreviousPosition, 1.0);
+        temporalPrevious = m_TemporalPreviousVP * m_TemporalPreviousWorld * vec4(temporalPreviousLocal(), 1.0);
     #endif
     #endif
 }

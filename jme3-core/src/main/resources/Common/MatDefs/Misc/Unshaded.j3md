@@ -8,6 +8,8 @@ MaterialDef Unshaded {
         // Internal per-view motion inputs; populated by TemporalAAFilter.
         Boolean TemporalGpuInstances
         Boolean TemporalVelocity
+        Boolean TemporalSkinning
+        Matrix4Array TemporalPreviousBones
         Matrix4 TemporalCurrentVP
         Matrix4 TemporalPreviousVP
         Matrix4 TemporalPreviousWorld
@@ -134,6 +136,7 @@ MaterialDef Unshaded {
             SCENE_DEPTH_EQUAL : SceneDepthEqual
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
+            TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
             BOUND_DRAW_BUFFER: BoundDrawBuffer
             INSTANCING : UseInstancing
@@ -326,6 +329,7 @@ MaterialDef Unshaded {
             SCENE_DEPTH_EQUAL : SceneDepthEqual
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
+            TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
             DEFERRED_GBUFFER
             DEFERRED_GI_PAYLOAD : DeferredGiPayload

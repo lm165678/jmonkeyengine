@@ -25,10 +25,8 @@ bool furSkipProxy() {
 void furTemporalPosition(vec4 position, vec3 offset) {
     temporalPosition(position);
     #if !defined(TEMPORAL_GPU_INSTANCES) && !defined(TEMPORAL_RIGID)
-        // TemporalScene records support vertices, not the shader extrusion.
-        // Reuse the posed offset: history has positions but no previous normals.
-        temporalPrevious = m_TemporalPreviousVP
-                * (m_TemporalPreviousWorld * vec4(inPreviousPosition + offset, 1.0));
+        // Add the shell extrusion to the previous support vertex exactly once.
+        temporalPrevious += m_TemporalPreviousVP * (m_TemporalPreviousWorld * vec4(offset, 0.0));
     #endif
 }
 #endif
