@@ -1,3 +1,17 @@
+## 2026-12-25 Common materials integration
+
+Engine dev_feature_rendering_mats at 96dc3283c6fd2937401b4876794fca439a5c796f
+pairs with SDK master at 79f89b96577c726b928a605fce8653ef2457f13a (nbm.revision 3061).
+The engine includes jme3-common-mats by default. After switching machines,
+run build-local-engine-sdk.bat run in the SDK checkout to refresh the export.
+Add jme3-common-mats once in each Ant project's Libraries. Use FurControl
+on the geometry to render shells. See jme3-common-mats/DEV_HANDOFF.md in
+the engine for examples, motion history limits and OpenGL test results.
+
+The local export manifest and SDK library descriptor include jme3-common-mats.
+The existing user build has the binary JAR in both cluster/libs and
+cluster/modules/ext. Interactive SDK preview and Vulkan fur remain unverified.
+
 ## 2026-12-25 Compatible engine and SDK revisions
 
 Engine `dev_optimize_rayflux` at `3c7e69959b4717c8af88395e10ddb2bde545dc5f`
