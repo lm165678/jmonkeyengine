@@ -1,3 +1,33 @@
+## 2026-12-25 Contact shadow projection precision, UE 4.27 reference
+
+Engine implementation e6d14644b0401187b8292822f95a35bf24456dd9, compatible SDK
+c8fbed4471ca57765c71204435628ed78555ef91. User explicitly requested that
+TAA code and parameters remain unchanged. No SDK build or launch. No
+VulkanDrv, GPU Scene, RayFlux, PBR or Forward shader edit in this follow-up.
+
+Verified local UE 4.27.2 sources. Its regular deferred contact path uses
+projected sampling, adaptive tolerance, frame-varying offsets and scene TAA.
+No UE source was imported. JME's deferred perspective ray now starts from
+its source depth pixel instead of reconstructing world position and then
+projecting it again. Same contact settings and filtering, no added pass.
+
+Six GL/Vulkan function checks passed. Frozen vegetation at the user's
+Jungle viewpoint reduced regional contact variation 40.8%, normalized
+variation 30.8%. With wind and bound RayFlux, reductions were 22.9% and
+27.7%, with slightly stronger mean contact contribution. These compare
+against 23041db5b, not the earlier binary-hit implementation. The 64-frame
+report stops at the end to avoid a repeated last-to-first discontinuity.
+Residual variation also exists in the contact-disabled control. Do not
+claim all scene shimmer is fixed.
+
+One serial 1600x720 GI-disabled Vulkan pair: old/new GPU 1.692/1.671 ms,
+FPS 184.78/181.19, update/render wall 5.238/5.327 ms. No proven FPS gain.
+Windows presentation and interactive SDK checks remain pending per P0.
+Used the grounded Jungle snapshot; the live external scene was independently
+changed to FastInstancedNode and was not overwritten or used as the baseline.
+See docs/CONTACT_SHADOW_UE427_REFERENCE.md and build/contact-ue427.
+Report: C:/Users/JohnKkk/.codex/visualizations/2026/12/20/01a292f4-a84f-7ba0-9bf6-7ecca1e301e5/ContactShadows-UE427/Compare.html.
+
 ## 2026-12-25 Screen-space contact shadow stability
 
 Engine implementation 23041db5b9621386889abce34894dcb39541f1d3, compatible with SDK
