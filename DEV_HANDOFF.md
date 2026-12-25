@@ -1,3 +1,28 @@
+## 2026-12-25 Contact shadow original/current cost comparison
+
+No runtime changes. Engine implementation remains e6d14644b0401187b8292822f95a35bf24456dd9,
+compatible SDK c8fbed4471ca57765c71204435628ed78555ef91. TAA and all other
+renderer code/settings were left unchanged. No SDK build or launch.
+
+Re-tested original contact shaders (23041db5b parent), filtered version
+23041db5b and current e6d14644b in one fixed grounded Jungle snapshot.
+RTX 5080, 1600x720 Vulkan offscreen, GPU Scene/TAA/wind/RayFlux GPU near
+field enabled. Eight serial processes in forward/reverse order, 480 warm-up
+and 1200 timed frames each. All GI bindings verified, and monitored runtime
+classes/resources did not change during the run. No framebuffer readbacks.
+
+Mean GPU ms off/original/filtered/current:
+1.884 / 2.060 / 2.361 / 2.371.
+Current minus original: +0.311 ms. Filtering is the added GPU cost;
+the later projection correction has similar cost to the first filtered version.
+Original FPS range 189.82-215.10, current
+208.70-211.52. Ranges overlap. Do not interpret the aggregate FPS
+difference as a proven improvement. CPU/update wall time includes waits.
+Windows presentation and interactive SDK FPS remain unmeasured per P0.
+
+See docs/CONTACT_SHADOW_COST_20261225.md, raw data in build/contact-cost.
+The prior visual report now links to Costs.html for this matched comparison.
+
 ## 2026-12-25 Contact shadow projection precision, UE 4.27 reference
 
 Engine implementation e6d14644b0401187b8292822f95a35bf24456dd9, compatible SDK
