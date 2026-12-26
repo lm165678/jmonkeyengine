@@ -1,3 +1,39 @@
+## 2026-12-26 FSR Off and draw replay follow-up
+
+Same engine `03b99617cd4b` and SDK `e460a59e91cc`. Diagnostics only.
+Compared against `352e498a6eae` on RTX 5080 with the same core and dependencies.
+Rebuilt the two candidate JARs in an empty directory to exclude stale FSR2
+classes and service metadata left in the default Vulkan build directory.
+Existing VulkanDrv and VulkanLegacyAdapter method instructions matched after
+normalizing constant pool numbers and spacing. The FSR3 backend class matched.
+
+- TestScene5, Vulkan 1.2, TiledDeferredGPU, TAA, 2560x1440, offscreen without
+  swap. Serial ABBA, 900 warmup and 2100 measured frames each. A was old Off.
+  B selected FSR4 with enabled=false. FPS 144.559 / 178.288 / 178.891 / 179.493.
+  Pooled A/B throughput 160.14 / 178.59 FPS, CPU submit medians 5.409 / 5.273 ms,
+  GPU medians 5.456 / 5.303 ms. Both runs of the old build differed markedly.
+  The direction of the difference changed from the earlier comparison. No
+  reliable attribution of FPS differences or Windows presentation timing.
+- Each run recorded all 42,610 parallel batches on two workers, 63,666 geometry
+  hits and 9,096 material input hits. Prepared hit counts varied. No material
+  sequences were captured or replayed by either version in this scene. GPUScene
+  proxies keep live indirect buffer bindings and eligible early geometry draws
+  avoid a second sequence capture. Separate 2K instrumentation confirmed zero
+  calls to withNativeCompute, resolveTexture and dispatch with either default
+  Off or FSR4 selected and disabled.
+- Independent Lighting/PBRLighting test with no Vulkan submit between draw,
+  native work and replay. All 72 frames matched the previous Vulkan captures,
+  with 144 sequence hits and 144 captures. Old/new Off recorded 506/506 parallel
+  batches. Injecting 72 native AMD 3.1.6 diagnostic dispatches recorded 652/652.
+  Serial replay also matched. This measures interop only. Real 4.x remains pending.
+- Four render paths, Off to FSR3 to Off. All 384 RGBA8 frame checksums matched
+  between builds. No upscaler preFrame, graph build or FSR3 reconstruction
+  on 288 disabled frames. Ten new interop/FSR4 probes stayed at zero. Explicit
+  capability checks before switching preserved all 384 checksums. Forcing
+  unsupported activation through FPP preFrame and then disabling after the
+  exception restored native size and TAA but reset its history. On unsupported
+  devices prefer requireSupported(renderer) before changing an active chain.
+
 ## 2026-12-26 Vulkan FSR4 and native compute
 
 Pair engine `03b99617cd4b` with SDK `e460a59e91cc`. See the [usage and verification commands](jme3-frame-gen/README.md#fsr4-on-vulkan).
