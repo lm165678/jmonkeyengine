@@ -48,6 +48,12 @@ import javax.imageio.ImageIO;
  * Append -Psdfgi.automaticTraceSteps=true for per-ray traversal limits.
  * False restores a single manual limit across all GPU levels (default 32).
  * Use -Psdfgi.openBoundary=true for sky on budget exhaustion in open scenes.
+ * To compare the optional spatial transition, run the same camera path
+ * twice with the following overrides, changing only the final flag to false
+ * on the second run. Both runs keep the existing motion fade.
+ * <pre>{@code
+ * -Psdfgi.gpuDistanceField=true -Psdfgi.sharedVoxelization=false -Psdfgi.farField=false -Psdfgi.openBoundary=true -Psdfgi.smoothDistanceTransition=true
+ * }</pre>
  * The default is TiledDeferredGPU with the saved exposure and post filters.
  * Add -Psdfgi.unifiedSkySH=true to integrate sky radiance into diffuse probes,
  * false for separate sky shading, or omit it to inherit the scene and project.
@@ -81,6 +87,11 @@ import javax.imageio.ImageIO;
  * overrides.setProperty("sdfgi.minCellSize", "0.2");
  * // 在应用线程启用按距离计算步数，设为 false 恢复手动值。天光回退独立设置。
  * overrides.setProperty("sdfgi.automaticTraceSteps", "true");
+ * // 可选：在开放场景中启用连续距离混合。设为 false 恢复原采样，移动渐变不变。
+ * overrides.setProperty("sdfgi.sharedVoxelization", "false");
+ * overrides.setProperty("sdfgi.farField", "false");
+ * overrides.setProperty("sdfgi.openBoundary", "true");
+ * overrides.setProperty("sdfgi.smoothDistanceTransition", "true");
  * world.setSdfGiOverrides(overrides);
  * // 第四步：应用线程挂载场景，按相同路线往返，比较中点与返回原位的画面。
  * rootNode.attachChild(scene);

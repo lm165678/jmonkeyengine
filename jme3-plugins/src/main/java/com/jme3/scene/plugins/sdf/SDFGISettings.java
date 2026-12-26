@@ -113,6 +113,7 @@ public final class SDFGISettings {
     private boolean unifiedSkySH = true;
     private boolean matchSkyIntensity;
     private boolean openBoundary;
+    private boolean smoothDistanceTransition;
     private boolean automaticTraceSteps;
     private boolean cachedBounces = true;
     private int bounceCount = 1;
@@ -167,6 +168,7 @@ public final class SDFGISettings {
         unifiedSkySH = source.unifiedSkySH;
         matchSkyIntensity = source.matchSkyIntensity;
         openBoundary = source.openBoundary;
+        smoothDistanceTransition = source.smoothDistanceTransition;
         automaticTraceSteps = source.automaticTraceSteps;
         cachedBounces = source.cachedBounces;
         bounceCount = source.bounceCount;
@@ -316,6 +318,7 @@ public final class SDFGISettings {
         settings.setUnifiedSkySH(readSwitch(project, "sdfgi.unifiedSkySH", project.getProperty("sdfgi.enabled") == null));
         settings.setMatchSkyIntensity(readSwitch(project, "sdfgi.matchSkyIntensity", false));
         settings.setOpenBoundary(readSwitch(project, "sdfgi.openBoundary", false));
+        settings.setSmoothDistanceTransition(readSwitch(project, "sdfgi.smoothDistanceTransition", false));
         settings.setAutomaticTraceSteps(readSwitch(project, "sdfgi.automaticTraceSteps", false));
         settings.setCachedBounces(readSwitch(project, "sdfgi.cachedBounces", settings.cachedBounces));
         settings.setBounceCount(Integer.parseInt(project.getProperty(
@@ -395,6 +398,7 @@ public final class SDFGISettings {
         project.setProperty("sdfgi.unifiedSkySH", String.valueOf(unifiedSkySH));
         project.setProperty("sdfgi.matchSkyIntensity", String.valueOf(matchSkyIntensity));
         project.setProperty("sdfgi.openBoundary", String.valueOf(openBoundary));
+        project.setProperty("sdfgi.smoothDistanceTransition", String.valueOf(smoothDistanceTransition));
         project.setProperty("sdfgi.automaticTraceSteps", String.valueOf(automaticTraceSteps));
         project.setProperty("sdfgi.cachedBounces", String.valueOf(cachedBounces));
         project.setProperty("sdfgi.bounceCount", String.valueOf(bounceCount));
@@ -1182,6 +1186,38 @@ public final class SDFGISettings {
      */
     public void setOpenBoundary(boolean value) {
         openBoundary = value;
+    }
+
+    /** @return the requested spatial transition, off for existing projects */
+    public boolean isSmoothDistanceTransition() {
+        return smoothDistanceTransition;
+    }
+
+    /**
+     * Softens distance-field handoffs in open landscapes with independent GPU
+     * fields and no CPU far field. The receiver fades toward the environment
+     * near the common trace boundary. This can reduce distant contrast.
+     * Other layouts retain their original sampling. The existing time-based
+     * probe fade operates in both modes. Apply between frames on the application
+     * thread and allow the probe history to refill after switching.
+     * <pre>{@code
+     * // 第一步：在应用线程备份设置，选择独立 GPU 距离场和开放边界。
+     * SDFGISettings saved = gi.getEffectiveSettings();
+     * SDFGISettings live = new SDFGISettings(saved);
+     * live.setGpuDistanceField(true);
+     * live.setSharedVoxelization(false);
+     * live.setFarField(false);
+     * live.setOpenBoundary(true);
+     * // 第二步：启用距离混合，移动相机跨过体素边界后停下观察。
+     * live.setSmoothDistanceTransition(true);
+     * gi.setSettings(live);
+     * // 第三步：在后续帧恢复原设置，原有的移动渐变始终保留。
+     * gi.setSettings(saved);
+     * }</pre>
+     * @param value requested mode, stored as sdfgi.smoothDistanceTransition
+     */
+    public void setSmoothDistanceTransition(boolean value) {
+        smoothDistanceTransition = value;
     }
 
     /** @return whether diffuse continuations use the previous probe cache (default true) */

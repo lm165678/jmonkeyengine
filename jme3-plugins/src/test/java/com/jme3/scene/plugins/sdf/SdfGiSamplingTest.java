@@ -15,6 +15,26 @@ import static org.junit.Assert.*;
 
 public class SdfGiSamplingTest {
     @Test
+    public void distanceTransitionIsOptInAndIndependentOfProbeHistory() {
+        Properties saved = new Properties();
+        saved.setProperty("sdfgi.openBoundary", "true");
+        SDFGISettings project = SDFGISettings.fromProperties(saved);
+        assertFalse(project.isSmoothDistanceTransition());
+        project.setSmoothDistanceTransition(true);
+        new SDFGISettings(project).writeTo(saved);
+        SDFGISettings loaded = SDFGISettings.fromProperties(saved);
+        assertTrue(loaded.isSmoothDistanceTransition());
+        Properties scene = new Properties();
+        scene.setProperty("sdfgi.smoothDistanceTransition", "false");
+        SDFGISettings restored = loaded.withOverrides(scene);
+        assertFalse(restored.isSmoothDistanceTransition());
+        assertTrue(restored.isOpenBoundary());
+        assertEquals(project.getHysteresis(), restored.getHysteresis(), 0f);
+        assertEquals(project.getConvergenceFrames(), restored.getConvergenceFrames());
+        assertTrue(loaded.isSmoothDistanceTransition());
+    }
+
+    @Test
     public void openBoundaryDefaultsOffAndCanBeOverriddenPerScene() {
         Properties saved = new Properties();
         assertFalse(SDFGISettings.fromProperties(saved).isOpenBoundary());

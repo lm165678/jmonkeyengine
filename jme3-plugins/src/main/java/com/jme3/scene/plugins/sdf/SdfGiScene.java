@@ -86,6 +86,7 @@ public final class SdfGiScene implements AutoCloseable {
     private final Vector3f anchor = new Vector3f();
     private final Vector3f tableMin = new Vector3f();
     final Vector3f probeCenter = new Vector3f();
+    private final Vector3f traceCenter = new Vector3f();
     private final BoundingBox meshBounds = new BoundingBox();
     private final Vector4f[] grids = {new Vector4f(), new Vector4f(), new Vector4f()};
     private Renderer owner;
@@ -353,6 +354,21 @@ public final class SdfGiScene implements AutoCloseable {
             return meshBounds;
         }
         return root.getWorldBound();
+    }
+
+    // SdfGiVoxels.aligned moves by eight cells. Allow four cells of snap
+    // and one endpoint, so a scroll cannot expose a full-weight receiver.
+    float traceRadius(SDFGISettings options) {
+        if (!options.isSmoothDistanceTransition() || !options.isOpenBoundary()
+                || !nearOnly || gpu == null || options.useSharedVoxelization()) {
+            return 0f;
+        }
+        return (options.effectiveGpuGridSize() / 2 - 5) * grids[2].w;
+    }
+
+    void bindTraceCenter(Material compute) {
+        traceCenter.set(probeCenter).subtractLocal(grids[2].x, grids[2].y, grids[2].z);
+        compute.setVector3("TraceCenter", traceCenter);
     }
 
     // Choose the pitch before indexing meshes so frozen snapshots, rolling

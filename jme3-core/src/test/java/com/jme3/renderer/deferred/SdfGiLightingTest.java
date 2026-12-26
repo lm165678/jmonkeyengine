@@ -86,6 +86,13 @@ public class SdfGiLightingTest {
         assertEquals(1, grids.get(7), 0);
         assertEquals(2, shader.getUniform("m_SdfGiCount").getValue());
         assertEquals(15, shader.getUniform("m_SdfGiMetadata").getValue());
+        assertEquals(0f, shader.getUniform("m_SdfGiTraceRadius").getValue());
+        gi.setCascadeCenter(camera.getLocation(), 69.140625f);
+        gi.bind(renderer, shader, camera, null, 13);
+        assertEquals(69.140625f, shader.getUniform("m_SdfGiTraceRadius").getValue());
+        gi.setCascadeCenter(null);
+        gi.bind(renderer, shader, camera, null, 13);
+        assertEquals(0f, shader.getUniform("m_SdfGiTraceRadius").getValue());
         view.setSdfGiLighting(null);
         assertNull(view.getSdfGiLighting());
     }

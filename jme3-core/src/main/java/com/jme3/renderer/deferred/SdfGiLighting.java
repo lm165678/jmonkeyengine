@@ -103,6 +103,7 @@ public final class SdfGiLighting {
     private final Vector3f[] wraps = new Vector3f[MAX_CASCADES];
     private final Vector3f cascadeCenter = new Vector3f();
     private final Vector3f cascadeOffset = new Vector3f();
+    private float traceRadius;
     private boolean useCenter;
     private final Matrix4f relativeView = new Matrix4f();
     private final Matrix4f inverse = new Matrix4f();
@@ -188,6 +189,27 @@ public final class SdfGiLighting {
      * @param center tracking point in world units, or null to follow the eye
      */
     public void setCascadeCenter(Vector3f center) {
+        setCascadeCenter(center, 0f);
+    }
+
+    /**
+     * Limits probe confidence to the common support of successive distance
+     * fields. Update on the render thread with the continuous tracking point.
+     * A zero radius leaves coverage to the probe grids alone.
+     * <pre>{@code
+     * // 第一步：在发布前传入连续中心和距离场滚动前后都有效的半径。
+     * binding.setCascadeCenter(probeCenter, 59f * outerCellSize);
+     * // 第二步：切回没有滚动边界的场景时恢复默认覆盖。
+     * binding.setCascadeCenter(probeCenter);
+     * }</pre>
+     * @param center tracking point in world units, or null to follow the eye
+     * @param radius half extent of the supported cube in world units, or zero
+     */
+    public void setCascadeCenter(Vector3f center, float radius) {
+        if (!(radius >= 0f) || !Float.isFinite(radius)) {
+            throw new IllegalArgumentException("Invalid trace radius");
+        }
+        traceRadius = radius;
         useCenter = center != null;
         if (useCenter) {
             cascadeCenter.set(center);
@@ -485,6 +507,7 @@ public final class SdfGiLighting {
             cascadeOffset.zero();
         }
         uniform(shader, "SdfGiCascadeOffset", VarType.Vector3, cascadeOffset);
+        uniform(shader, "SdfGiTraceRadius", VarType.Float, traceRadius);
         uniform(shader, "SdfGiWraps", VarType.Vector3Array, wraps);
         uniform(shader, "SdfGiCount", VarType.Int, cascadeCount);
         uniform(shader, "SdfGiIntensity", VarType.Float, intensity);

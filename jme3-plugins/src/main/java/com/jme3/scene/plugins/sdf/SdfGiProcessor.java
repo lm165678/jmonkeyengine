@@ -47,6 +47,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private TextureCubeMap integratedSky;
     private boolean matchingSky;
     private boolean openBoundary;
+    private float traceRadius;
     private boolean automaticTraceSteps;
     private DirectionalLight skySun;
     private final SDFGIAppState state;
@@ -397,8 +398,10 @@ final class SdfGiProcessor implements SceneProcessor {
         lightData[SKY_START + 3] = 0f;
         manager.getShadowManager(view).forEachSceneLight(this::collect);
         boolean match = integratedSky != null && opts.isMatchSkyIntensity();
-        if (hadIntegratedSky != (integratedSky != null) || matchingSky != match
+        float radius = scene.traceRadius(opts);
+        if (hadIntegratedSky != (integratedSky != null) || matchingSky != match || traceRadius != radius
                 || openBoundary != opts.isOpenBoundary() || automaticTraceSteps != opts.isAutomaticTraceSteps()) {
+            traceRadius = radius;
             matchingSky = match;
             openBoundary = opts.isOpenBoundary();
             automaticTraceSteps = opts.isAutomaticTraceSteps();
@@ -622,6 +625,9 @@ final class SdfGiProcessor implements SceneProcessor {
         }
         buffer.setUpdateNeeded();
         scene.bind(compute);
+        if (traceRadius > 0f) {
+            scene.bindTraceCenter(compute);
+        }
         compute.setShaderStorageBufferObject("SdfJobs", buffer);
         if (bounceCache != null) {
             // Only the first count jobs are traces. Added clear jobs never
@@ -749,7 +755,7 @@ final class SdfGiProcessor implements SceneProcessor {
             binding.setSpatialFields(visibility, publishedShadows ? scene.active : null, scene.grids());
             view.setSdfGiLighting(binding);
         }
-        binding.setCascadeCenter(scene.probeCenter);
+        binding.setCascadeCenter(scene.probeCenter, traceRadius);
     }
 
     private void unpublish() {

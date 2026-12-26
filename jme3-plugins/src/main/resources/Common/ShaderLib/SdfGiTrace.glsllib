@@ -28,6 +28,10 @@ uniform sampler2D m_SdfDepth;
 uniform vec4 m_SdfGrid0;
 uniform vec4 m_SdfGrid1;
 uniform vec4 m_SdfGrid2;
+#ifdef SDFGI_ROLLING_TRACE
+// Tracking point in the same outer-grid-relative coordinates as the rays.
+uniform vec3 m_TraceCenter;
+#endif
 
 const int SDFGI_MISS = 0;
 const int SDFGI_HIT = 1;
@@ -55,16 +59,34 @@ vec3 sdfGiRing(vec3 grid, vec4 level, float side) {
     return (grid + offset + 0.5) / side;
 }
 
+// Eight new planes enter at a time. Four cells of snap and one endpoint
+// leave a common radius of side/2 - 5 cells. Only spread the handoff to
+// the coarsest field. Changing the inner levels also changes nearby leaf
+// shadows during relighting. Keep each ray in the same stratum on each
+// visit and fetch just one distance and its matching surface owner.
+bool sdfGiUseField(vec3 p, vec3 grid, float side, float pitch, int level) {
+#ifdef SDFGI_ROLLING_TRACE
+    if (level == GPU_LEVELS - 2) {
+        float stratum = fract((float(gl_LocalInvocationIndex) + 0.5) * 0.61803399);
+        float extent = (side * 0.5 - 5.0 - 8.0 * stratum) * pitch;
+        if (any(greaterThan(abs(p - m_TraceCenter), vec3(extent)))) {
+            return false;
+        }
+    }
+#endif
+    return sdfGiInside(grid, side);
+}
+
 float sdfGiField(vec3 p, out float cell) {
     float side = float(textureSize(m_SdfField0, 0).x);
     vec3 grid = (p - (m_SdfGrid0.xyz - m_SdfGrid2.xyz)) / m_SdfGrid0.w;
-    if (sdfGiInside(grid, side)) {
+    if (sdfGiUseField(p, grid, side, m_SdfGrid0.w, 0)) {
         cell = m_SdfGrid0.w;
         return textureLod(m_SdfField0, sdfGiRing(grid, m_SdfGrid0, side), 0.0).r;
     }
 #if GPU_LEVELS > 1
     grid = (p - (m_SdfGrid1.xyz - m_SdfGrid2.xyz)) / m_SdfGrid1.w;
-    if (sdfGiInside(grid, side)) {
+    if (sdfGiUseField(p, grid, side, m_SdfGrid1.w, 1)) {
         cell = m_SdfGrid1.w;
         return textureLod(m_SdfField1, sdfGiRing(grid, m_SdfGrid1, side), 0.0).r;
     }
@@ -73,7 +95,7 @@ float sdfGiField(vec3 p, out float cell) {
     for (int i = 2; i < GPU_LEVELS; ++i) {
         vec4 field = m_GpuGrids[i];
         grid = (p - (field.xyz - m_SdfGrid2.xyz)) / field.w;
-        if (sdfGiInside(grid, side)) {
+        if (sdfGiUseField(p, grid, side, field.w, i)) {
             cell = field.w;
             return sdfGiExtraDistance(i, sdfGiRing(grid, field, side));
         }

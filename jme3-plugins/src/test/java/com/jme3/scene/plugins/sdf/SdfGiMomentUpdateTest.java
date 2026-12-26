@@ -23,6 +23,7 @@ public class SdfGiMomentUpdateTest {
         int lastGroups;
         boolean probe;
         boolean voxel;
+        boolean rollingTrace;
         boolean display;
         int fades;
 
@@ -43,6 +44,7 @@ public class SdfGiMomentUpdateTest {
                 if (source.getName().endsWith("SdfGi/Update.comp")) {
                     probe = true;
                     voxel = source.getDefines().contains("#define VOXEL_IRRADIANCE");
+                    rollingTrace = source.getDefines().contains("#define SDFGI_ROLLING_TRACE");
                     assertEquals(voxel ? 2 : 3, imageCount);
                 }
             }
@@ -67,6 +69,11 @@ public class SdfGiMomentUpdateTest {
 
     @Test
     public void scrollingFadesUntilSettledUnlessFrozenOrHistoryDisabled() {
+        checkMotionFade(false);
+        checkMotionFade(true);
+    }
+
+    private void checkMotionFade(boolean smooth) {
         TrackingRenderer renderer = new TrackingRenderer();
         renderer.initialize();
         RenderManager manager = new RenderManager(renderer);
@@ -82,6 +89,8 @@ public class SdfGiMomentUpdateTest {
         options.setGpuDistanceField(true);
         options.setSurfaceCards(false);
         options.setFarField(false);
+        options.setOpenBoundary(smooth);
+        options.setSmoothDistanceTransition(smooth);
         options.setVoxelOcclusion(true);
         SDFGIAppState state = new SDFGIAppState(root, view, options);
         SdfGiProcessor processor = new SdfGiProcessor(state, root, view, new DesktopAssetManager(true));
@@ -90,6 +99,7 @@ public class SdfGiMomentUpdateTest {
             processor.preFrame(0.025f);
             processor.postQueue(null);
             assertEquals(0, renderer.fades);
+            assertEquals(smooth, renderer.rollingTrace);
             camera.setLocation(new Vector3f(options.getBaseProbeSpacing(), 0, 0));
             processor.postQueue(null);
             assertEquals(1, renderer.fades);
@@ -108,6 +118,20 @@ public class SdfGiMomentUpdateTest {
             camera.setLocation(Vector3f.ZERO);
             processor.postQueue(null);
             assertEquals(21, renderer.fades);
+            if (smooth) {
+                options.setSmoothDistanceTransition(false);
+                state.setSettings(options);
+                processor.postQueue(null);
+                assertFalse(renderer.rollingTrace);
+                options.setSmoothDistanceTransition(true);
+                state.setSettings(options);
+                processor.postQueue(null);
+                assertTrue(renderer.rollingTrace);
+                options.setOpenBoundary(false);
+                state.setSettings(options);
+                processor.postQueue(null);
+                assertFalse(renderer.rollingTrace);
+            }
         } finally {
             processor.cleanup();
         }
