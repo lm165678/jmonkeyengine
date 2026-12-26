@@ -65,6 +65,24 @@ public class UpscalingSettingsTest {
     }
 
     @Test
+    public void fsr4CanBeSavedAndSuspendedWithoutProbingTheDevice() throws Exception {
+        DesktopAssetManager assets = new DesktopAssetManager();
+        UpscalingPass pass = new UpscalingPass();
+        pass.setAlgorithm(UpscalingPass.Algorithm.FSR4);
+        assertTrue(pass.replacesAntiAliasing());
+        assertTrue(pass.isRequiresDepthTexture());
+        assertEquals(20, pass.getPipelineOrder());
+        try (var scope = pass.suspendForCapture()) {
+            assertFalse(pass.isEnabled());
+            UpscalingPass saved = BinaryExporter.saveAndLoad(assets, pass);
+            assertEquals(UpscalingPass.Algorithm.FSR4, saved.getAlgorithm());
+            assertTrue(saved.isEnabled());
+            assertNull(saved.getEffectiveAlgorithm());
+        }
+        assertTrue(pass.isEnabled());
+    }
+
+    @Test
     public void temporalModesSwitchWithoutChangingPipelineOrder() throws Exception {
         DesktopAssetManager assets = new DesktopAssetManager();
         UpscalingPass pass = new UpscalingPass();

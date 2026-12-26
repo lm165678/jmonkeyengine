@@ -2,8 +2,9 @@
 
 The desktop classpath module `jme3-frame-gen` contains `UpscalingPass`, AMD
 shaders, the low-level FSR providers and their Java ServiceLoader registration,
-plus the Qualcomm SGSR2 fragment materials. Frame interpolation and ML-based
-FSR 4 are unavailable. The engine core, RayFlux and VulkanDrv stay unchanged.
+plus the Qualcomm SGSR2 fragment materials and the signed AMD Vulkan ML
+upscaler. These modes reconstruct rendered frames. Frame interpolation is
+separate and remains unavailable.
 
 ## Dependencies
 
@@ -42,6 +43,7 @@ fpp.addFilter(upscale);
 viewPort.addProcessor(fpp);
 // 第三步：需要换算法时在渲染线程切换。FSR3 仅限支持的 Vulkan 后端。
 // upscale.setAlgorithm(UpscalingPass.Algorithm.FSR3);
+// upscale.setAlgorithm(UpscalingPass.Algorithm.FSR4); // 需先检查 AMD 硬件与驱动。
 // upscale.setAlgorithm(UpscalingPass.Algorithm.SGSR2);
 // 第四步：切镜时重置历史。关闭时恢复原生尺寸和原有抗锯齿。
 // upscale.resetHistory();
@@ -86,13 +88,51 @@ Lanczos sums. The two display-sized targets alternate as output and history.
 The source alpha is resampled each frame. This variant ignores RCAS sharpness.
 Mobile OpenGL ES, Android and Adreno device performance are untested.
 
-The [AMD FSR SDK](https://gpuopen.com/amd-fsr-sdk/) has a separate integration
-contract. Native Vulkan dispatch needs VkImage resources in suitable layouts
-and a command buffer. The current presentation hook exposes the final image,
-not the scene images required at reconstruction. Frame generation additionally
-needs a prepare step, UI handling, scheduling and presentation. Merely installing
-a custom presenter does not enable interpolation. Do not label the official
-analytical fallback as ML upscaling.
+## FSR4 on Vulkan
+
+Use Windows x86-64, a compatible Radeon GPU or Ryzen APU, AMD Software
+26.10.1 or newer and a direct Vulkan 1.2+ renderer. See the
+[AMD hardware requirements](https://gpuopen.com/amd-fsr-sdk/). The packaged
+[SDK 2.4 signed binaries and license](src/main/resources/Common/FidelityFX/FSR4/windows-x86_64)
+come from [AMD commit 7539ae8](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX).
+The JAR task checks the shipped SHA-256 manifest. On first supported use,
+the loader checks the two binaries again in the local user profile under
+`~/.jme3/natives/fsr4`. It uses LWJGL's existing native calls and keeps the
+libraries loaded for the process lifetime. No network download is required.
+
+```java
+// 第一步：在创建窗口前选择 Vulkan。自定义上下文须相应配置 VulkanApiVersion。
+settings.setRenderer(com.jme3.system.AppSettings.VULKAN_12);
+
+// 第二步：设备创建后，在设备线程查询当前后端。只在用户请求时查询。
+try (var probe = new com.jme3.renderer.vulkan.Fsr4VulkanBackend()) {
+    probe.requireSupported(renderer); // 也可用 probe.supports(renderer) 取得布尔值。
+}
+// 第三步：将前文的超分阶段切换到 FSR4。需要降级时由应用显式选择其他算法。
+upscale.setAlgorithm(UpscalingPass.Algorithm.FSR4);
+upscale.setEnabled(true);
+// 第四步：关闭时用 upscale.setEnabled(false)，视口清理时释放后端。
+```
+
+The setter stores the selection so a disabled filter can be deserialized
+on another device. The first enabled frame fails with
+`UnsupportedOperationException` when ML support is missing. Only an advertised
+4.x provider is selected. Context creation rechecks the actual provider ID
+and version. The application must explicitly select an alternative such as
+FSR3. The SDK disables the unavailable menu item and suspends a saved FSR4
+preview while preserving its selection.
+
+An active frame converts unjittered velocity to two channels, folds invalid
+motion into the reactive mask, then records AMD commands before tone mapping.
+The output is linear RGBA16F with source alpha restored by the output draw.
+The renderer finishes preceding worker segments and publishes output writes
+for sampling. Native recording may add command segments. It does not submit
+or wait per frame. Context destruction follows GPU completion. Explicit
+capability checks can inspect the device without ending a pass. An error
+after native command recording starts invalidates the stream.
+
+The RTX 5080 diagnostic device offered only 3.1.6 and 2.3.4. Actual 4.x
+dispatch, image quality and timing require a supported AMD device.
 
 ## Validation
 
@@ -104,5 +144,10 @@ desktop runtime classpath. Remove both flags for OpenGL FSR2 or remove only
 java -cp <runtime-classpath> jme3test.post.TestFsr2Backend --vulkan --fsr3
 java -cp <runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --fsr3
 java -cp <runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --sgsr2
+gradlew :jme3-examples:rgiVulkanNativeComputeSmoke
+# Supported AMD device
+java -cp <runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --fsr4
+# Unsupported device
+java -cp <runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --expect-fsr4-unavailable
 java -cp <runtime-classpath> jme3test.post.TestUpscaling --verify --sgsr2
 ```

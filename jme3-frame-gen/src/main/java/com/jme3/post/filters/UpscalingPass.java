@@ -43,6 +43,7 @@ import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.framegraph.*;
 import com.jme3.renderer.lwjgl.upscaling.Fsr2Pipeline;
 import com.jme3.renderer.temporal.TemporalScene;
+import com.jme3.renderer.vulkan.Fsr4VulkanBackend;
 import com.jme3.renderer.upscaling.TemporalUpscalingBackend;
 import com.jme3.texture.Texture2D;
 import java.io.IOException;
@@ -66,7 +67,11 @@ import java.util.ServiceLoader;
  * and resize rebuilds run on the render thread; warm up before interactive use.
  * GPU history is viewport-local and never serialized. FSR2 requires a compatible
  * desktop compute provider (LWJGL3 OpenGL 4.3 or direct Vulkan with extended
- * storage image formats). FSR3 uses the Vulkan FSR 3.1 upscaler. SGSR2 uses
+ * storage image formats). FSR3 uses the Vulkan FSR 3.1 upscaler. FSR4 requests
+ * the signed AMD ML provider on Windows x64 and Vulkan 1.2+. The first enabled
+ * frame throws UnsupportedOperationException if unavailable. Select another
+ * algorithm explicitly before enabling the filter on unsupported hardware.
+ * Check {@link #getEffectiveAlgorithm()} after reconstruction. SGSR2 uses
  * two fullscreen fragment passes with floating-point history on desktop GLSL430
  * and ignores RCAS sharpness. No mode generates frames. Missing providers fail
  * explicitly without using TAA.
@@ -90,6 +95,9 @@ import java.util.ServiceLoader;
  * // GUI 在独立 GUI 视口绘制；最终呈现只编码一次。
  * // 第四步：在支持存储图像的 Vulkan 渲染线程切换至 FSR 3.1 超分。切换会重置历史。
  * upscale.setAlgorithm(UpscalingPass.Algorithm.FSR3);
+ * // 使用 Vulkan 1.2 以上的设备可请求 FSR4，在重建完成后检查实际生效的算法。
+ * upscale.setAlgorithm(UpscalingPass.Algorithm.FSR4);
+ * // 不支持时首次启用会报错。如需其他算法，由应用显式选择。
  * // 第五步：切换到高通 SGSR2 两遍片元版。相机切镜后清除历史。
  * upscale.setAlgorithm(UpscalingPass.Algorithm.SGSR2);
  * upscale.resetHistory();
@@ -105,7 +113,9 @@ public final class UpscalingPass extends HdrGraphFilter implements UpscalingStag
         /** FidelityFX Super Resolution 3.1 temporal upscaling on Vulkan. */
         FSR3,
         /** Snapdragon Game Super Resolution 2, two-pass fragment variant. */
-        SGSR2
+        SGSR2,
+        /** AMD ML upscaling on supported Windows x64 Vulkan devices. No implicit fallback. */
+        FSR4
     }
     private Algorithm algorithm = Algorithm.FSR1;
     private float renderScale = 2f / 3f;
@@ -140,6 +150,24 @@ public final class UpscalingPass extends HdrGraphFilter implements UpscalingStag
     public Algorithm getAlgorithm() {
         return algorithm;
     }
+    /**
+     * Returns the last available reconstruction mode for the current selection.
+     * Returns null while disabled, initializing, or switching temporal providers.
+     * Inspect this on the render thread after the pass ran.
+     */
+    public Algorithm getEffectiveAlgorithm() {
+        if (!isEnabled()) {
+            return null;
+        }
+        if (algorithm == Algorithm.FSR1) {
+            return easu == null ? null : algorithm;
+        }
+        if (algorithm != activeTemporal) {
+            return null;
+        }
+        return algorithm;
+    }
+
     public void setAlgorithm(Algorithm value) {
         algorithm = java.util.Objects.requireNonNull(value);
         resetHistory();
@@ -269,14 +297,20 @@ public final class UpscalingPass extends HdrGraphFilter implements UpscalingStag
 
     private TemporalUpscalingBackend selectBackend() {
         for (TemporalUpscalingBackend candidate : ServiceLoader.load(TemporalUpscalingBackend.class)) {
-            if (candidate.getAlgorithmId().equals(algorithm.name()) && candidate.supports(manager.getRenderer())) {
-                boolean merged = candidate instanceof Fsr2Pipeline;
-                if (merged) {
-                    ((Fsr2Pipeline<?>) candidate).useOutputSharpening();
-                }
-                copy.setBoolean("ApplyRcas", merged);
-                return candidate;
+            if (!candidate.getAlgorithmId().equals(algorithm.name())) {
+                continue;
             }
+            if (candidate instanceof Fsr4VulkanBackend) {
+                ((Fsr4VulkanBackend) candidate).requireSupported(manager.getRenderer());
+            } else if (!candidate.supports(manager.getRenderer())) {
+                continue;
+            }
+            boolean merged = candidate instanceof Fsr2Pipeline;
+            if (merged) {
+                ((Fsr2Pipeline<?>) candidate).useOutputSharpening();
+            }
+            copy.setBoolean("ApplyRcas", merged);
+            return candidate;
         }
         throw new UnsupportedOperationException("No " + algorithm + " backend supports this renderer");
     }

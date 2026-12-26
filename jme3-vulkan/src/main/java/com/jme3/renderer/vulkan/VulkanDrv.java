@@ -2240,6 +2240,69 @@ public final class VulkanDrv implements RGIInterface, RGICommandContext {
         }
     }
 
+    /** Explicit device-thread interop. Keep native work out of reusable worker draw packets. */
+    void withNativeCompute(RGITexture[] resources, int inputs, VulkanNativeCompute.Callback callback,
+            Runnable release) {
+        outsidePass();
+        if (release != null) {
+            commandQueue.releaseAfterCurrentCommands(release);
+            return;
+        }
+        VulkanNativeCompute.Image[] read = new VulkanNativeCompute.Image[inputs];
+        VulkanNativeCompute.Image[] write = new VulkanNativeCompute.Image[resources.length - inputs];
+        for (int i = 0; i < resources.length; i++) {
+            Sampled image = own(resources[i], Sampled.class);
+            if (image.samples != 1 || image.levels != 1 || image.viewType != VK_IMAGE_VIEW_TYPE_2D) {
+                throw new IllegalArgumentException("Native compute expects single-sample, single-level 2D images");
+            }
+            boolean output = i >= inputs;
+            if (output) {
+                if ((image.usage & VK_IMAGE_USAGE_STORAGE_BIT) == 0 || image.opaqueAlpha || image.luminance) {
+                    throw new IllegalArgumentException("Native output requires an identity storage view");
+                }
+                for (int j = 0; j < i; j++) {
+                    if (image == resources[j]) {
+                        throw new IllegalArgumentException("Native output aliases another binding");
+                    }
+                }
+            } else {
+                validateSampledAspect(image);
+                if ((image.usage & VK_IMAGE_USAGE_SAMPLED_BIT) == 0) {
+                    throw new IllegalArgumentException("Native input must be sampleable");
+                }
+            }
+            VulkanNativeCompute.Image view = new VulkanNativeCompute.Image(
+                    image.image, image.view, image.format, image.usage, image.width, image.height);
+            if (output) {
+                write[i - inputs] = view;
+            } else {
+                read[i] = view;
+            }
+        }
+        for (int i = 0; i < resources.length; i++) {
+            Sampled image = (Sampled) resources[i];
+            if (i >= inputs && image.layout == VK_IMAGE_LAYOUT_GENERAL) {
+                RGIResourceBarrier(RGIBarrier.STORAGE_IMAGE);
+            }
+            transition(image, i < inputs ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL);
+        }
+        // Transitions may extend a parallel segment. Borrow the primary only after that segment.
+        record();
+        try {
+            callback.record(commands, read, write);
+            for (int i = inputs; i < resources.length; i++) {
+                Sampled image = (Sampled) resources[i];
+                image.mipmapsDirty = false;
+                transition(image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            }
+        } catch (RuntimeException | Error failure) {
+            commandQueue.fail(failure);
+            throw failure;
+        } finally {
+            invalidateNativeGraphicsBindings();
+        }
+    }
+
     @Override
     public void RGIDispatch(int x, int y, int z) {
         outsidePass();

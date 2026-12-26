@@ -1,0 +1,5 @@
+# Preserve the exact upstream bytes (including whitespace in the notices).
+*.dll binary
+license.md -text -whitespace
+3rdpartynotice.md -text -whitespace
+SHA256SUMS text eol=lf

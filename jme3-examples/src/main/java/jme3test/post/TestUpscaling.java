@@ -38,6 +38,7 @@ import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.Filter;
 import com.jme3.post.filters.*;
 import com.jme3.renderer.*;
+import com.jme3.renderer.upscaling.TemporalUpscalingBackend;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.shape.Quad;
 import com.jme3.system.*;
@@ -46,6 +47,7 @@ import com.jme3.util.BufferUtils;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
+import java.util.ServiceLoader;
 
 /**
  * Offscreen FSR1 and temporal upscaling regression across all four render paths.
@@ -55,8 +57,11 @@ import java.util.List;
  * FSR2 and FSR3 compute paths require extended storage image formats.
  * No interactive input. Gradle upscalingSmoke exercises FSR2 on OpenGL.
  * Use --fsr3 with --vulkan for FSR3, or --sgsr2 on either desktop backend
- * for Snapdragon GSR 2 with the two fragment passes. A missing backend
- * fails the test.
+ * for Snapdragon GSR 2 with the two fragment passes. Use --vulkan --fsr4
+ * for Vulkan 1.2 with AMD's ML upscaler on supported Windows x86-64 systems.
+ * FSR4 requires an actual ML provider and throws UnsupportedOperationException
+ * when unavailable. Use --vulkan --expect-fsr4-unavailable on an unsupported
+ * device to check both provider discovery and rejection by the active filter.
  * Checks both opaque velocity modes, disocclusion, alpha preservation,
  * render scale, AA restoration, native-size GUI and jitter-free offline capture.
  * The static edge check samples frames 64 through 95 (per-channel range
@@ -64,10 +69,14 @@ import java.util.List;
  * <pre>{@code
  * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan
  * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --fsr3
+ * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --fsr4
+ * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --expect-fsr4-unavailable
  * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --sgsr2
  * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --sgsr2
  * }</pre>
  * Success prints UPSCALING_GPU_PASS, FSR3_UPSCALING_GPU_PASS or SGSR2_UPSCALING_GPU_PASS.
+ * For an FSR4 request only FSR4_UPSCALING_GPU_PASS confirms actual FSR4.
+ * The negative test prints FSR4_UNAVAILABLE_OK only after the expected exception.
  * <pre>{@code
  * // 第一步：在渲染线程创建单采样浮点 FPP，已有 FPP 可直接复用。
  * FilterPostProcessor fpp = new FilterPostProcessor(assetManager);
@@ -93,12 +102,22 @@ import java.util.List;
  * upscale.setAlgorithm(UpscalingPass.Algorithm.FSR2);
  * upscale.setEnabled(false);
  * }</pre>
+ * <pre>{@code
+ * // 第一步：在应用启动前指定 Vulkan 1.2，创建上例中的单采样 FPP。
+ * settings.setRenderer(AppSettings.VULKAN_12);
+ * // 第二步：在渲染线程请求 FSR4。不支持时抛出 UnsupportedOperationException。
+ * upscale.setAlgorithm(UpscalingPass.Algorithm.FSR4);
+ * upscale.setEnabled(true);
+ * // 第三步：在 simpleRender 中检查本帧实际使用的算法，首次重建前可能为 null。
+ * UpscalingPass.Algorithm active = upscale.getEffectiveAlgorithm();
+ * }</pre>
  */
 public class TestUpscaling extends SimpleApplication {
     private static final int SEPARATE_VELOCITY_STAGE = 7;
     private final RenderPath[] paths = {RenderPath.Forward, RenderPath.Deferred,
             RenderPath.TiledDeferredCPU, RenderPath.TiledDeferredGPU};
     private UpscalingPass.Algorithm temporalAlgorithm = UpscalingPass.Algorithm.FSR2;
+    private boolean expectFsr4Unavailable;
     private FilterPostProcessor fpp;
     private UpscalingPass upscale = new UpscalingPass();
     private TemporalAAFilter taa = new TemporalAAFilter();
@@ -115,19 +134,26 @@ public class TestUpscaling extends SimpleApplication {
         TestUpscaling app = new TestUpscaling();
         List<String> options = Arrays.asList(args);
         boolean vulkan = options.contains("--vulkan");
-        if (options.contains("--sgsr2") && options.contains("--fsr3")) {
-            throw new IllegalArgumentException("Choose either --sgsr2 or --fsr3");
+        app.expectFsr4Unavailable = options.contains("--expect-fsr4-unavailable");
+        boolean fsr4 = options.contains("--fsr4") || app.expectFsr4Unavailable;
+        boolean fsr3 = options.contains("--fsr3");
+        boolean sgsr2 = options.contains("--sgsr2");
+        if ((fsr4 && (fsr3 || sgsr2)) || (fsr3 && sgsr2)) {
+            throw new IllegalArgumentException("Choose only one of --fsr3, --fsr4 or --sgsr2");
         }
-        if (options.contains("--fsr3")) {
-            if (!vulkan) {
-                throw new IllegalArgumentException("--fsr3 requires --vulkan");
-            }
+        if ((fsr3 || fsr4) && !vulkan) {
+            throw new IllegalArgumentException((fsr4 ? "--fsr4" : "--fsr3") + " requires --vulkan");
+        }
+        if (fsr4) {
+            app.temporalAlgorithm = UpscalingPass.Algorithm.FSR4;
+        } else if (fsr3) {
             app.temporalAlgorithm = UpscalingPass.Algorithm.FSR3;
-        } else if (options.contains("--sgsr2")) {
+        } else if (sgsr2) {
             app.temporalAlgorithm = UpscalingPass.Algorithm.SGSR2;
         }
         AppSettings settings = new AppSettings(true);
-        settings.setRenderer(vulkan ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
+        String vulkanVersion = fsr4 ? AppSettings.VULKAN_12 : AppSettings.VULKAN_10;
+        settings.setRenderer(vulkan ? vulkanVersion : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(256, 192);
         settings.setAudioRenderer(null);
         settings.setGammaCorrection(false);
@@ -150,6 +176,11 @@ public class TestUpscaling extends SimpleApplication {
         setDisplayFps(false);
         setDisplayStatView(false);
         flyCam.setEnabled(false);
+        if (expectFsr4Unavailable) {
+            verifyFsr4Unavailable();
+            stop();
+            return;
+        }
         cam.setLocation(new Vector3f(0, 0, 4));
         cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
         output = new FrameBuffer(256, 192, 1);
@@ -184,6 +215,42 @@ public class TestUpscaling extends SimpleApplication {
 
     private boolean isTemporalStage() {
         return stage == 1 || stage == 2 || stage >= 5;
+    }
+
+    private void verifyFsr4Unavailable() {
+        boolean registered = false;
+        for (TemporalUpscalingBackend candidate : ServiceLoader.load(TemporalUpscalingBackend.class)) {
+            try (candidate) {
+                if ("FSR4".equals(candidate.getAlgorithmId())) {
+                    registered = true;
+                    if (candidate.supports(renderer)) {
+                        throw new AssertionError("FSR4 is available on this renderer");
+                    }
+                }
+            }
+        }
+        if (!registered) {
+            throw new AssertionError("Missing FSR4 service registration");
+        }
+        FilterPostProcessor probe = new FilterPostProcessor(assetManager);
+        probe.setFrameBufferFormat(Image.Format.RGBA16F);
+        probe.setNumSamples(1);
+        upscale.setAlgorithm(UpscalingPass.Algorithm.FSR4);
+        upscale.setEnabled(true);
+        probe.addFilter(upscale);
+        try {
+            probe.initialize(renderManager, viewPort);
+            probe.preFrame(1f / 60f);
+            throw new AssertionError("FSR4 unexpectedly accepted an unsupported renderer");
+        } catch (UnsupportedOperationException expected) {
+            if (expected.getMessage() == null || !expected.getMessage().contains("FSR4")) {
+                throw expected;
+            }
+            System.out.println("FSR4_REJECTED " + expected.getMessage());
+        } finally {
+            probe.cleanup();
+        }
+        System.out.println("FSR4_UNAVAILABLE_OK");
     }
 
     private void configure() {
@@ -222,6 +289,11 @@ public class TestUpscaling extends SimpleApplication {
                 || (accumulating && upscale.getAlgorithm() != temporalAlgorithm)) {
             throw new AssertionError("Unexpected temporal stage for " + temporalAlgorithm
                     + " at " + paths[path] + "/" + stage);
+        }
+        if (accumulating && temporalAlgorithm == UpscalingPass.Algorithm.FSR4
+                && upscale.getEffectiveAlgorithm() != UpscalingPass.Algorithm.FSR4) {
+            throw new AssertionError("Expected FSR4 at " + paths[path] + "/" + stage + " frame " + frame
+                    + ", got " + upscale.getEffectiveAlgorithm());
         }
         if (accumulating && frame >= 64 && frame <= 95) {
             ByteBuffer sample = BufferUtils.createByteBuffer(256 * 192 * 16);

@@ -1,3 +1,4 @@
 com.jme3.renderer.lwjgl.upscaling.Fsr2OpenGLBackend
 com.jme3.renderer.vulkan.Fsr2VulkanBackend
 com.jme3.renderer.vulkan.Fsr3VulkanBackend
+com.jme3.renderer.vulkan.Fsr4VulkanBackend

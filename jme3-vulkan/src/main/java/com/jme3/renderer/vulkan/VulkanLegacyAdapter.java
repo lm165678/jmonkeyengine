@@ -2958,6 +2958,16 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
         return image;
     }
 
+    /** Resolve native compute bindings through the same image cache as regular draws. */
+    void resolveTexture(boolean finishPass, VulkanNativeCompute.Access access) {
+        if (finishPass) {
+            suspend();
+        } else {
+            check();
+        }
+        access.use(device, this::importTexture);
+    }
+
     private RGITexture importTexture(Texture texture) {
         Image image = texture.getImage();
         Objects.requireNonNull(image, "texture image");

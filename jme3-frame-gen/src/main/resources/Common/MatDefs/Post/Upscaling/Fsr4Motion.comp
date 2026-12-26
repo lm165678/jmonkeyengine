@@ -1,0 +1,20 @@
+// Convert JME velocity validity to the SDK's reactive mask. A 1x1 black
+// texture provides the default when the application supplies no mask.
+layout(local_size_x = 8, local_size_y = 8) in;
+uniform sampler2D m_Velocity;
+uniform sampler2D m_Reactive;
+layout(rg16f) writeonly uniform image2D m_MotionOut;
+layout(rgba8) writeonly uniform image2D m_ReactiveOut;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, textureSize(m_Velocity, 0)))) {
+        return;
+    }
+    vec4 velocity = texelFetch(m_Velocity, pixel, 0);
+    bool invalid = velocity.a < 0.5 || any(isnan(velocity)) || any(isinf(velocity));
+    ivec2 maskPixel = min(pixel, textureSize(m_Reactive, 0) - ivec2(1));
+    float reactive = texelFetch(m_Reactive, maskPixel, 0).r;
+    imageStore(m_MotionOut, pixel, invalid ? vec4(0.0) : velocity);
+    imageStore(m_ReactiveOut, pixel, vec4(invalid ? 1.0 : reactive));
+}

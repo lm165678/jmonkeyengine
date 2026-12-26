@@ -152,6 +152,23 @@ tasks.register('rgiVulkanResourceSmoke', JavaExec) {
     workingDir rootProject.projectDir
 }
 
+// Keep the optional LWJGL Vulkan and shaderc bindings out of the default examples classpath.
+def nativeComputeClasses = tasks.register('compileVulkanNativeCompute', JavaCompile) {
+    source fileTree('src/vulkan/java') { include '**/*.java' }
+    classpath = configurations.rgiVulkanRuntime + sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('classes/vulkan')
+    options.encoding = 'UTF-8'
+}
+tasks.register('rgiVulkanNativeComputeSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn nativeComputeClasses
+    classpath = files(nativeComputeClasses, 'src/vulkan/resources') + configurations.rgiVulkanRuntime +
+            sourceSets.main.runtimeClasspath
+    mainClass = 'jme3test.renderer.TestVulkanNativeCompute'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    workingDir rootProject.projectDir
+}
+
 tasks.register('rgiVulkanPSOSmoke', JavaExec) {
     group = 'verification'
     dependsOn classes, ':jme3-vulkan:classes'
