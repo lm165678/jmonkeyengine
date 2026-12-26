@@ -1,0 +1,16 @@
+MaterialDef Snapdragon GSR 2 Upscale {
+    MaterialParameters {
+        Texture2D Texture
+        Texture2D History
+        Texture2D MotionDepthClip
+        Vector2 Jitter
+        Vector2 OutputSize
+        Vector2 ScaleRatio
+        Float MinLerp
+        Boolean Reset
+    }
+    Technique {
+        VertexShader GLSL430: Common/MatDefs/Post/Post.vert
+        FragmentShader GLSL430: Common/MatDefs/Post/Upscaling/Sgsr2Upscale.frag
+    }
+}

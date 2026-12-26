@@ -1,0 +1,15 @@
+MaterialDef FSR2 Output {
+    MaterialParameters {
+        Texture2D Texture
+        Texture2D SourceAlpha
+        Boolean ApplyRcas
+        Float Sharpness
+    }
+    Technique {
+        VertexShader GLSL430: Common/MatDefs/Post/Post.vert
+        FragmentShader GLSL430: Common/MatDefs/Post/Upscaling/Fsr2Output.frag
+        Defines {
+            APPLY_RCAS : ApplyRcas
+        }
+    }
+}

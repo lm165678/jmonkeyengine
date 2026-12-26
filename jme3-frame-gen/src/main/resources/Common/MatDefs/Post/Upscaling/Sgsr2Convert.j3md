@@ -1,0 +1,17 @@
+MaterialDef Snapdragon GSR 2 Convert {
+    MaterialParameters {
+        Texture2D Texture
+        Texture2D Velocity
+        Texture2D Reactive
+        Texture2D Composition
+        Float DepthThreshold
+    }
+    Technique {
+        VertexShader GLSL430: Common/MatDefs/Post/Post.vert
+        FragmentShader GLSL430: Common/MatDefs/Post/Upscaling/Sgsr2Convert.frag
+        Defines {
+            USE_REACTIVE : Reactive
+            USE_COMPOSITION : Composition
+        }
+    }
+}

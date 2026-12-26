@@ -44,43 +44,61 @@ import com.jme3.system.*;
 import com.jme3.texture.*;
 import com.jme3.util.BufferUtils;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.List;
 
 /**
- * Native FSR1/FSR2, render-scale, AA restoration and native-size GUI regression.
- * Requires float render targets and LWJGL3 OpenGL 4.3 (default), or Vulkan
- * with extended storage image formats. Run jme3test.post.TestUpscaling --verify
- * or Gradle upscalingSmoke. Add --vulkan with jme3-vulkan on the classpath
- * to select Vulkan. Checks all four render paths without interactive input.
- * Success prints UPSCALING_GPU_PASS.
- * Includes both FSR2 opaque velocity modes, moving geometry/current-minus-previous
- * motion, disocclusion and alpha
- * preservation, plus a static edge ROI warmed for 64 frames and sampled for 32
- * frames (per-channel range <= .25). These are synthetic regressions, not a
- * production moving-scene quality guarantee or performance benchmark.
- * Includes native-size, jitter-free offline capture suspension and restoration.
+ * Offscreen FSR1 and temporal upscaling regression across all four render paths.
+ * Include jme3-frame-gen on the runtime classpath for the FSR1 materials,
+ * temporal providers and shaders. Both backends require float render targets.
+ * Use LWJGL3 OpenGL 4.3 (default) or Vulkan with jme3-vulkan. The Vulkan
+ * FSR2 and FSR3 compute paths require extended storage image formats.
+ * No interactive input. Gradle upscalingSmoke exercises FSR2 on OpenGL.
+ * Use --fsr3 with --vulkan for FSR3, or --sgsr2 on either desktop backend
+ * for Snapdragon GSR 2 with the two fragment passes. A missing backend
+ * fails the test.
+ * Checks both opaque velocity modes, disocclusion, alpha preservation,
+ * render scale, AA restoration, native-size GUI and jitter-free offline capture.
+ * The static edge check samples frames 64 through 95 (per-channel range
+ * at most .25). This synthetic test does not measure frame generation or FPS.
  * <pre>{@code
- * // 第一步：单采样浮点 FPP，保留原来的后处理配置。
+ * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan
+ * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --fsr3
+ * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --sgsr2
+ * java -cp <examples-runtime-classpath> jme3test.post.TestUpscaling --verify --vulkan --sgsr2
+ * }</pre>
+ * Success prints UPSCALING_GPU_PASS, FSR3_UPSCALING_GPU_PASS or SGSR2_UPSCALING_GPU_PASS.
+ * <pre>{@code
+ * // 第一步：在渲染线程创建单采样浮点 FPP，已有 FPP 可直接复用。
+ * FilterPostProcessor fpp = new FilterPostProcessor(assetManager);
  * fpp.setFrameBufferFormat(Image.Format.RGBA16F);
  * fpp.setNumSamples(1);
- * // 第二步：添加 UpscalingPass，并选择算法和内部渲染比例。
- * upscale.setAlgorithm(UpscalingPass.Algorithm.FSR2);
- * upscale.setRenderScale(.67f);
+ * // 第二步：选择 SGSR2，FPP 在色调映射前执行转换和时域重建，并旁路 TAA 和 FXAA。
+ * // Vulkan 上也可选择 UpscalingPass.Algorithm.FSR3。省略算法设置时默认为 FSR1。
+ * UpscalingPass upscale = new UpscalingPass();
+ * upscale.setAlgorithm(UpscalingPass.Algorithm.SGSR2);
+ * upscale.setRenderScale(2f / 3f);
  * fpp.addFilter(upscale);
- * // 第三步：在渲染线程切换独立速度 Pass；恢复默认主绘制用 true，切换会重置历史。
+ * viewPort.addProcessor(fpp);
+ * // 第三步：切换到独立速度 Pass，再恢复默认主绘制输出。切换会重置历史。
  * upscale.setBasePassOutputsVelocity(false);
  * upscale.setBasePassOutputsVelocity(true);
- * // GUI 继续挂到独立 guiViewPort，不放入低分辨率场景。
- * // 第四步：upscale.setEnabled(false) 恢复原生尺寸及原抗锯齿；相机切换需 resetHistory。
- * // 第五步：烘焙前对超分、TAA 取得临时句柄，等待一个正常帧再采样。
+ * // 第四步：GUI 留在 guiViewPort。切换相机后重置超分历史。
+ * upscale.resetHistory();
+ * // 第五步：烘焙前暂停超分，若存在 TAA 也要暂停。等待一个正常帧再采样。
  * Filter.CaptureSuspension scope = upscale.suspendForCapture();
- * // 完成、取消或异常后在渲染线程 close；用户启用偏好仍能正常保存到 J3O。
+ * // 完成、取消或异常后在渲染线程释放暂停句柄。
  * scope.close();
+ * // 第六步：需要时切回 FSR2，或禁用超分以恢复原生尺寸和原抗锯齿。
+ * upscale.setAlgorithm(UpscalingPass.Algorithm.FSR2);
+ * upscale.setEnabled(false);
  * }</pre>
  */
 public class TestUpscaling extends SimpleApplication {
     private static final int SEPARATE_VELOCITY_STAGE = 7;
     private final RenderPath[] paths = {RenderPath.Forward, RenderPath.Deferred,
             RenderPath.TiledDeferredCPU, RenderPath.TiledDeferredGPU};
+    private UpscalingPass.Algorithm temporalAlgorithm = UpscalingPass.Algorithm.FSR2;
     private FilterPostProcessor fpp;
     private UpscalingPass upscale = new UpscalingPass();
     private TemporalAAFilter taa = new TemporalAAFilter();
@@ -95,9 +113,21 @@ public class TestUpscaling extends SimpleApplication {
 
     public static void main(String[] args) {
         TestUpscaling app = new TestUpscaling();
+        List<String> options = Arrays.asList(args);
+        boolean vulkan = options.contains("--vulkan");
+        if (options.contains("--sgsr2") && options.contains("--fsr3")) {
+            throw new IllegalArgumentException("Choose either --sgsr2 or --fsr3");
+        }
+        if (options.contains("--fsr3")) {
+            if (!vulkan) {
+                throw new IllegalArgumentException("--fsr3 requires --vulkan");
+            }
+            app.temporalAlgorithm = UpscalingPass.Algorithm.FSR3;
+        } else if (options.contains("--sgsr2")) {
+            app.temporalAlgorithm = UpscalingPass.Algorithm.SGSR2;
+        }
         AppSettings settings = new AppSettings(true);
-        settings.setRenderer(java.util.Arrays.asList(args).contains("--vulkan")
-                ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
+        settings.setRenderer(vulkan ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setResolution(256, 192);
         settings.setAudioRenderer(null);
         settings.setGammaCorrection(false);
@@ -152,6 +182,10 @@ public class TestUpscaling extends SimpleApplication {
         configure();
     }
 
+    private boolean isTemporalStage() {
+        return stage == 1 || stage == 2 || stage >= 5;
+    }
+
     private void configure() {
         if (taaCapture != null) {
             taaCapture.close();
@@ -160,8 +194,7 @@ public class TestUpscaling extends SimpleApplication {
             upscaleCapture = null;
         }
         viewPort.setRenderPath(paths[path]);
-        upscale.setAlgorithm(stage == 1 || stage == 2 || stage >= 5
-                ? UpscalingPass.Algorithm.FSR2 : UpscalingPass.Algorithm.FSR1);
+        upscale.setAlgorithm(isTemporalStage() ? temporalAlgorithm : UpscalingPass.Algorithm.FSR1);
         upscale.setBasePassOutputsVelocity(stage != SEPARATE_VELOCITY_STAGE);
         upscale.setRenderScale(stage == 2 ? 2f / 3f : .5f);
         upscale.setEnabled(stage != 3);
@@ -170,8 +203,8 @@ public class TestUpscaling extends SimpleApplication {
             upscaleCapture = upscale.suspendForCapture();
         }
         frame = 0;
-        java.util.Arrays.fill(minimum, Float.POSITIVE_INFINITY);
-        java.util.Arrays.fill(maximum, Float.NEGATIVE_INFINITY);
+        Arrays.fill(minimum, Float.POSITIVE_INFINITY);
+        Arrays.fill(maximum, Float.NEGATIVE_INFINITY);
     }
 
     @Override
@@ -185,6 +218,11 @@ public class TestUpscaling extends SimpleApplication {
     public void simpleRender(RenderManager manager) {
         frame++;
         boolean accumulating = upscale.isEnabled() && upscale.replacesAntiAliasing();
+        if (accumulating != (isTemporalStage() && stage != 5)
+                || (accumulating && upscale.getAlgorithm() != temporalAlgorithm)) {
+            throw new AssertionError("Unexpected temporal stage for " + temporalAlgorithm
+                    + " at " + paths[path] + "/" + stage);
+        }
         if (accumulating && frame >= 64 && frame <= 95) {
             ByteBuffer sample = BufferUtils.createByteBuffer(256 * 192 * 16);
             renderer.readFrameBufferWithFormat(output, sample, Image.Format.RGBA32F);
@@ -209,20 +247,19 @@ public class TestUpscaling extends SimpleApplication {
                 worst = Math.max(worst, maximum[i] - minimum[i]);
             }
             if (!Float.isFinite(worst) || worst > .25f) {
-                throw new AssertionError("FSR2 static edge discontinuity: " + worst);
+                throw new AssertionError(temporalAlgorithm + " static edge discontinuity: " + worst);
             }
-            System.out.println("FSR2_STABILITY_PASS " + paths[path] + "/" + stage + " range=" + worst);
+            System.out.println(temporalAlgorithm + "_STABILITY_PASS " + paths[path] + "/" + stage + " range=" + worst);
         }
         float scale = upscale.isEnabled() ? upscale.getRenderScale() : 1;
         int expectedWidth = Math.round(256 * scale);
         if (viewPort.getOutputFrameBuffer().getWidth() != expectedWidth) {
             throw new AssertionError("Scene scale was not applied: " + viewPort.getOutputFrameBuffer().getWidth());
         }
-        boolean temporal = upscale.isEnabled() && upscale.replacesAntiAliasing();
         if (stage == 5 && viewPort.getTemporalScene() != null) {
             throw new AssertionError("Capture preview still has temporal jitter/history");
         }
-        if (fpp.isFilterBypassed(taa) != temporal || fpp.isFilterBypassed(fxaa) != temporal
+        if (fpp.isFilterBypassed(taa) != accumulating || fpp.isFilterBypassed(fxaa) != accumulating
                 || taa.isEnabled() != (stage != 5) || !fxaa.isEnabled()) {
             throw new AssertionError("AA bypass/restoration changed user preferences");
         }
@@ -251,9 +288,9 @@ public class TestUpscaling extends SimpleApplication {
                 || (pixels.get(outside + 1) & 255) < 10) {
             throw new AssertionError("GUI did not retain native output size");
         }
-        if (temporal) {
+        if (accumulating) {
             if (viewPort.getTemporalScene().isBasePass() != (stage != SEPARATE_VELOCITY_STAGE)) {
-                throw new AssertionError("FSR2 did not use the requested opaque velocity pass");
+                throw new AssertionError(temporalAlgorithm + " did not use the requested opaque velocity pass");
             }
             Texture2D velocity = viewPort.getTemporalScene().getVelocity();
             FrameBuffer velocityBuffer = new FrameBuffer(velocity.getImage().getWidth(), velocity.getImage().getHeight(), 1);
@@ -266,19 +303,22 @@ public class TestUpscaling extends SimpleApplication {
             float motionX = motionPixels.getFloat((y * velocity.getImage().getWidth() + x) * 16);
             velocityBuffer.dispose();
             if (!Float.isFinite(motionX) || motionX <= .00001f) {
-                throw new AssertionError("Moving FSR2 input lacks current-minus-previous motion: " + motionX);
+                throw new AssertionError("Moving " + temporalAlgorithm
+                        + " input lacks current-minus-previous motion: " + motionX);
             }
             Vector3f oldPosition = cam.getScreenCoordinates(new Vector3f(-1.05f, 0, .1f));
             int oldPixel = ((int) oldPosition.y * 256 + (int) oldPosition.x) * 4;
             if (Math.abs((pixels.get(oldPixel) & 255) - expected[0]) > 20) {
-                throw new AssertionError("FSR2 retained a bright disoccluded moving feature");
+                throw new AssertionError(temporalAlgorithm + " retained a bright disoccluded moving feature");
             }
         }
-        System.out.println("UPSCALING_STAGE_PASS " + paths[path] + "/" + stage);
+        String marker = temporalAlgorithm == UpscalingPass.Algorithm.FSR2
+                ? "UPSCALING" : temporalAlgorithm + "_UPSCALING";
+        System.out.println(marker + "_STAGE_PASS " + paths[path] + "/" + stage);
         if (++stage > SEPARATE_VELOCITY_STAGE) {
             stage = 0;
             if (++path == paths.length) {
-                System.out.println("UPSCALING_GPU_PASS");
+                System.out.println(marker + "_GPU_PASS");
                 stop();
                 return;
             }

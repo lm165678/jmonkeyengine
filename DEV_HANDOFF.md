@@ -1,3 +1,70 @@
+## 2026-12-26 Optional upscaling module and desktop checks
+
+Based on engine `01c2880ceb8d` with SDK `0696ffcd469d` plus the paired SDK
+upscaling import and menu changes. See [usage](jme3-frame-gen/README.md).
+UpscalingPass keeps its Java package and moves with FSR1 and FSR2 into
+jme3-frame-gen. Classpath consumers of the pass (including saved filters)
+must include that JAR and use matching renderer and effects builds. The
+new FSR3 provider runs AMD's 3.1.4 upscaler on Vulkan. SGSR2 uses Qualcomm's
+two-pass fragment variant on desktop OpenGL and Vulkan. There is no ML
+FSR4 or frame generation provider. No changes to engine jme3-core, VulkanDrv
+or RayFlux. The SDK was neither built nor launched.
+
+Offline Gradle tests passed (4). Fresh engine JARs passed standalone FSR2
+OpenGL/Vulkan and FSR3 Vulkan provider checks. TestUpscaling verified all
+three pairs and both SGSR2 paths with 32 stage and 16 edge checks per pair.
+Worst temporal RGB ranges were .0635 for FSR2, .0694 for FSR3 and .1753
+for SGSR2, below .25. The GL runs excluded Vulkan and shaderc. A separate
+same-size Vulkan Forward switch FSR2 to FSR3 to SGSR2 to FSR2 passed.
+No Android or Adreno measurements.
+
+### FSR2 before and after
+
+The FPP path merges RCAS with source alpha restoration, avoiding one
+display-sized RGBA16F texture (28.125 MiB at 1440p). The baseline used
+the pre-split algorithm and assets. On RTX 5080 a lightweight 2560x1440
+test alternated native and 2/3 scale with 75 warm-up and 120 timed frames
+per phase. Vulkan median GPU time across three on phases fell from .554
+to .447 ms. Native was .259 ms. GL results depended on ordering (.831 to
+1.227 ms and 1.059 to .858 ms), so no reliable GL speedup was established.
+
+TestScene5, TiledDeferredGPU, Vulkan offscreen, 2560x1440, GPUScene active.
+For each run an isolated RgiSceneBenchmark enabled the mode on frame 40,
+checked actual bypass and scale on frame 120, warmed up for 450 frames
+and measured 900 frames. Moving runs used diagnosticCameraMotion=0.25.
+All temporal upscalers used .667 scale with ordinary AA bypassed. The
+native case used TAA. CPU submission and GPU render times are medians in
+milliseconds. FPS is wall-clock throughput. Windows presentation was not
+measured, per the P0 separation.
+
+| Camera / mode | FPS | CPU submit ms | GPU ms |
+| --- | ---: | ---: | ---: |
+| Static, old FSR2 | 150.78 | 5.568 | 3.211 |
+| Static, new FSR2 | 177.15 | 4.548 | 3.070 |
+| Motion 1, old FSR2 | 123.89 | 6.646 | 3.410 |
+| Motion 1, new FSR2 | 109.97 | 7.676 | 3.425 |
+| Motion 2, old FSR2 | 151.86 | 5.278 | 3.227 |
+| Motion 2, new FSR2 | 145.37 | 5.656 | 3.229 |
+| Motion 3, old FSR2 | 180.97 | 4.448 | 3.220 |
+| Motion 3, new FSR2 | 189.89 | 4.180 | 3.190 |
+| Motion, native TAA | 175.06 | 5.305 | 5.399 |
+| Motion, FSR3 | 155.13 | 5.386 | 3.300 |
+| Motion, SGSR2 | 147.06 | 5.435 | 2.859 |
+
+The first moving pair ran new first. The others ran old first. Absolute
+moving GPU differences stayed below 1% and submission varied significantly.
+There is no consistent moving FPS gain. Mean absolute RGB differences on
+the same captured frame were .036/255 static and .009-.011/255 moving,
+with individual channel differences up to 39/255. Follow up on GL timing
+variability, camera motion and representative windowed presentation.
+
+AMD SDK 2.4 native dispatch needs native textures, command recording and
+synchronized image states. RGIVulkanPresentAccess exposes final output, not
+the three reconstruction inputs. AMD swapchain integration would additionally
+need queue and pacing validation. No native SDK code was added. The user
+requested design discussion only for FSR4 and prohibited engine core edits.
+
+
 ## Paired engine and SDK revisions for Cinematics and foliage
 
 Use engine `cff0d5dba2c0` on `dev_feature_rendering_mats` with SDK

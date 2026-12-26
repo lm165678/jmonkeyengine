@@ -1,0 +1,7 @@
+dependencies {
+    api project(':jme3-effects')
+    // The application supplies its chosen renderer. OpenGL users do not need
+    // a Vulkan runtime or shaderc just to load the upscaling providers.
+    compileOnly project(':jme3-lwjgl3')
+    compileOnly project(':jme3-vulkan')
+}
