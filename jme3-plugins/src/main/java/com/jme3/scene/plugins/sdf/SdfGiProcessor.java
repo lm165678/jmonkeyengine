@@ -48,6 +48,7 @@ final class SdfGiProcessor implements SceneProcessor {
     private boolean matchingSky;
     private boolean openBoundary;
     private float traceRadius;
+    private boolean resetOnThaw;
     private boolean automaticTraceSteps;
     private DirectionalLight skySun;
     private final SDFGIAppState state;
@@ -310,6 +311,15 @@ final class SdfGiProcessor implements SceneProcessor {
             voxels = null;
         }
         if (state.isFrozen() && binding != null) {
+            // Keep the snapshot, but switch the receiver and any missing
+            // moment tiles together. Discard mixed history only on thaw.
+            float radius = scene.traceRadius(opts);
+            if (radius != traceRadius) {
+                traceRadius = radius;
+                momentUpdate = null;
+                voxelUpdate = null;
+                resetOnThaw = true;
+            }
             if (cells && voxels.atlas() == null) {
                 // A frozen GPU field owns the current mesh snapshot. A query
                 // at the new camera would invalidate its seed coordinates.
@@ -399,9 +409,10 @@ final class SdfGiProcessor implements SceneProcessor {
         manager.getShadowManager(view).forEachSceneLight(this::collect);
         boolean match = integratedSky != null && opts.isMatchSkyIntensity();
         float radius = scene.traceRadius(opts);
-        if (hadIntegratedSky != (integratedSky != null) || matchingSky != match || traceRadius != radius
+        if (hadIntegratedSky != (integratedSky != null) || matchingSky != match || traceRadius != radius || resetOnThaw
                 || openBoundary != opts.isOpenBoundary() || automaticTraceSteps != opts.isAutomaticTraceSteps()) {
             traceRadius = radius;
+            resetOnThaw = false;
             matchingSky = match;
             openBoundary = opts.isOpenBoundary();
             automaticTraceSteps = opts.isAutomaticTraceSteps();
@@ -856,6 +867,7 @@ final class SdfGiProcessor implements SceneProcessor {
 
     void release() {
         refreshSampling = false;
+        resetOnThaw = false;
         integratedSky = null;
         matchingSky = false;
         unpublish();

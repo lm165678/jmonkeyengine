@@ -29,8 +29,9 @@ uniform vec4 m_SdfGrid0;
 uniform vec4 m_SdfGrid1;
 uniform vec4 m_SdfGrid2;
 #ifdef SDFGI_ROLLING_TRACE
-// Tracking point in the same outer-grid-relative coordinates as the rays.
 uniform vec3 m_TraceCenter;
+// Private to each invocation. Update.comp sets this before any field query.
+vec3 sdfGiProbeAnchor;
 #endif
 
 const int SDFGI_MISS = 0;
@@ -59,17 +60,15 @@ vec3 sdfGiRing(vec3 grid, vec4 level, float side) {
     return (grid + offset + 0.5) / side;
 }
 
-// Eight new planes enter at a time. Four cells of snap and one endpoint
-// leave a common radius of side/2 - 5 cells. Only spread the handoff to
-// the coarsest field. Changing the inner levels also changes nearby leaf
-// shadows during relighting. Keep each ray in the same stratum on each
-// visit and fetch just one distance and its matching surface owner.
+// Spread only the last handoff across eight cells. Sample a single field
+// and its matching surface owner. A probe near the edge can run out of
+// fine data earlier, so always check the actual grid bounds as well.
 bool sdfGiUseField(vec3 p, vec3 grid, float side, float pitch, int level) {
 #ifdef SDFGI_ROLLING_TRACE
     if (level == GPU_LEVELS - 2) {
         float stratum = fract((float(gl_LocalInvocationIndex) + 0.5) * 0.61803399);
         float extent = (side * 0.5 - 5.0 - 8.0 * stratum) * pitch;
-        if (any(greaterThan(abs(p - m_TraceCenter), vec3(extent)))) {
+        if (any(greaterThan(abs(p - sdfGiProbeAnchor), vec3(extent)))) {
             return false;
         }
     }

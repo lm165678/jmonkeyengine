@@ -1197,6 +1197,9 @@ public final class SDFGISettings {
      * Softens distance-field handoffs in open landscapes with independent GPU
      * fields and no CPU far field. The receiver fades toward the environment
      * near the common trace boundary. This can reduce distant contrast.
+     * Nearby rays select the last field relative to their fixed probe site.
+     * Distant probes gradually resume tracking the continuous field center.
+     * Disabling the option removes this shader variant and the receiver fade.
      * Other layouts retain their original sampling. The existing time-based
      * probe fade operates in both modes. Apply between frames on the application
      * thread and allow the probe history to refill after switching.

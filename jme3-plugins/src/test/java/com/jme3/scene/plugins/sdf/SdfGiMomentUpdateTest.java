@@ -68,6 +68,74 @@ public class SdfGiMomentUpdateTest {
     }
 
     @Test
+    public void rollingTraceAndReceiverRadiusSwitchTogether() {
+        TrackingRenderer renderer = new TrackingRenderer();
+        renderer.initialize();
+        RenderManager manager = new RenderManager(renderer);
+        Camera camera = new Camera(64, 64);
+        ViewPort view = manager.createMainView("rolling", camera);
+        Node root = new Node();
+        root.attachChild(new Geometry("mesh", new Box(1f, 1f, 1f)));
+        root.updateGeometricState();
+        SDFGISettings options = new SDFGISettings();
+        options.setEnabled(true);
+        options.setGpuDistanceField(true);
+        options.setGpuGridSize(128);
+        options.setGpuDistanceFieldCascades(2);
+        options.setMinCellSize(0.5859375f);
+        options.setSharedVoxelization(false);
+        options.setSurfaceCards(false);
+        options.setFarField(false);
+        options.setOpenBoundary(true);
+        options.setVoxelOcclusion(true);
+        SDFGIAppState state = new SDFGIAppState(root, view, options);
+        SdfGiProcessor processor = new SdfGiProcessor(state, root, view, new DesktopAssetManager(true));
+        processor.initialize(manager, view);
+        Shader receiver = new Shader();
+        try {
+            for (boolean smooth : new boolean[]{false, true, false}) {
+                options.setSmoothDistanceTransition(smooth);
+                state.setSettings(options);
+                for (int mode : new int[]{0, 7}) {
+                    state.setDebugMode(mode);
+                    int previous = renderer.updates;
+                    processor.postQueue(null);
+                    assertTrue(renderer.updates > previous);
+                    assertEquals(mode == 0, renderer.voxel);
+                    assertEquals(smooth, renderer.rollingTrace);
+                    view.getSdfGiLighting().bindForward(renderer, receiver, camera, 0);
+                    assertEquals(smooth ? 69.140625f : 0f,
+                            receiver.getUniform("m_SdfGiTraceRadius").getValue());
+                }
+            }
+            state.setDebugMode(0);
+            options.setSmoothDistanceTransition(true);
+            state.setSettings(options);
+            processor.postQueue(null);
+            assertTrue(renderer.rollingTrace);
+            state.setFrozen(true);
+            options.setSmoothDistanceTransition(false);
+            state.setSettings(options);
+            state.setDebugMode(7);
+            int previous = renderer.updates;
+            processor.postQueue(null);
+            assertTrue(renderer.updates > previous);
+            assertFalse(renderer.rollingTrace);
+            view.getSdfGiLighting().bindForward(renderer, receiver, camera, 0);
+            assertEquals(0f, receiver.getUniform("m_SdfGiTraceRadius").getValue());
+            state.setFrozen(false);
+            state.setDebugMode(0);
+            processor.postQueue(null);
+            assertTrue(renderer.voxel);
+            assertFalse(renderer.rollingTrace);
+            view.getSdfGiLighting().bindForward(renderer, receiver, camera, 0);
+            assertEquals(0f, receiver.getUniform("m_SdfGiTraceRadius").getValue());
+        } finally {
+            processor.cleanup();
+        }
+    }
+
+    @Test
     public void scrollingFadesUntilSettledUnlessFrozenOrHistoryDisabled() {
         checkMotionFade(false);
         checkMotionFade(true);

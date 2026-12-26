@@ -263,6 +263,18 @@ void main() {
         }
         return;
     }
+#ifdef SDFGI_ROLLING_TRACE
+    // Lock nearby rays to the unrelocated world-space probe. Return to
+    // the continuous tracking center before a rolling field edge can
+    // clip a distant probe's entire handoff band. All queries for this
+    // job, including relocation and shadows, share the same anchor.
+    vec3 site = job.xyz - m_SdfGrid2.xyz;
+    vec3 offset = abs(site - m_TraceCenter);
+    float distanceToSite = max(max(offset.x, offset.y), offset.z);
+    float width = float(textureSize(m_SdfField0, 0).x) * (0.5 * m_SdfGrid2.w);
+    float tracking = smoothstep(0.125 * width, 0.25 * width, distanceToSite);
+    sdfGiProbeAnchor = mix(site, m_TraceCenter, tracking);
+#endif
     float spacing = m_BaseSpacing * float(1 << (slot >> 12));
     bool sameCell = (flags & 32768) == 0 || (flags & 8388608) != 0;
 #ifdef VOXEL_IRRADIANCE
