@@ -1,3 +1,33 @@
+## 2026-12-26 FSR3 Frame Generation feasibility on the existing Vulkan device
+
+Isolated diagnostic only, engine `03b99617cd4b` and SDK `e460a59e91cc`.
+No engine source, SDK, or packaged provider changes. Windows x64, RTX 5080,
+1280x720 hidden SDL surface, Khronos validation 1.4.304.
+
+- [FidelityFX SDK 1.1.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v1.1.4)
+  signed `amd_fidelityfx_vk.dll` reported Frame Interpolation 1.1.3.
+  SHA-256 `a1624cc4238fef046f30c4d80ce3f47be63fc5f5373f49e3ee9edb9960f54c78`.
+  Its device proc callback must resolve a missing `vkGetBufferMemoryRequirements2KHR`
+  via the promoted Vulkan 1.1 core function. The bare DLL call crashed the
+  first isolated process. Omit debug utils pointers when disabled.
+- Used `FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY`, manual Prepare
+  and interpolation, and the existing `RGICustomPresent` callback. Released
+  the host chain, borrowed the same game device and queue, blitted the JME
+  RGBA16F source to RGBA8 and returned HANDLED after presenting. No AMD proxy
+  swapchain, timeline semaphore or extra queue required for this path.
+- Vulkan 1.3 and 1.4 single queue, 1.3 with a second queue available, and
+  a 1.3 synchronization check each passed. Per run 12 rendered moving quads,
+  11 intermediate frames, 23 successful presents and zero validation errors.
+  Readback placed all 11 centers exactly 6 pixels into each 12-pixel step.
+  Detaching restored native presentation. Depth and motion were synthetic.
+- Vulkan 1.2 on this device lacked formatless storage image read/write features.
+  The newer FSR SDK 2.4 FG 3.1.6 provider also required compute shader
+  derivatives missing on the engine device even at 1.4. Its successful test
+  used a separate device with extra features. Keep these results separate.
+- Pending for production are real FrameGraph depth and motion, UI separation,
+  HDR, resize, unsupported-device handling, frame pacing and Windows P0 timing.
+  The probe used queue idle and readback. No FPS or draw replay claims.
+
 ## 2026-12-26 FSR Off and draw replay follow-up
 
 Same engine `03b99617cd4b` and SDK `e460a59e91cc`. Diagnostics only.
