@@ -1,3 +1,70 @@
+## 2026-12-26 FSR3 frame generation through CustomPresent
+
+Engine implementation `299cd691bee1`, unchanged SDK implementation `e460a59e91cc`.
+Only the engine's frame-gen module, native maintenance sources and examples
+changed. No changes to VulkanDrv, VulkanLegacyAdapter, VulkanNativeCompute,
+the Vulkan module, engine core, GPUScene, RayFlux or SDK. The SDK was neither
+built nor started. The runtime binding requires a native display. Editor
+offscreen previews continue to use the upscaler alone.
+
+- [Example and verification](jme3-examples/src/vulkan/java/jme3test/post/TestFsr3FrameGeneration.java)
+  and [runtime usage](jme3-frame-gen/README.md). Attach an enabled FSR3
+  upscaler, then call `Fsr3FrameGeneration.enable(getContext(), upscale, viewPort)`
+  between frames for a main scene followed by the GUI viewport. Omit the last
+  argument for scenes without UI. The three-argument overload captures the
+  post-processed scene before the GUI. AMD receives the finished color and
+  HUDLessColor. No second GUI draw. The pass prepares real depth and motion
+  in the graph. The existing present hook dispatches interpolation, then
+  submits the generated and real frames in order. Close to return the window
+  to native presentation. Default off. The only new check in reconstruction
+  without a provider is the nullable frame preparation hook.
+- [Native rebuild](jme3-frame-gen-native/README.md). Upstream AMD checkout
+  `../FidelityFX-SDK` at tag v1.1.4, commit `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55`,
+  clean shallow clone. The signed Win64 DLL matches the upstream SHA-256.
+  Portable Linux and macOS libraries for x86_64 and ARM64 were cross-compiled
+  with Zig 0.15.2 and AMD's shader tools. ABI assertions, platform headers,
+  dependencies, six exported entry points and 44 distinct SPIR-V modules
+  checked. These four libraries have **no target-host runtime validation**.
+  Run the standalone smoke.py and test a Vulkan 1.3+ window on each host.
+  Check MoltenVK enumeration and format support first on macOS. The portable
+  builds use JME's Vulkan loader and manual interpolation only.
+- Engine Gradle offline tests 17/17, all five native bundle checksums plus
+  FSR4 archive verification and `:jme3-examples:fsr3FrameGenerationSmoke` passed.
+  Windows x64 RTX 5080. Serial SDL window runs with Khronos synchronization
+  validation, Vulkan 1.3 main velocity with HUD and Vulkan 1.4 separate
+  velocity with async compute requested and no HUD. Each measured 144 real,
+  144 generated, 288 accepted presents across 1280x720, 960x540 and back.
+  No validation errors. Pause/resume of automatic presentation and native
+  restoration passed. Matched real-frame CRC32 8a368a0a before/during/after
+  interpolation. An isolated GPU readback run verified six interpolated frames
+  per HUD case. All 72 opaque reticle pixels and 5,756 half-alpha test pixels
+  matched the corresponding composited real frame. Semi-transparent menus and
+  animated UI still need game-level verification.
+- P0 Windows presentation baseline, **simple moving geometry**, 853x480 to
+  1280x720, no VSync, uncapped. A diagnostic alternated upscaling alone and
+  interpolation in a single process. Medians of late stages 7-17, 340 warmup
+  and 480 measured frames per stage, reticle visible. CPU scene submission
+  time includes possible driver waits. GPU scene timestamps exclude CustomPresent.
+  The host gap includes interpolation submission, presentation, event work
+  and waits. Do not add the columns or infer monitor refresh from accepted presents.
+
+| Mode | Real FPS | Presents/s | CPU scene ms | GPU scene ms | Host gap ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FSR3 | 1759 | 1759 | 0.316 | 0.231 | 0.200 |
+| FSR3 + FG | 727 | 1455 | 0.433 | 0.274 | 0.841 |
+
+  With the reticle omitted, the same FG workload measured 0.260 ms GPU scene
+  without capture and 0.272 ms with capture (stages 10/12 and 14/16).
+  This excludes the extra color conversion at present. At 60 Hz blocking
+  VSync the test produced about 30 real and 30 generated frames/s. This is
+  single-queue sequential presentation without a dedicated pacing thread.
+  Do not infer heavy-game speedup or latency. One earlier uncapped trial
+  produced 639 generated for 640 real frames. Cause unconfirmed. Two repeats
+  of identical parameters passed 640/640/1280 each. Keep the strict assertion.
+  Local logs in the original machine's session directory
+  `fsr/fg-prod/{pack13,pack14,packVsync,gradsmoke,final-1,final-2}.log`,
+  interleaved timings in `steady.csv`.
+
 ## 2026-12-26 FSR3 Frame Generation feasibility on the existing Vulkan device
 
 Isolated diagnostic only, engine `03b99617cd4b` and SDK `e460a59e91cc`.
