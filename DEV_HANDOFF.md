@@ -1,3 +1,24 @@
+## 2026-12-27 Independent replay controls and visual comparisons
+
+Same implementation pair, engine `74d13337d705` and SDK `83a877b6bef3`.
+No renderer or SDK changes in this follow-up. See the
+[capture-order controls](docs/RayFlux-World-Stability.md#复核采集顺序).
+In the combined run the camera sequence followed 4320 timing frames and
+180 rotating-light frames. Treat those results as a continuity test. For
+isolated checks, warm a fresh JVM for each scene and phase, measure the
+legacy repeat spread, and keep the same camera or sun path. Timing is
+separate from readbacks. Comparing legacy to disabled on Jungle, the
+fraction within two RGB levels changed from 80.385845% to 99.999617%
+for movement and from 55.823335% to 99.999675% for rotating light. Both
+history and absolute frame number changed. No individual effect was
+identified as the cause. Enabled-mode images and timings in the main
+table still describe the combined runs.
+
+The local report in `build/gi-replay-1226/worldstable/index.html` uses
+draggable, registered image pairs with per-case and per-frame statistics.
+The original and isolated sequences have separate controls. The report
+uses local PNGs and CSVs stored alongside it in ignored build output.
+
 ## 2026-12-27 RayFlux near-field stability
 
 Engine `74d13337d705`, SDK checkout `83a877b6bef3` (existing cluster reused,
