@@ -1,3 +1,32 @@
+## 2026-12-27 RayFlux near-field stability
+
+Engine `74d13337d705`, SDK checkout `83a877b6bef3` (existing cluster reused,
+no SDK build). See [four-scene replay and controls](docs/RayFlux-World-Stability.md).
+Only jme3-plugins changed. With smooth distance transition active, the last
+field handoff tracks fixed world probes nearby and returns to the tracking
+center farther away. The existing receiver fade remains. Switching while
+frozen now updates the shader selection and radius together and discards
+mixed history on thaw. With the switch off, the update variant omits the
+rolling trace and the receiver sees zero radius.
+
+In TestSDFGI the two legacy JVMs agreed within two RGB levels on
+99.58620% of moving samples after the timing and sun sequence. After
+3400 warm-up frames with a fixed sun, the two legacy launches and
+the disabled build matched byte for byte across 90 distinct moving
+frames. This control does not identify which history caused the drift.
+
+The ship upper-left return MAE fell from 5.644 to 0.383 on a 255 scale
+with smoothing on, but the settled region darkened from 22.08 to 15.88.
+No added 18×18 luminance reversals were detected between the two enabled
+versions in the four rotating-light sequences. Isolated pixel events
+remain. The first Jungle legacy replay differed strongly from both the
+second legacy replay and the disabled version. Keep both runs. TestSDFGI2
+movement measured 838.7 to 640.4 FPS in the short run and 888.3 to 883.7
+in the extended reverse-order run. Performance parity and Windows
+presentation are unverified. Check the local darkening in the original
+SDK shot and isolate replay history before attributing run variance.
+156 suite tests and seven supplemental tests passed.
+
 ## 2026-12-27 RayFlux rotation-only and post-processing checks
 
 Same implementation pair, engine `3e9cc299227e` and SDK `7443498c0e89`.
