@@ -1,3 +1,49 @@
+## 2026-12-26 Vulkan FSR4 and native compute
+
+Pair engine `03b99617cd4b` with SDK `e460a59e91cc`. See the [usage and verification commands](jme3-frame-gen/README.md#fsr4-on-vulkan).
+The optional JAR carries the signed AMD SDK 2.4 Vulkan loader, upscaler, pinned
+checksums and licenses for Windows x64. The archive verifier runs with the JAR task.
+This change covers upscaling only. Frame generation and presentation are unchanged.
+
+- The default remains FSR1 on an enabled pass. Setting FSR4 records the user's
+  preference. First use requires a supported AMD device, Vulkan 1.2+ and a
+  verified 4.x ML provider. Unsupported activation throws
+  `UnsupportedOperationException`. Applications can explicitly probe
+  `Fsr4VulkanBackend.requireSupported(renderer)` on the device thread first.
+- Native dispatch ends the preceding worker segment and records on the primary
+  command buffer, with image transitions and binding invalidation. Release follows
+  GPU completion. Explicit capability queries use `resolveTexture(false)` without
+  suspending the pass or recording commands. The two existing Vulkan classes
+  each gained one method. No engine core, RayFlux or GPUScene change.
+- Windows RTX 5080, JDK 27. All 267 frame-gen and Vulkan unit tests passed.
+  Archive verification passed. The official provider query offered 3.1.6 and
+  2.3.4. `TestUpscaling --verify --vulkan --expect-fsr4-unavailable` rejected
+  FSR4 without a compute dispatch. FSR1, FSR2, FSR3 and SGSR2 Vulkan runs
+  recorded zero calls to the three new entry points. OpenGL ran with no Vulkan
+  dependency. The native sample checked 12,288 pixels over 12 frames.
+- In isolated serial and two-worker stress tests, 94 Vulkan frames matched
+  before, after and with native callbacks. A separate diagnostic inserted AMD
+  3.1.6 between retained draws. All 72 Vulkan lighting frames matched the old
+  build. Full draw sequence hits/captures remained 144/144, material 114/30.
+  Parallel batches increased from 650 to 724 with the added native work.
+  The strict GL/Vulkan comparator still reported one byte differing by one
+  in each of frames 9 and 24, including on the old build.
+- TestScene5, 2560x1440 TiledDeferredGPU, native TAA, no swap, 450 warmup and
+  900 measured frames, one process at a time. Four runs each against
+  `352e498a6eae` in ABBA then BAAB order. Old FPS 170.912, 179.599, 162.217,
+  145.857. New FPS 150.986, 173.592, 170.774, 124.073. Mean throughput fell
+  from 164.646 to 154.856 FPS. Medians of per-run CPU submit medians were
+  5.318/5.306 ms and GPU render medians were 5.342/5.371 ms. The last new run
+  had a 9.755 ms GPU p95. All recorded 19,510 batches on two workers with
+  29,016 geometry hits and 1,453 captures. An instrumented 2K rerun
+  confirmed zero calls to all three hooks. Prepared hits varied. These results
+  do not establish performance neutrality or isolate the throughput difference.
+  Follow P0 for Windows presentation measurements.
+- Pending on supported AMD hardware with current drivers, run
+  `TestUpscaling --verify --vulkan --fsr4`, confirm the 4.x provider and recheck
+  retained draws, timing and image quality with actual ML dispatch. The isolated
+  3.1.6 probe was never enabled in the production FSR4 path.
+
 ## 2026-12-26 Optional upscaling module and desktop checks
 
 Use engine `06d0a3afc87d` with SDK `68a08dd46f31` for this module split.
