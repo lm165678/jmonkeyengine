@@ -127,6 +127,15 @@ tasks.register('foliageVulkanSmoke', JavaExec) {
     jvmArgs '--enable-native-access=ALL-UNNAMED'
     workingDir rootProject.projectDir
 }
+tasks.register('foliageInteractionSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn classes, ':jme3-vulkan:classes'
+    classpath = sourceSets.main.runtimeClasspath + configurations.rgiVulkanRuntime
+    mainClass = 'jme3test.light.TestFoliageInteraction'
+    args '--verify', '--vulkan'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    workingDir rootProject.projectDir
+}
 tasks.register('rgiOpenGLResourceSmoke', JavaExec) {
     group = 'verification'
     dependsOn classes

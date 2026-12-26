@@ -2,6 +2,8 @@ MaterialDef Volumetric Fog Integration {
     MaterialParameters {
         Image3D IntegratedImage
         Texture3D InjectionVolume
+        Float HistoryWeight
+        Boolean FilterShadows
         Vector3 Grid
         Vector2 DepthRange
         Boolean Parallel

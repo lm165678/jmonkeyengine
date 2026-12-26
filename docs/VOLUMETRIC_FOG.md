@@ -16,6 +16,19 @@
 3. 调整灯的 **Volumetric Scattering Intensity**。默认 `1`，沿用原灯颜色和强度，`0` 只关闭该灯的雾散射。要看到窗框切出的暗带，给对应方向光开启现有的托管阴影，再勾选 **Cast Volumetric Shadow**。每盏灯独立，两个方向光可以同时勾选。
 4. 保存 J3O。普通 `SimpleApplication` 加载并挂载场景后，会由场景服务将设置应用到主视口。运行时取消勾选 **Enabled** 即恢复旧渲染。
 
+### 调整体积雾分辨率
+
+在 **Scene Composer → Volumetric Fog** 改下面两个整数，点 **Apply** 预览，再保存 J3O。旧文件沿用自动模式和 48 层。只想撤销分辨率修改时，把这两个值改回 `0`、`48` 即可。**Restore defaults** 会同时重置雾的颜色、密度、开关等其他参数。
+
+| 设置 | 默认值 | 含义 |
+| --- | --- | --- |
+| Grid pixel size | 0 | 自动时每格最少 12 像素，横向最多 192 格，纵向最多 108 格。指定 1 到 64 时数值越小越细，两轴各不超过 512 格。 |
+| Depth slices | 48 | 相机近面到 Max distance 之间分 8 到 128 层，层数越高越能分辨前后遮挡。 |
+
+例如 2560×1440 下，默认网格为 `183×103×48`。设置 `8`、`64` 得到 `320×180×64`，三张 RGBA16F 体积纹理合计约 84 MiB。改为 128 层约为 169 MiB。改变网格会重建纹理并清空旧历史。阴影边界的亮度可能随深度层数变化，过高的分辨率会增加 GPU 耗时和显存占用。
+
+Java 在应用线程调用 `WorldSettings.setVolumetricFogGridPixelSize(8)` 和 `setVolumetricFogGridSizeZ(64)`。运行 `jme3test.light.TestVolumetricFog` 后用 **Q** 切换这组值和默认值。加 `--verify` 做离屏校验，加 `--vulkan` 使用 Vulkan。
+
 | 参数 | 实际作用 |
 | --- | --- |
 | Density / Height Falloff / Base Height | 基准高度及其下方使用全局基础密度。基准高度以上按指数衰减。 |
@@ -45,7 +58,7 @@ flowchart LR
 
 ### 1. 把视锥切成格子
 
-每个小格叫一个 **froxel**。1600×900 时，这版按约 12×12 屏幕像素一个格，得到 `134 × 75 × 48` 的体积。更高分辨率会加大格子，限制 XY 格数。透视相机的 48 层按对数分布，近处的层比较密，正交相机则按线性距离切层。
+每个小格叫一个 **froxel**。1600×900 时，默认按约 12×12 屏幕像素一个格，得到 `134 × 75 × 48` 的体积。透视相机按对数分布切层，近处的层比较密，正交相机则按线性距离切层。
 
 以 1600×900 为例，每像素各走 48 步约需 6,912 万个采样位置。共享体积只需约 48.2 万个格子，再在全分辨率按深度插值。两者的每步开销不同，这个比值说明计算位置的数量。两张注入历史纹理和一张积分纹理合计约 11 MiB。 [Java 网格尺寸和派发](../jme3-core/src/main/java/com/jme3/renderer/fog/VolumetricFogRenderer.java#L131) · [GLSL 切片及射线重建](../jme3-core/src/main/resources/Common/MatDefs/VolumetricFog/Froxel.glsllib#L7)
 
@@ -57,7 +70,9 @@ CPU 根据局部灯光和 FogVolume 的投影包围范围，为每个 8×8 froxe
 
 体积阴影复用这盏灯的几何阴影图。方向光先选自己的级联，点光选自己的立方体面，聚光灯用自己的投影矩阵。把 froxel 投到该图，比较它和遮挡物到灯的深度。墙在前面时，格子少得到这盏灯的光，其他灯照常参与。图集覆盖范围、阴影距离及阴影预算决定哪些位置有可用遮挡，缺图时该灯按无遮挡散射。雾自身遮住更多雾需要沿朝向光源的路径再算介质透射，这版只将**几何遮挡**用于逐灯阴影。 [阴影图集和逐灯记录](../jme3-core/src/main/java/com/jme3/shadow/ShadowManager.java#L847) · [froxel 深度比较](../jme3-core/src/main/resources/Common/MatDefs/VolumetricFog/Injection.comp#L34)
 
-阴影每格以一次深度比较为主。存在局部灯或体积阴影时，在格内轻微抖动光照采样，再将前一帧的散射用世界位置投到上一帧体积。密度变化、光照变化和超出历史视锥会降低或拒绝历史权重。密度始终在格中心取样，因此静止雾边不会跟着灯光采样一起抖。 [GLSL 重投影](../jme3-core/src/main/resources/Common/MatDefs/VolumetricFog/Injection.comp#L157) · [Java 历史与抖动开关](../jme3-core/src/main/java/com/jme3/renderer/fog/VolumetricFogRenderer.java#L216)
+阴影每格每灯仍只做一次深度比较。存在局部灯或体积阴影时，在格内轻微抖动光照采样，再将格中心用世界位置投到上一帧体积。散射历史的最大权重为 90%。密度变化、光照变化和超出历史视锥会降低或拒绝历史权重。密度始终在格中心取样。 [GLSL 重投影](../jme3-core/src/main/resources/Common/MatDefs/VolumetricFog/Injection.comp#L157) · [Java 历史与抖动开关](../jme3-core/src/main/java/com/jme3/renderer/fog/VolumetricFogRenderer.java#L240)
+
+启用方向光体积阴影时，积分阶段从当前三维散射纹理读取两个对称位置，逐层交替对角方向，在密度边界减弱滤波。它保留本格消光值，不额外读取阴影图。静止时，相邻帧的阴影采样可能恰好落在遮挡物两侧，即使某格的重投影因此被拒绝，仍可沿相同视线混合 90% 的上帧积分散射。只读写当前线程负责的格子，复用已有积分纹理。真正移动相机、改变灯光或重建雾网格后会跳过这一步。TAA 的亚像素抖动不计作相机移动。移动遮挡物可能短暂保留历史。
 
 ### 3. 沿射线积分，再按深度合成
 

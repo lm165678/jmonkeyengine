@@ -1,4 +1,14 @@
 layout(local_size_x = 64) in;
+#ifdef FAST_PAGES
+layout(std430) readonly buffer m_Instances {
+    float pages[];
+};
+uniform vec3 m_LayerPosition;
+uniform vec3 m_LayerScale;
+uniform vec4 m_LayerRotation;
+uniform float m_ModelRadius;
+uniform float m_LayerDistance;
+#else
 struct Instance {
     mat4 world; // First three columns' w components store AABB half-extents, or negative x for spheres.
     vec4 sphere;
@@ -6,6 +16,7 @@ struct Instance {
 layout(std430) readonly buffer m_Instances {
     Instance instances[];
 };
+#endif
 layout(std430) buffer m_Visible {
     mat4 visible[];
 };
@@ -38,9 +49,11 @@ uniform int m_DrawCount;
 layout(std430) readonly buffer m_DrawMetadata {
     uvec4 drawMetadata[]; // indexCount, firstIndex, baseVertex, baseInstance
 };
+#ifndef FAST_PAGES
 layout(std430) readonly buffer m_InstanceDraws {
     uvec2 instanceDraws[]; // first draw command and available LOD count per instance
 };
+#endif
 uniform float m_LodThresholds[8];
 uniform bool m_Reset;
 uniform bool m_Frustum;
@@ -167,6 +180,36 @@ bool occluded(vec4 sphere) {
     }
     return nearest > farthest + 0.0001;
 }
+#ifdef FAST_PAGES
+vec3 rotateLayer(vec4 q, vec3 v) {
+    return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+float maxScale(vec3 s) {
+    vec3 a = abs(s);
+    return max(max(a.x, a.y), a.z);
+}
+// One uniform rejection per workgroup, before any per-instance record fetch.
+bool outsidePage(uint base, float limit) {
+    float r = pages[base + 3u] * maxScale(m_LayerScale);
+    vec3 p = vec3(pages[base], pages[base + 1u], pages[base + 2u]);
+    p = m_LayerPosition + rotateLayer(m_LayerRotation, p * m_LayerScale);
+    if (pages[base + 3u] < 0.0 || (limit > 0.0 && distance(p, m_CameraPosition) > r + limit)) {
+        return true;
+    }
+    if (m_Frustum) {
+        mat4 rows = transpose(m_ViewProjection);
+        for (int i = 0; i < 3; i++) {
+            vec4 a = rows[3] + rows[i];
+            vec4 b = rows[3] - rows[i];
+            if (dot(a, vec4(p, 1.0)) < -r * length(a.xyz)
+                    || dot(b, vec4(p, 1.0)) < -r * length(b.xyz)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+#endif
 void main() {
     uint id = gl_GlobalInvocationID.x;
     if (m_Reset) {
@@ -180,15 +223,34 @@ void main() {
         }
         return;
     }
+#ifndef FAST_PAGES
     if (id >= uint(m_Count)) {
         return;
     }
+#endif
+#ifdef FAST_PAGES
+    float limit = m_LayerDistance;
+    uint base = (gl_WorkGroupID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x) * 644u;
+    if (base / 644u >= uint(m_Count) || outsidePage(base, limit)) {
+        return;
+    }
+    uint record = base + 4u + 10u * gl_LocalInvocationID.x;
+    vec4 q = vec4(pages[record + 3u], pages[record + 4u], pages[record + 5u], pages[record + 6u]);
+    if (dot(q, q) == 0.0) {
+        return;
+    }
+    vec3 position = vec3(pages[record], pages[record + 1u], pages[record + 2u]);
+    position = m_LayerPosition + rotateLayer(m_LayerRotation, position * m_LayerScale);
+    vec3 scale = m_LayerScale * vec3(pages[record + 7u], pages[record + 8u], pages[record + 9u]);
+    vec4 sphere = vec4(position, m_ModelRadius * maxScale(scale));
+#else
     vec4 sphere = instances[id].sphere;
     if (instances[id].world[0].w < 0.0 && instances[id].world[1].w > 0.0
             && distance(instances[id].world[3].xyz, m_CameraPosition) < instances[id].world[1].w) {
         return;
     }
     float limit = instances[id].world[3].w;
+#endif
     if (m_MaxDistance > 0.0) {
         limit = limit > 0.0 ? min(limit, m_MaxDistance) : m_MaxDistance;
     }
@@ -210,6 +272,7 @@ void main() {
             // A plane can reject the box only if its center is on the outside.
             boxPlanes |= (int(da < 0.0) | (int(db < 0.0) << 1)) << (axis * 2);
         }
+#ifndef FAST_PAGES
         if (boxPlanes != 0 && instances[id].world[0].w >= 0.0) {
             vec3 extent = vec3(instances[id].world[0].w, instances[id].world[1].w, instances[id].world[2].w);
             while (boxPlanes != 0) {
@@ -222,6 +285,7 @@ void main() {
                 boxPlanes &= boxPlanes - 1;
             }
         }
+#endif
     }
     float depth = -(m_View * vec4(sphere.xyz, 1.0)).z;
     // Crossing the eye plane is never rejected by a screen-size approximation.
@@ -238,7 +302,11 @@ void main() {
     if (m_Orthographic || depth > sphere.w) {
         pixels = 2.0 * sphere.w * m_ProjectionScale / (m_Orthographic ? 1.0 : depth - sphere.w);
     }
+#ifdef FAST_PAGES
+    uvec2 range = uvec2(0u, uint(m_DrawCount));
+#else
     uvec2 range = instanceDraws[id];
+#endif
 #ifdef MIXED_LOD_SCALES
     // Only mixed scenes append a scale table. Visibility and minimum size stay unchanged.
     uint scaleIndex = range.y >> 8u;
@@ -253,12 +321,23 @@ void main() {
     }
     uint draw = range.x + uint(level);
     uint slot = drawMetadata[draw].w + atomicAdd(command[draw * 5u + 1u], 1u);
+#ifdef FAST_PAGES
+    vec4 a = m_LayerRotation;
+    vec4 rotation = vec4(a.w * q.xyz + q.w * a.xyz + cross(a.xyz, q.xyz),
+            a.w * q.w - dot(a.xyz, q.xyz));
+    mat4 instanceMatrix = mat4(
+            vec4(rotateLayer(rotation, vec3(scale.x, 0.0, 0.0)), 0.0),
+            vec4(rotateLayer(rotation, vec3(0.0, scale.y, 0.0)), 0.0),
+            vec4(rotateLayer(rotation, vec3(0.0, 0.0, scale.z)), 0.0),
+            vec4(position, 1.0));
+#else
     mat4 instanceMatrix = instances[id].world;
     // Strip packed AABB data before publishing the existing instance attributes.
     instanceMatrix[0].w = 0.0;
     instanceMatrix[1].w = 0.0;
     instanceMatrix[2].w = 0.0;
     instanceMatrix[3].w = 1.0;
+#endif
     visible[slot] = instanceMatrix;
     #ifdef TEMPORAL
         mat4 previous = history[id].previousWorld;

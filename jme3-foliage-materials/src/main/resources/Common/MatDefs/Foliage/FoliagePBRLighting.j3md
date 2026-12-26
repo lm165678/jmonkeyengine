@@ -29,6 +29,20 @@ MaterialDef Foliage PBR Lighting {
         Float FoliageTimeOffset : 0.0
         Vector3 WindDirection : 1.0 0.0 0.0
         Float WindStrength : 0.0
+        Boolean WindVertexRed : false
+        // Enable authored leaf color and reflection filtering together.
+        Boolean LeafResponse : false
+        Float LeafSaturation : 1.0
+        Float LeafBlueScale : 1.0
+        Float LeafGain : 1.0
+        Boolean LeafDistanceResponse : false
+        Float LeafSpecularEnd : 100.0
+        Float LeafReflectance : 1.0
+        // Runtime map supplied by FoliageInteractionState. Never save it in a material.
+        Boolean FoliageInteraction : false
+        Float InteractionBend : 0.35
+        Float InteractionPress : 0.2
+        Texture2D FoliageContactMap -LINEAR
         Float WindSpeed : 1.0
         Float WindGust : 0.35
         Float WindFlutter : 0.02
@@ -306,6 +320,9 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            LEAF_RESPONSE : LeafResponse
+            FOLIAGE_INTERACTION : FoliageInteraction
+            FOLIAGE_CONTACT_MAP : FoliageContactMap
             SCENE_DEPTH_EQUAL : SceneDepthEqual
             VT_ENABLED : VtTable
             VT_PAGE_DEBUG : VtPageDebug
@@ -402,6 +419,8 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            FOLIAGE_INTERACTION : FoliageInteraction
+            FOLIAGE_CONTACT_MAP : FoliageContactMap
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -434,6 +453,8 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            FOLIAGE_INTERACTION : FoliageInteraction
+            FOLIAGE_CONTACT_MAP : FoliageContactMap
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -475,6 +496,8 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            FOLIAGE_INTERACTION : FoliageInteraction
+            FOLIAGE_CONTACT_MAP : FoliageContactMap
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -529,6 +552,8 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            FOLIAGE_INTERACTION : FoliageInteraction
+            FOLIAGE_CONTACT_MAP : FoliageContactMap
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -567,6 +592,9 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            LEAF_RESPONSE : LeafResponse
+            FOLIAGE_INTERACTION : FoliageInteraction
+            FOLIAGE_CONTACT_MAP : FoliageContactMap
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -617,6 +645,9 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            LEAF_RESPONSE : LeafResponse
+            FOLIAGE_INTERACTION : FoliageInteraction
+            FOLIAGE_CONTACT_MAP : FoliageContactMap
             SCENE_DEPTH_EQUAL : SceneDepthEqual
             VT_ENABLED : VtTable
             VT_PAGE_DEBUG : VtPageDebug
@@ -714,6 +745,7 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            LEAF_RESPONSE : LeafResponse
             SDF_VOXELIZATION
             INSTANCING : UseInstancing
             VT_ENABLED : VtTable
@@ -776,6 +808,7 @@ MaterialDef Foliage PBR Lighting {
         }
 
         Defines {
+            LEAF_RESPONSE : LeafResponse
             FOLIAGE_BASE_MAP : BaseColorMap
             VERTEX_COLOR : UseVertexColor
             DISCARD_ALPHA : AlphaDiscardThreshold
@@ -850,6 +883,8 @@ MaterialDef Foliage PBR Lighting {
             CameraPosition
         }
         Defines {
+            FOLIAGE_INTERACTION : FoliageInteraction
+            FOLIAGE_CONTACT_MAP : FoliageContactMap
             TEMPORAL_VELOCITY
             INSTANCING : UseInstancing
             BILLBOARD_LOD : BillboardLod

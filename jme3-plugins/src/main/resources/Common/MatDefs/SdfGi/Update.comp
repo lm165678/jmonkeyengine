@@ -264,6 +264,7 @@ void main() {
         return;
     }
     float spacing = m_BaseSpacing * float(1 << (slot >> 12));
+    bool sameCell = (flags & 32768) == 0 || (flags & 8388608) != 0;
 #ifdef VOXEL_IRRADIANCE
     const bool fill = false;
 #else
@@ -288,9 +289,7 @@ void main() {
             // Scheduling is counted in jobs, display transitions in seconds.
             // A revisit after the scroll sweep may still be mid-fade. Keep
             // its deadline without borrowing time from a recycled ring slot.
-            bool sameCell = (flags & 32768) == 0 || (flags & 8388608) != 0;
-            if (sameCell && displayTime == 0.0 && m_History > 0.0
-                    && abs(probeHistory[start].w) == float(m_LightVersion + 1)) {
+            if (sameCell && displayTime == 0.0 && m_History > 0.0) {
                 displayTime = abs(probeHistory[start + FADE_TIMER].x);
             }
             // SAME_CELL survives a snapshot refresh. Keep the displayed tile
@@ -600,7 +599,11 @@ void main() {
             float timer = probeHistory[start + FADE_TIMER].x;
             probeHistory[start + FADE_TIMER].x = timer < 0.0 ? timer : -displayTime;
         } else {
-            vec4 old = keepDisplay ? imageLoad(m_ProbeMeta, tile) : vec4(0.0);
+            // A light edit may replace the radiance immediately, but the
+            // cell has not left coverage. Preserve its fade weight without
+            // carrying radiance or relocation across a light cut.
+            vec4 old = keepDisplay || (transition && sameCell)
+                    ? imageLoad(m_ProbeMeta, tile) : vec4(0.0);
             float support = sdfGiDisplayWeight(old.w);
             if (!validDisplay) {
                 stamp = 0.0;

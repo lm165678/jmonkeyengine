@@ -1,5 +1,11 @@
 # 渲染质量升级路线与跨机器开发交接
 
+## 待办优化：FastInstancedNode 参与 RayFlux 距离场体素化
+
+- [ ] 支持显式选择 Static 的快速实例层作为 RayFlux 几何输入。当前内部 Batch 禁用体素化，收集器也会跳过 InstancedGeometry。保留默认 Disabled 和接收 GI 的能力，Jungle 密集草层继续默认关闭。
+- [ ] 直接读取共享网格和紧凑实例变换，按各级距离场新增或变更区域先筛空间块，再筛相交实例。保留视锥外遮挡物，避免依赖主相机可见列表、逐株创建 Geometry 或每帧遍历全部槽位。
+- [ ] 验证滚动复用、空槽重用、增删和重新分块后的遮挡与历史过渡。单进程串行对照 TestSDFGI1、TestSDFGI2、飞船和 Jungle 的画质、静止与移动 FPS、CPU/GPU 分项耗时和内存。
+
 ## ScrollingShadowCache
 
 2026-12-23 记录，待评估。当前接受 `166dcb18d` 的 PreShadow 优化结果。TestForest 的 `JungleFoliage.j3o` 在 RTX 5080、2560×1440 Vulkan 离屏、GPUScene 开启、三级 1024² 阴影覆盖 180 m 时，移动相机下阴影渲染线程耗时中位数为 0.868 ms，P95 为 1.502 ms，GPU 两个采样窗口为 0.582 和 0.546 ms。

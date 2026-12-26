@@ -132,11 +132,13 @@ public final class WorldSettings extends AbstractControl {
     private float volumetricFogHeightFalloff = 0.08f;
     private float volumetricFogBaseHeight;
     private float volumetricFogMaxDistance = 80f;
+    private int volumetricFogGridPixelSize;
+    private int volumetricFogGridSizeZ = 48;
     private float volumetricFogAnisotropy = 0.35f;
     private ColorRGBA volumetricFogColor = ColorRGBA.White.clone();
 
     /**
-     * Enables the main viewport's froxel fog on supported OpenGL 4.3 renderers.
+     * Enables the main viewport's froxel fog on supported compute renderers.
      * Defaults to false, including worlds saved before volumetric fog was available.
      * Change this on the application thread. Scene services bind the attached
      * world automatically. Custom applications can bind it through ViewPort.
@@ -199,6 +201,60 @@ public final class WorldSettings extends AbstractControl {
     /** @return camera-space fog distance, default 80 */
     public float getVolumetricFogMaxDistance() {
         return volumetricFogMaxDistance;
+    }
+
+    /**
+     * Sets the screen-space footprint of a fog column. Zero keeps the original
+     * adaptive 12-pixel minimum and 192 by 108 limit. Explicit sizes are bounded
+     * to 512 columns per axis. Smaller pixels and more slices cost GPU time and
+     * memory. Apply edits on the application thread. Resizing invalidates fog
+     * history on the next render. Unsupported viewports still skip fog.
+     * <pre>{@code
+     * // 第一步：取得场景设置并启用体积雾。
+     * WorldSettings world = rootNode.getControl(WorldSettings.class);
+     * if (world == null) {
+     *     world = new WorldSettings();
+     *     rootNode.addControl(world);
+     * }
+     * world.setVolumetricFogEnabled(true);
+     * // 第二步：每 8 像素一格，沿深度分 64 层。保存 J3O 可保留配置。
+     * world.setVolumetricFogGridPixelSize(8);
+     * world.setVolumetricFogGridSizeZ(64);
+     * // 第三步：需要恢复原分辨率时，设置自动模式和 48 层。
+     * world.setVolumetricFogGridPixelSize(0);
+     * world.setVolumetricFogGridSizeZ(48);
+     * }</pre>
+     * @param pixels pixels per column (1 to 64), or 0 for automatic sizing
+     * @throws IllegalArgumentException if outside the supported range
+     */
+    public void setVolumetricFogGridPixelSize(int pixels) {
+        if (pixels < 0 || pixels > 64) {
+            throw new IllegalArgumentException("Fog grid pixel size must be between 0 and 64");
+        }
+        volumetricFogGridPixelSize = pixels;
+    }
+
+    /** @return requested pixels per column, default 0 (automatic) */
+    public int getVolumetricFogGridPixelSize() {
+        return volumetricFogGridPixelSize;
+    }
+
+    /**
+     * Sets the fog grid depth independently of its screen-space resolution.
+     * See {@link #setVolumetricFogGridPixelSize(int)} for usage and lifecycle.
+     * @param slices number of depth slices (8 to 128)
+     * @throws IllegalArgumentException if outside the supported range
+     */
+    public void setVolumetricFogGridSizeZ(int slices) {
+        if (slices < 8 || slices > 128) {
+            throw new IllegalArgumentException("Fog depth slices must be between 8 and 128");
+        }
+        volumetricFogGridSizeZ = slices;
+    }
+
+    /** @return depth slices, default 48 */
+    public int getVolumetricFogGridSizeZ() {
+        return volumetricFogGridSizeZ;
     }
 
     /** @param anisotropy scattering phase asymmetry, from -0.95 to 0.95 */
@@ -928,6 +984,8 @@ public final class WorldSettings extends AbstractControl {
         capsule.write(volumetricFogHeightFalloff, "volumetricFogHeightFalloff", 0.08f);
         capsule.write(volumetricFogBaseHeight, "volumetricFogBaseHeight", 0f);
         capsule.write(volumetricFogMaxDistance, "volumetricFogMaxDistance", 80f);
+        capsule.write(volumetricFogGridPixelSize, "volumetricFogGridPixelSize", 0);
+        capsule.write(volumetricFogGridSizeZ, "volumetricFogGridSizeZ", 48);
         capsule.write(volumetricFogAnisotropy, "volumetricFogAnisotropy", 0.35f);
         capsule.write(volumetricFogColor, "volumetricFogColor", ColorRGBA.White);
         capsule.write(giSpecularOcclusionRoughnessStart, "giSpecularOcclusionRoughnessStart",
@@ -965,6 +1023,8 @@ public final class WorldSettings extends AbstractControl {
             setVolumetricFogHeightFalloff(capsule.readFloat("volumetricFogHeightFalloff", 0.08f));
             setVolumetricFogBaseHeight(capsule.readFloat("volumetricFogBaseHeight", 0f));
             setVolumetricFogMaxDistance(capsule.readFloat("volumetricFogMaxDistance", 80f));
+            setVolumetricFogGridPixelSize(capsule.readInt("volumetricFogGridPixelSize", 0));
+            setVolumetricFogGridSizeZ(capsule.readInt("volumetricFogGridSizeZ", 48));
             setVolumetricFogAnisotropy(capsule.readFloat("volumetricFogAnisotropy", 0.35f));
             setVolumetricFogColor((ColorRGBA) capsule.readSavable("volumetricFogColor", ColorRGBA.White));
         } catch (IllegalArgumentException invalid) {

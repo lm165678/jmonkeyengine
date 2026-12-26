@@ -46,7 +46,6 @@ import java.util.Arrays;
 /** Owns one viewport's froxel grid and its history. Called by RenderManager on the render thread. */
 public final class VolumetricFogRenderer implements AutoCloseable {
     private static final int TILE = 8;
-    private static final int SLICES = 48;
     private static final int IMAGE_AND_TEXTURE_BARRIER = RGIBarrier.STORAGE_IMAGE | RGIBarrier.SAMPLED_TEXTURE;
     private static final String MATERIAL_PATH = "Common/MatDefs/VolumetricFog/";
 
@@ -62,6 +61,7 @@ public final class VolumetricFogRenderer implements AutoCloseable {
     private final Matrix4f inverseProjection = new Matrix4f();
     private final Matrix4f volumeTransform = new Matrix4f();
     private final Matrix4f previousProjection = new Matrix4f();
+    private final Matrix4f previousStableProjection = new Matrix4f();
     private final Vector4f depthRow = new Vector4f();
     private final Vector4f previousDepthRow = new Vector4f();
     private final Vector4f global = new Vector4f();
@@ -162,7 +162,13 @@ public final class VolumetricFogRenderer implements AutoCloseable {
                 * (camera.getViewPortTop() - camera.getViewPortBottom())));
         // Keep the cost bounded as the display resolution grows. The volume is
         // sampled using full-resolution scene depth during compositing.
-        int step = Math.max(12, Math.max(divide(pixelWidth, 192), divide(pixelHeight, 108)));
+        int step = settings.getVolumetricFogGridPixelSize();
+        if (step == 0) {
+            step = Math.max(12, Math.max(divide(pixelWidth, 192), divide(pixelHeight, 108)));
+        } else {
+            step = Math.max(step, divide(Math.max(pixelWidth, pixelHeight), 512));
+        }
+        int slices = settings.getVolumetricFogGridSizeZ();
         int width = divide(pixelWidth, step);
         int heightPixels = divide(pixelHeight, step);
         columns = divide(width, TILE);
@@ -191,6 +197,7 @@ public final class VolumetricFogRenderer implements AutoCloseable {
             DirectionalLight directional = (DirectionalLight) light;
             packLight(light, Vector3f.ZERO, directional.getDirection(), 0, 0, 0, 0, shadows);
         }
+        boolean directionalShadows = anyShadows;
         int lightIndex = directionalLights.size();
         for (Light light : localLights) {
             if (light instanceof PointLight) {
@@ -224,7 +231,7 @@ public final class VolumetricFogRenderer implements AutoCloseable {
             return;
         }
         upload();
-        ensureTextures(width, heightPixels);
+        ensureTextures(width, heightPixels, slices);
         Matrix4f projection = camera.getViewProjectionMatrix();
         inverseProjection.set(projection).invertLocal();
         Matrix4f view = camera.getViewMatrix();
@@ -247,7 +254,7 @@ public final class VolumetricFogRenderer implements AutoCloseable {
         injection.setTexture("PreviousInjection", injected[1 - writeIndex]);
         injection.setMatrix4("PreviousViewProjection", previousProjection);
         injection.setVector4("PreviousViewDepth", previousDepthRow);
-        injection.setFloat("HistoryWeight", useHistory ? 0.85f : 0f);
+        injection.setFloat("HistoryWeight", useHistory ? 0.9f : 0f);
         injection.setVector3("Jitter", jitter);
         injection.setInt("VolumeCount", volumeCount);
         injection.setInt("DirectionalCount", directionalLights.size());
@@ -255,18 +262,27 @@ public final class VolumetricFogRenderer implements AutoCloseable {
         injection.setVector4("GlobalFog", global);
         injection.setVector2("Height", height);
         injection.setFloat("Anisotropy", settings.getVolumetricFogAnisotropy());
-        injection.setBoolean("ManagedShadowing", anyShadows && shadows.configureVolumetricFog(injection));
+        boolean managed = anyShadows && shadows.configureVolumetricFog(injection);
+        injection.setBoolean("ManagedShadowing", managed);
         Renderer renderer = manager.getRenderer();
         renderDevice = renderer;
-        injection.dispatchCompute(manager, divide(width, 4), divide(heightPixels, 4), SLICES / 4);
+        injection.dispatchCompute(manager, divide(width, 4), divide(heightPixels, 4), divide(slices, 4));
         renderer.resourceBarrier(IMAGE_AND_TEXTURE_BARRIER);
         integratedImage.setUpdateNeeded();
         integration.setParam("IntegratedImage", VarType.Image3D, integratedImage);
         integration.setTexture("InjectionVolume", injected[writeIndex]);
+        // The integrated ray is reusable only for a stationary camera. Ignore
+        // TAA's subpixel jitter, but keep it in the actual world reprojection.
+        Matrix4f stableProjection = viewport.getTemporalScene() == null
+                ? projection : viewport.getTemporalScene().getCurrentViewProjection();
+        integration.setBoolean("FilterShadows", managed && directionalShadows);
+        integration.setFloat("HistoryWeight", managed && directionalShadows && useHistory
+                && previousStableProjection.equals(stableProjection) ? 0.9f : 0f);
         integration.dispatchCompute(manager, columns, rows, 1);
         renderer.resourceBarrier(IMAGE_AND_TEXTURE_BARRIER);
 
         previousProjection.set(projection);
+        previousStableProjection.set(stableProjection);
         previousDepthRow.set(depthRow);
         previousSignature = signature;
         writeIndex = 1 - writeIndex;
@@ -478,23 +494,23 @@ public final class VolumetricFogRenderer implements AutoCloseable {
         data.setUpdateNeeded();
     }
 
-    private void ensureTextures(int width, int heightPixels) {
-        if (integrated != null && grid.x == width && grid.y == heightPixels) {
+    private void ensureTextures(int width, int heightPixels, int slices) {
+        if (integrated != null && grid.x == width && grid.y == heightPixels && grid.z == slices) {
             return;
         }
         releaseTextures();
-        grid.set(width, heightPixels, SLICES);
+        grid.set(width, heightPixels, slices);
         for (int i = 0; i < injected.length; i++) {
-            injected[i] = texture(width, heightPixels);
+            injected[i] = texture(width, heightPixels, slices);
             injectionImages[i] = new TextureImage(injected[i], TextureImage.Access.WriteOnly);
         }
-        integrated = texture(width, heightPixels);
-        integratedImage = new TextureImage(integrated, TextureImage.Access.WriteOnly);
+        integrated = texture(width, heightPixels, slices);
+        integratedImage = new TextureImage(integrated, TextureImage.Access.ReadWrite);
     }
 
-    private static Texture3D texture(int width, int height) {
+    private static Texture3D texture(int width, int height, int slices) {
         // No CPU texels. The indexed 3D upload still requires an image data list.
-        Image image = new Image(Image.Format.RGBA16F, width, height, SLICES,
+        Image image = new Image(Image.Format.RGBA16F, width, height, slices,
                 new ArrayList<>(), ColorSpace.Linear);
         Texture3D result = new Texture3D(image);
         result.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);

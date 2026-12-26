@@ -14,6 +14,7 @@ import com.jme3.renderer.pipeline.OpaquePipeline;
 import com.jme3.renderer.queue.*;
 import com.jme3.scene.*;
 import com.jme3.scene.instancing.InstancedGeometry;
+import com.jme3.scene.instancing.FastInstancedNode;
 import com.jme3.scene.instancing.InstancedNode;
 import com.jme3.shader.bufferobject.BufferObject;
 import com.jme3.shader.VarType;
@@ -121,6 +122,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
     private final OpaquePipeline shading;
     private final List<Batch> batches = new ArrayList<>();
     private final List<VisibilityDispatch> dispatches = new ArrayList<>();
+    private final Map<FastInstancedNode.Batch, FastVisibility> fastLayers = new LinkedHashMap<>();
     private final VisibilityInputs visibilityInputs = new VisibilityInputs();
     private final Set<Geometry> handled = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Geometry, Batch> owners = new IdentityHashMap<>();
@@ -878,10 +880,14 @@ public final class GpuScenePipeline implements OpaquePipeline {
      * // 第二步：同时检查批次数；一个模型可能包含多个 Geometry。
      * int batches = pipeline.getBatchCount();
      * }</pre>
-     * @return registered geometry count, zero when disabled or not yet built
+     * @return registered instances including live fast-layer slots, zero before registration
      */
     public int getInstanceCount() {
-        return handled.size();
+        int count = handled.size() - fastLayers.size();
+        for (FastVisibility layer : fastLayers.values()) {
+            count += layer.source.getNumInstances();
+        }
+        return count;
     }
 
     /**
@@ -890,7 +896,7 @@ public final class GpuScenePipeline implements OpaquePipeline {
      * @return current mesh/material/light grouping count
      */
     public int getBatchCount() {
-        return batches.size();
+        return batches.size() + fastLayers.size();
     }
 
     /**
@@ -908,6 +914,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
      */
     public int readSubmittedCommandCount() {
         int total = 0;
+        for (FastVisibility layer : fastLayers.values()) {
+            if (!layer.source.isEmpty()) {
+                total += layer.packets.size();
+            }
+        }
         java.nio.ByteBuffer bytes = com.jme3.util.BufferUtils.createByteBuffer(4);
         for (Batch batch : batches) {
             if (batch.plan == null) {
@@ -961,6 +972,15 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
         java.nio.ByteBuffer bytes = com.jme3.util.BufferUtils.createByteBuffer(8);
         long count = 0;
+        for (FastVisibility layer : fastLayers.values()) {
+            if (!layer.source.isEmpty()) {
+                for (int level = 0; level < layer.packets.size(); level++) {
+                    bytes.clear();
+                    manager.getRenderer().readBufferData(layer.commands, level * 20L, bytes);
+                    count += (long) bytes.getInt(4) * (triangles ? bytes.getInt(0) / 3 : 1);
+                }
+            }
+        }
         for (Batch batch : batches) {
             bytes.clear();
             for (int level = 0; level < batch.proxies.size(); level++) {
@@ -1175,6 +1195,40 @@ public final class GpuScenePipeline implements OpaquePipeline {
         return false;
     }
 
+    /**
+     * Reuses the current view's indirect LOD draws for an editor overlay. Call
+     * on the rendering thread after this view has rendered, before any new
+     * visibility pass. The mask uses the current framebuffer and camera.
+     * No packets are exposed and no readback or culling is performed.
+     * <pre>{@code
+     * // 第一步：在主视图绘制后，绑定编辑器选中遮罩和支持实例化的材质。
+     * // 第二步：复用主视图可见数据。未被 GPUScene 接管时使用现有 CPU 绘制缓冲。
+     * if (!gpu.renderFastOverlay(batch, mask)
+     *         && batch.getNumVisibleInstances() > 0) {
+     *     mask.render(batch, manager);
+     * }
+     * }</pre>
+     * @param source selected layer's draw child
+     * @param mask separate overlay material with hardware instancing enabled
+     * @return true when an active pipeline in this chain owns the batch
+     */
+    public boolean renderFastOverlay(FastInstancedNode.Batch source, Material mask) {
+        for (OpaquePipeline layer = this; layer instanceof GpuScenePipeline; ) {
+            GpuScenePipeline gpu = (GpuScenePipeline) layer;
+            FastVisibility visibility = gpu.fastLayers.get(source);
+            if (visibility != null && gpu.isActive()) {
+                if (!source.isEmpty()) {
+                    for (GpuSceneGeometry packet : visibility.packets) {
+                        mask.render(packet, gpu.manager);
+                    }
+                }
+                return true;
+            }
+            layer = gpu.shading;
+        }
+        return false;
+    }
+
     private boolean hasDownstreamGpuScene() {
         for (OpaquePipeline layer = shading; layer instanceof GpuScenePipeline; ) {
             GpuScenePipeline gpu = (GpuScenePipeline) layer;
@@ -1227,6 +1281,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
         if (viewport.getTemporalScene() != null) {
             List<Geometry> packets = new ArrayList<>();
+            for (FastVisibility layer : fastLayers.values()) {
+                if (!layer.source.isEmpty()) {
+                    packets.addAll(layer.packets);
+                }
+            }
             for (Batch batch : batches) {
                 for (int draw = 0; draw < batch.drawPacketCount(); draw++) {
                     packets.add(batch.proxies.get(draw));
@@ -1302,7 +1361,13 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 dispatch.prepare(false);
             }
         }
-        if (useOcclusion() && !batches.isEmpty()) {
+        boolean buildDepth = useOcclusion() && (!batches.isEmpty() || !fastLayers.isEmpty());
+        for (FastVisibility layer : fastLayers.values()) {
+            if (!buildDepth || viewport.getDepthPrePass() != null || !occlusionQueryFilter.test(layer.source)) {
+                layer.prepare(manager, viewport, frustum, maxDistance, minPixels, null);
+            }
+        }
+        if (buildDepth) {
             if (hizDiagnosticsEnabled && hizDiagnostics == null) {
                 hizDiagnostics = new HiZDiagnostics(manager.getRenderer());
             }
@@ -1343,6 +1408,11 @@ public final class GpuScenePipeline implements OpaquePipeline {
                 submitted = true;
             }
             buildHiZ(queue);
+            for (FastVisibility layer : fastLayers.values()) {
+                if (occlusionQueryFilter.test(layer.source)) {
+                    layer.prepare(manager, viewport, frustum, maxDistance, minPixels, hiz);
+                }
+            }
             historyViewProjection.set(viewport.getCamera().getViewProjectionMatrix());
             historyValid = true;
             if (hizDiagnostics != null) {
@@ -1480,6 +1550,12 @@ public final class GpuScenePipeline implements OpaquePipeline {
 
     private void unregister(Spatial spatial) {
         ownedSubtrees.remove(spatial);
+        if (spatial instanceof FastInstancedNode.Batch) {
+            FastVisibility layer = fastLayers.remove(spatial);
+            if (layer != null) {
+                layer.release(manager.getRenderer());
+            }
+        }
         if (spatial instanceof InstancedGeometry) {
             InstancedGeometry group = (InstancedGeometry) spatial;
             adoptedGroups.remove(group);
@@ -1599,6 +1675,13 @@ public final class GpuScenePipeline implements OpaquePipeline {
             }
         }
         opaque.clear();
+        for (FastVisibility layer : fastLayers.values()) {
+            if (!layer.source.isEmpty()) {
+                for (GpuSceneGeometry packet : layer.packets) {
+                    opaque.add(packet);
+                }
+            }
+        }
         for (Batch batch : batches) {
             for (int draw = 0; draw < batch.drawPacketCount(); draw++) {
                 opaque.add(batch.proxies.get(draw));
@@ -1835,7 +1918,18 @@ public final class GpuScenePipeline implements OpaquePipeline {
     }
 
     private void collect(Spatial spatial) {
-        if (spatial instanceof InstancedGeometry) {
+        if (spatial instanceof FastInstancedNode.Batch) {
+            FastInstancedNode.Batch layer = (FastInstancedNode.Batch) spatial;
+            if (layer.getQueueBucket() == RenderQueue.Bucket.Opaque
+                    && layer.getCullHint() != Spatial.CullHint.Always
+                    && layer.getMesh().getMode() == Mesh.Mode.Triangles
+                    && layer.getMesh().getBuffer(VertexBuffer.Type.Index) != null
+                    && layer.getWorldMatParamOverrides().isEmpty()
+                    && handled.add(layer)) {
+                fastLayers.put(layer, new FastVisibility(assets, layer, lodThresholds.length + 1,
+                        lodScales.thresholds(lodThresholds, lodScales.slot(layer))));
+            }
+        } else if (spatial instanceof InstancedGeometry) {
             collectInstanceGroup((InstancedGeometry) spatial);
         } else if (spatial instanceof Geometry) {
             collectGeometry((Geometry) spatial, false);
@@ -1911,6 +2005,10 @@ public final class GpuScenePipeline implements OpaquePipeline {
             batch.release();
         }
         batches.clear();
+        for (FastVisibility layer : fastLayers.values()) {
+            layer.release(manager.getRenderer());
+        }
+        fastLayers.clear();
         dispatches.clear();
         ownershipChanges.clear();
         structuralChanges.clear();

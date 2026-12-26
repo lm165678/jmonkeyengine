@@ -1,5 +1,11 @@
 MaterialDef GPU Scene Culling {
     MaterialParameters {
+        Boolean FastPages
+        Vector3 LayerPosition
+        Vector3 LayerScale
+        Vector4 LayerRotation
+        Float ModelRadius
+        Float LayerDistance
         Boolean Temporal
         Int TemporalFrame
         Boolean TemporalMarkVisible
@@ -42,6 +48,7 @@ MaterialDef GPU Scene Culling {
     Technique {
         ComputeShader GLSL430: Common/MatDefs/GpuScene/Cull.comp
         Defines {
+            FAST_PAGES : FastPages
             TEMPORAL : Temporal
             MIXED_LOD_SCALES : MixedLodScales
         }

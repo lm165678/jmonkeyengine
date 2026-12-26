@@ -62,6 +62,14 @@ uniform vec3 g_CameraPosition;
 #define FOLIAGE_PBR_PASS
 #import "Common/MatDefs/Foliage/FoliageCoverage.glsllib"
 uniform float m_FoliageTransmission;
+#ifdef LEAF_RESPONSE
+uniform float m_LeafSaturation;
+uniform float m_LeafBlueScale;
+uniform float m_LeafGain;
+uniform bool m_LeafDistanceResponse;
+uniform float m_LeafSpecularEnd;
+uniform float m_LeafReflectance;
+#endif
 uniform float m_FoliageNormalBlend;
 uniform vec4 m_FoliageVariation;
 varying float foliageRandom;
@@ -81,13 +89,41 @@ void main(){
     PBRLightingUtils_readPBRSurface(surface);
 
     //Calculate necessary variables from pbr surface prior to applying lighting. Ensure all texture/param reading and blending occurrs prior to this being called!
+    #ifdef LEAF_RESPONSE
+    float luminance = dot(surface.albedo, vec3(0.2126, 0.7152, 0.0722));
+    surface.albedo = max(mix(vec3(luminance), surface.albedo, m_LeafSaturation), vec3(0.0));
+    surface.albedo.b *= m_LeafBlueScale;
+    surface.albedo = clamp(surface.albedo * m_LeafGain, vec3(0.0), vec3(1.0));
+    #endif
     surface.albedo *= mix(vec3(1.0), m_FoliageVariation.rgb, foliageRandom);
     surface.normal = normalize(mix(surface.normal, surface.geometryNormal, clamp(m_FoliageNormalBlend, 0.0, 1.0)));
     if (!gl_FrontFacing) {
         surface.normal = -surface.normal;
         surface.geometryNormal = -surface.geometryNormal;
     }
+    #if defined(SPECULAR_AA) && defined(LEAF_RESPONSE)
+        // Broaden reflections on grazing cards and on small distant leaves.
+        // Normal derivatives alone cannot see variation across card boundaries.
+        float grazing = 1.0 - smoothstep(0.06, 0.55, abs(dot(surface.normal, worldViewDir)));
+        float distant = smoothstep(6.0, 32.0, distance(g_CameraPosition, wpos));
+        float leafFilter = max(grazing, distant);
+        float roughnessFloor = mix(0.48, 0.78, leafFilter);
+        surface.roughness = max(surface.roughness, roughnessFloor);
+    #endif
     PBRLightingUtils_calculatePreLightingValues(surface);
+    float leafTransmission = max(m_FoliageTransmission, 0.0);
+    #ifdef LEAF_RESPONSE
+    // Scale dielectric F0 for direct, probe and deferred lighting together.
+    float reflectance = mix(clamp(m_LeafReflectance, 0.0, 2.0), 1.0, surface.metallic);
+    if (m_LeafDistanceResponse) {
+        float d = distance(g_CameraPosition, wpos);
+        float endDistance = max(0.01, m_LeafSpecularEnd);
+        reflectance *= max(0.3, 1.0 - smoothstep(0.4 * endDistance, endDistance, d));
+        leafTransmission *= max(0.3, 1.0 - smoothstep(40.0, 60.0, d));
+    }
+    surface.fZero *= reflectance;
+    surface.specularColor *= reflectance;
+    #endif
 
     // Capture uses the latest material evaluation, without direct or probe lighting.
     #ifdef SDF_VOXELIZATION
@@ -164,7 +200,7 @@ void main(){
                 lightData0.w, lightData1.w, lightData2.w, lightData2.xyz);
         PBRLightingUtils_computeLightInWorldSpace(surface.position, surface.normal, surface.viewDir, foliageLight);
         surface.directLightContribution += surface.diffuseColor * foliageLight.color.rgb * foliageLight.fallOff
-                * max(dot(-surface.normal, foliageLight.dir), 0.0) * max(m_FoliageTransmission, 0.0);
+                * max(dot(-surface.normal, foliageLight.dir), 0.0) * leafTransmission;
         PBRLightingUtils_computeDirectLightContribution(
           lightData0, lightData1, lightData2, g_ShadowIndices[i / 3].w,
           #if defined(BAKED_DIRECT_LIGHTMAP) && defined(STATIC_PROBE_LIGHTMAP)
@@ -341,7 +377,7 @@ void main(){
         #ifdef DEFERRED_SDF_GI
             // Share the PBR half-resolution guide. Normal length retains the
             // thin-sheet response when record4.b is occupied by diffuse AO.
-            outGBuffer1.xyz = surface.normal * (1.0 + max(m_FoliageTransmission, 0.0));
+            outGBuffer1.xyz = surface.normal * (1.0 + leafTransmission);
             outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
             outGBuffer4.a = 3.0;
             #ifdef ENVIRONMENT_LIGHTING
@@ -357,10 +393,10 @@ void main(){
                 // its magnitude carries foliage transmission for our decoder.
                 outGBuffer4.b = clamp(surface.ao.r, 0.0, 1.0);
                 outGBuffer4.a = surface.roughness > 0.0 ? -surface.roughness : -2.0;
-                outGBuffer1.xyz = surface.normal * (1.0 + max(m_FoliageTransmission, 0.0));
+                outGBuffer1.xyz = surface.normal * (1.0 + leafTransmission);
             }
         #else
-            outGBuffer4.b = max(m_FoliageTransmission, 0.0);
+            outGBuffer4.b = leafTransmission;
         #endif
     #endif
 }

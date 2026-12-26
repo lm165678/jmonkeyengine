@@ -62,6 +62,75 @@ and compiled engine overrides and source resources as the candidate.
   GPU timestamps cover the measured render interval only. CPU submission,
   Windows presentation and live editor performance were not isolated here.
 
+## 2026-12-26 Fast layer selection and overlay
+
+Pair the working trees on engine dev_feature_rendering_mats 4a7378b5c566
+and SDK master c8fbed4471ca. Both include uncommitted work. The base commits
+alone do not provide the APIs below. SDK builds remain user-owned.
+
+- FastInstancedNode.forEachInstanceAlongRay tests pages and candidate bounds
+  on demand, reusing the brush's lazy reverse ID table. SceneComposer checks
+  shared mesh triangles for the active layer only. No per-slot scene objects.
+- The only new GpuScenePipeline method for this task is renderFastOverlay
+  (+34 lines including docs and whitespace, 16 implementation lines). It
+  submits a separate material on current LOD packets. Existing pipeline
+  methods matched the pre-selection class in normalized javap output.
+  The CPU path reuses the prepared instance buffer. Do not schedule another
+  visibility pass between the main view and the editor draw.
+- Targeted javac --release 11 and five unit tests passed. Run
+  jme3test.gpuDrivenRendering.TestFastInstancedNode --overlay with the examples
+  classpath. All 13 visibility counts passed in serial Vulkan, Vulkan --cpu and
+  OpenGL --gl runs. The SDK pixel test also covered OpenGL CPU fallback.
+- Jungle 2560x1440 Vulkan offscreen, two orders, eight measured rounds per
+  version, old to new unselected static 197.30 to 205.40 FPS and moving
+  191.07 to 189.04 FPS. Same-process grass3 tint off to on moving 195.35
+  to 196.01 FPS. Order-dependent variation, no Windows presentation data.
+  See ../jmesdk/docs/FAST_INSTANCE_SELECTION_PERFORMANCE.md. Diagnostics
+  under build/fast-pick are local only. No change to TestForest assets,
+  RayFlux, vulkanDrv or foliage materials for this task.
+
+## 2026-12-26 Foliage library, contact field and TestForest
+
+Java 11 compatibility follow-up on the same working tree. Replaced pattern
+matching in FoliageInteractionState and switch rules in TestFastInstancedNode.
+Gradle 9.8.0 with -PjmeVersionName=3.10.0-local-SNAPSHOT passed foliage
+compilation, all five foliage tests and :jme3-examples:compileJava.
+Full engine export and SDK rebuild remain with the user.
+
+Local changes on engine 4a7378b5c and SDK c8fbed447. Both matching
+working trees are required. The SDK has not been built or launched. See
+docs/FOLIAGE_INTERACTION_20261226.md for migration, usage, FPS and caveats.
+TestForest now uses the common foliage definition in 21 J3Ms and the
+JungleFoliage J3O. Rebuild with the matching library before saving it.
+Backup of 40 prior files is in build/foliage-interaction/backup. The old
+shader files were moved out of project assets. No engine core or driver edits.
+
+The local JAR reloaded all nine fast layers and 3,028,199 instances. Five
+material tests and isolated Vulkan/GL interaction readbacks passed. With
+one contact sphere the repeated route produced conflicting static and
+moving performance effects. Two segments overlapped javac. No claim of a
+speedup or Windows presentation measurement. Verify the editor and test
+steady-state GPU cost on a quiet machine.
+
+## 2026-12-26 FastInstancedNode editing and RayFlux follow-up
+
+Pair the local engine FastInstancedNode changes on dev_feature_rendering_mats
+4a7378b5c566e003f093a2e081d3331e362e6b03 with the SDK vegetation editor changes
+on master c8fbed4471ca57765c71204435628ed78555ef91. Both include uncommitted
+work. The base hashes alone do not contain the feature.
+
+- The brush can query world-space XZ cylinders using page bounds and a lazily
+  allocated reverse index. Changing cell size explicitly repartitions one layer,
+  preserving transforms, IDs and free slots. Cost scales with the allocated slots
+  and temporarily includes old and new pages. The next render refreshes the data.
+- Four FastInstancedNode unit tests passed. TestFastInstancedNode produced all
+  13 expected visibility counts in each serial run with Vulkan GPUScene, CPU
+  fallback and OpenGL GPUScene. Logs are local under build/brush-check. These
+  are functional checks. No new FPS measurements.
+- Fast layers still receive GI without contributing voxels. The first TODO in
+  RENDERING_QUALITY_ROADMAP.md describes the requested opt-in geometry path.
+  Keep dense Jungle grass disabled. No RayFlux or Vulkan driver change here.
+
 ## 2026-12-25 Contact shadow original/current cost comparison
 
 No runtime changes. Engine implementation remains e6d14644b0401187b8292822f95a35bf24456dd9,
@@ -86,6 +155,54 @@ Windows presentation and interactive SDK FPS remain unmeasured per P0.
 
 See docs/CONTACT_SHADOW_COST_20261225.md, raw data in build/contact-cost.
 The prior visual report now links to Costs.html for this matched comparison.
+
+## 2026-12-25 FastInstancedNode and Jungle ground cover
+
+Local implementation on dev_feature_rendering_mats, tested with engine
+build base e6f7579c581b92251b63323d46261c856d07e1a4 and the local FastInstancedNode,
+GpuScenePipeline and GPU Scene shader changes. Concurrent contact shadow
+work advanced the checkout to aac993b5f32f779c53253aeeb0156659019875f2.
+Use SDK master c8fbed4471ca57765c71204435628ed78555ef91 plus local fast
+instance actions and TestForest 6208568a222ad40b82d13eebeefda68846a86875
+plus the corresponding local JungleFoliage.j3o and JungleDemo.java changes.
+These revisions name the bases. The fast layer changes remain uncommitted.
+
+One static indexed mesh and cloned instancing material per layer. Each
+instance uses a local translation, quaternion and scale. Deletion frees
+the ID and storage without shifting survivors. IDs are recycled. Default
+16-unit XZ cells have 64-slot pages. GPU Scene tests page bounds then
+individual instances and selects LOD. Without GPU Scene the first use
+builds a matrix cache. Subsequent camera movement tests and copies whole
+cells, with conservative bounds at distance/frustum edges. Instance edits
+invalidate affected cells. Moving the layer rebuilds the cache. No
+individual picking, physics, controls, object velocity history or RayFlux
+voxelization. See jme3test.gpuDrivenRendering.TestFastInstancedNode for usage.
+
+TestForest now has 1,442,862 grass instances at 32 m and 1,585,337 clover
+instances at 12 m (layers 1-3) or 40 m (layer 4). The scene root retains
+200 m. The nine GroundCover layers replace 9,024 old instances. No change
+to Jungle.j3o. The companion demo rebinds materials on fast layers.
+All 3,028,199 transforms and terrain reference heights were checked after
+binary reload. Rebuild with a matching engine before opening in the SDK.
+Restore both files from build/grass-layout/backup to roll back. Keep that
+local backup outside build before clean. No SDK build or launch here.
+
+FastInstancedNodeTest passed (3 tests), isolated SDK edit smoke passed and
+the Vulkan example returned [1,2,1,2,1,2,1,2,1] on GPU Scene and fallback.
+Two serial Vulkan 2560x1440 offscreen runs per version on RTX 5080 averaged
+169.66 to 169.48 FPS moving and 184.71 to 176.55 FPS at the start. The
+filled scene with global GPU Scene disabled ran at 54.31 FPS moving in one
+separate run. This changes the whole rendering path. No desktop presentation
+measurement. See build/grass-layout/FastInstances.md and FastInstances.html.
+
+The supplied overlook image matches new1-1140.png. In the matching view
+GPU Scene submitted 595 grass and 76 clover instances. The left ground
+sample at pixel (460,1000) lies about 43 m away. Grass has an independent
+BillboardLod fade from 25.6 to 32 m. Increasing only the node's cull
+distance to 92 m in memory submitted 7,940 grass instances and left the
+sampled ground visually unchanged. Keep both settings in sync if the user
+chooses a longer range. No project range was changed. See GrassView.html
+and range.log in build/grass-layout. The SDK dialog awaits user rebuild.
 
 ## 2026-12-25 Contact shadow projection precision, UE 4.27 reference
 
@@ -145,6 +262,76 @@ P0 Windows presentation and interactive SDK checks remain outstanding.
 See docs/CONTACT_SHADOW_STABILITY_20261225.md. Local logs, argument files,
 captures and metrics: build/contact-stability. Interactive comparison:
 C:/Users/JohnKkk/.codex/visualizations/2026/12/20/01a292f4-a84f-7ba0-9bf6-7ecca1e301e5/ContactShadows-20261225/Compare.html.
+
+## 2026-12-25 Volumetric fog stability and grid controls
+
+Engine dev_feature_rendering_mats e6f7579c581b92251b63323d46261c856d07e1a4
+and SDK master c8fbed4471ca57765c71204435628ed78555ef91 plus local edits
+in both repositories. Refresh the engine and editor together in the next
+user build. No SDK export, build, installation or launch.
+
+WorldSettings saves Grid pixel size (0 automatic, 1-64 explicit) and Depth
+slices (8-128, default 48). Grid changes reallocate the existing volume
+textures and invalidate history, including depth-only and partial workgroups.
+For directional volume shadows, reuse the existing samples across adjacent
+columns during integration. Reduce filtering at density edges. World-space
+reprojection retains up to 90% history. A fixed unjittered camera can also
+reuse 90% integrated scattering in place, without an extra pass or volume.
+Light or medium edits reset it. Moving occluders can briefly retain old light.
+More Z slices can reduce light leaking behind thin surfaces. No exposure
+compensation is applied. No driver or RayFlux edit for this task.
+
+Vulkan and OpenGL 4.3 TestVolumetricFog --verify passed on all four render
+paths, including the 65-slice test. Use --vulkan to select Vulkan, Q in the
+interactive example to toggle between automatic/48 and 8/64. Four JUnit
+tests passed. Isolated OpenGL/AWT SDK FogColorSmoke checked the grid edit,
+undo/redo, save/reload and defaults. Interactive SDK Vulkan remains untested.
+
+RTX 5080, one offscreen JVM at a time. A TestSDFGI2 reproduction with a
+0.275 radian sun tilt at 1268x650 reduced mean absolute frame-to-frame
+8-bit green change at the curtain from 0.1943 to 0.0029, full-frame mean
+4.981 to 5.029. At 2560x1440 TestSDFGI2 Forward static/moving FPS were
+325.64 / 325.18 before and 325.43 / 326.92 after (two runs each, alternating order).
+TestVolumetricFog at 2560x1440 default grid was 1466 to 1411 FPS, main
+viewport GPU 0.639 to 0.668 ms, CPU submission 0.197 to 0.210 ms. No
+window presentation measurements. Local report build/fog-inspect/Compare.html.
+
+External TestForest only: restored ground contact in JungleFoliage.j3o
+without changing the engine's vegetation behavior. Rechecked 36,866 active
+placements against the full-resolution terrain, including all 24,522
+billboard pairs. 933 primary meshes were fully above ground, now zero.
+Does not cover wind deformation or distant terrain LOD. Backup in the
+project's JunglePreview/JungleFoliage-before-grounding-20261225.j3o.bak.
+Local report build/forest-coverage/ground/Compare.html. External project
+and local build artifacts are not transferred by pulling engine changes.
+
+## 2026-12-25 RayFlux light edits during camera fades
+
+Engine dev_feature_rendering_mats e6f7579c581b92251b63323d46261c856d07e1a4
+plus the local Update.comp fix, SDK master c8fbed4471ca57765c71204435628ed78555ef91.
+No SDK build, export or interactive SDK verification. Refresh the plugin
+resources in the user's next normal build. No API or driver changes.
+
+A light revision could restart coverage from almost zero at a live probe
+during the post-scroll fade. Retain coverage and the fade tail at the same
+world cell independently of radiance reuse. Keep fresh ring slots isolated.
+At the TestSDFGI2 recording viewpoint, a 768x396 Vulkan replay of six sun
+oscillations after camera travel reduced the largest change in sampled mean
+8-bit green from 56.07 to 4.32. Changes above 10 fell from 11 to zero.
+This readback run is a visual test only. At 1600x900, 12 fixed-light pairs
+per scene matched exactly for TestSDFGI and TestScene5. Worst frame mean
+absolute RGB differences were 0.022071 for TestSDFGI2 and 0.000156 for
+JungleFoliage (five linked cascades). A few individual pixels differed.
+
+Uncapped Vulkan TiledDeferredGPU offscreen FPS after SDK exit, serial,
+1600x900, static / moving before -> after. TestSDFGI 1188/1063 -> 1214/1069,
+TestSDFGI2 857/859 -> 845/852 (median cycles 6-12 after short runs varied).
+TestScene5 344/352 -> 338/338 and Jungle 253/257 -> 253/255 (cycles 2-4).
+Ship motion was 4% lower with overlapping ranges. No speedup claim.
+
+Local diagnostics in build/light-stability include Report.md, Compare.html
+and the replay sources. P0 GPU-only, submission-only and Windows presentation
+measurements remain open. The isolated runs don't measure editor throughput.
 
 ## 2026-12-25 Common materials integration
 

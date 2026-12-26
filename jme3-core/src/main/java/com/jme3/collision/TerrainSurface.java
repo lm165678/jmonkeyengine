@@ -13,6 +13,23 @@ package com.jme3.collision;
  */
 public interface TerrainSurface {
     /**
+     * Surface height at world XZ, including scale but excluding the terrain's
+     * Y translation, as in TerrainQuad. Movie paths add the translation and
+     * authored clearance. Collision-only surfaces can keep the default.
+     * <pre>{@code
+     * // 第一步：在更新线程取得场景中未旋转的地形。
+     * TerrainSurface surface = (TerrainSurface) terrain;
+     * // 第二步：采样世界坐标。NaN 表示超出地形或不支持高度查询。
+     * float height = surface.getHeight(new Vector2f(10, 20));
+     * }</pre>
+     * @param xz world X and Z coordinates
+     * @return scaled height, or NaN when no sample is available
+     */
+    default float getHeight(com.jme3.math.Vector2f xz) {
+        return Float.NaN;
+    }
+
+    /**
      * Opt-in for square height-field geometries whose row-major vertices
      * (X fastest, then Z) remain available across render LOD changes.
      * RayFlux samples up to 16 cells per edge including both endpoints.

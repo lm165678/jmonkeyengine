@@ -1,0 +1,35 @@
+uniform sampler2D m_FoliageContactMap;
+uniform float m_InteractionBend;
+uniform float m_InteractionPress;
+
+vec3 contactTap(ivec2 cell, int size, int row, float height) {
+    ivec2 slot = cell & ivec2(size - 1);
+    vec4 tap = texelFetch(m_FoliageContactMap, slot + ivec2(0, row), 0);
+    // Reject other levels before interpolation, including bridge/ground overlap.
+    return tap.xyz * (1.0 - smoothstep(0.5, 1.25, abs(tap.w - height)));
+}
+
+vec3 contactOffset(vec3 rest, bool previous) {
+    int rows = textureSize(m_FoliageContactMap, 0).y - 1;
+    vec4 grid = texelFetch(m_FoliageContactMap, ivec2(previous ? 1 : 0, rows), 0);
+    if (grid.z == 0.0) {
+        return vec3(0.0);
+    }
+    vec2 location = rest.xz / grid.w - 0.5;
+    vec2 edge = min(location - grid.xy, grid.xy + (grid.z - 1.0) - location);
+    float fade = smoothstep(0.0, 8.0, min(edge.x, edge.y));
+    if (fade == 0.0) {
+        return vec3(0.0);
+    }
+    ivec2 cell = ivec2(floor(location));
+    vec2 f = fract(location);
+    int size = int(grid.z);
+    int row = previous ? size : 0;
+    vec3 a = mix(contactTap(cell, size, row, rest.y),
+            contactTap(cell + ivec2(1, 0), size, row, rest.y), f.x);
+    vec3 b = mix(contactTap(cell + ivec2(0, 1), size, row, rest.y),
+            contactTap(cell + ivec2(1, 1), size, row, rest.y), f.x);
+    vec3 field = mix(a, b, f.y);
+    return fade * vec3(field.x * m_InteractionBend, -field.z * m_InteractionPress,
+            field.y * m_InteractionBend);
+}

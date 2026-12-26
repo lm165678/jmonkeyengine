@@ -34,10 +34,13 @@ import javax.imageio.ImageIO;
 
 /**
  * Demonstrates global height fog, local fog and per-light geometric shadows.
- * Requires an OpenGL 4.3 context with compute and 3D image support.
+ * Requires compute and 3D image support. Defaults to OpenGL 4.3. Pass
+ * {@code --vulkan} to use the Vulkan backend.
  * Use F to toggle the whole effect, G to toggle global density, 1 and 2 to
  * toggle the two directional lights' volumetric shadows, and 3 for the spot.
  * R cycles through Forward, Deferred, CPU tiled deferred and GPU tiled deferred.
+ * Q switches between the automatic grid with 48 slices and 8-pixel cells with
+ * 64 slices. A resize discards history. Unsupported devices skip the effect.
  * Settings and controls can be attached before startup or changed on the render thread.
  *
  * <p>Run the interactive example with
@@ -83,7 +86,8 @@ public final class TestVolumetricFog extends SimpleApplication {
         boolean verify = Arrays.asList(args).contains("--verify");
         TestVolumetricFog app = new TestVolumetricFog(verify);
         AppSettings settings = new AppSettings(true);
-        settings.setRenderer(AppSettings.LWJGL_OPENGL43);
+        settings.setRenderer(Arrays.asList(args).contains("--vulkan")
+                ? AppSettings.VULKAN_10 : AppSettings.LWJGL_OPENGL43);
         settings.setAudioRenderer(null);
         settings.setVSync(false);
         settings.setResolution(verify ? WIDTH : 1280, verify ? HEIGHT : 768);
@@ -194,6 +198,13 @@ public final class TestVolumetricFog extends SimpleApplication {
             bind("Toggle warm shadow", KeyInput.KEY_1, () -> sun.setCastVolumetricShadow(!sun.isCastVolumetricShadow()));
             bind("Toggle cool shadow", KeyInput.KEY_2, () -> fill.setCastVolumetricShadow(!fill.isCastVolumetricShadow()));
             bind("Toggle spot shadow", KeyInput.KEY_3, () -> spot.setCastVolumetricShadow(!spot.isCastVolumetricShadow()));
+            bind("Change fog grid", KeyInput.KEY_Q, () -> {
+                // 第一步：在渲染线程读取当前配置，0 表示自动分辨率。
+                boolean automatic = world.getVolumetricFogGridPixelSize() == 0;
+                // 第二步：改成 8 像素、64 层，再按 Q 恢复自动分辨率和 48 层。
+                world.setVolumetricFogGridPixelSize(automatic ? 8 : 0);
+                world.setVolumetricFogGridSizeZ(automatic ? 64 : 48);
+            });
             bind("Change render path", KeyInput.KEY_R, () -> {
                 renderPath = (renderPath + 1) % PATHS.length;
                 viewPort.setRenderPath(PATHS[renderPath]);
@@ -242,6 +253,9 @@ public final class TestVolumetricFog extends SimpleApplication {
         usedGBuffer = false;
         renderPath = frame / (STAGES * FRAMES_PER_STAGE);
         viewPort.setRenderPath(PATHS[renderPath]);
+        // Exercise XY and depth-only resizes, including a partial Z workgroup.
+        world.setVolumetricFogGridPixelSize(renderPath == 0 ? 0 : 8);
+        world.setVolumetricFogGridSizeZ(renderPath == 2 ? 65 : 48);
         // 在同一个渲染路径内逐项切换。末尾关闭雾并和原始帧逐像素比较。
         world.setVolumetricFogEnabled(stage != 0 && stage != STAGES - 1);
         world.setVolumetricFogDensity(stage >= 6 ? 0f : GLOBAL_DENSITY);

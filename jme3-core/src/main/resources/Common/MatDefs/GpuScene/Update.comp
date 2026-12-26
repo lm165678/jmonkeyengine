@@ -3,6 +3,11 @@
 // with AABB data in the affine row, then world-space bounding sphere.
 // Float indices are exact up to 2^24 entries.
 layout(local_size_x = 64) in;
+#ifdef FAST_PAGES
+layout(std430) buffer m_Instances {
+    float pages[];
+};
+#else
 struct Instance {
     mat4 world;
     vec4 sphere;
@@ -10,12 +15,20 @@ struct Instance {
 layout(std430) buffer m_Instances {
     Instance instances[];
 };
+#endif
 layout(std430) readonly buffer m_Updates {
     float updates[];
 };
 uniform int m_UpdateCount;
 
 void main() {
+#ifdef FAST_PAGES
+    uint start = gl_WorkGroupID.x * 645u;
+    uint dest = uint(updates[start]) * 644u;
+    for (uint i = gl_LocalInvocationID.x; i < 644u; i += 64u) {
+        pages[dest + i] = updates[start + 1u + i];
+    }
+#else
     uint update = gl_GlobalInvocationID.x;
     if (update >= uint(m_UpdateCount)) {
         return;
@@ -30,4 +43,5 @@ void main() {
     uint p = start + 17u;
     instances[index].sphere = vec4(updates[p], updates[p + 1u],
             updates[p + 2u], updates[p + 3u]);
+#endif
 }

@@ -1,8 +1,10 @@
 #import "Common/MatDefs/VolumetricFog/Froxel.glsllib"
 
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(rgba16f) uniform writeonly image3D m_IntegratedImage;
+layout(rgba16f) uniform image3D m_IntegratedImage;
 uniform sampler3D m_InjectionVolume;
+uniform float m_HistoryWeight;
+uniform bool m_FilterShadows;
 
 void main() {
     ivec2 column = ivec2(gl_GlobalInvocationID.xy);
@@ -14,6 +16,8 @@ void main() {
     fogRay((vec2(column) + 0.5) / m_Grid.xy, origin, ray);
     float rayScale = length(ray);
     float sliceCount = m_Grid.z;
+    vec3 invGrid = 1.0 / m_Grid;
+    vec2 uv = (vec2(column) + 0.5) * invGrid.xy;
     float previousDepth = m_DepthRange.x;
     float linearStep = (m_DepthRange.y - m_DepthRange.x) / sliceCount;
     float depthRatio = m_Parallel ? 1.0 : sliceDepth(1.0 / sliceCount) / previousDepth;
@@ -25,6 +29,17 @@ void main() {
             float stepLength = max(depth - previousDepth, 0.0) * rayScale;
             previousDepth = depth;
             vec4 source = texelFetch(m_InjectionVolume, cell, 0);
+            if (m_FilterShadows && source.a > 0.000001) {
+                // Two symmetric bilinear taps cover the immediate neighbors.
+                // Alternate diagonals along the ray and keep extinction local.
+                vec3 center = vec3(uv, (float(slice) + 0.5) * invGrid.z);
+                vec3 offset = vec3(0.5, (slice & 1) == 0 ? 0.5 : -0.5, 0.0) * invGrid;
+                vec4 left = textureLod(m_InjectionVolume, center + offset, 0.0);
+                vec4 right = textureLod(m_InjectionVolume, center - offset, 0.0);
+                float edge = max(abs(left.a - source.a), abs(right.a - source.a));
+                float blend = 1.0 - smoothstep(0.02 * source.a, 0.1 * source.a, edge);
+                source.rgb = mix(source.rgb, 0.5 * (left.rgb + right.rgb), blend);
+            }
             float opticalDepth = source.a * stepLength;
             float transmittance = exp(-opticalDepth);
             // (1 - exp(-x)) / x tends to 1. Use its series near zero to
@@ -35,6 +50,13 @@ void main() {
             integrated.rgb += source.rgb * (integrated.a * integral);
             integrated.a *= transmittance;
         }
-        imageStore(m_IntegratedImage, cell, min(integrated, vec4(65504.0)));
+        // Each invocation owns one column. Never read a neighbor's output or
+        // feed filtered light back into the integral for subsequent slices.
+        vec4 resolved = integrated;
+        if (m_HistoryWeight > 0.0) {
+            vec4 history = imageLoad(m_IntegratedImage, cell);
+            resolved.rgb = mix(integrated.rgb, history.rgb, m_HistoryWeight);
+        }
+        imageStore(m_IntegratedImage, cell, min(resolved, vec4(65504.0)));
     }
 }

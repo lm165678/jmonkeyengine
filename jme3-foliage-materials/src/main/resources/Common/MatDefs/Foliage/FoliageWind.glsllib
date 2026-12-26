@@ -21,6 +21,11 @@ uniform float m_FoliagePreviousTime;
 #endif
 uniform vec3 m_WindDirection;
 uniform float m_WindStrength;
+uniform bool m_WindVertexRed;
+#if defined(FOLIAGE_INTERACTION) && defined(FOLIAGE_CONTACT_MAP) && !defined(BILLBOARD_CARD) && __VERSION__ >= 150
+#define ACTIVE_FOLIAGE_CONTACT
+#import "Common/MatDefs/Foliage/Interaction.glsllib"
+#endif
 uniform float m_WindSpeed;
 uniform float m_WindGust;
 uniform float m_WindFlutter;
@@ -48,13 +53,15 @@ float foliageWeight(vec3 position, vec2 uv) {
     float height = dot(position, heightAxis);
     return clamp(m_FoliageRootFromUV ? uv.y : (height - m_WindRootHeight) / max(m_WindHeight, 0.0001), 0.0, 1.0);
 }
-vec3 foliageWindFrame(vec3 position, vec2 uv, float time, vec3 instanceOrigin, vec3 a, vec3 b, vec3 c) {
+vec3 foliageWindFrame(vec3 position, vec2 uv, float time, vec3 instanceOrigin, vec3 a, vec3 b, vec3 c, bool previous) {
+#ifndef ACTIVE_FOLIAGE_CONTACT
     if (m_WindStrength == 0.0) {
         return position;
     }
+#endif
     float weight = smoothstep(clamp(m_WindBendStart, 0.0, 0.9999), 1.0,
             foliageWeight(position, uv));
-    weight *= weight;
+    weight = m_WindVertexRed ? clamp(inColor.r, 0.0, 1.0) : weight * weight;
     float instanceSeed = dot(instanceOrigin, vec3(0.173, 0.317, 0.113));
     float phase = time * m_WindSpeed + m_FoliageSeed + instanceSeed;
     float gust = sin(phase) + m_WindGust * sin(phase * 0.37 + 1.7);
@@ -75,6 +82,9 @@ vec3 foliageWindFrame(vec3 position, vec2 uv, float time, vec3 instanceOrigin, v
     side /= max(length(side), 0.0001);
     vec3 displacement = m_WindStrength * weight * (worldDirection * (gust + branch)
             + (worldDirection * 0.35 + side * 0.65) * flutter);
+#ifdef ACTIVE_FOLIAGE_CONTACT
+    displacement += weight * contactOffset(instanceOrigin + rest, previous);
+#endif
     // Test angular degeneracy, independently of model/instance scale. FBX assets
     // can have valid accumulated scales near 1e-4 (raw determinants near 1e-12).
     vec3 scale = vec3(length(a), length(b), length(c));
@@ -96,7 +106,7 @@ vec3 foliageWindSeed(vec3 position, vec2 uv, float time, vec3 instanceOrigin) {
     return foliageWindFrame(position, uv, time, instanceOrigin,
             TransformWorld(vec4(1.0, 0.0, 0.0, 0.0)).xyz,
             TransformWorld(vec4(0.0, 1.0, 0.0, 0.0)).xyz,
-            TransformWorld(vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+            TransformWorld(vec4(0.0, 0.0, 1.0, 0.0)).xyz, false);
 }
 vec3 foliageWind(vec3 position, vec2 uv, float time) {
     return foliageWindSeed(position, uv, time, TransformWorld(vec4(0.0, 0.0, 0.0, 1.0)).xyz);

@@ -95,6 +95,35 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
     }
 
     private AnimationGraphPlayer(AnimationGraph graph, AnimComposer composer, boolean attached) {
+        this(graph, composer, attached, false);
+    }
+
+    /**
+     * Temporarily replace even a live gameplay graph. Closing the temporary
+     * player returns its layer to the same action, clock and manager. Normal
+     * construction still rejects replacing another graph. MovieAppState owns
+     * this lifecycle when playing an SDK movie.
+     * <pre>{@code
+     * // 第一步：在应用更新线程暂停常规动画更新。
+     * boolean enabled = composer.isEnabled();
+     * composer.setEnabled(false);
+     * // 第二步：用独立的电影参数驱动姿态，结束时归还游戏图。
+     * try (AnimationGraphPlayer shot = forCinematic(graph, composer)) {
+     *     shot.interpolate(0.0);
+     * } finally {
+     *     composer.setEnabled(enabled);
+     * }
+     * }</pre>
+     * @param graph movie graph definition
+     * @param composer target on the live scene
+     * @return a new player to close before returning control
+     */
+    public static AnimationGraphPlayer forCinematic(AnimationGraph graph, AnimComposer composer) {
+        return new AnimationGraphPlayer(graph, composer, true, true);
+    }
+
+    private AnimationGraphPlayer(AnimationGraph graph, AnimComposer composer,
+            boolean attached, boolean temporary) {
         this.attached = attached;
         this.graph = graph;
         this.composer = composer;
@@ -157,7 +186,7 @@ public final class AnimationGraphPlayer extends Action implements AutoCloseable 
             return;
         }
         AnimLayer layer = composer.getLayer(AnimComposer.DEFAULT_LAYER);
-        if (layer.getCurrentAction() instanceof AnimationGraphPlayer) {
+        if (!temporary && layer.getCurrentAction() instanceof AnimationGraphPlayer) {
             throw new IllegalStateException("Close the existing graph player first");
         }
         previousAction = layer.getCurrentAction();

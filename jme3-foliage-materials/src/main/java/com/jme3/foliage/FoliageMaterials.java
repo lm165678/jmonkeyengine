@@ -25,6 +25,25 @@ import com.jme3.material.Material;
  * // 第四步：WindHeightAxis 设回 UNIT_Y 恢复旧高度轴；强度设为 0 恢复静止。
  * // 草的 FoliageRootFromUV=true 时仍使用 UV.y，不使用高度轴。
  * }</pre>
+ * The optional leaf response adjusts linear albedo and dielectric highlights.
+ * Its color controls default to one. Distance attenuation is opt-in and the
+ * default specular end distance is 100 world units. WindVertexRed independently
+ * selects mesh red weights for wind and contact. Leave it off without colors.
+ * <pre>{@code
+ * // 第一步：启用叶片调色和掠射角高光过滤。草可以单独关闭距离衰减。
+ * leaves.setBoolean("LeafResponse", true);
+ * leaves.setFloat("LeafSaturation", 0.8f);
+ * leaves.setFloat("LeafBlueScale", 0.9f);
+ * leaves.setFloat("LeafGain", 1f);
+ * leaves.setFloat("LeafReflectance", 0.4f);
+ * leaves.setBoolean("LeafDistanceResponse", true);
+ * leaves.setFloat("LeafSpecularEnd", 100f);
+ * // 第二步：仅在顶点红色通道存有权重时启用。交互状态单独挂载。
+ * leaves.setBoolean("WindVertexRed", true);
+ * leaves.setBoolean("FoliageInteraction", true);
+ * // 第三步：将三个独立开关 LeafResponse、WindVertexRed、FoliageInteraction 设回 false。
+ * }</pre>
+ * For contact setup see {@link FoliageInteractionState} and {@link FoliageInteractorControl}.
  * Alternatively construct a Material with DEFINITION directly; shader declarations
  * belong to that J3MD. All changes/registration must occur on the scene update thread.
  * Defaults: opaque cutout, two-sided, nonmetallic, wind disabled until configured,

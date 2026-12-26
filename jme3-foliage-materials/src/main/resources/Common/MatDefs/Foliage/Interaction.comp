@@ -1,0 +1,43 @@
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba32f) uniform image2D m_Field;
+uniform vec4 m_Grid;
+uniform vec4 m_PreviousGrid;
+uniform vec4 m_Spheres[32];
+uniform vec4 m_Starts[32];
+uniform int m_Count;
+uniform float m_Decay;
+
+void main() {
+    // One invocation owns the same toroidal slot in both frames. No cross-cell reads.
+    int size = int(m_Grid.z);
+    ivec2 local = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 cell = local + ivec2(m_Grid.xy);
+    ivec2 slot = cell & ivec2(size - 1);
+    if (all(equal(local, ivec2(0)))) {
+        imageStore(m_Field, ivec2(0, 2 * size), m_Grid);
+        imageStore(m_Field, ivec2(1, 2 * size), m_PreviousGrid);
+    }
+    vec4 old = vec4(0.0);
+    if (m_PreviousGrid.z > 0.0) {
+        old = imageLoad(m_Field, slot);
+    }
+    imageStore(m_Field, slot + ivec2(0, size), old);
+    vec2 offset = vec2(cell) - m_PreviousGrid.xy;
+    if (any(lessThan(offset, vec2(0.0))) || any(greaterThanEqual(offset, vec2(m_PreviousGrid.z)))) {
+        old = vec4(0.0);
+    }
+    vec4 result = vec4(old.xyz * m_Decay, old.w);
+    vec2 point = (vec2(cell) + 0.5) * m_Grid.w;
+    for (int i = 0; i < m_Count; ++i) {
+        vec3 start = m_Starts[i].xyz;
+        vec3 delta = m_Spheres[i].xyz - start;
+        float t = clamp(dot(point - start.xz, delta.xz) / max(dot(delta.xz, delta.xz), 1e-8), 0.0, 1.0);
+        vec3 center = mix(start, m_Spheres[i].xyz, t);
+        vec2 radial = (point - center.xz) / m_Spheres[i].w;
+        float strength = (1.0 - smoothstep(0.0, 1.0, length(radial))) * m_Starts[i].w;
+        if (strength > result.z) {
+            result = vec4(radial * strength * 2.0, strength, center.y);
+        }
+    }
+    imageStore(m_Field, slot, result);
+}

@@ -18,6 +18,33 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FoliageMaterialsTest {
     @Test
+    void contactSettingsRoundTripIndependentlyOfRuntimeHistory() throws Exception {
+        var assets = new DesktopAssetManager(true);
+        var grass = FoliageMaterials.create(assets, FoliageMaterials.Kind.GRASS);
+        for (String option : List.of("FoliageInteraction", "LeafResponse", "WindVertexRed")) {
+            assertFalse(Boolean.TRUE.equals(grass.getParamValue(option)));
+            grass.setBoolean(option, true);
+        }
+        assertNull(grass.getParam("FoliageContactMap"));
+        var actor = new com.jme3.scene.Node("actor");
+        var contact = new FoliageInteractorControl();
+        assertThrows(IllegalArgumentException.class, () -> contact.setRadius(0f));
+        assertThrows(IllegalArgumentException.class, () -> contact.setStrength(Float.NaN));
+        contact.setRadius(0.3f);
+        contact.setStrength(0.75f);
+        actor.addControl(contact);
+        var out = new ByteArrayOutputStream();
+        new BinaryExporter().save(actor, out);
+        var importer = new BinaryImporter();
+        importer.setAssetManager(assets);
+        var copy = (com.jme3.scene.Node) importer.load(new ByteArrayInputStream(out.toByteArray()));
+        var saved = copy.getControl(FoliageInteractorControl.class);
+        assertSame(copy, saved.getSpatial());
+        assertEquals(0.3f, saved.getRadius());
+        assertEquals(0.75f, saved.getStrength());
+    }
+
+    @Test
     void twoMeshTreeSharesBranchMotionButOnlyLeavesFlutter() {
         DesktopAssetManager assets = new DesktopAssetManager(true);
         Material leaves = FoliageMaterials.create(assets, FoliageMaterials.Kind.LEAF);

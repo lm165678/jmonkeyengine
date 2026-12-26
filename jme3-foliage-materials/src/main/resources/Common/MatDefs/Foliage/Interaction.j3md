@@ -1,0 +1,14 @@
+MaterialDef Foliage contact field {
+    MaterialParameters {
+        Image2D Field
+        Vector4 Grid
+        Vector4 PreviousGrid
+        Vector4Array Spheres
+        Vector4Array Starts
+        Int Count
+        Float Decay
+    }
+    Technique {
+        ComputeShader GLSL430: Common/MatDefs/Foliage/Interaction.comp
+    }
+}
