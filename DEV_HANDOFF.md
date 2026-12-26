@@ -1,3 +1,13 @@
+## Paired engine and SDK revisions for Cinematics and foliage
+
+Use engine `cff0d5dba2c0` on `dev_feature_rendering_mats` with SDK
+`ba189376b0a7` on `master`. Both revisions include the previously local
+changes documented below. The paired SDK now attaches FoliageInteractionState
+for movie scenes with interactors, superseding the earlier preview audit.
+See the SDK handoff for the FirstLightTrail contact tests and the pending
+live 3D Viewer workflow. TestForest assets remain in the separate project.
+No SDK build or new rendering benchmarks were run for this handoff.
+
 ## 2026-12-26 Jaime TAA order check and movie foliage audit
 
 Follow-up to engine d9073f7fe and SDK c8fbed4471ca working tree. No runtime,
