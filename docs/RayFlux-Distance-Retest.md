@@ -24,14 +24,15 @@ revision is `7443498c0e89`. No SDK build, launch or scene save was involved.
   103 Jungle frames (maximum five in one frame) and one in TestSDFGI.
 - The primary TestSDFGI runs showed large warmup variation. In the
   extended run, enabling the feature changed median FPS by −1.20% while
-  still, +0.23% while moving and +1.98% during sun rotation. Other
-  scenes only have the primary runs. Performance parity is unproven.
+  still, +0.23% while moving and +1.98% during sun rotation. TestSDFGI2 also has the two supplemental runs below.
+  The ship and Jungle only have the primary runs. Performance parity is unproven.
 
 ## Frame matching
 
 RTX 5080, Windows, Vulkan TiledDeferredGPU offscreen, 1386 × 614, vertical
 FOV 45°, fixed simulation step 1/160 s, no cap, no vsync. The saved
-post-processing chain ran in all three versions. The four test scenes
+post-processing filter chain ran in all three versions. The isolated
+view did not bind the independent volumetric fog settings. The four test scenes
 used independent GPU distance fields, an open boundary and no CPU far
 field, 64 rays per probe and 256 probes per update. TestSDFGI2 has a
 vertical sun, so all three runs used the same normalized starting
@@ -201,3 +202,51 @@ eight per mode. The table reports separate medians without pooling the runs.
 | Still | 1410.6 | 1445.0 | 1427.6 | -1.20% |
 | Move | 1350.6 | 1321.3 | 1324.4 | +0.23% |
 | Sun | 1241.4 | 1184.3 | 1207.8 | +1.98% |
+
+## TestSDFGI2 extended warmup and viewport check
+
+Each JVM warmed up for 5,400 frames. A ran the original base, then the
+incremental trial. B ran trial, then base. Each trial JVM alternated the
+switch in the opposite order to the other one. Each group had eight
+rounds per mode. Combined figures pool 16 throughputs per mode and
+exclude the 900-frame runs. The update and render interval excludes
+frame readback, profiling and Windows presentation.
+
+| Group | Phase | Old FPS | Off FPS | On FPS | Off vs old | On vs off |
+|---|---|---:|---:|---:|---:|---:|
+| A | Still | 815.2 | 791.1 | 763.6 | -2.95% | -3.48% |
+| A | Move | 761.7 | 804.1 | 762.0 | +5.56% | -5.24% |
+| A | Sun | 696.0 | 697.3 | 635.9 | +0.18% | -8.80% |
+| B | Still | 870.7 | 879.9 | 871.1 | +1.06% | -1.00% |
+| B | Move | 871.1 | 882.4 | 848.5 | +1.30% | -3.84% |
+| B | Sun | 734.9 | 723.5 | 711.6 | -1.56% | -1.64% |
+| combined | Still | 847.7 | 835.2 | 858.5 | -1.48% | +2.79% |
+| combined | Move | 800.4 | 860.8 | 823.9 | +7.55% | -4.29% |
+| combined | Sun | 727.0 | 722.3 | 677.0 | -0.64% | -6.27% |
+
+The original 12.1% stationary gap between old and off did not recur in
+either group. Different spreads can invert a pooled median comparison.
+Both groups measured lower throughput with the option on during movement
+and sun rotation, with substantial variation in the size of the difference.
+The cause of the variation has not been isolated.
+
+Separate settled profiling after the timed batches measured the following
+pass times in ms. Trial labels denote the final toggle state.
+
+| JVM | GI CPU | GI GPU | Lighting GPU |
+|---|---:|---:|---:|
+| A old | 0.16709 | 0.10641 | 0.31430 |
+| A off | 0.15081 | 0.10803 | 0.31383 |
+| B on | 0.19437 | 0.11403 | 0.31772 |
+| B old | 0.15740 | 0.10505 | 0.31249 |
+
+The viewport check sampled frame 900, frame 5,400 and every subsequent
+settling interval. The scene saved volumetric fog as enabled, but no fog
+settings were bound to the offscreen viewport. FogFilter was disabled.
+These figures do not model SDK performance with volumetric fog active.
+
+At frame 900 in the original trial off/on pair, 831,643 pixels matched,
+19,359 differed by one level at most in any RGB channel and two differed
+by two levels. No pixel exceeded two. Across the two old-build launches
+10,047 pixels differed at frame 900, with a peak error of 1. The change
+in the original pair cannot be attributed to the switch alone.

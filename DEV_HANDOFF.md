@@ -18,6 +18,11 @@ in both 360-frame sequences. Timings exclude readbacks and profiling.
 No added block reversals were measured during sun rotation. The on
 path added 127 pixel events in Jungle and one in TestSDFGI versus old.
 The TestSDFGI extended warmup showed off/on differences within 2%.
+TestSDFGI2 follow-up used 5,400 warmup frames and reversed JVM order.
+Off vs old when still was −2.95% in A and +1.06% in B. Enabling the
+option reduced movement and sun rotation throughput in both groups.
+The offscreen harness did not bind the volumetric fog saved in TestSDFGI2.
+Check viewport bindings for editor parity. See the report for coverage.
 Windows presentation and full IDE acceptance remain open. No engine or
 SDK implementation changes, scene saves, SDK build or push in the rerun.
 
