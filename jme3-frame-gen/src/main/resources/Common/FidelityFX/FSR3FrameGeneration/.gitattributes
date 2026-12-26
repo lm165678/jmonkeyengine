@@ -1,0 +1,8 @@
+# Preserve original licensed bytes and pin the manifest line endings.
+*.dll binary
+*.so binary
+*.dylib binary
+licenses/*.txt -text -whitespace
+LICENSE.txt -text -whitespace
+license.md -text -whitespace
+SHA256SUMS text eol=lf

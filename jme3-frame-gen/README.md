@@ -3,8 +3,7 @@
 The desktop classpath module `jme3-frame-gen` contains `UpscalingPass`, AMD
 shaders, the low-level FSR providers and their Java ServiceLoader registration,
 plus the Qualcomm SGSR2 fragment materials and the signed AMD Vulkan ML
-upscaler. These modes reconstruct rendered frames. Frame interpolation is
-separate and remains unavailable.
+upscaler. FSR3 frame interpolation is a separate, opt-in display feature.
 
 ## Dependencies
 
@@ -87,6 +86,54 @@ retains stationary coverage and falls back to the box estimate for nonpositive
 Lanczos sums. The two display-sized targets alternate as output and history.
 The source alpha is resampled each frame. This variant ignores RCAS sharpness.
 Mobile OpenGL ES, Android and Adreno device performance are untested.
+
+## FSR3 frame generation on Vulkan
+
+Use a native desktop display with direct rendering, one full-window perspective
+view, single-sample RGBA16F post-processing, sRGB SDR output, Vulkan 1.3 or
+newer and support for extended storage formats. Windows x64 was tested.
+Linux and macOS x64/ARM64 are experimental cross-builds. In particular,
+MoltenVK device discovery and the required storage features are unverified.
+An offscreen editor preview has no display to take over.
+
+```java
+// 第一步：在应用启动前设置窗口。这里的 settings 是 AppSettings。
+settings.setRenderer(AppSettings.VULKAN_13);
+settings.setRgiBypass(true);
+settings.setGammaCorrection(true);
+settings.setHdrDisplayOutput(false);
+// 第二步：在 simpleInitApp 按上面的步骤挂接 FPP，选择 FSR3。
+upscale.setAlgorithm(UpscalingPass.Algorithm.FSR3);
+// 第三步：将返回对象保存为应用字段。带 guiNode 的场景传入主视口。
+fg = Fsr3FrameGeneration.enable(getContext(), upscale, viewPort);
+// 没有 UI 时，可改用双参数版本来省掉场景复制。
+// fg = Fsr3FrameGeneration.enable(getContext(), upscale);
+// 第四步：相机切镜时清除历史。需要关闭插帧时在帧间调用 close。
+upscale.resetHistory();
+fg.close();
+```
+
+Use `com.jme3.renderer.vulkan.Fsr3FrameGeneration` on the context thread
+between frames. The binding is runtime-only. Selecting FSR3 alone never loads
+the frame-generation library. Installation rejects unsupported configurations
+and a display already owned by another provider. Close before changing providers
+or switching algorithms. Native presentation resumes at the next display boundary.
+
+While the graph still owns depth and motion, the FSR3 pass records AMD Prepare.
+With the three-argument overload a scene processor copies the post-processed
+scene before the GUI viewport. CustomPresent supplies that image as
+`HUDLessColor` and the finished image as `presentColor`. AMD detects the UI
+for the intermediate frame. The engine draws the GUI once. Translucent UI can
+have artifacts. A camera cut or resize seeds history with a real frame. Valid
+pairs submit the intermediate frame followed by the real one on the presentation
+queue. Successful submissions do not measure monitor refreshes or input latency.
+With blocking VSync each pair can consume two refresh intervals. A 60 Hz
+window can then advance the application at only 30 real frames per second.
+
+Run `gradlew :jme3-examples:fsr3FrameGenerationSmoke` on a compatible desktop.
+The interactive example `jme3test.post.TestFsr3FrameGeneration` maps 1, 2 and 3
+to native resolution, FSR3 upscaling and FSR3 with interpolation. See the
+[native build notes](../jme3-frame-gen-native/README.md) for library provenance.
 
 ## FSR4 on Vulkan
 

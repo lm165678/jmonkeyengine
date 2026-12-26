@@ -11,44 +11,58 @@ dependencies {
 
 // Check the actual archive, including the notices, even on non-Windows builds.
 def frameGenJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
-def verifyFsr4 = tasks.register('verifyFsr4Artifacts') {
-    group = 'verification'
-    description = 'Verify the bundled Windows x64 AMD Vulkan upscaler and notices.'
-    inputs.file(frameGenJar)
-    doLast {
-        def prefix = 'Common/FidelityFX/FSR4/windows-x86_64/'
-        def required = ['amd_fidelityfx_loader_vk.dll', 'amd_fidelityfx_upscaler_vk.dll',
-                        'license.md', '3rdpartynotice.md'] as Set
-        new java.util.zip.ZipFile(frameGenJar.get().asFile).withCloseable { archive ->
-            def manifest = archive.getEntry(prefix + 'SHA256SUMS')
-            if (manifest == null) {
-                throw new GradleException('Missing FSR4 checksum manifest in jme3-frame-gen')
-            }
-            archive.getInputStream(manifest).eachLine('UTF-8') { line ->
-                def (checksum, name) = line.split('  ', 2)
-                def entry = archive.getEntry(prefix + name)
-                if (entry == null || !required.remove(name)) {
-                    throw new GradleException("Missing or unexpected FSR4 artifact: ${name}")
+def registerAmdVerification = { String taskName, String bundle, List<String> files ->
+    tasks.register(taskName) {
+        group = 'verification'
+        description = "Verify the bundled Vulkan ${bundle} artifacts and notices."
+        inputs.file(frameGenJar)
+        doLast {
+            def prefix = "Common/FidelityFX/${bundle}/"
+            def required = files.toSet()
+            new java.util.zip.ZipFile(frameGenJar.get().asFile).withCloseable { archive ->
+                def manifest = archive.getEntry(prefix + 'SHA256SUMS')
+                if (manifest == null) {
+                    throw new GradleException("Missing ${bundle} checksum manifest in jme3-frame-gen")
                 }
-                def digest = java.security.MessageDigest.getInstance('SHA-256')
-                archive.getInputStream(entry).withCloseable { stream ->
-                    byte[] buffer = new byte[65536]
-                    int count
-                    while ((count = stream.read(buffer)) != -1) {
-                        digest.update(buffer, 0, count)
+                archive.getInputStream(manifest).eachLine('UTF-8') { line ->
+                    def (checksum, name) = line.split('  ', 2)
+                    def entry = archive.getEntry(prefix + name)
+                    if (entry == null || !required.remove(name)) {
+                        throw new GradleException("Missing or unexpected ${bundle} artifact: ${name}")
+                    }
+                    def digest = java.security.MessageDigest.getInstance('SHA-256')
+                    archive.getInputStream(entry).withCloseable { stream ->
+                        byte[] buffer = new byte[65536]
+                        int count
+                        while ((count = stream.read(buffer)) != -1) {
+                            digest.update(buffer, 0, count)
+                        }
+                    }
+                    if (digest.digest().encodeHex().toString() != checksum) {
+                        throw new GradleException("Invalid packaged ${bundle} artifact: ${name}")
                     }
                 }
-                if (digest.digest().encodeHex().toString() != checksum) {
-                    throw new GradleException("Invalid packaged FSR4 artifact: ${name}")
+                if (!required.empty) {
+                    throw new GradleException("Missing ${bundle} checksums: ${required}")
                 }
-            }
-            if (!required.empty) {
-                throw new GradleException("Missing FSR4 checksums: ${required}")
             }
         }
     }
 }
 
+def verifyFsr4 = registerAmdVerification('verifyFsr4Artifacts', 'FSR4/windows-x86_64',
+        ['amd_fidelityfx_loader_vk.dll', 'amd_fidelityfx_upscaler_vk.dll', 'license.md', '3rdpartynotice.md'])
+def verifyFsr3Windows = registerAmdVerification('verifyFsr3Windows', 'FSR3FrameGeneration/windows-x86_64',
+        ['amd_fidelityfx_vk.dll', 'LICENSE.txt', 'license.md'])
+def verifyFsr3Frames = registerAmdVerification('verifyFsr3FrameArtifacts', 'FSR3FrameGeneration',
+        ['linux-x86_64/libjme_fsr3_vk.so', 'linux-arm64/libjme_fsr3_vk.so',
+         'macos-x86_64/libjme_fsr3_vk.dylib', 'macos-arm64/libjme_fsr3_vk.dylib',
+         'licenses/libcxx-LICENSE.txt', 'licenses/libcxxabi-LICENSE.txt',
+         'licenses/libunwind-LICENSE.txt', 'licenses/zig-LICENSE.txt'])
+verifyFsr3Frames.configure {
+    dependsOn verifyFsr3Windows
+}
+
 tasks.named('jar') {
-    finalizedBy verifyFsr4
+    finalizedBy verifyFsr4, verifyFsr3Frames
 }

@@ -39,6 +39,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class UpscalingSettingsTest {
     @Test
+    public void framePreparationIsExclusiveAndOnlyBoundAtRuntime() throws Exception {
+        UpscalingPass pass = new UpscalingPass();
+        pass.setAlgorithm(UpscalingPass.Algorithm.FSR3);
+        UpscalingPass.FramePreparation hook = (rm, vp, depth, velocity, jitter, dt, w, h, reset) -> {
+            fail("Attaching, saving or removing a provider must not trigger frame preparation");
+        };
+        assertThrows(NullPointerException.class, () -> pass.attachFramePreparation(null));
+        Runnable first = pass.attachFramePreparation(hook);
+        assertThrows(IllegalStateException.class, () -> pass.attachFramePreparation(hook));
+        UpscalingPass copy = BinaryExporter.saveAndLoad(new DesktopAssetManager(), pass);
+        copy.attachFramePreparation(hook).run();
+        first.run();
+        Runnable second = pass.attachFramePreparation(hook);
+        first.run();
+        assertThrows(IllegalStateException.class, () -> pass.attachFramePreparation(hook));
+        second.run();
+        pass.attachFramePreparation(hook).run();
+    }
+
+    @Test
     public void captureScopesNestAndSerializeUserChoices() throws Exception {
         DesktopAssetManager assets = new DesktopAssetManager();
         UpscalingPass pass = new UpscalingPass();

@@ -1,0 +1,20 @@
+// Match the temporal scene's UV convention. The SDK applies the negative
+// render dimensions when mapping current-minus-previous UV to pixel offsets.
+layout(local_size_x = 8, local_size_y = 8) in;
+uniform sampler2D m_Depth;
+uniform sampler2D m_Velocity;
+layout(r32f) writeonly uniform image2D m_DepthOut;
+layout(rg16f) writeonly uniform image2D m_VelocityOut;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, textureSize(m_Velocity, 0)))) {
+        return;
+    }
+    vec4 motion = texelFetch(m_Velocity, pixel, 0);
+    if (motion.a < 0.5 || any(isnan(motion)) || any(isinf(motion))) {
+        motion = vec4(0.0);
+    }
+    imageStore(m_DepthOut, pixel, texelFetch(m_Depth, pixel, 0));
+    imageStore(m_VelocityOut, pixel, motion);
+}

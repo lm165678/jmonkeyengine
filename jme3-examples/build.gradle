@@ -169,6 +169,30 @@ tasks.register('rgiVulkanNativeComputeSmoke', JavaExec) {
     workingDir rootProject.projectDir
 }
 
+configurations {
+    fsr3DisplayRuntime
+}
+dependencies {
+    fsr3DisplayRuntime project(':jme3-frame-gen')
+    fsr3DisplayRuntime project(':jme3-vulkan')
+    fsr3DisplayRuntime project(':jme3-lwjgl3')
+    fsr3DisplayRuntime project(':jme3-desktop')
+}
+tasks.register('fsr3FrameGenerationSmoke', JavaExec) {
+    group = 'verification'
+    description = 'Verify Vulkan FSR3 frame generation, window resize and native presentation restoration.'
+    dependsOn nativeComputeClasses
+    classpath = files(nativeComputeClasses) + configurations.fsr3DisplayRuntime
+    mainClass = 'jme3test.post.TestFsr3FrameGeneration'
+    args '--verify', '--suspend'
+    jvmArgs '-ea', '--enable-native-access=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED',
+            '--add-opens=java.base/java.nio=ALL-UNNAMED', '--add-opens=java.base/sun.nio.ch=ALL-UNNAMED'
+    workingDir layout.buildDirectory.dir('fsr3-display')
+    doFirst {
+        workingDir.mkdirs()
+    }
+}
+
 tasks.register('rgiVulkanPSOSmoke', JavaExec) {
     group = 'verification'
     dependsOn classes, ':jme3-vulkan:classes'

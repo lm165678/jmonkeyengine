@@ -73,7 +73,8 @@ import java.util.ServiceLoader;
  * algorithm explicitly before enabling the filter on unsupported hardware.
  * Check {@link #getEffectiveAlgorithm()} after reconstruction. SGSR2 uses
  * two fullscreen fragment passes with floating-point history on desktop GLSL430
- * and ignores RCAS sharpness. No mode generates frames. Missing providers fail
+ * and ignores RCAS sharpness. Upscaling alone never enables frame generation.
+ * See Fsr3FrameGeneration for opt-in Vulkan display interpolation. Missing providers fail
  * explicitly without using TAA.
  * All setters/attachment belong to the render thread. Resize, mode/scale changes
  * and re-enable rebuild targets/history. Call resetHistory for camera cuts.
@@ -131,6 +132,51 @@ public final class UpscalingPass extends HdrGraphFilter implements UpscalingStag
     private Algorithm activeTemporal;
     private final Vector2f jitter = new Vector2f();
     private Texture2D reactiveMask, compositionMask;
+    private transient FramePreparation framePreparation;
+
+    /** Device-thread consumer of borrowed temporal inputs during reconstruction. */
+    @FunctionalInterface
+    public interface FramePreparation {
+        /** Record preparation now. The textures and jitter belong to this frame only. */
+        void prepare(RenderManager manager, ViewPort viewport, Texture2D depth, Texture2D velocity,
+                Vector2f jitterPixels, float seconds, int displayWidth, int displayHeight, boolean historyReset);
+    }
+
+    /**
+     * Registers a single display provider for this pass targeting the main framebuffer.
+     * Called on the render thread
+     * after FSR3 reconstruction and before the temporal history is committed.
+     * The binding survives resize, is absent by default and is never serialized.
+     * Run the returned action on the same thread to release just this binding.
+     * Applications normally use the Fsr3FrameGeneration display provider directly.
+     * <pre>{@code
+     * // 第一步：在渲染线程上绑定自定义插帧处理器。
+     * Runnable detach = upscale.attachFramePreparation(
+     *         (rm, vp, z, motion, jitter, dt, w, h, reset) -> {
+     *             // 第二步：在回调内使用本帧的深度和速度，不保留纹理句柄。
+     *             System.out.println(z.getImage().getWidth());
+     *         });
+     * // 第三步：在下一次渲染前解除绑定，保留原有超分。
+     * detach.run();
+     * }</pre>
+     */
+    public Runnable attachFramePreparation(FramePreparation preparation) {
+        if (framePreparation != null) {
+            throw new IllegalStateException("This upscaler already has a frame generation provider");
+        }
+        framePreparation = java.util.Objects.requireNonNull(preparation, "preparation");
+        return new Runnable() {
+            private boolean detached;
+
+            @Override
+            public void run() {
+                if (!detached) {
+                    framePreparation = null;
+                    detached = true;
+                }
+            }
+        };
+    }
 
     public UpscalingPass() {
         super("UpscalingPass");
@@ -377,6 +423,13 @@ public final class UpscalingPass extends HdrGraphFilter implements UpscalingStag
                     pass.get(depth), pass.get(velocity), pass.get(masks), pass.get(compositions),
                     view.getCamera(), jitter, deltaSeconds, outputWidth, outputHeight, sharpness,
                     reset || temporal.isReset());
+            if (framePreparation != null && activeTemporal == Algorithm.FSR3) {
+                if (processor.getFinalOutputFrameBuffer() != null) {
+                    throw new IllegalStateException("FSR3 frame generation requires output to the main framebuffer");
+                }
+                framePreparation.prepare(manager, view, pass.get(depth), pass.get(velocity), jitter,
+                        deltaSeconds, outputWidth, outputHeight, reset || temporal.isReset());
+            }
             copy.setFloat("Sharpness", sharpness);
             copy.setTexture("SourceAlpha", pass.get(input).getColorTexture(0));
             context.drawResolved(copy, result, pass.get(output).getFrameBuffer());
