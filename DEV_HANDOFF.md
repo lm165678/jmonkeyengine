@@ -1,22 +1,25 @@
-## 2026-12-27 RayFlux smooth distance transition
+## 2026-12-27 RayFlux regression rerun and reporting requirements
 
 Pair engine `3e9cc299227e` with SDK `7443498c0e89`. See
-[the regression report](docs/RayFlux-Smooth-Distance.md) and
+[the fresh comparison](docs/RayFlux-Distance-Retest.md) and
 [the scene replay example](jme3-examples/src/main/java/jme3test/sdf/TestSdfGiSceneReplay.java).
 The optional project or scene key `sdfgi.smoothDistanceTransition` defaults
 to false. It requires independent GPU distance fields, an open boundary
 and no active CPU far field. The original movement fade runs in both modes.
 Switching the effective mode resets probe history. No VulkanDrv change.
 
-Isolated engine checks passed (155 JUnit 4 tests and seven dirty-region
-cases). Vulkan scene tests included TestSDFGI, TestSDFGI2, TestScene5
-and JungleFoliage, both directions of the recorded x=0 crossing, 360-frame
-sun rotations, and repeated live switches. The delayed tree change decreased
-substantially. No added block flicker was measured. Five isolated Jungle
-samples remain. The 16-batch Jungle motion retest measured 279.1 FPS off
-and 275.2 on, with substantial variation across runs. A separate OpenGL
-4.5 TestSDFGI smoke passed. Windows presentation and full IDE acceptance
-remain open. No scene file changes, SDK build or push.
+The user requested that every development report include visual consistency
+and FPS. See AGENTS.md. Retired the older report. For the new run use the
+original pre-change base and incremental trial, with class and resource
+origin checks. The separate full compilations are excluded from the runs.
+The comparison covers fresh renders of TestSDFGI, TestSDFGI2, TestScene5
+and JungleFoliage and the tree crossing. All RGB pixels were compared
+in both 360-frame sequences. Timings exclude readbacks and profiling.
+No added block reversals were measured during sun rotation. The on
+path added 127 pixel events in Jungle and one in TestSDFGI versus old.
+The TestSDFGI extended warmup showed off/on differences within 2%.
+Windows presentation and full IDE acceptance remain open. No engine or
+SDK implementation changes, scene saves, SDK build or push in the rerun.
 
 ## 2026-12-26 FSR3 frame generation through CustomPresent
 

@@ -1,5 +1,22 @@
 # Usage documentation
 
+## Required validation for every development change
+
+- Include image consistency and FPS in every development report. Show the
+  actual before and after numbers in the reply and the human-readable report.
+  For switches include the previous build, new build off and new build on.
+  If either measure is inapplicable or blocked, state the reason and what
+  remains untested. Never infer visual or performance parity from a build.
+- For rendering changes, run TestSDFGI, TestSDFGI2, TestScene5 (ship) and
+  JungleFoliage serially at matched settings, camera paths and light angles.
+  Include still, moving and rotating-light tests. Check for new flicker.
+  Quantify same-frame pixel differences and show where the changes occur,
+  with links to captures, difference views and raw measurements.
+- Reuse verified baseline artifacts and incremental changes by default.
+  Record actual class and shader origins. Use fresh output for each new
+  run. Separate warmed timing from image readbacks and profiling. Report
+  variability, CPU submission, GPU work and whether presentation was tested.
+
 ## Cross-machine handoff
 
 - SDK build ownership: the user builds the SDK. Do not export, build, package,
