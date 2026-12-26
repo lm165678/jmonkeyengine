@@ -250,3 +250,92 @@ At frame 900 in the original trial off/on pair, 831,643 pixels matched,
 by two levels. No pixel exceeded two. Across the two old-build launches
 10,047 pixels differed at frame 900, with a peak error of 1. The change
 in the original pair cannot be attributed to the switch alone.
+
+## Rotation-only and post-processing controls
+
+The follow-up reused the same saved base and incremental trial. All 18
+renderer JVMs ran serially. Each launch verified five class and three
+resource origins. The earlier full builds were excluded. No SDK process
+or scene save was involved. The local evidence is under
+`build/gi-replay-1226/fresh/{rot-only,postcheck,isolate,exposure}`.
+
+### TestSDFGI2 rotation timing
+
+These are medians of batch FPS with the scene's original filters. Each
+JVM warmed for 5,400 frames. The camera stayed still. Each batch held
+the original light for 540 frames, rotated it 2 degrees per frame for
+180 frames and counted the last 150. Each measurement spans GI sync,
+application update, rendering and GI status publication. Profiling and
+readbacks ran outside those samples. Prior runs included camera motion
+between the stationary and rotation stages.
+
+| Group | Old FPS | Off FPS | On FPS | Off vs old | On vs off |
+|---|---:|---:|---:|---:|---:|
+| Previous mixed phases | 727.0 | 722.3 | 677.0 | -0.64% | -6.27% |
+| A, off first | 766.6 | 737.2 | 753.3 | -3.83% | +2.18% |
+| B, on first | 755.1 | 733.0 | 755.7 | -2.92% | +3.09% |
+| Rotation only, 32 batches per mode | 765.1 | 735.7 | 753.3 | -3.84% | +2.39% |
+
+The first old JVM ran 16 batches. The two trial JVMs each ran 32
+batches with complementary toggle orders. The last old JVM ran 16
+batches. On was faster in 19 of 32 adjacent trial pairs, with a median
+of +0.86% and a middle half from -1.67% to +5.71%. Total counted frames
+divided by total elapsed time gave 739.43, 722.81 and 737.54 FPS for
+old, off and on. The prior -6.27% did not recur. Variation is substantial,
+and neither parity with the old path nor a specific cause is established.
+
+Separate profiler samples during rotation, in ms, measured the final
+switch state of each process. These are per-pass CPU and GPU times.
+Whole-frame CPU submission, queue waits and Windows presentation were
+not isolated in this offscreen measurement.
+
+| Launch | PID | GI update CPU | GI update GPU | Lighting CPU | Lighting GPU |
+|---|---:|---:|---:|---:|---:|
+| A old | 37948 | 0.24292 | 0.10172 | 0.14926 | 0.31228 |
+| A off | 50512 | 0.25153 | 0.10641 | 0.15061 | 0.31488 |
+| B on | 35708 | 0.26356 | 0.10850 | 0.15799 | 0.32073 |
+| B old | 28372 | 0.24495 | 0.10198 | 0.14754 | 0.31295 |
+
+### Matched image checks
+
+Both scenes executed TemporalAA/Resolve and SSGI/Gather by default.
+Only TestSDFGI2 ran SSGI/Trace (SSR). The image runs started with all
+three off and held each setting for 900 frames before capture. The
+profiler verified the actual passes afterward. Two independent old runs
+bracketed the off and on launches. Counts below show different RGB pixels
+out of 851,004, followed by peak channel error in 8-bit levels. The
+original-settings launch row comes from the new rotation JVMs at frame
+900, before any switch. The remaining rows use the separate image runs.
+
+| Scene and configuration | Old vs old | Old vs off | Old vs on | Off vs on |
+|---|---:|---:|---:|---:|
+| TestSDFGI, all three off | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| TestSDFGI2, original-settings launch | 5,261 / 1 | 8,112 / 2 | 9,357 / 2 | 10,690 / 2 |
+| TestSDFGI2, all three off | 16,910 / 1 | 17,724 / 1 | 15,975 / 1 | 26,124 / 1 |
+| TAA only | 16,375 / 1 | 18,056 / 2 | 16,646 / 2 | 25,623 / 2 |
+| Diffuse SSGI only | 11,348 / 1 | 12,075 / 1 | 12,046 / 1 | 17,900 / 1 |
+| SSR off | 11,520 / 1 | 11,931 / 1 | 11,983 / 1 | 17,909 / 1 |
+| Diffuse SSGI off | 16,465 / 1 | 18,015 / 2 | 15,380 / 2 | 25,012 / 2 |
+| TAA off | 11,342 / 1 | 12,375 / 2 | 11,976 / 2 | 17,703 / 1 |
+| SSR history off | 11,541 / 2 | 12,366 / 2 | 12,172 / 1 | 17,953 / 2 |
+| Original filters restored | 11,557 / 2 | 12,163 / 2 | 11,962 / 2 | 17,738 / 2 |
+
+With all three off, 36 rotation captures at 10-degree intervals matched
+exactly across TestSDFGI launches. For TestSDFGI2 the old repeat and old
+vs on peaked at 1. Old vs off peaked at 3 with 1,133 of 30,636,144 pixel
+samples above 2. Off vs on peaked at 3 with 1,000 above 2. The sampling
+does not cover every intermediate frame.
+
+Additional TestSDFGI2 runs with these three effects disabled showed
+29,360 changed pixels in the old repeat and 32,152 with HorizonAO also
+disabled. Disabling exposure left 95.35% of the first image black, so
+the drop to 83 pixels is inconclusive. Two further old launches with
+matched mean RGB (12.447 automatic, 12.440 fixed at +5.99985 stops)
+gave 15,863 differing pixels with automatic exposure and 16,115 fixed,
+all within one level. Restoring automatic exposure reproduced 15,863.
+
+Disabling RayFlux with AO and automatic exposure active gave exact
+matches for both old runs and trial off/on. Restoring RayFlux gave
+34,770 differing pixels for the old repeat, peak 1. This narrows the
+variation to the active RayFlux path or its interaction with downstream
+rendering. It does not identify a specific shader or prove a regression.

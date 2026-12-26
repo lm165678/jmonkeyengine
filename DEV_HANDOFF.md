@@ -1,3 +1,21 @@
+## 2026-12-27 RayFlux rotation-only and post-processing checks
+
+Same implementation pair, engine `3e9cc299227e` and SDK `7443498c0e89`.
+See [rotation and filter controls](docs/RayFlux-Distance-Retest.md#rotation-only-and-post-processing-controls).
+The 96-batch TestSDFGI2 rotation-only rerun did not reproduce the
+previous on/off slowdown. Median FPS was 765.1 old, 735.7 off, 753.3 on.
+Both trial-off medians were below their separate old JVMs. Equivalence
+and Windows presentation costs remain unverified.
+
+With TAA, diffuse SSGI and SSR disabled, TestSDFGI matched exactly at
+the still and 36 sampled sun angles. TestSDFGI2 still varied between
+old JVMs. Fixed exposure at matched brightness retained the variation.
+Disabling RayFlux alone on top of the three disabled effects eliminated
+that still difference across all four launches. Investigate linear HDR
+and GI inputs before identifying a particular stage as the source.
+Only diagnostic fixtures and documentation changed. No SDK build,
+engine changes, scene writes or push.
+
 ## 2026-12-27 RayFlux regression rerun and reporting requirements
 
 Pair engine `3e9cc299227e` with SDK `7443498c0e89`. See
