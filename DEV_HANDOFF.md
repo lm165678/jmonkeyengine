@@ -1,7 +1,7 @@
 ## 2026-12-26 Optional upscaling module and desktop checks
 
-Based on engine `01c2880ceb8d` with SDK `0696ffcd469d` plus the paired SDK
-upscaling import and menu changes. See [usage](jme3-frame-gen/README.md).
+Use engine `06d0a3afc87d` with SDK `68a08dd46f31` for this module split.
+See [usage](jme3-frame-gen/README.md).
 UpscalingPass keeps its Java package and moves with FSR1 and FSR2 into
 jme3-frame-gen. Classpath consumers of the pass (including saved filters)
 must include that JAR and use matching renderer and effects builds. The
