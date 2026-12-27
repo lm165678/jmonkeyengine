@@ -1,3 +1,21 @@
+## 2026-12-27 Four-scene FPS follow-up with load sampling
+
+See the [FPS and paired image checks](docs/RayFlux-FPS-Recheck-20261227.md)
+and local build/RayFlux-FPS-1227/index.html. Engine `74d13337d705` and
+SDK `83a877b6bef3` implementations remain unchanged. No SDK build or launch.
+P01 through P40 are a separate capture set with mirrored launch order and
+720 timed windows. Independent checks covered timings, 360 original images,
+612 comparisons and browser controls. Fourteen of 60 matched repeat groups
+differed by at least 10%. Keep P39, the slow ship run, in the results.
+The Windows P0 presentation baseline and exclusive-machine timing remain open.
+
+After rotating the light, TestSDFGI1 movement frame 20 differed on 241,444
+and 273,835 pixels between enabled builds in the two comparisons. Jungle
+legacy runs also disagreed with one another during rotation. Trace the first
+divergence at matched absolute frame numbers before assigning a cause.
+These sparse checks cannot certify flicker parity. The isolated visual
+sequences below are separate from this latest performance capture.
+
 ## 2026-12-27 Matched serial reruns and reporting requirements
 
 See the [four-scene serial rerun](docs/RayFlux-Serial-Recheck-20261227.md)
