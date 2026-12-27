@@ -1,6 +1,9 @@
 /* Copyright (c) 2009-2026 jMonkeyEngine. Licensed under the BSD 3-Clause license. */
 package com.jme3.renderer.vulkan;
 
+import com.jme3.app.Application;
+import com.jme3.app.StatsAppState;
+import com.jme3.font.BitmapText;
 import com.jme3.math.Vector2f;
 import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.SceneProcessor;
@@ -12,6 +15,8 @@ import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.renderer.rgi.RGICustomPresent;
 import com.jme3.renderer.rgi.RGIPresent;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.control.AbstractControl;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
 import com.jme3.texture.FrameBuffer;
@@ -40,6 +45,12 @@ import static org.lwjgl.vulkan.VK10.*;
  * Close to release ownership and restore host presentation on its next boundary.
  * No per-frame motion resources or swapchain handles belong to application code.
  *
+ * <p>If a standard StatsAppState FPS label exists at installation, it shows
+ * successful real and generated presents per second (FG) after a half-second
+ * sample. This measures accepted presents, not monitor refreshes. While warming
+ * up, on real-only frames and after close, the original render FPS text applies.
+ * The application timer, simulation step and visibility settings are unchanged.
+ *
  * <pre>{@code
  * // 第一步：启动应用前设置 Vulkan 1.3、直接渲染和 SDR。
  * settings.setRenderer(AppSettings.VULKAN_13);
@@ -56,6 +67,7 @@ import static org.lwjgl.vulkan.VK10.*;
  * viewPort.addProcessor(fpp);
  * // 第三步：所有场景后处理器就位后接管呈现。GUI 在后续视口绘制。
  * Fsr3FrameGeneration fg = Fsr3FrameGeneration.enable(getContext(), upscale, viewPort);
+ * // 已显示的 Stats 帧率在插帧生效后自动标记 (FG)，关闭时恢复原文字。
  * // 第四步：切镜时重置历史。关闭插帧后可继续使用 FSR3 超分。
  * upscale.resetHistory();
  * fg.close();
@@ -71,6 +83,7 @@ public final class Fsr3FrameGeneration implements AutoCloseable {
     private final Provider provider = new Provider();
     private final SceneCapture capture;
     private final Runnable unbind;
+    private StatsText statsText;
     private Fsr3FrameDisplay display;
     private Fsr3FrameInputs inputs;
     private RGIPresent.Surface surface;
@@ -131,7 +144,16 @@ public final class Fsr3FrameGeneration implements AutoCloseable {
             Fsr3FrameApi.requireSupported(driver.nativeDevice());
             owner[0] = driver;
         });
-        return new Fsr3FrameGeneration(endpoint, renderer, owner[0], upscaler, scene, settings.isVSync());
+        Fsr3FrameGeneration fg = new Fsr3FrameGeneration(endpoint, renderer, owner[0], upscaler, scene, settings.isVSync());
+        if (context.getSystemListener() instanceof Application) {
+            Application app = (Application) context.getSystemListener();
+            StatsAppState stats = app.getStateManager().getState(StatsAppState.class);
+            if (stats != null && stats.getFpsText() != null) {
+                fg.statsText = fg.new StatsText();
+                stats.getFpsText().addControl(fg.statsText);
+            }
+        }
+        return fg;
     }
 
     private Fsr3FrameGeneration(RGIPresent endpoint, Renderer renderer, VulkanDrv driver,
@@ -169,6 +191,52 @@ public final class Fsr3FrameGeneration implements AutoCloseable {
     /** Successful presents of both real and generated frames during ownership. */
     public long getPresentCount() {
         return previousPresents + (display == null ? 0 : display.presentCount());
+    }
+
+    /** The GUI updates after StatsAppState has written the normal render FPS. */
+    private final class StatsText extends AbstractControl {
+        private final Fsr3PresentRate sample = new Fsr3PresentRate();
+        private String renderText;
+        private String presentedText;
+        private long displayed;
+
+        @Override
+        protected void controlUpdate(float tpf) {
+            BitmapText label = (BitmapText) spatial;
+            if (display == null || label.getCullHint() == Spatial.CullHint.Always) {
+                sample.reset();
+                restore();
+                return;
+            }
+            long now = System.nanoTime();
+            sample.sample(now, getPresentCount(), getGeneratedFrameCount());
+            long fps = Math.round(sample.fps(now));
+            if (fps <= 0) {
+                restore();
+                return;
+            }
+            if (!label.getText().equals(presentedText)) {
+                renderText = label.getText();
+            }
+            if (fps != displayed) {
+                displayed = fps;
+                presentedText = "Frames per second: " + fps + " (FG)";
+            }
+            if (!presentedText.equals(label.getText())) {
+                label.setText(presentedText);
+            }
+        }
+
+        private void restore() {
+            BitmapText label = (BitmapText) spatial;
+            if (presentedText != null && presentedText.equals(label.getText())) {
+                label.setText(renderText);
+            }
+        }
+
+        @Override
+        protected void controlRender(RenderManager manager, ViewPort viewport) {
+        }
     }
 
     private void ensureDisplay() {
@@ -317,6 +385,11 @@ public final class Fsr3FrameGeneration implements AutoCloseable {
         @Override
         public void detached() {
             closed = true;
+            if (statsText != null && statsText.getSpatial() != null) {
+                statsText.restore();
+                statsText.getSpatial().removeControl(statsText);
+                statsText = null;
+            }
             unbind.run();
             try {
                 releaseSurface();
