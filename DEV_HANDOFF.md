@@ -1,3 +1,21 @@
+## 2026-12-27 RayFlux three-state comparison and disabled path
+
+See the [fresh three-state check](docs/RayFlux-Quick-20261227.md).
+The user shortened the retest. The unfinished 240-launch matrix was stopped
+after 103 launches and excluded. Q01–Q12 are a new set with one launch per
+scene and state, three timed action replays and a separate capture pass.
+Engine implementation `74d13337d705` and SDK `83a877b6bef3` are unchanged.
+No SDK build or launch. Keep the local quick report with its sibling assets.
+
+Legacy and disabled PNG hashes matched for TestSDFGI1 and the ship. The
+ship file stores an option the legacy classes do not consume. With smoothing
+enabled, inspect ship movement 158 and Jungle movement 110. No new 18×18
+reversal events were found, but isolated pixel events remain. FPS spreads
+reached 10% of the median in 37 of 48 repeated groups. Recheck with same-build
+process repeats and the Windows P0 submission, GPU and presentation baseline
+before claiming parity. The 25 scoped tests include frozen switch handling.
+The receiver keeps a zero-radius guard when disabled.
+
 ## 2026-12-27 Four-scene FPS follow-up with load sampling
 
 See the [FPS and paired image checks](docs/RayFlux-FPS-Recheck-20261227.md)
