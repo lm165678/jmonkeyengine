@@ -1,3 +1,36 @@
+## 2026-12-27 FSR3 Stats FPS text
+
+Engine `426801e84f39` pairs with SDK `847982bb7aaa`. Include the updated
+jme3-frame-gen JAR in the user's next SDK export. A control on the existing
+StatsAppState text reads the two existing success totals during GUI update.
+While interpolation is active, it shows accepted presents per second over
+a 0.5 s window, with an FG marker. Inactive, hidden, lost surface and
+detach paths restore the ordinary text. No new frame counters. The display
+sample keeps prior readings only. No changes to StatsAppState, the timer,
+VulkanDrv, RayFlux, frame generation or presentation order. Frame pacing
+remains research only. The borrowed RGIPresent frame and owner-thread queue
+cannot simply be passed to a background presenter.
+
+Local serial Windows diagnostics in `build/fg-fps-1227` overlaid the old
+`ab3820920b57` and new classes on identical existing libraries. A preflight
+found an obsolete effects JAR resource hiding Fsr2Output.j3md. Both versions
+then used the frame-gen JAR first. No libraries were modified. The temporary
+TestFsr3FrameGeneration harness checked tpf against timer step times speed
+each update. All 15 sampler checks and N10 suspend, resize and restore passed.
+N05 vs N09 were byte-identical at all five aligned 1280x720 source frames
+with changing FPS text hidden. SDK panels matched across all 84 comparisons.
+No SDK build or launch, and no GI scene changes or GI benchmark.
+
+At 1280x720 with FG each timed stage had 200 warmup and 900 real frames,
+900 generated and 1800 accepted presents. N01/N04 old render rates were
+492.63/406.28, N08/N11 new 376.94/335.57. The interleaved N12 old, N13 new,
+N14 old repeated at 481.73, 431.59 and 424.97. Results vary and do not
+exclude a performance regression. GPU scene timestamps exclude interpolation
+and WSI. Apply the Windows P0 CPU, full GPU and display baseline before
+attributing the difference. Accepted presents do not measure scanout.
+See the offline session report `frame-gen-fps-1227/index.html` for separate
+measurements, switch states, original captures, comparisons and logs.
+
 ## 2026-12-27 TestSDFGI2 reversed launch order
 
 See the [V01–V09 retest](docs/RayFlux-T2-Reverse-20261227.md).
