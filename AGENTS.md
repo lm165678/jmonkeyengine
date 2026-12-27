@@ -16,6 +16,22 @@
   Record actual class and shader origins. Use fresh output for each new
   run. Separate warmed timing from image readbacks and profiling. Report
   variability, CPU submission, GPU work and whether presentation was tested.
+- Identify both sides of every chart, table and image comparison with the
+  implementation revision or verified artifact, feature state and run ID.
+  Show the scene, warm-up, capture order, preceding phases and frame index.
+  Define each metric, tolerance and denominator. Distinguish same-build
+  repeats, version changes and switch changes.
+- For a full retest, use a fresh, uniquely identified capture set. Keep
+  earlier evidence separate. For history-sensitive rendering, collect
+  fresh-process phase controls as well as the original continuous sequence.
+  On unexpected differences, retain the outlier, repeat both sides under
+  the original conditions, check same-build variation and report unresolved
+  discrepancies. Do not substitute a cleaner run or infer a cause from FPS.
+- Provide aligned, draggable before/after images with a difference view,
+  per-frame and whole-sequence counts, and links to original captures and
+  measurements for each case. Before delivery, open the actual local report
+  from its plain file path, test the controls and verify the linked assets.
+  State any missing coverage or failed checks in the report and reply.
 
 ## Cross-machine handoff
 

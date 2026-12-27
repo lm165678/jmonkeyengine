@@ -1,3 +1,22 @@
+## 2026-12-27 Matched serial reruns and reporting requirements
+
+See the [four-scene serial rerun](docs/RayFlux-Serial-Recheck-20261227.md)
+for version and run IDs, actual FPS ranges, controls and remaining issues.
+Engine `74d13337d705` and SDK `83a877b6bef3` implementations are unchanged.
+The local report is build/RayFlux-1227/index.html. Its 104 fresh launches
+comprise 40 continuous runs with separate timing and profiling, 56 isolated
+phase runs and eight region checks. The serial runs did not have exclusive
+use of the machine. No SDK build, SDK launch or Windows presentation test.
+
+The legacy and current disabled builds agreed within two RGB levels on
+at least 99.992886% of isolated movement pixels and 99.996010% of isolated
+rotating-light pixels across both comparisons. Continuous Jungle lighting
+still varied widely within the same build. Do not certify flicker or FPS
+parity. To isolate the first divergence, inspect the lighting update and
+exposure history before the first recorded rotation frame under identical
+conditions. For performance, repeat on an idle system and include the
+Windows P0 submission, GPU and presentation measurements.
+
 ## 2026-12-27 Independent replay controls and visual comparisons
 
 Same implementation pair, engine `74d13337d705` and SDK `83a877b6bef3`.
