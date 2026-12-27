@@ -1,3 +1,17 @@
+## 2026-12-27 TestSDFGI2 reversed launch order
+
+See the [V01–V09 retest](docs/RayFlux-T2-Reverse-20261227.md).
+Engine `74d13337d705` and SDK `83a877b6bef3` remain unchanged.
+No SDK build or launch. In reverse order with the same inputs, disabled
+medians were 0.9–5.6% below legacy. Disabled ran slower in 11 of 12 phase
+pairs and had higher other CPU usage in 10. All 36 phase groups sped up
+between the first and last three rounds. Static GPU medians differed by
++0.47 us for GI update and +1.49 us for lighting. The original vs disabled
+phase minimum within two RGB levels was 99.999385%. No new rotation events
+were flagged. The cause of the timing gap remains open. For further tests
+stabilize replay speed before timing and separate CPU submission, full GPU
+and presentation on an exclusive machine using the Windows P0 baseline.
+
 ## 2026-12-27 TestSDFGI2 timing and legacy ship repeats
 
 See the [independent retest](docs/RayFlux-T2-Ship-Retest-20261227.md).
