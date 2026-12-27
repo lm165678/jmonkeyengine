@@ -1,3 +1,18 @@
+## 2026-12-27 TestSDFGI2 timing and legacy ship repeats
+
+See the [independent retest](docs/RayFlux-T2-Ship-Retest-20261227.md).
+The implementation remains engine `74d13337d705` and SDK `83a877b6bef3`.
+No SDK build or launch. T01–T09 interleave three launches per state.
+Restart spreads reached 17.4%. Disabled medians were 7.1–13.6% below
+legacy. Keep the Windows P0 submission, full GPU and presentation check
+open. The timing data do not establish the cause.
+
+Legacy ship S01 and S03 matched in 362 of 363 PNGs. One pixel in the last
+rest image differed by one level. Both comparisons with enabled S02
+exceeded two levels in the same 96,956 pixels at movement frame 158.
+Check another enabled run and the disabled control before isolating causes.
+The original 0.5 s scroll fade remains present. All 25 scoped tests passed.
+
 ## 2026-12-27 RayFlux three-state comparison and disabled path
 
 See the [fresh three-state check](docs/RayFlux-Quick-20261227.md).
