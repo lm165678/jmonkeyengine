@@ -1,3 +1,25 @@
+## 2026-12-29 TileBasedShadows matched retest TB-9CA6-R1
+
+No rendering or SDK changes. Compare engine 10f9dea31d54 against dc5b7b0a9941
+with the switch off and on. SDK pairing remains 2719b8e5adc2. Local report
+build/tbs-retest-9ca6-r1/report/index.html uses fresh captures separate
+from TB-10F9. See docs/TileBasedShadows-retest-20261229.md for the record.
+Use D/E/F for the three main trials. IDs ending in base are independent
+original JVMs. Benchmark rate now measures update entry to next entry,
+including offscreen frame-tail work. Retain the earlier update-only rate
+as a separate metric. No Windows P0 presentation or isolated submit timing.
+
+Original repeats vary in the four directional-only scenes. Fresh-process
+rotation in TestSDFGI shows 23,005 pixels over two levels between the two
+originals at frame 20. In the local-light fixtures the original repeats
+are exact. Mixed base versus off differs at 167 pixel samples by at most
+two levels per 28 frames. Base versus on has three samples above two at
+x314–316 y293 during rotation frame 44. Mixed still FPS medians were
+2331 original, 2489 off and 2321 on. CPU/GPU times and whole-frame rates
+can move independently. Across scenes the +/-5% rate goal is unproven.
+Check the unresolved JungleFoliage horizon changes and temporal variability
+before claiming parity. Keep the original and extra trials separate.
+
 ## 2026-12-29 TileBasedShadows and live atlas inspection
 
 Pair engine `dc5b7b0a9941` with SDK `2719b8e5adc2`. Both Visualize
