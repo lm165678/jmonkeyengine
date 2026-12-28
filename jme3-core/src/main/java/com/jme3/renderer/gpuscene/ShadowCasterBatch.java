@@ -46,6 +46,7 @@ public final class ShadowCasterBatch implements AutoCloseable {
     private final Mesh[] casterMeshes;
     private final Material[] casterMaterials;
     private Renderer uploadRenderer;
+    private TiledShadowBatch tiled;
     private boolean stale;
 
     private static final class Source {
@@ -362,9 +363,77 @@ public final class ShadowCasterBatch implements AutoCloseable {
         return count;
     }
 
+    /**
+     * Internal PreShadow submission using one 20-float record per light face
+     * (column-major clip matrix and pixel rectangle). Called by the viewport
+     * shadow manager on the render thread. False means no draw was issued,
+     * so the owner must draw every face with its regular camera and material.
+     * @see com.jme3.shadow.ShadowManager#setTileBasedShadowsEnabled(boolean)
+     */
+    public boolean drawTiled(RenderManager manager, List<Geometry> casters, float[] faces,
+            com.jme3.math.Vector2f atlasSize) {
+        int count = casters.size();
+        int views = faces.length / 20;
+        Renderer renderer = manager.getRenderer();
+        var limits = renderer.getLimits();
+        long bytes = (long) count * views * 64;
+        if (count == 0 || views == 0 || manager.getRenderFilter() != null
+                || hasShadowOverrides(manager.getForcedMatParams())
+                || limits.getOrDefault(com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxVertexBlocks, 0) < 1
+                || limits.getOrDefault(com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxComputeBlocks, 0) < 4
+                || bytes > Math.min(32L << 20, limits.getOrDefault(
+                        com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxBlockSize, 0))) {
+            return false;
+        }
+        // Keep the regular path for animated, masked, instanced or LOD-dependent
+        // draws. Validate the entire batch before allocating or submitting it.
+        for (Geometry geometry : casters) {
+            Mesh mesh = geometry.getMesh();
+            Source source = sources.get(mesh);
+            if (source == null || !eligible(geometry) || geometry.isIgnoreTransform()
+                    || geometry.getMaterial().getParam("AlphaDiscardThreshold") != null
+                    || mesh.getNumLodLevels() > 1 || geometry.getLodLevel() != 0
+                    || mesh.getMode() != Mesh.Mode.Triangles || geometry.getDistanceCull() > 0f
+                    || source.positions != mesh.getBuffer(Type.Position)
+                    || source.positionRevision != source.positions.getDataRevision()
+                    || source.indices[0] != indices(mesh, 0)
+                    || source.indexRevisions[0] != source.indices[0].getDataRevision()
+                    || !(geometry.getWorldBound() instanceof com.jme3.bounding.BoundingBox
+                    || geometry.getWorldBound() instanceof com.jme3.bounding.BoundingSphere)) {
+                return false;
+            }
+            for (com.jme3.scene.Spatial node = geometry; node != null; node = node.getParent()) {
+                if (node.getCullHint() == com.jme3.scene.Spatial.CullHint.Always) {
+                    return false;
+                }
+            }
+        }
+        uploadRenderer = renderer;
+        if (tiled == null) {
+            tiled = new TiledShadowBatch(assetManager, packed);
+        }
+        tiled.reserve(count, views);
+        for (int i = 0; i < count; i++) {
+            Geometry geometry = casters.get(i);
+            Source source = sources.get(geometry.getMesh());
+            tiled.set(i, geometry, source.indexCount[0], source.firstIndex[0], source.baseVertex);
+        }
+        tiled.draw(manager, faces, atlasSize);
+        return true;
+    }
+
+    /** Discards only the cross-light packet when its viewport stops tiling. */
+    public void releaseTiled() {
+        if (tiled != null) {
+            tiled.release(uploadRenderer);
+            tiled = null;
+        }
+    }
+
     /** Retire only batch-owned buffers on the render thread before replacing the renderer. */
     @Override
     public void close() {
+        releaseTiled();
         if (uploadRenderer == null) {
             return;
         }

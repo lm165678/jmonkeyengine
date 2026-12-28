@@ -99,7 +99,7 @@ final class DeferredLightingPass implements DeferredPass {
                 frame.resources.resolvedProbeGi != null, rm.hasBakedShadowRecords(),
                 frame.batch.directShadowId != null, specularOcclusion,
                 probeGi != null && probeGi.environmentSpecular(), sdfGi != null, frame.batch.visualizeSdfGi,
-                sdfGi == null ? 0 : sdfGi.features(), screenMode);
+                sdfGi == null ? 0 : sdfGi.features(), screenMode, rm.hasTileBasedShadows());
         if (specularOcclusion) {
             uniform(shader, "GiSpecularOcclusionStrength", VarType.Float, frame.batch.giSpecularOcclusionStrength);
             uniform(shader, "GiSpecularOcclusionLuminance", VarType.Float, frame.batch.giSpecularOcclusionLuminance);

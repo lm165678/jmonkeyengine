@@ -8,6 +8,10 @@ uniform bool g_ShadowReceive;
 uniform sampler2D g_ShadowAtlas;
 uniform sampler2D g_ShadowRecords;
 uniform vec2 g_ShadowAtlasSize;
+#ifdef TILE_BASED_SHADOWS
+    uniform sampler2D g_TiledShadowAtlas;
+    uniform vec2 g_TiledShadowAtlasSize;
+#endif
 uniform float g_ShadowRecordCount;
 uniform vec4 g_ShadowViewRow;
 #ifdef BAKED_DIRECTIONAL_SHADOWS
@@ -33,7 +37,7 @@ vec4 managedShadowRecord(float light, float texel) {
 // Project the receiver tangent plane analytically. Screen derivatives inside
 // per-light/cascade branches are undefined, especially in tiled deferred paths.
 // This formulation also handles perspective spot/point maps (including clip.w).
-vec2 managedShadowDepthGradient(mat4 matrix, vec4 clip, vec3 normal, vec4 rect) {
+vec2 managedShadowDepthGradient(mat4 matrix, vec4 clip, vec3 normal, vec4 rect, vec2 atlasSize) {
     if (dot(normal, normal) < 1e-12) {
         return vec2(0.0);
     }
@@ -54,7 +58,7 @@ vec2 managedShadowDepthGradient(mat4 matrix, vec4 clip, vec3 normal, vec4 rect) 
     vec2 gradient = vec2(db.y * da.z - da.y * db.z,
             da.x * db.z - db.x * da.z) / determinant / rect.zw;
     // Bound the normalized depth change to one percent per atlas texel.
-    return clamp(gradient / g_ShadowAtlasSize, vec2(-0.01), vec2(0.01)) * g_ShadowAtlasSize;
+    return clamp(gradient / atlasSize, vec2(-0.01), vec2(0.01)) * atlasSize;
 }
 
 // Visibility modulates one light's direct contribution, never a composed color.
@@ -108,9 +112,22 @@ float managedDynamicShadow(float light, vec3 worldPosition, vec3 normal, bool re
     vec2 uv = rect.xy + coordinate.xy * rect.zw;
     vec4 filterSettings = managedShadowRecord(light, 33.0);
     float radius = filterSettings.x;
+    #ifdef TILE_BASED_SHADOWS
+    // Record 33.z selects the local depth target. Bias and PCF must use
+    // the same texel size as the atlas containing the selected face.
+    if (filterSettings.z > 0.5) {
+        vec2 localGradient = vec2(0.0);
+        if (radius >= 0.5) {
+            localGradient = managedShadowDepthGradient(matrix, clip, normal, rect, g_TiledShadowAtlasSize);
+        }
+        float localVisibility = ShadowFilter_TentPlane(g_TiledShadowAtlas, uv, g_TiledShadowAtlasSize,
+                rect, coordinate.z - header.w, radius, localGradient);
+        return mix(1.0, localVisibility, clamp(filterSettings.y, 0.0, 1.0));
+    }
+    #endif
     vec2 gradient = vec2(0.0);
     if (radius >= 0.5) {
-        gradient = managedShadowDepthGradient(matrix, clip, normal, rect);
+        gradient = managedShadowDepthGradient(matrix, clip, normal, rect, g_ShadowAtlasSize);
     }
     float visibility = ShadowFilter_TentPlane(g_ShadowAtlas, uv, g_ShadowAtlasSize, rect,
             coordinate.z - header.w, radius, gradient);

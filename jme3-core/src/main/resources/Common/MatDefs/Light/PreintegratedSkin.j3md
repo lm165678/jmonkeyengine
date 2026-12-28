@@ -4,6 +4,7 @@ MaterialDef Preintegrated Skin {
     MaterialParameters {
         Boolean SceneDepthEqual
         Boolean BakedDirectionalShadows
+        Boolean TileBasedShadows
         // SkinLutGenerator supplies matching texture/range/dimensions.
         Texture2D SkinLut -LINEAR
         Vector2 SkinLutSize : 256.0 128.0
@@ -267,6 +268,7 @@ MaterialDef Preintegrated Skin {
         Defines {
             SCENE_DEPTH_EQUAL : SceneDepthEqual
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            TILE_BASED_SHADOWS : TileBasedShadows
             SKIN_LUT : SkinLut
             SKIN_CURVATURE : SkinCurvatureMap
             SKIN_MASK : SkinMask

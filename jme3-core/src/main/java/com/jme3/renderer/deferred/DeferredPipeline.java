@@ -502,13 +502,18 @@ public final class DeferredPipeline implements OpaquePipeline {
         String name = "Batch[" + index + "]/";
         boolean[] ready = {false};
         boolean temporal = vp.getTemporalScene() != null && vp.getTemporalScene().isGBufferPass();
+        // Account for the additional atlas exactly once in all GI/SSGI decisions.
+        int units = renderer.getLimits().getOrDefault(Limits.FragmentTextureUnits, 0);
+        if (rm.hasTileBasedShadows() && rm.hasBakedShadowRecords()) {
+            units--;
+        }
         if (rm.isDeferredProbeGiInLighting()
                 && renderer.getLimits().get(Limits.FrameBufferMrtAttachments) >= 7
-                && renderer.getLimits().get(Limits.FragmentTextureUnits) >= 20) {
+                && units >= 20) {
             batch.probeGi = DeferredProbeGi.select(batch);
         }
         SdfGiLighting sdfGi = vp.getSdfGiLighting();
-        if (sdfGi != null && sdfGi.enabled(renderer.getLimits().get(Limits.FragmentTextureUnits),
+        if (sdfGi != null && sdfGi.enabled(units,
                 batch.probeGi != null)) {
             // Write the nearest sphere depth once. Subsequent batches and
             // Forward draws occlude it through the ordinary depth test.
@@ -532,7 +537,6 @@ public final class DeferredPipeline implements OpaquePipeline {
         }
         if (batch.ssgi != null && !batch.visualizeSdfGi) {
             // Preserve the existing GI and shadow bindings on smaller GPUs.
-            int units = renderer.getLimits().get(Limits.FragmentTextureUnits);
             int reserved = batch.probeGi == null ? 13 : 20;
             if (batch.sdfGi != null) {
                 reserved += batch.sdfGi.units();
@@ -605,7 +609,7 @@ public final class DeferredPipeline implements OpaquePipeline {
             graph.planSceneNormals(surfaces, () -> ready[0]);
         }
         boolean halfGi = vp.isHalfResolutionProbeGi() && batch.probeGi != null
-                && renderer.getLimits().get(Limits.FragmentTextureUnits) >= 24;
+                && units >= 24;
         ResourceHandle<RenderTarget> resolvedGi;
         ResourceHandle<RenderTarget> fallbackGi;
         if (halfGi) {
@@ -648,7 +652,7 @@ public final class DeferredPipeline implements OpaquePipeline {
             fallbackGi = null;
         }
         ResourceHandle<RenderTarget> halfSdfGi;
-        if (batch.sdfGi != null && batch.sdfGi.useHalf(renderer.getLimits().get(Limits.FragmentTextureUnits),
+        if (batch.sdfGi != null && batch.sdfGi.useHalf(units,
                 batch.probeGi != null)) {
             halfSdfGi = graph.createResource(name + "SDFGI/Half", new RenderTargetDefinition(
                     0.5f, 1, null, Image.Format.RGBA16F, Image.Format.RGBA16F));

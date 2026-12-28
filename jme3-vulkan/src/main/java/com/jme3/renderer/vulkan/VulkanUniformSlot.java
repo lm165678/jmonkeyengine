@@ -27,7 +27,7 @@ class VulkanUniformSlot {
         for (int i = 0; i < slots.length; i++) {
             String name = names.get(i);
             if (enabled != null && ("g_ShadowAtlas".equals(name) || "g_ShadowRecords".equals(name)
-                    || "g_BakedShadowAtlas".equals(name))) {
+                    || "g_BakedShadowAtlas".equals(name) || "g_TiledShadowAtlas".equals(name))) {
                 slots[i] = new ManagedShadow(name, enabled);
             } else {
                 slots[i] = new VulkanUniformSlot(name);

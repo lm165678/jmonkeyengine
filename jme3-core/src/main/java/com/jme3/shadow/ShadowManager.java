@@ -29,7 +29,8 @@ import java.util.*;
  * Viewport-owned direct-light shadows, enabled by default. Shadow maps are packed
  * into a GPU atlas and sampled inside each light's BRDF evaluation. Deferred
  * receivers are never redrawn in a PostShadow pass. Two texture units serve all
- * shadowed lights plus one unit when a baked directional atlas is active.
+ * shadowed lights plus one for a baked directional atlas and one when local
+ * and directional shadows use separate atlases.
  * Geometry ShadowMode still controls casting and receiving.
  *
  * <pre>{@code
@@ -59,7 +60,9 @@ import java.util.*;
  * of those lights, preventing double application. Custom processors must disable
  * automatic shadowing for their lights explicitly. Budget/texture overflow fails
  * explicitly; no light silently loses its requested shadow. Default budget is
- * 128 MiB for shadow maps and the packed atlas, with at most 64 active lights.
+ * 128 MiB shared by shadow maps and packed atlases. The legacy path allows
+ * 64 active lights. Tiled point and spot faces share the remaining budget
+ * after directional cascades and may reduce resolution down to 64 texels.
  * Hardware without float textures/render targets retains lighting without managed
  * shadows; getFallbackReason() explains this fallback. Legacy processors remain
  * usable. VertexLighting materials temporarily use their pixel-lighting variant
@@ -135,7 +138,14 @@ public final class ShadowManager implements AutoCloseable {
     private final MatParamOverride pixelLighting = new MatParamOverride(VarType.Boolean, "VertexLighting", false);
     private boolean pixelOverride;
 
-    private static final class Slot {
+    private boolean tileBasedShadows;
+    private TiledShadowAtlas tiled;
+    private boolean tiledActive;
+    private boolean crossLightDraw;
+
+    static final class Slot {
+        int tileSize;
+        int requested;
         Light light;
         LightShadowSettings settings;
         AbstractShadowRenderer renderer;
@@ -432,6 +442,55 @@ public final class ShadowManager implements AutoCloseable {
         }
     }
 
+    /**
+     * Requests direct rendering of point and spot faces into a shared depth
+     * atlas. Off by default. Directional cascades keep their existing path.
+     * Set on the render thread between frames. A view without local casters,
+     * or without depth texture or sampler capacity, uses legacy shadows.
+     * Disabling releases the local atlas on the next render or viewport close.
+     * <pre>{@code
+     * // 第一步：在初始化时取得主视口的阴影管理器，其他视口各自配置。
+     * ShadowManager shadows = renderManager.getShadowManager(viewPort);
+     * // 第二步：给场景内的点光源或聚光灯启用投影，物体使用 CastAndReceive。
+     * pointLight.setCastShadow(true);
+     * shadows.setTileBasedShadowsEnabled(true);
+     * // 第三步：渲染一帧后查看实际启用状态和回退原因。
+     * boolean active = shadows.isTileBasedShadowsActive();
+     * String reason = shadows.getFallbackReason();
+     * // 第四步：在下一帧前关闭，恢复原有图集和采样路径。
+     * shadows.setTileBasedShadowsEnabled(false);
+     * }</pre>
+     * @param enabled whether to request tiled local shadows
+     */
+    public void setTileBasedShadowsEnabled(boolean enabled) {
+        tileBasedShadows = enabled;
+    }
+
+    /** @return the requested setting, including when no local lights are visible */
+    public boolean isTileBasedShadowsEnabled() {
+        return tileBasedShadows;
+    }
+
+    /** @return whether this renderer supports the local depth target and sampler layout */
+    public boolean isTileBasedShadowsSupported() {
+        Renderer renderer = manager.getRenderer();
+        return renderer.getCaps().contains(Caps.DepthTexture)
+                && renderer.getCaps().contains(Caps.FloatDepthBuffer)
+                && renderer.getCaps().contains(Caps.FloatTexture)
+                && renderer.getCaps().contains(Caps.FloatColorBufferRGBA)
+                && renderer.getLimits().getOrDefault(Limits.FragmentTextureUnits, 0) >= 16;
+    }
+
+    /** @return whether this viewport scheduled tiled shadows in its latest frame */
+    public boolean isTileBasedShadowsActive() {
+        return tiledActive;
+    }
+
+    // Borrowed only for the GUI pass. Never retain the target across resizes.
+    TiledShadowAtlas debugAtlas() {
+        return tiledActive ? tiled : null;
+    }
+
     /** Returns why this viewport fell back, or null when it did not. */
     public String getFallbackReason() {
         return fallbackReason;
@@ -474,6 +533,15 @@ public final class ShadowManager implements AutoCloseable {
         active.clear();
         indirectCasterCount = 0;
         fallbackReason = null;
+        if (tiled != null) {
+            tiledActive = false;
+            crossLightDraw = false;
+            tiled.lights.clear();
+            if (!tileBasedShadows || !enabled) {
+                discardLocalSlots();
+                releaseTiled();
+            }
+        }
         refreshCatalog();
         if (bakedShadowsEnabled && manager.getRenderFilter() == null) {
             for (BakedDirectionalShadow candidate : bakedCandidates) {
@@ -528,6 +596,9 @@ public final class ShadowManager implements AutoCloseable {
             }
         }
         if (found.isEmpty() || assets == null) {
+            if (tiled != null) {
+                releaseTiled();
+            }
             releaseIndirectCasters();
             setBakedAtlas(Collections.emptyList());
             return;
@@ -543,6 +614,9 @@ public final class ShadowManager implements AutoCloseable {
         } else {
             releaseIndirectCasters();
         }
+        if (tileBasedShadows && planLocalShadows(found, assets)) {
+            found.removeIf(light -> !(light instanceof DirectionalLight));
+        }
         if (found.size() > 64) {
             throw new IllegalStateException("Managed shadow budget exceeds 64 active lights");
         }
@@ -552,6 +626,13 @@ public final class ShadowManager implements AutoCloseable {
             LightShadowSettings preference = preferences(light);
             int maps = light instanceof PointLight ? 6 : light instanceof DirectionalLight ? preference.getCascadeCount() : 1;
             mapBytes += (long) maps * preference.getMapSize() * preference.getMapSize() * 4;
+        }
+        if (tiledActive && found.isEmpty()) {
+            selectBakedShadows(found);
+            disposeAtlas();
+            ensureRecords(tiled.lights.size());
+            appendTiled(graph);
+            return;
         }
         if (mapBytes * 5 > byteBudget) {
             throw new IllegalStateException("Managed shadows exceed the configured byte budget");
@@ -604,7 +685,10 @@ public final class ShadowManager implements AutoCloseable {
             throw new IllegalStateException("Packed shadow atlas exceeds texture size or byte budget");
         }
         selectBakedShadows(found);
-        ensureAtlas(packedWidth, packedHeight, active.size());
+        ensureAtlas(packedWidth, packedHeight, active.size() + (tiledActive ? tiled.lights.size() : 0));
+        if (tiledActive) {
+            appendTiled(graph);
+        }
         for (int i = 0; i < active.size(); i++) {
             Slot slot = active.get(i);
             graph.addExpansionPass("Light[" + i + "]",
@@ -805,6 +889,17 @@ public final class ShadowManager implements AutoCloseable {
             target = new FrameBuffer(w, h, 1);
             target.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(atlas));
         }
+        if (copyShader == null) {
+            copyShader = new Shader();
+            copyShader.addSource(Shader.ShaderType.Vertex, "ManagedShadowCopy.vert",
+                    "attribute vec3 inPosition; varying vec2 uv; void main(){uv=inPosition.xy;gl_Position=vec4(uv*2.0-1.0,0.0,1.0);}", "", "GLSL100");
+            copyShader.addSource(Shader.ShaderType.Fragment, "ManagedShadowCopy.frag",
+                    "uniform sampler2D m_Depth; varying vec2 uv; void main(){gl_FragColor=vec4(texture2D(m_Depth,uv).r);}", "", "GLSL100");
+        }
+        ensureRecords(count);
+    }
+
+    private void ensureRecords(int count) {
         // The optional last row stores the projective matrices for all baked
         // lights. The existing rows and their lookup widths are unchanged.
         int recordCount = count + (bakedRenderers.isEmpty() ? 0 : 1);
@@ -817,12 +912,179 @@ public final class ShadowManager implements AutoCloseable {
             records.setMinFilter(Texture.MinFilter.NearestNoMipMaps);
             records.setMagFilter(Texture.MagFilter.Nearest);
         }
-        if (copyShader == null) {
-            copyShader = new Shader();
-            copyShader.addSource(Shader.ShaderType.Vertex, "ManagedShadowCopy.vert",
-                    "attribute vec3 inPosition; varying vec2 uv; void main(){uv=inPosition.xy;gl_Position=vec4(uv*2.0-1.0,0.0,1.0);}", "", "GLSL100");
-            copyShader.addSource(Shader.ShaderType.Fragment, "ManagedShadowCopy.frag",
-                    "uniform sampler2D m_Depth; varying vec2 uv; void main(){gl_FragColor=vec4(texture2D(m_Depth,uv).r);}", "", "GLSL100");
+    }
+
+    private void releaseTiled() {
+        if (tiled != null) {
+            if (indirectCasters != null) {
+                indirectCasters.releaseTiled();
+            }
+            tiled.release(manager.getRenderer());
+            tiled = null;
+            tiledActive = false;
+            crossLightDraw = false;
+        }
+    }
+
+    private void discardLocalSlots() {
+        slots.entrySet().removeIf(entry -> {
+            if (entry.getKey() instanceof DirectionalLight) {
+                return false;
+            }
+            dispose(entry.getValue());
+            return true;
+        });
+    }
+
+    private boolean planLocalShadows(Set<Light> found, AssetManager assets) {
+        if (found.stream().allMatch(DirectionalLight.class::isInstance)) {
+            releaseTiled();
+            return false;
+        }
+        if (!isTileBasedShadowsSupported()) {
+            fallbackReason = "Local depth atlas or texture unit capacity unavailable";
+            releaseTiled();
+            return false;
+        }
+        if (tiled == null) {
+            // Retire any previously rendered individual depth maps. The
+            // replacement cameras never bind their legacy face attachments.
+            discardLocalSlots();
+            tiled = new TiledShadowAtlas();
+        }
+        for (Light light : found) {
+            if (light instanceof DirectionalLight) {
+                continue;
+            }
+            LightShadowSettings preference = preferences(light);
+            Slot slot = slots.get(light);
+            int size = TiledShadowAtlas.requestedSize(viewport.getCamera(), light,
+                    preference.getMapSize(), slot == null ? 0 : slot.requested);
+            if (slot == null || slot.size != preference.getMapSize()) {
+                if (slot != null) {
+                    dispose(slot);
+                }
+                slot = create(light, preference, light instanceof PointLight ? 6 : 1, assets);
+                slots.put(light, slot);
+            }
+            slot.settings = preference;
+            slot.requested = size;
+            slot.tileSize = size;
+            tiled.lights.add(slot);
+        }
+        int limit = manager.getRenderer().getLimits().get(Limits.TextureSize);
+        if (!tiled.fit(limit, byteBudget)) {
+            fallbackReason = "Local shadow atlas exceeds texture size or byte budget";
+            releaseTiled();
+            return false;
+        }
+        tiledActive = true;
+        return true;
+    }
+
+    private void appendTiled(FrameGraph graph) {
+        if (!active.isEmpty()) {
+            long remaining = byteBudget - (long) width * height * 16;
+            for (Slot slot : active) {
+                remaining -= (long) slot.maps * slot.size * slot.size * 4;
+            }
+            int limit = manager.getRenderer().getLimits().get(Limits.TextureSize);
+            if ((long) tiled.size.x * (long) tiled.size.y * 4 > remaining
+                    && !tiled.fit(limit, remaining)) {
+                throw new IllegalStateException("Directional and local shadows exceed the shared byte budget");
+            }
+        }
+        tiled.allocate(manager.getRenderer());
+        ResourceHandle<FrameBuffer> depth = graph.importResource("TiledShadowAtlas",
+                FrameBuffer.class, () -> tiled.target);
+        graph.addScenePass("TiledLocalShadows", context -> {
+            renderTiled(context.get(depth));
+        }).write(depth).sideEffect();
+    }
+
+    private void renderTiled(FrameBuffer output) {
+        Renderer renderer = manager.getRenderer();
+        FrameBuffer previous = renderer.getCurrentFrameBuffer();
+        Material previousMaterial = manager.getForcedMaterial();
+        String previousTechnique = manager.getForcedTechnique();
+        ByteBuffer bytes = records.getImage().getData(0);
+        bytes.clear();
+        int index = active.size();
+        try {
+            renderer.setFrameBuffer(output);
+            renderer.clearClipRect();
+            renderer.clearBuffers(false, true, false);
+            manager.setForcedTechnique("PreShadow");
+            boolean batch = indirectCasters != null && tiled.lights.size() > 1;
+            for (Slot slot : tiled.lights) {
+                AbstractShadowRenderer source = slot.renderer;
+                source.lightReceivers.clear();
+                source.skipPostPass = !source.checkCulling(viewport.getCamera());
+                if (source.skipPostPass) {
+                    batch = false;
+                    continue;
+                }
+                source.updateShadowCams(viewport.getCamera());
+            }
+            if (batch) {
+                renderer.setViewPort(0, 0, output.getWidth(), output.getHeight());
+                crossLightDraw = indirectCasters.drawTiled(manager, casters, tiled.prepareViews(), tiled.size);
+                if (crossLightDraw) {
+                    indirectCasterCount += casters.size();
+                }
+            }
+            for (Slot slot : tiled.lights) {
+                AbstractShadowRenderer source = slot.renderer;
+                if (source.skipPostPass) {
+                    continue;
+                }
+                if (!crossLightDraw) {
+                    manager.setForcedMaterial(source.preshadowMat);
+                    for (int face = 0; face < slot.maps; face++) {
+                        source.renderTiledFace(face, slot.x[face], slot.y[face], slot.tileSize);
+                    }
+                }
+                writeLocalRecord(bytes, index, slot);
+                indices.put(slot.light, index++);
+            }
+            if (active.isEmpty()) {
+                publishRecords();
+            }
+        } finally {
+            manager.setForcedMaterial(previousMaterial);
+            manager.setForcedTechnique(previousTechnique);
+            renderer.clearClipRect();
+            renderer.setFrameBuffer(previous);
+            viewport.getCamera().onViewPortChange();
+            manager.setCamera(viewport.getCamera(), false,
+                    viewport.getRenderTargetWidth(), viewport.getRenderTargetHeight());
+        }
+    }
+
+    /** @return true when the last local pass submitted a cross-light indirect packet */
+    public boolean usedCrossLightDraw() {
+        return crossLightDraw;
+    }
+
+    private void writeLocalRecord(ByteBuffer bytes, int index, Slot slot) {
+        int row = index * RECORD_WIDTH * 16;
+        put(bytes, row, 0, slot.light.getType().getId(), slot.maps,
+                slot.settings.getNormalBias(), slot.settings.getDepthBias());
+        Vector3f position = slot.light instanceof PointLight ? ((PointLight) slot.light).getPosition()
+                : ((SpotLight) slot.light).getPosition();
+        put(bytes, row, 1, position.x, position.y, position.z, slot.settings.getShadowDistance());
+        // Record 33.z selects the local atlas. Clear the baked extension on row reuse.
+        put(bytes, row, 33, slot.settings.getFilterRadius(), slot.settings.getStrength(), 1, 0);
+        put(bytes, row, 34, 0, 0, 0, 0);
+        put(bytes, row, 35, 0, 0, 0, 0);
+        for (int map = 0; map < slot.maps; map++) {
+            Matrix4f matrix = slot.renderer.lightViewProjectionsMatrices[map];
+            for (int column = 0; column < 4; column++) {
+                put(bytes, row, 3 + map * 4 + column, matrix.get(0, column), matrix.get(1, column),
+                        matrix.get(2, column), matrix.get(3, column));
+            }
+            put(bytes, row, 27 + map, slot.x[map] / tiled.size.x, slot.y[map] / tiled.size.y,
+                    slot.tileSize / tiled.size.x, slot.tileSize / tiled.size.y);
         }
     }
 
@@ -830,7 +1092,7 @@ public final class ShadowManager implements AutoCloseable {
         Renderer renderer = manager.getRenderer();
         FrameBuffer previous = renderer.getCurrentFrameBuffer();
         ByteBuffer bytes = records.getImage().getData(0);
-        int bakedRow = active.size() * RECORD_WIDTH * 16;
+        int bakedRow = (records.getImage().getHeight() - 1) * RECORD_WIDTH * 16;
         int bakedOffset = 0;
         bytes.clear();
         try {
@@ -892,13 +1154,7 @@ public final class ShadowManager implements AutoCloseable {
                     renderer.renderMesh(quad, 0, 1, null);
                 }
             }
-            records.getImage().setUpdateNeeded();
-            if (!indices.isEmpty()) {
-                // Vertex-interpolated sums cannot apply different pixel visibility
-                // per light. Select the material's existing pixel-lighting variant.
-                manager.addForcedMatParam(pixelLighting);
-                pixelOverride = true;
-            }
+            publishRecords();
         } finally {
             renderer.setFrameBuffer(previous);
             // Atlas tiles change the renderer viewport directly. Invalidate the
@@ -906,6 +1162,16 @@ public final class ShadowManager implements AutoCloseable {
             viewport.getCamera().onViewPortChange();
             manager.setCamera(viewport.getCamera(), false,
                     viewport.getRenderTargetWidth(), viewport.getRenderTargetHeight());
+        }
+    }
+
+    private void publishRecords() {
+        records.getImage().setUpdateNeeded();
+        if (!indices.isEmpty()) {
+            // Vertex-interpolated sums cannot apply different pixel visibility
+            // per light. Select the material's existing pixel-lighting variant.
+            manager.addForcedMatParam(pixelLighting);
+            pixelOverride = true;
         }
     }
 
@@ -925,11 +1191,13 @@ public final class ShadowManager implements AutoCloseable {
         if (!use) {
             return unit;
         }
-        bindTexture(manager.getRenderer(), unit, atlas);
+        // With no CSM, alias the unused legacy sampler to the local atlas.
+        bindTexture(manager.getRenderer(), unit, atlas == null ? tiled.depth : atlas);
         bindTexture(manager.getRenderer(), unit + 1, records);
         shader.getUniform("g_ShadowAtlas").setValue(VarType.Int, unit);
         shader.getUniform("g_ShadowRecords").setValue(VarType.Int, unit + 1);
-        shader.getUniform("g_ShadowAtlasSize").setValue(VarType.Vector2, new Vector2f(width, height));
+        shader.getUniform("g_ShadowAtlasSize").setValue(VarType.Vector2,
+                atlas == null ? tiled.size : new Vector2f(width, height));
         shader.getUniform("g_ShadowRecordCount").setValue(VarType.Float, (float) records.getImage().getHeight());
         Matrix4f projection = viewport.getCamera().getViewProjectionMatrix();
         shader.getUniform("g_ShadowViewRow").setValue(VarType.Vector4,
@@ -940,9 +1208,18 @@ public final class ShadowManager implements AutoCloseable {
             Image image = bakedAtlas.getImage();
             shader.getUniform("g_BakedShadowAtlasSize").setValue(VarType.Vector2,
                     new Vector2f(image.getWidth(), image.getHeight()));
-            return unit + 3;
         }
-        return unit + 2;
+        int next = unit + (useBaked ? 3 : 2);
+        if (tiledActive) {
+            int local = unit;
+            if (atlas != null) {
+                local = next++;
+                bindTexture(manager.getRenderer(), local, tiled.depth);
+            }
+            shader.getUniform("g_TiledShadowAtlas").setValue(VarType.Int, local);
+            shader.getUniform("g_TiledShadowAtlasSize").setValue(VarType.Vector2, tiled.size);
+        }
+        return next;
     }
 
     /** Supplies the current geometric shadow atlas to the fog compute material. */
@@ -950,9 +1227,13 @@ public final class ShadowManager implements AutoCloseable {
         if (!enabled || indices.isEmpty()) {
             return false;
         }
-        material.setTexture("ShadowAtlas", atlas);
+        material.setTexture("ShadowAtlas", atlas == null ? tiled.depth : atlas);
+        if (tiledActive) {
+            material.setTexture("TiledShadowAtlas", tiled.depth);
+            material.setVector2("TiledShadowAtlasSize", tiled.size);
+        }
         material.setTexture("ShadowRecords", records);
-        material.setVector2("ShadowAtlasSize", new Vector2f(width, height));
+        material.setVector2("ShadowAtlasSize", atlas == null ? tiled.size : new Vector2f(width, height));
         material.setInt("ShadowRecordCount", records.getImage().getHeight());
         Matrix4f projection = viewport.getCamera().getViewProjectionMatrix();
         material.setVector4("ShadowViewRow",
@@ -1000,6 +1281,7 @@ public final class ShadowManager implements AutoCloseable {
     /** Releases viewport resources. RenderManager calls this when removing a viewport. */
     @Override
     public void close() {
+        releaseTiled();
         disposeBakedAtlas();
         finishFrame();
         for (Spatial root : observedRoots) {

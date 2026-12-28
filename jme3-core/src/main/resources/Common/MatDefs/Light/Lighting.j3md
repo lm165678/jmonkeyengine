@@ -9,6 +9,7 @@ MaterialDef Phong Lighting {
         Vector4 RayFluxOrigin
         Vector4 RayFluxWrap
         Boolean BakedDirectionalShadows
+        Boolean TileBasedShadows
         // Internal viewport shader variant.
         Int VolumetricFogBlend
         // Internal per-view motion inputs; populated by TemporalAAFilter.
@@ -237,6 +238,7 @@ MaterialDef Phong Lighting {
 
         Defines {
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            TILE_BASED_SHADOWS : TileBasedShadows
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
             TEMPORAL_SKINNING : TemporalSkinning
@@ -315,6 +317,7 @@ MaterialDef Phong Lighting {
 
         Defines {
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            TILE_BASED_SHADOWS : TileBasedShadows
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_VELOCITY : TemporalVelocity
             TEMPORAL_SKINNING : TemporalSkinning

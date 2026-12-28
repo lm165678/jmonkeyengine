@@ -428,7 +428,8 @@ public final class SdfGiLighting {
         }
         int units = manager.getRenderer().getLimits().getOrDefault(Limits.FragmentTextureUnits, 0);
         // Three field textures, up to three shadow textures and one fog texture.
-        int available = units - 3 - units() - (manager.hasTransparentVolumetricFog() ? 1 : 0);
+        int shadowUnits = manager.hasTileBasedShadows() && manager.hasBakedShadowRecords() ? 4 : 3;
+        int available = units - shadowUnits - units() - (manager.hasTransparentVolumetricFog() ? 1 : 0);
         if (lights != null) {
             boolean sky = false;
             int probes = 0;

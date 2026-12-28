@@ -1800,7 +1800,7 @@ final class VulkanLegacyAdapter implements RGILegacyBackend, RGILegacyBridge, RG
     private static final Set<String> LIVE_MATERIAL_GLOBALS = Set.of(
             "g_ShadowReceive", "g_GiStaticReceiver", "g_BakedDirectDirections", "g_BakedDirectIndices",
             "g_BakedDirectLayout", "g_GiSpecularOcclusionRoughness", "g_ManagedShadows",
-            "g_ShadowAtlasSize", "g_ShadowRecordCount", "g_ShadowViewRow", "g_BakedShadowAtlasSize",
+            "g_TiledShadowAtlasSize", "g_ShadowAtlasSize", "g_ShadowRecordCount", "g_ShadowViewRow", "g_BakedShadowAtlasSize",
             "g_GiEnvironmentSpecularCommon", "g_GiEnvironmentSpecular0", "g_GiEnvironmentSpecular1",
             "g_GiEnvironmentSpecular2", "g_GiEnvironmentSpecular3");
 

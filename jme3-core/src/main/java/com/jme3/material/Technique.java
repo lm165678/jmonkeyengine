@@ -86,6 +86,7 @@ public final class Technique {
     private final Integer sdfGiFeaturesId;
     private final Integer environmentDefine;
     private final Integer bakedShadowDefine;
+    private final Integer tiledShadowDefine;
     private final Integer directDefine;
 
     /**
@@ -123,6 +124,7 @@ public final class Technique {
         screenDefineId = def.getShaderParamDefineId("ForwardScreen");
         this.forwardSdfGiDefineId = def.getShaderParamDefineId(MaterialParams.FORWARD_SDF_GI);
         this.environmentDefine = def.getShaderParamDefineId("EnvironmentLighting");
+        this.tiledShadowDefine = def.getShaderParamDefineId("TileBasedShadows");
         this.bakedShadowDefine = def.getShaderParamDefineId("BakedDirectionalShadows");
         this.directDefine = def.getShaderParamDefineId("GiBakedDirect");
     }
@@ -472,6 +474,9 @@ public final class Technique {
         }
         if (environmentDefine != null && !com.jme3.environment.EnvironmentLighting.available(lights)) {
             dynamicDefines.set(environmentDefine, false);
+        }
+        if (tiledShadowDefine != null) {
+            dynamicDefines.set(tiledShadowDefine, renderManager.hasTileBasedShadows());
         }
         if (bakedShadowDefine != null) {
             boolean bakedShadows = renderManager.hasBakedShadowRecords();

@@ -1,0 +1,17 @@
+MaterialDef TileBasedShadowMap preview {
+    MaterialParameters {
+        Texture2D Atlas
+    }
+    Technique {
+        VertexShader GLSL150 GLSL100: Common/MatDefs/Shadow/Tiled/Debug.vert
+        FragmentShader GLSL150 GLSL100: Common/MatDefs/Shadow/Tiled/Debug.frag
+        WorldParameters {
+            WorldViewProjectionMatrix
+        }
+        ForcedRenderState {
+            DepthTest Off
+            DepthWrite Off
+            FaceCull Off
+        }
+    }
+}

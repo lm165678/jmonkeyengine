@@ -20,6 +20,8 @@ MaterialDef Volumetric Fog Injection {
         Float HistoryWeight
         Vector3 Jitter
         Boolean ManagedShadowing
+        Texture2D TiledShadowAtlas
+        Vector2 TiledShadowAtlasSize
         Texture2D ShadowAtlas
         Texture2D ShadowRecords
         Vector2 ShadowAtlasSize
@@ -30,6 +32,7 @@ MaterialDef Volumetric Fog Injection {
         ComputeShader GLSL430: Common/MatDefs/VolumetricFog/Injection.comp
         Defines {
             FOG_MANAGED_SHADOWS : ManagedShadowing
+            TILE_BASED_SHADOWS : TiledShadowAtlas
         }
     }
 }

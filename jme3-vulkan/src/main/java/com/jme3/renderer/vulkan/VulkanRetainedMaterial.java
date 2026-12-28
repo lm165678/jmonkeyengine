@@ -51,7 +51,7 @@ final class VulkanRetainedMaterial implements AutoCloseable {
 
     private static final String[] VIEW_SELECTED = {
         "GiSpecularOcclusion", "GiEnvironmentSpecular", "TerrainDetailPreservation",
-        "EnvironmentLighting", "BakedDirectionalShadows", "GiBakedDirect"
+        "EnvironmentLighting", "BakedDirectionalShadows", "TileBasedShadows", "GiBakedDirect"
     };
     final Material material;
     final Shader shader;

@@ -15,27 +15,28 @@ class VulkanUniformSlotTest {
         VulkanParameterLayout layout = new VulkanParameterLayout();
         layout.add("g_ManagedShadows", "bool", 1, false);
         layout.add("g_ShadowRecordCount", "float", 1, false);
-        List<String> names = List.of("g_ShadowAtlas", "g_ShadowRecords", "g_BakedShadowAtlas", "m_Texture");
+        List<String> names = List.of("g_ShadowAtlas", "g_ShadowRecords", "g_BakedShadowAtlas",
+                "g_TiledShadowAtlas", "m_Texture");
         VulkanUniformSlot[] slots = VulkanUniformSlot.samplers(names, layout);
         for (String name : names) {
             shader.getUniform(name).setValue(VarType.Int, 0);
         }
         Uniform gate = shader.getUniform("g_ManagedShadows");
         gate.setValue(VarType.Boolean, false);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             assertEquals(-1, slots[i].textureUnit(shader));
         }
-        assertEquals(0, slots[3].textureUnit(shader));
+        assertEquals(0, slots[4].textureUnit(shader));
         gate.setValue(VarType.Boolean, true);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             shader.getUniform(names.get(i)).setValue(VarType.Int, i);
             assertEquals(i, slots[i].textureUnit(shader));
         }
         gate.setValue(VarType.Boolean, false);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             assertEquals(-1, slots[i].textureUnit(shader));
         }
-        assertEquals(0, slots[3].textureUnit(shader));
+        assertEquals(0, slots[4].textureUnit(shader));
     }
 
     @Test

@@ -560,6 +560,23 @@ public abstract class AbstractShadowRenderer implements SceneProcessor, Savable,
 
         renderManager.getRenderer().setFrameBuffer(shadowFB[shadowMapIndex]);
         renderManager.getRenderer().clearBuffers(true, true, true);
+        drawShadowCasters(shadowCam);
+    }
+
+    // The caller clears the whole atlas once. Set the tile after setCamera,
+    // which may otherwise reset the viewport and scissor to the full target.
+    void renderTiledFace(int face, int x, int y, int size) {
+        shadowMapOccluders = getOccludersToRender(face, shadowMapOccluders);
+        Camera camera = getShadowCam(face);
+        lightViewProjectionsMatrices[face].set(camera.getViewProjectionMatrix());
+        renderManager.setCamera(camera, false);
+        Renderer renderer = renderManager.getRenderer();
+        renderer.setViewPort(x, y, size, size);
+        renderer.setClipRect(x, y, size, size);
+        drawShadowCasters(camera);
+    }
+
+    private void drawShadowCasters(Camera shadowCam) {
         RenderState previousState = renderManager.getForcedRenderState();
         boolean previousPriority = renderManager.isForcedRenderStateOverridesTechnique();
         LightFilter tmpLightFilter = renderManager.getLightFilter();

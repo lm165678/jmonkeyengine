@@ -237,6 +237,17 @@ public class RenderManager {
                 && currentShadows.hasBakedShadowRecords();
     }
 
+    /**
+     * Reports the active receiver variant for the current draw. Forced
+     * techniques (including atlas generation) never sample this attachment.
+     * @return true when the local depth atlas is available to this draw
+     * @see com.jme3.shadow.ShadowManager#setTileBasedShadowsEnabled(boolean)
+     */
+    public boolean hasTileBasedShadows() {
+        return currentShadows != null && currentShadows.isTileBasedShadowsActive()
+                && getForcedTechnique() == null && getForcedMaterial() == null;
+    }
+
     /** Internal material/deferred binding hook; returns the next free texture unit. */
     public int bindManagedShadows(Shader shader, int unit) {
         if (currentShadows == null || getForcedTechnique() != null || getForcedMaterial() != null) {

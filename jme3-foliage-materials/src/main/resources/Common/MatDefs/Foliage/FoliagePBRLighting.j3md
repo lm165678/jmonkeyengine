@@ -67,6 +67,7 @@ MaterialDef Foliage PBR Lighting {
         Color FoliageVariation : 1.0 1.0 1.0 1.0
 
         Boolean BakedDirectionalShadows
+        Boolean TileBasedShadows
         // Internal per-view motion inputs; populated by TemporalAAFilter.
         Boolean TemporalGpuInstances
         Boolean TemporalVelocity
@@ -344,6 +345,7 @@ MaterialDef Foliage PBR Lighting {
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            TILE_BASED_SHADOWS : TileBasedShadows
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             GI_CAPTURE_SKY : GiCaptureSkyDepth
             FORWARD_SDF_GI : ForwardSdfGi

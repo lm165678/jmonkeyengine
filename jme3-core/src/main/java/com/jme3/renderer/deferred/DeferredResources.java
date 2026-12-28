@@ -177,6 +177,13 @@ final class DeferredResources {
     Shader lightingShader(boolean gpu, ShadingModelRegistry models, boolean probeGi, boolean halfGi,
             boolean bakedShadows, boolean directLightmaps, boolean specularOcclusion, boolean environmentSpecular,
             boolean sdfGi, boolean visualizeProbes, int features, int screenMode) {
+        return lightingShader(gpu, models, probeGi, halfGi, bakedShadows, directLightmaps, specularOcclusion,
+                environmentSpecular, sdfGi, visualizeProbes, features, screenMode, false);
+    }
+
+    Shader lightingShader(boolean gpu, ShadingModelRegistry models, boolean probeGi, boolean halfGi,
+            boolean bakedShadows, boolean directLightmaps, boolean specularOcclusion, boolean environmentSpecular,
+            boolean sdfGi, boolean visualizeProbes, int features, int screenMode, boolean tiledShadows) {
         requireOpen();
         if (modelVersion != models.getVersion()) {
             deleteLightingShaders();
@@ -186,6 +193,9 @@ final class DeferredResources {
         int variant = screenMode * 8192 + features * 512 + (gpu ? 1 : 0) + (probeGi ? 2 : 0) + (halfGi ? 4 : 0) + (bakedShadows ? 8 : 0)
                 + (directLightmaps ? 16 : 0) + (specularOcclusion ? 32 : 0) + (environmentSpecular ? 64 : 0)
                 + (visualizeProbes ? 384 : sdfGi ? (halfSdfGi != null ? 256 : 128) : 0);
+        if (tiledShadows) {
+            variant |= Integer.MIN_VALUE;
+        }
         Shader shader = lightingShaders.get(variant);
         if (shader == null) {
             String source = (String) assets.loadAsset(ROOT + "Lighting.frag");
@@ -208,6 +218,7 @@ final class DeferredResources {
                         + ((screenMode & FAST_SDF_GI) != 0 ? "#define DEFERRED_SDF_GI_FAST\n" : "")
                         + ((screenMode & SDF_GI_GROUP_SAMPLES) != 0 ? "#define SDF_GI_GROUP_SAMPLES\n" : "")
                         + (environmentSpecular ? "#define GI_ENVIRONMENT_SPECULAR\n" : "")
+                        + (tiledShadows ? "#define TILE_BASED_SHADOWS\n" : "")
                         + (bakedShadows ? "#define BAKED_DIRECTIONAL_SHADOWS\n" : "")
                         + (directLightmaps ? "#define DEFERRED_BAKED_DIRECT\n" : "")
                         + (specularOcclusion ? "#define GI_SPECULAR_OCCLUSION\n"

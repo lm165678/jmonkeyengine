@@ -20,6 +20,10 @@ uniform vec3 m_Jitter;
 
 #ifdef FOG_MANAGED_SHADOWS
     uniform sampler2D m_ShadowAtlas;
+    #ifdef TILE_BASED_SHADOWS
+        uniform sampler2D m_TiledShadowAtlas;
+        uniform vec2 m_TiledShadowAtlasSize;
+    #endif
     uniform sampler2D m_ShadowRecords;
     uniform vec2 m_ShadowAtlasSize;
     uniform int m_ShadowRecordCount;
@@ -78,6 +82,15 @@ uniform vec3 m_Jitter;
             return 1.0;
         }
         vec4 rect = fogShadowRecord(light, 27 + face);
+        #ifdef TILE_BASED_SHADOWS
+        vec4 settings = fogShadowRecord(light, 33);
+        if (settings.z > 0.5) {
+            vec2 inset = 0.5 / m_TiledShadowAtlasSize;
+            vec2 localUV = clamp(rect.xy + coordinate.xy * rect.zw, rect.xy + inset, rect.xy + rect.zw - inset);
+            float localVisibility = step(coordinate.z - header.w, textureLod(m_TiledShadowAtlas, localUV, 0.0).r);
+            return mix(1.0, localVisibility, clamp(settings.y, 0.0, 1.0));
+        }
+        #endif
         vec2 texel = 0.5 / m_ShadowAtlasSize;
         vec2 uv = clamp(rect.xy + coordinate.xy * rect.zw, rect.xy + texel, rect.xy + rect.zw - texel);
         float visibility = step(coordinate.z - header.w, textureLod(m_ShadowAtlas, uv, 0.0).r);

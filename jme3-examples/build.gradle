@@ -328,6 +328,14 @@ tasks.register('giProbeStreamingSmoke', JavaExec) {
     args '--smoke', '--stream'
 }
 
+tasks.register('tiledShadowSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn 'classes'
+    mainClass = 'jme3test.light.TestTiledShadows'
+    classpath = sourceSets.main.runtimeClasspath
+    args '--verify'
+}
+
 tasks.register('managedShadowSmoke', JavaExec) {
     group = 'verification'
     dependsOn 'classes'

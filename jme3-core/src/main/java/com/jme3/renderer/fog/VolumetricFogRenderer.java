@@ -263,6 +263,10 @@ public final class VolumetricFogRenderer implements AutoCloseable {
         injection.setVector2("Height", height);
         injection.setFloat("Anisotropy", settings.getVolumetricFogAnisotropy());
         boolean managed = anyShadows && shadows.configureVolumetricFog(injection);
+        if ((!managed || !shadows.isTileBasedShadowsActive()) && injection.getParam("TiledShadowAtlas") != null) {
+            injection.clearParam("TiledShadowAtlas");
+            injection.clearParam("TiledShadowAtlasSize");
+        }
         injection.setBoolean("ManagedShadowing", managed);
         Renderer renderer = manager.getRenderer();
         renderDevice = renderer;

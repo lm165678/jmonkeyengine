@@ -324,6 +324,7 @@ MaterialDef AdvancedPBRTerrain {
         Texture2D GiDirectionalLightmap -LINEAR
         Texture2D GiBakedDirect -LINEAR
         Boolean BakedDirectionalShadows
+        Boolean TileBasedShadows
         Float GiLightmapAtlasInset : 0.0
         Boolean DeferredSdfGi
         Boolean ForwardSdfGi
@@ -712,6 +713,7 @@ MaterialDef AdvancedPBRTerrain {
             FORWARD_SDF_GI : ForwardSdfGi
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            TILE_BASED_SHADOWS : TileBasedShadows
             SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
             GI_ENVIRONMENT_SPECULAR : GiEnvironmentSpecular

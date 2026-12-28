@@ -9,6 +9,7 @@ MaterialDef PBR Lighting {
         Vector4 RayFluxOrigin
         Vector4 RayFluxWrap
         Boolean BakedDirectionalShadows
+        Boolean TileBasedShadows
         // Internal per-view motion inputs; populated by TemporalAAFilter.
         Boolean TemporalGpuInstances
         Boolean TemporalVelocity
@@ -289,6 +290,7 @@ MaterialDef PBR Lighting {
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
+            TILE_BASED_SHADOWS : TileBasedShadows
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             FORWARD_SCREEN : ForwardScreen
             FORWARD_SDF_GI : ForwardSdfGi
