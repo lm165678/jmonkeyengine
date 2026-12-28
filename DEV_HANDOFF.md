@@ -1,3 +1,37 @@
+## 2026-12-29 TileBasedShadows and live atlas inspection
+
+Pair engine `dc5b7b0a9941` with SDK `2719b8e5adc2`. Both Visualize
+toggles default off and affect the current preview only. Enable
+TileBasedShadows on a view with visible shadow-casting point or spot
+lights, then TileBasedShadowMap for the depth overlay. Cyan outlines
+point faces and orange outlines spot faces. The GUI processor samples
+the current depth texture on the GPU. Disable the second option to
+remove the pass without changing lighting. Directional-only scenes keep
+CSM. No VulkanDrv change. Use a Node as the scene root, since existing
+per-face caster collection skips a Geometry attached directly to a view.
+
+Engine example jme3test.light.TestTiledShadows uses T and M. The 26
+focused tests, isolated Vulkan and OpenGL four-path checks and targeted
+compilation of both viewer files passed. Each of eight toggle checks
+restored the initial RGB exactly. Separate OpenGL AWT panel checks
+confirmed resize, removal and reattachment with 136 acknowledgments
+per run. No SDK build, export, launch or install. The user owns those
+steps. Verify the menu and full IDE presentation with the paired engine.
+
+See the engine docs/TileBasedShadows-20261229.md for matched FPS and
+image results and build/tbs-10f9/report/index.html for local evidence.
+In T6, 960x540 Vulkan offscreen still FPS were 1926 original, 1707 off,
+2623 on and 2985 with preview. U6 reverse order gave 3153, 3187, 2290
+and 2182. Across T/U the preview scopes took 0.0250–0.0376 ms CPU and
+0.0062–0.0097 ms GPU. All 168 pairs had unchanged RGB outside the
+preview rectangle. The isolated runs do not establish FPS parity or
+Windows P0 presentation. Mixed local shadows have three pixels above
+two RGB levels in light rotation frame 44. Four directional-only scenes
+show run-to-run timing and temporal variation, including a white-box
+outlier in the unmodified engine. Keep the full comparison, repeats and
+fresh-process controls. Recheck baked directional shadows with local
+lights, fog and complex animated or masked content before broad rollout.
+
 ## 2026-12-27 FSR3 Stats FPS text
 
 Engine `426801e84f39` pairs with SDK `847982bb7aaa`. Include the updated
