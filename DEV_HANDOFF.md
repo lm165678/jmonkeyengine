@@ -1,3 +1,24 @@
+## 2026-12-29 TileBasedShadows matched FPS repeats TB-2329-R3
+
+No engine or SDK code changes. Same 10f9dea31d54 baseline, dc5b7b0a9941
+off and on, and SDK 2719b8e5adc2 dependencies. See
+docs/TileBasedShadows-fps-20261229.md and the machine-local
+build/tbs-fps-2329-r3/report/index.html for the 47-process retest.
+
+Three-process medians in original, off, on order. Short TestSDFGI motion
+771, 985, 721 FPS and rotation 706, 826, 736 FPS. After 4,000 warm frames,
+40 motion and rotation cycles gave 1,343, 1,290, 1,333 FPS moving and
+1,180, 1,132, 1,167 rotating. TestSDFGI2 stationary short runs yielded
+500, 521, 515 FPS. Its 6,000-frame independent stationary repeats yielded
+649.09, 650.16, 649.28. Off was lower in all three long TestSDFGI runs.
+Keep run variability visible. The tiled atlas was inactive in both scenes.
+No Windows P0 presentation or isolated queue submission measurement.
+
+The F0base original differed at 22,740 pixel locations above two RGB
+levels on rotation frame 16 versus D0base, F0off and F0on. Both G0
+version comparisons had zero above tolerance on that frame. Keep this
+outlier for temporal diagnosis. No evidence of guaranteed parity.
+
 ## 2026-12-29 TileBasedShadows focused retest TB-318B-R2
 
 No engine or SDK code changes. Same verified engine artifacts as TB-9CA6-R1,
