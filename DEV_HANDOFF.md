@@ -1,3 +1,27 @@
+## 2026-12-29 TileBasedShadows focused retest TB-318B-R2
+
+No engine or SDK code changes. Same verified engine artifacts as TB-9CA6-R1,
+10f9dea31d54 versus dc5b7b0a9941 off and on, SDK pairing 2719b8e5adc2.
+See docs/TileBasedShadows-focus-20261229.md and the machine-local
+build/tbs-focus-318b-r2/report/index.html. The local browser check covered
+51 comparisons and 1,338 frame pairs. The three scenes have no local
+shadow casters that would activate the tiled path.
+
+Static D/E/F offscreen FPS medians for original, off and on were 748, 840,
+742 in TestSDFGI and 471, 494, 451 in TestSDFGI2. Independent 4,000-warm,
+6,000-measured static runs gave 1328, 1238, 1441 and 612, 602, 548.
+High within-process drift and one long JVM per state leave parity unresolved.
+No isolated queue submission or Windows P0 presentation measurements.
+
+Continuous Jungle rotation frame 8 shows 4,088 pixels above two RGB levels
+between D3base and F3base. All those locations also differed in the prior
+R1 D3base versus D3off. Frame 4 in F3base versus F3on exactly repeats the
+2,518 locations from R1 H3base versus H3on. Frame 28 in H3base versus H3off
+fell from 2,477 to 3 on the matched J repeat. Isolated rotation totals were
+16 for original repeats, 14 versus off and 19 versus on. Preserve the
+continuous history for diagnosis. Check the frame 4 and 28 distant terrain
+differences before drawing conclusions about temporal stability.
+
 ## 2026-12-29 TileBasedShadows matched retest TB-9CA6-R1
 
 No rendering or SDK changes. Compare engine 10f9dea31d54 against dc5b7b0a9941
