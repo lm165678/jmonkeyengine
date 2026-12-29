@@ -1,3 +1,23 @@
+## 2026-12-29 Paired project shadow settings
+
+Use engine `8c6af3619731` on `dev_feature_tb_shadow_map` with SDK
+`a9bf5bde6880` on `master` (NBM 3083). These revisions include the
+project setting, preview overrides and lower-left atlas display described
+below. The engine root file `tilebasedShadowMap待优化.md` preserves the
+discussion of six proposed optimizations. These are future work.
+
+The separate resolution diagnostic used the exported engine jar based on
+`861c39dbdc68`, not a new renderer implementation. Local report
+`build/shadow-lod-check-1798527756810/index.html` covers PointShadow240,
+RTX 5060 Ti, Vulkan offscreen 960×540, 1,000 warm-up frames, one JVM,
+240 moving lights with radius 6.4, all casting shadows, MDI active.
+The per-face caps were 128, 64, 64, 128, 128, 64. Three windows per cap
+gave 42.4 and 116.4 median FPS respectively. GPU render intervals were
+22.72 and 7.47 ms, including other passes. Each matched 8-frame pair
+had 46,099 of 4,147,200 pixel positions with a maximum RGB8 delta above 2.
+Same-cap repeats had none above 2. No isolated CPU submission, presentation
+or continuous flicker validation. No project asset or SDK change in that test.
+
 ## 2026-12-29 External TestAndroidProject point-light fixture
 
 TestAndroidProject now has Scenes/PointShadow240.j3o and mygame.PointShadowStress
