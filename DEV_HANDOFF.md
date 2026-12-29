@@ -1,3 +1,19 @@
+## 2026-12-29 TileBasedShadows report frame lock
+
+In the existing visual comparison toolbar, check 同一位置 to keep the
+phase and sample index when changing the comparison type. Unchecked
+retains automatic peak selection. For Jungle use the report fragment
+`#visual/R1/D3base_D3off/2-8/both/same`. All 28 R1 samples exist for
+D3base versus E3base, D3off and D3on. Rotation frame 8 has 0, 4,089
+and 1 pixels above two RGB levels respectively. The source data,
+engine and SDK are unchanged. No new FPS measurement was needed for
+this report control.
+
+Verified both the local page and updated portable ZIP in Chrome.
+Jungle rotation 8 and 20 and motion 24 were checked via the dropdown.
+All 9,560 available data transitions and their returns kept the phase
+and frame. Manual peak selection, zoom, splitter and link checks passed.
+
 ## 2026-12-29 TileBasedShadows evidence review
 
 Open docs/TileBasedShadows-review-20261229/index.html on the capture

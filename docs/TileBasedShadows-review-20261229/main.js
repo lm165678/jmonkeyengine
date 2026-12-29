@@ -54,6 +54,7 @@ const allCodes = b=>b==='V'?'TB-10F9 · Forward 补充组':'TB-'+codes[batches.i
 let pane='home', homeB='R1',homePhase=0,homeCount=2,hero=0;
 let slide=50,mode='both', F={b:'R3',i:0,p:1,long:true},V={b:'R2',k:'F3base_F3on',f:'2-8'},review=0;
 let current=null,zoom=false;
+let samePosition=false;
 const highlights=[
  ['R2','F3base_F3on','2-8','丛林远景','4,511 个超差位置中，有 3,961 个也出现在原版自比中。'],
  ['R3','F0base_F0on','2-16','白箱正面','这一帧的 22,740 个超差位置与两次原版的差异完全重合。'],
@@ -72,8 +73,8 @@ function viewer(b,k,f){
     current={b,k,f};
     let [a,c]=k.split('_'),[x,y,z]=imgSrc(b,k,f);
     const row=DB[b].pairs[k].find(x=>x[0]===f);
-    const [px,py]=(row[4]||'0,0').split(',').map(Number);
-    const zoomIn=zoom&&row[1]>0&&pane==='visual';
+    const [px,py]=(V.focus||row[4]||'0,0').split(',').map(Number);
+    const zoomIn=zoom&&(V.focus||row[1]>0)&&pane==='visual';
     const sx=zoomIn?Math.max(0,Math.min(900,px-30)):0;
     const sy=zoomIn?Math.max(0,Math.min(506.25,py-16.875)):0;
     let label=t=>names[modes.indexOf(t.slice(2))]+' · '+t;
@@ -184,6 +185,35 @@ function selectFrame(b,k,f){
     let rows=DB[b].pairs[k];
     V={b,k,f:rows.some(q=>q[0]===f)?f:worst(rows)[0]};
 }
+function changeRelation(j){
+    const {b,k,f}=V;
+    if(!samePosition){
+        choosePair(b,+k[1],j);
+        return;
+    }
+    // The key includes the phase. Moving #8 and rotating #8 are different poses.
+    const rows=DB[b].pairs;
+    const candidates=availablePairs(b,+k[1],j).filter(id=>rows[id].some(q=>q[0]===f));
+    if(!candidates.length){
+        return;
+    }
+    // Prefer the same original process, then a run with the same preceding phases.
+    const previous=V.byRelation||{left:k.split('_')[0]};
+    previous[modes.findIndex(m=>k.endsWith(m))]=k;
+    const next=candidates.find(id=>id===previous[j])
+        ||candidates.find(id=>id.startsWith(previous.left+'_'))
+        ||candidates.find(id=>rows[id].length===rows[k].length)
+        ||candidates[0];
+    if(zoom&&!V.focus){
+        V.focus=rows[k].find(q=>q[0]===f)[4];
+    }
+    V.byRelation=previous;
+    V.k=next;
+}
+function changeFrame(f){
+    V.f=f;
+    V.focus=null;
+}
 function visualPage(){
     const {b,k,f}=V,i=+k[1],[a,c]=k.split('_'),j=modes.indexOf(c.slice(2));
     let rows=DB[b].pairs[k],pos=rows.findIndex(q=>q[0]===f),q=rows[pos];
@@ -207,7 +237,12 @@ function visualPage(){
     <div class="toolbar space">
         ${options('vscene','场景',allScenes,i)}
         ${options('vbatch','批次',imageBatches(i).map(x=>[x,x==='V'?'V · Forward':x]),b)}
-        ${options('vtype','对照关系',pairs.map((s,i)=>[i,s]).filter(([v])=>b!=='V'||v>0),j)}
+        <div class="relation">
+            <label class="position-lock" title="切换对照关系时保持当前阶段和帧号，固定相机和光照方向">
+                <input type="checkbox" id="samePosition" ${samePosition?'checked':''}>同一位置
+            </label>
+            ${options('vtype','对照关系',pairs.map((s,i)=>[i,s]).filter(([v])=>b!=='V'||v>0),j)}
+        </div>
         ${options('vpair','采集进程',availablePairs(b,i,j).map(x=>[x,groupLabel(x)]),k,'grow')}
     </div>
     <div class="stage space">
@@ -217,13 +252,13 @@ function visualPage(){
             <select id="vframe" aria-label="显示帧">${rows.map(v=>`<option value="${v[0]}" ${v[0]===f?'selected':''}>${step(v[0])}　·　${many(v[2])} 超差</option>`).join('')}</select>
             <button data-step="1" aria-label="下一采样帧" ${pos===rows.length-1?'disabled':''}>→</button>
             <button data-frame="${worst(rows)[0]}">超差最多</button>
-            <button id="zoom" aria-pressed="${active(zoom&&q[1]>0)}" ${q[1]===0?'disabled':''}>${zoom&&q[1]?'恢复全图':'峰值 ×16'}</button>
+            <button id="zoom" aria-pressed="${active(zoom&&(V.focus||q[1]))}" ${!V.focus&&!q[1]?'disabled':''}>${zoom&&(V.focus||q[1])?'恢复全图':'峰值 ×16'}</button>
             </div>
             ${viewer(b,k,f)}
 
             <div class="between space"><b>每帧超差像素</b><span class="caption">柱高按对数显示，点击定位到帧</span></div>
             <div class="trace" id="trace">${rows.map((v,h)=>`<button data-frame="${v[0]}" aria-pressed="${active(h===pos)}" class="${h&&v[0][0]!==rows[h-1][0][0]?'break':''}" title="${step(v[0])} · ${many(v[2])} 个超差"><i style="height:${Math.max(1,Math.log1p(v[2])/Math.log1p(max)*100)}%"></i><span>${v[0].slice(2)}</span></button>`).join('')}</div>
-            <div class="caption space">${zoom&&q[1]?'已围绕最大通道差的位置放大 16 倍。':''}${main?'从左至右为静止 2 帧、移动 13 帧、转光 13 帧。':'预热后直接进入'+stages[p]+'，共 13 帧。'}可按键盘左右键逐张比较。</div>
+            <div class="caption space">${V.focus?'固定放大位置 ('+V.focus+')。':zoom&&q[1]?'已围绕最大通道差的位置放大 16 倍。':''}${main?'从左至右为静止 2 帧、移动 13 帧、转光 13 帧。':'预热后直接进入'+stages[p]+'，共 13 帧。'}可按键盘左右键逐张比较。</div>
         </div>
         <div class="sidepanel">
             <div>
@@ -427,12 +462,16 @@ function render(top=false){
 }
 function address(){
     const suffix=pane==='visual'?[V.b,V.k,V.f,mode]:pane==='fps'?[F.b,F.i,F.p,+F.long]:pane==='review'?[review]:[];
+    if(pane==='visual'&&samePosition){
+        suffix.push('same');
+    }
     history.replaceState(null,'','#'+[pane,...suffix].join('/'));
 }
 function loadAddress(){
-    let [go,b,k,f,m]=location.hash.slice(1).split('/');
+    let [go,b,k,f,m,position]=location.hash.slice(1).split('/');
     pane=Object.hasOwn(nav,go)?go:'home';
     if(pane==='visual'&&[...batches,'V'].includes(b)&&Object.hasOwn(DB[b].pairs,k)){
+        samePosition=position==='same';
         selectFrame(b,k,f);
         mode=['left','right','diff'].includes(m)?m:'both';
     }else if(pane==='fps'&&batches.includes(b)&&supported(b,+k)&&[0,1,2].includes(+f)){
@@ -444,7 +483,7 @@ function loadAddress(){
 }
 function moveFrame(dx){
     const seq=DB[V.b].pairs[V.k],pos=seq.findIndex(v=>v[0]===V.f);
-    if(seq[pos+dx]){V.f=seq[pos+dx][0];render()}
+    if(seq[pos+dx]){changeFrame(seq[pos+dx][0]);render()}
 }
 document.addEventListener('click',ev=>{
     const el=ev.target.closest('button');
@@ -453,6 +492,7 @@ document.addEventListener('click',ev=>{
     let top=false;
     if(el.id==='zoom'){
         zoom=!zoom;
+        V.focus=null;
     }else if(d.go){
         pane=d.go;top=true;
         if(pane==='home')mode='both';
@@ -465,7 +505,7 @@ document.addEventListener('click',ev=>{
     }else if(d.review!==undefined){
         review=+d.review;pane='review';top=true;
     }else if(d.frame){
-        V.f=d.frame;top=!!el.closest('details');
+        changeFrame(d.frame);top=!!el.closest('details');
     }else if(d.step){
         moveFrame(+d.step);return;
     }else if(d.set){
@@ -490,14 +530,22 @@ document.addEventListener('change',ev=>{
     switch(t.id){
         case 'vscene':choosePair(imageBatches(+s).includes(V.b)?V.b:'R1',+s,j);break;
         case 'vbatch':choosePair(s,i,s==='V'&&j===0?1:j);break;
-        case 'vtype':choosePair(V.b,i,+s);break;
+        case 'samePosition':
+            samePosition=t.checked;
+            V.byRelation=null;
+            V.focus=null;
+            break;
+        case 'vtype':changeRelation(+s);break;
         case 'vpair':selectFrame(V.b,s,V.f);break;
-        case 'vframe':V.f=s;break;
+        case 'vframe':changeFrame(s);break;
         case 'fscene':gotoPhase(+s,F.p);break;
         case 'slider':address();return;
         default:return;
     }
     render();
+    if(t.id==='samePosition'||t.id==='vtype'){
+        $(t.id).focus({preventScroll:true});
+    }
 });
 document.addEventListener('keydown',e=>{
     if(pane!=='visual'||e.target.matches('input,select')||e.altKey||e.ctrlKey||e.metaKey)return;
