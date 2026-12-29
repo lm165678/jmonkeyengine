@@ -9,6 +9,7 @@ uniform sampler2D g_ShadowAtlas;
 uniform sampler2D g_ShadowRecords;
 uniform vec2 g_ShadowAtlasSize;
 #ifdef TILE_BASED_SHADOWS
+    #import "Common/ShaderLib/TetrahedralShadow.glsllib"
     uniform sampler2D g_TiledShadowAtlas;
     uniform vec2 g_TiledShadowAtlasSize;
 #endif
@@ -88,13 +89,22 @@ float managedDynamicShadow(float light, vec3 worldPosition, vec3 normal, bool re
         }
     } else if (header.x < 1.5) {
         vec3 delta = worldPosition - managedShadowRecord(light, 1.0).xyz;
-        vec3 magnitude = abs(delta);
-        if (magnitude.y >= max(magnitude.x, magnitude.z)) {
-            face = delta.y < 0.0 ? 0.0 : 1.0;
-        } else if (magnitude.z >= magnitude.x) {
-            face = delta.z < 0.0 ? 2.0 : 3.0;
-        } else {
-            face = delta.x < 0.0 ? 4.0 : 5.0;
+        #ifdef TILE_BASED_SHADOWS
+        // Use the same biased receiver for selection and projection. The
+        // matrices leave a full tent footprint inside each triangle.
+        if (header.y == 4.0) {
+            face = tetrahedralShadowFace(delta + normal * header.z);
+        } else
+        #endif
+        {
+            vec3 magnitude = abs(delta);
+            if (magnitude.y >= max(magnitude.x, magnitude.z)) {
+                face = delta.y < 0.0 ? 0.0 : 1.0;
+            } else if (magnitude.z >= magnitude.x) {
+                face = delta.z < 0.0 ? 2.0 : 3.0;
+            } else {
+                face = delta.x < 0.0 ? 4.0 : 5.0;
+            }
         }
     }
     float offset = 3.0 + face * 4.0;

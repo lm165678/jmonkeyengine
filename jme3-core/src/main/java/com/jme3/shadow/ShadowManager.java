@@ -62,7 +62,7 @@ import java.util.*;
  * explicitly; no light silently loses its requested shadow. Default budget is
  * 128 MiB shared by shadow maps and packed atlases. The legacy path allows
  * 64 active lights. Tiled point and spot faces share the remaining budget
- * after directional cascades and may reduce resolution down to 64 texels.
+ * after directional cascades and may reduce resolution down to 32 texels.
  * Hardware without float textures/render targets retains lighting without managed
  * shadows; getFallbackReason() explains this fallback. Legacy processors remain
  * usable. VertexLighting materials temporarily use their pixel-lighting variant
@@ -142,8 +142,20 @@ public final class ShadowManager implements AutoCloseable {
     private TiledShadowAtlas tiled;
     private boolean tiledActive;
     private boolean crossLightDraw;
+    private boolean tetrahedralPoints = true;
+    private boolean preferDepth16 = true;
 
     static final class Slot {
+        boolean tetrahedral;
+
+        int projections() {
+            return tetrahedral ? 4 : maps;
+        }
+
+        int tiles() {
+            return tetrahedral ? 1 : maps;
+        }
+
         int tileSize;
         int requested;
         Light light;
@@ -466,6 +478,35 @@ public final class ShadowManager implements AutoCloseable {
      */
     public void setTileBasedShadowsEnabled(boolean enabled) {
         tileBasedShadowsOverride = enabled;
+    }
+
+    /**
+     * Chooses local atlas quality on the render thread between frames. Both
+     * preferences default to true and apply only when tiled shadows are active.
+     * Incompatible casters use the six-camera fallback for the entire packet.
+     * Select float depth explicitly for scenes requiring greater depth precision.
+     * <pre>{@code
+     * // 第一步：启用分块阴影，优先使用四面体投影和 16 位深度。
+     * ShadowManager shadows = renderManager.getShadowManager(viewPort);
+     * shadows.setTileBasedShadowsEnabled(true);
+     * shadows.setTiledShadowQuality(true, true);
+     * // 第二步：在两帧之间切换到六面投影和浮点深度进行对比。
+     * shadows.setTiledShadowQuality(false, false);
+     * // 第三步：恢复默认偏好，重新跟随项目开关。
+     * shadows.setTiledShadowQuality(true, true);
+     * shadows.clearTileBasedShadowsOverride();
+     * }</pre>
+     * @param tetrahedral prefer single-tile point shadows on the indirect path
+     * @param depth16 prefer normalized 16-bit local depth
+     */
+    public void setTiledShadowQuality(boolean tetrahedral, boolean depth16) {
+        tetrahedralPoints = tetrahedral;
+        preferDepth16 = depth16;
+    }
+
+    /** Returns whether the latest local shadow plan contains tetrahedral point lights. */
+    public boolean usesTetrahedralShadows() {
+        return tiledActive && tiled.tetrahedral;
     }
 
     /**
@@ -970,8 +1011,6 @@ public final class ShadowManager implements AutoCloseable {
             }
             LightShadowSettings preference = preferences(light);
             Slot slot = slots.get(light);
-            int size = TiledShadowAtlas.requestedSize(viewport.getCamera(), light,
-                    preference.getMapSize(), slot == null ? 0 : slot.requested);
             if (slot == null || slot.size != preference.getMapSize()) {
                 if (slot != null) {
                     dispose(slot);
@@ -980,9 +1019,33 @@ public final class ShadowManager implements AutoCloseable {
                 slots.put(light, slot);
             }
             slot.settings = preference;
-            slot.requested = size;
-            slot.tileSize = size;
             tiled.lights.add(slot);
+        }
+        // Decide the complete layout before packing. A rejected batch must never
+        // render six camera faces into an atlas sized for one square per point.
+        int points = 0;
+        boolean validRange = true;
+        for (Slot slot : tiled.lights) {
+            if (slot.light instanceof PointLight) {
+                PointLight point = (PointLight) slot.light;
+                points++;
+                validRange &= point.getRadius() > 0f && Float.isFinite(point.getRadius());
+            }
+        }
+        boolean tetra = tetrahedralPoints && points > 0 && validRange;
+        int projections = tiled.lights.size() + points * (tetra ? 3 : 5);
+        tiled.batched = indirectCasters != null && (tetra || tiled.lights.size() > 1)
+                && indirectCasters.prepareTiled(manager, casters, projections, tetra);
+        tiled.tetrahedral = tiled.batched && tetra;
+        tiled.format = preferDepth16 && manager.getRenderer().getCaps().contains(Caps.DepthTexture)
+                ? Image.Format.Depth16 : Image.Format.Depth32F;
+        for (Slot slot : tiled.lights) {
+            boolean single = tiled.tetrahedral && slot.light instanceof PointLight;
+            int last = slot.tetrahedral == single ? slot.requested : 0;
+            slot.tetrahedral = single;
+            slot.requested = TiledShadowAtlas.requestedSize(viewport.getCamera(), slot.light,
+                    slot.size, last, single);
+            slot.tileSize = slot.requested;
         }
         int limit = manager.getRenderer().getLimits().get(Limits.TextureSize);
         if (!tiled.fit(limit, byteBudget)) {
@@ -995,18 +1058,19 @@ public final class ShadowManager implements AutoCloseable {
     }
 
     private void appendTiled(FrameGraph graph) {
+        long remaining = byteBudget;
         if (!active.isEmpty()) {
-            long remaining = byteBudget - (long) width * height * 16;
+            remaining -= (long) width * height * 16;
             for (Slot slot : active) {
                 remaining -= (long) slot.maps * slot.size * slot.size * 4;
             }
             int limit = manager.getRenderer().getLimits().get(Limits.TextureSize);
-            if ((long) tiled.size.x * (long) tiled.size.y * 4 > remaining
+            if ((long) tiled.size.x * (long) tiled.size.y * tiled.bytesPerTexel() > remaining
                     && !tiled.fit(limit, remaining)) {
                 throw new IllegalStateException("Directional and local shadows exceed the shared byte budget");
             }
         }
-        tiled.allocate(manager.getRenderer());
+        tiled.allocate(manager.getRenderer(), remaining);
         ResourceHandle<FrameBuffer> depth = graph.importResource("TiledShadowAtlas",
                 FrameBuffer.class, () -> tiled.target);
         graph.addScenePass("TiledLocalShadows", context -> {
@@ -1027,23 +1091,24 @@ public final class ShadowManager implements AutoCloseable {
             renderer.clearClipRect();
             renderer.clearBuffers(false, true, false);
             manager.setForcedTechnique("PreShadow");
-            boolean batch = indirectCasters != null && tiled.lights.size() > 1;
             for (Slot slot : tiled.lights) {
                 AbstractShadowRenderer source = slot.renderer;
                 source.lightReceivers.clear();
-                source.skipPostPass = !source.checkCulling(viewport.getCamera());
+                // The batch already passed the viewport frustum test in appendPasses.
+                source.skipPostPass = !tiled.batched && !source.checkCulling(viewport.getCamera());
                 if (source.skipPostPass) {
-                    batch = false;
                     continue;
                 }
-                source.updateShadowCams(viewport.getCamera());
-            }
-            if (batch) {
-                renderer.setViewPort(0, 0, output.getWidth(), output.getHeight());
-                crossLightDraw = indirectCasters.drawTiled(manager, casters, tiled.prepareViews(), tiled.size);
-                if (crossLightDraw) {
-                    indirectCasterCount += casters.size();
+                if (!slot.tetrahedral) {
+                    source.updateShadowCams(viewport.getCamera());
                 }
+            }
+            if (tiled.batched) {
+                renderer.setViewPort(0, 0, output.getWidth(), output.getHeight());
+                float[] views = tiled.prepareViews();
+                indirectCasters.drawPreparedTiled(manager, views, tiled.ranges, tiled.size);
+                crossLightDraw = true;
+                indirectCasterCount += casters.size();
             }
             for (Slot slot : tiled.lights) {
                 AbstractShadowRenderer source = slot.renderer;
@@ -1080,22 +1145,23 @@ public final class ShadowManager implements AutoCloseable {
 
     private void writeLocalRecord(ByteBuffer bytes, int index, Slot slot) {
         int row = index * RECORD_WIDTH * 16;
-        put(bytes, row, 0, slot.light.getType().getId(), slot.maps,
+        put(bytes, row, 0, slot.light.getType().getId(), slot.projections(),
                 slot.settings.getNormalBias(), slot.settings.getDepthBias());
         Vector3f position = slot.light instanceof PointLight ? ((PointLight) slot.light).getPosition()
                 : ((SpotLight) slot.light).getPosition();
         put(bytes, row, 1, position.x, position.y, position.z, slot.settings.getShadowDistance());
-        // Record 33.z selects the local atlas. Clear the baked extension on row reuse.
-        put(bytes, row, 33, slot.settings.getFilterRadius(), slot.settings.getStrength(), 1, 0);
+        // 33.z selects the local atlas, 33.w identifies a shared tetrahedron tile.
+        put(bytes, row, 33, slot.settings.getFilterRadius(), slot.settings.getStrength(), 1, slot.tetrahedral ? 1 : 0);
         put(bytes, row, 34, 0, 0, 0, 0);
         put(bytes, row, 35, 0, 0, 0, 0);
-        for (int map = 0; map < slot.maps; map++) {
+        for (int map = 0; map < slot.projections(); map++) {
             Matrix4f matrix = slot.renderer.lightViewProjectionsMatrices[map];
             for (int column = 0; column < 4; column++) {
                 put(bytes, row, 3 + map * 4 + column, matrix.get(0, column), matrix.get(1, column),
                         matrix.get(2, column), matrix.get(3, column));
             }
-            put(bytes, row, 27 + map, slot.x[map] / tiled.size.x, slot.y[map] / tiled.size.y,
+            int tile = slot.tetrahedral ? 0 : map;
+            put(bytes, row, 27 + map, slot.x[tile] / tiled.size.x, slot.y[tile] / tiled.size.y,
                     slot.tileSize / tiled.size.x, slot.tileSize / tiled.size.y);
         }
     }

@@ -51,14 +51,29 @@ public final class GpuSceneGeometry extends Geometry {
     }
 
     GpuSceneGeometry(Geometry source, int lod) {
+        this(source, lod, 16);
+    }
+
+    // A separate, immutable vertex layout. Never rebind a temporal/main draw as a shadow packet.
+    static GpuSceneGeometry tiledShadow(Geometry source, BufferObject commands, BufferObject pairs) {
+        GpuSceneGeometry packet = new GpuSceneGeometry(source, 0, 2);
+        packet.bindVisibility(commands, pairs, 0);
+        return packet;
+    }
+
+    private GpuSceneGeometry(Geometry source, int lod, int components) {
         super(source.getName() + " GPU instances", source.getMesh());
         this.lod = lod;
         setIgnoreTransform(true);
         setShadowMode(source.getShadowMode());
         setMobility(source.getMobility());
         refreshMaterial(source);
-        attribute.setupData(VertexBuffer.Usage.Stream, 16, VertexBuffer.Format.Float, BufferUtils.createFloatBuffer(16));
+        attribute.setupData(VertexBuffer.Usage.Stream, components, VertexBuffer.Format.Float,
+                BufferUtils.createFloatBuffer(components));
         attribute.setInstanced(true);
+        if (components == 2) {
+            return;
+        }
         previousAttribute.setupData(VertexBuffer.Usage.Stream, 16, VertexBuffer.Format.Float, BufferUtils.createFloatBuffer(16));
         previousAttribute.setInstanced(true);
     }

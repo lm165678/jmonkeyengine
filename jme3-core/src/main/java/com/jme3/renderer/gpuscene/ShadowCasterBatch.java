@@ -372,17 +372,42 @@ public final class ShadowCasterBatch implements AutoCloseable {
      */
     public boolean drawTiled(RenderManager manager, List<Geometry> casters, float[] faces,
             com.jme3.math.Vector2f atlasSize) {
-        int count = casters.size();
         int views = faces.length / 20;
+        if (!prepareTiled(manager, casters, views, false)) {
+            return false;
+        }
+        // Legacy callers have no light bounds. A negative radius disables the coarse test.
+        drawPreparedTiled(manager, faces, new float[]{0, 0, 0, -1, 0, views, 0, 0}, atlasSize);
+        return true;
+    }
+
+    /**
+     * Validates the whole caster set on the render thread before allocating tiles.
+     * Only a successful reservation permits packing four faces in one square.
+     * <pre>{@code
+     * // 第一步：在图集装箱之前检查所有投影物，失败时用原有六面相机。
+     * if (batch.prepareTiled(manager, casters, views.length / 20, true)) {
+     *     // 第二步：同帧深度阶段提交与预检一致的矩阵和灯光范围。
+     *     batch.drawPreparedTiled(manager, views, ranges, atlasSize);
+     * }
+     * }</pre>
+     */
+    public boolean prepareTiled(RenderManager manager, List<Geometry> casters, int views, boolean tetrahedral) {
+        int count = casters.size();
         Renderer renderer = manager.getRenderer();
         var limits = renderer.getLimits();
-        long bytes = (long) count * views * 64;
-        if (count == 0 || views == 0 || manager.getRenderFilter() != null
+        // One workgroup per caster, two exact float indices per visible pair.
+        int block = limits.getOrDefault(com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxBlockSize, 0);
+        // The desktop GL 4.3 backend reports vertex limits but omits the
+        // compute-stage entry. Use its minimum only when this entry is absent.
+        int computeBlocks = limits.getOrDefault(com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxComputeBlocks,
+                renderer.getCaps().contains(com.jme3.renderer.Caps.OpenGL43) ? 8 : 0);
+        if (count == 0 || count > 65535 || views <= 0 || views > (1 << 24)
+                || count * 96L > block || views * 80L > block || manager.getRenderFilter() != null
                 || hasShadowOverrides(manager.getForcedMatParams())
-                || limits.getOrDefault(com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxVertexBlocks, 0) < 1
-                || limits.getOrDefault(com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxComputeBlocks, 0) < 4
-                || bytes > Math.min(32L << 20, limits.getOrDefault(
-                        com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxBlockSize, 0))) {
+                || limits.getOrDefault(com.jme3.renderer.Limits.ShaderStorageBufferObjectMaxVertexBlocks, 0) < 2
+                || computeBlocks < 5
+                || count * 8L * views > Math.min(32L << 20, block)) {
             return false;
         }
         // Keep the regular path for animated, masked, instanced or LOD-dependent
@@ -412,14 +437,23 @@ public final class ShadowCasterBatch implements AutoCloseable {
         if (tiled == null) {
             tiled = new TiledShadowBatch(assetManager, packed);
         }
-        tiled.reserve(count, views);
+        tiled.reserve(count, views, tetrahedral);
         for (int i = 0; i < count; i++) {
             Geometry geometry = casters.get(i);
             Source source = sources.get(geometry.getMesh());
             tiled.set(i, geometry, source.indexCount[0], source.firstIndex[0], source.baseVertex);
         }
-        tiled.draw(manager, faces, atlasSize);
         return true;
+    }
+
+    /**
+     * Submits a successful {@link #prepareTiled} reservation in the same frame.
+     * Each light has two vec4s: world sphere, then face offset/count and padding.
+     * Face records contain a column-major matrix and pixel rectangle.
+     */
+    public void drawPreparedTiled(RenderManager manager, float[] faces, float[] ranges,
+            com.jme3.math.Vector2f atlasSize) {
+        tiled.draw(manager, faces, ranges, atlasSize);
     }
 
     /** Discards only the cross-light packet when its viewport stops tiling. */

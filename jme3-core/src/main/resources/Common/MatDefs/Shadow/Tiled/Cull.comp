@@ -8,51 +8,70 @@ struct Face {
     mat4 projection;
     vec4 tile;
 };
+struct LightRange {
+    vec4 sphere;
+    vec4 range;
+};
 layout(std430) readonly buffer m_Casters {
     Caster casters[];
+};
+layout(std430) readonly buffer m_Lights {
+    LightRange lights[];
 };
 layout(std430) readonly buffer m_Faces {
     Face faces[];
 };
 layout(std430) writeonly buffer m_Visible {
-    mat4 visible[];
+    vec2 visible[];
 };
 layout(std430) writeonly buffer m_Commands {
     uint commands[];
 };
 uniform int m_FaceCount;
-uniform int m_CasterCount;
+uniform int m_LightCount;
+shared uint total;
 
 bool outside(vec4 plane, vec4 sphere) {
     return dot(plane.xyz, sphere.xyz) + plane.w < -sphere.w * length(plane.xyz);
 }
 
 void main() {
-    uint id = gl_GlobalInvocationID.x;
-    if (id >= uint(m_CasterCount)) {
-        return;
-    }
-    Caster caster = casters[id];
+    uint id = gl_WorkGroupID.x;
+    uint lane = gl_LocalInvocationID.x;
     uint first = id * uint(m_FaceCount);
-    uint count = 0u;
-    // Each mesh owns a disjoint output range, so no global atomics or
-    // counter reset are required. InstanceData carries the compact face IDs.
-    for (int i = 0; i < m_FaceCount; i++) {
-        mat4 rows = transpose(faces[i].projection);
-        if (outside(rows[3] + rows[0], caster.sphere) || outside(rows[3] - rows[0], caster.sphere)
-                || outside(rows[3] + rows[1], caster.sphere) || outside(rows[3] - rows[1], caster.sphere)
-                || outside(rows[3] + rows[2], caster.sphere) || outside(rows[3] - rows[2], caster.sphere)) {
+    if (lane == 0u) {
+        total = 0u;
+    }
+    barrier();
+    vec4 bounds = casters[id].sphere;
+    for (uint j = lane; j < uint(m_LightCount); j += gl_WorkGroupSize.x) {
+        LightRange light = lights[j];
+        vec3 delta = light.sphere.xyz - bounds.xyz;
+        float radius = bounds.w + light.sphere.w;
+        if (light.sphere.w > 0.0 && dot(delta, delta) > radius * radius) {
             continue;
         }
-        mat4 world = caster.world;
-        world[0].w = float(i);
-        visible[first + count] = world;
-        count++;
+        uint end = uint(light.range.x + light.range.y);
+        for (uint i = uint(light.range.x); i < end; i++) {
+            mat4 rows = transpose(faces[i].projection);
+            if (outside(rows[3] + rows[0], bounds) || outside(rows[3] - rows[0], bounds)
+                    || outside(rows[3] + rows[1], bounds) || outside(rows[3] - rows[1], bounds)
+                    || outside(rows[3] + rows[2], bounds) || outside(rows[3] - rows[2], bounds)) {
+                continue;
+            }
+            // Each workgroup owns one disjoint range, including empty draws.
+            uint slot = atomicAdd(total, 1u);
+            visible[first + slot] = vec2(float(id), float(i));
+        }
     }
-    uint command = id * 5u;
-    commands[command] = caster.draw.x;
-    commands[command + 1u] = count;
-    commands[command + 2u] = caster.draw.y;
-    commands[command + 3u] = caster.draw.z;
-    commands[command + 4u] = first;
+    barrier();
+    if (lane == 0u) {
+        uvec4 draw = casters[id].draw;
+        uint command = id * 5u;
+        commands[command] = draw.x;
+        commands[command + 1u] = total;
+        commands[command + 2u] = draw.y;
+        commands[command + 3u] = draw.z;
+        commands[command + 4u] = first;
+    }
 }

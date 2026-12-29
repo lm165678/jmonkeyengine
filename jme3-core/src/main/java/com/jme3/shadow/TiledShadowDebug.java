@@ -16,7 +16,9 @@ import com.jme3.texture.FrameBuffer;
 
 /**
  * Optional lower-left GUI preview of the current local shadow depth atlas. Cyan borders
- * denote point faces and orange borders denote spots. Brighter depth is nearer.
+ * denote point faces and orange borders denote spots. Diagonal lines mark the
+ * four point-light triangles. The caption reports occupied area, depth storage
+ * and tile counts by resolution. Brighter depth is nearer.
  * Attach on the render thread to a GUI viewport drawn after the source view.
  * Removing the processor does not change the shadow policy. No readback, staging
  * texture or extra shadow render is required.
@@ -37,7 +39,7 @@ public final class TiledShadowDebug implements SceneProcessor {
     private static final int[] CORNERS = {0, 1, 3, 0, 3, 2};
     private static final int LEFT = 12;
     private static final int BOTTOM = 32;
-    private static final int TITLE = 22;
+    private static final int TITLE = 40;
     private static final int TOOLBAR = 64;
     private final ViewPort source;
     private final Geometry preview = new Geometry("TileBasedShadowMap");
@@ -147,12 +149,24 @@ public final class TiledShadowDebug implements SceneProcessor {
     // The atlas stays on the GPU. Only tile metadata changes the overlay mesh.
     private void updateMesh(TiledShadowAtlas atlas, boolean batch) {
         int faces = 0;
-        long key = batch ? 1 : 0;
+        int tiles = 0;
+        int points = 0;
+        long used = 0;
+        int w = (int) atlas.size.x;
+        int h = (int) atlas.size.y;
+        long key = ((long) w << 32) + h;
+        key = key * 31 + atlas.bytesPerTexel();
+        key = key * 31 + (batch ? 1 : 0);
         for (ShadowManager.Slot slot : atlas.lights) {
-            faces += slot.maps;
+            faces += slot.projections();
+            tiles += slot.tiles();
+            used += (long) slot.tileSize * slot.tileSize * slot.tiles();
+            if (slot.maps == 6) {
+                points++;
+            }
             key = key * 31 + slot.tileSize;
-            key = key * 31 + slot.maps;
-            for (int i = 0; i < slot.maps; i++) {
+            key = key * 31 + slot.projections();
+            for (int i = 0; i < slot.tiles(); i++) {
                 key = key * 31 + slot.x[i];
                 key = key * 31 + slot.y[i];
             }
@@ -162,18 +176,30 @@ public final class TiledShadowDebug implements SceneProcessor {
         }
         layout = key;
         status = null;
-        int w = (int) atlas.size.x;
-        int h = (int) atlas.size.y;
         float maxHeight = Math.min((height - 48f) * .55f, height - TOOLBAR - BOTTOM - TITLE);
         float scale = Math.min(Math.min(384f, width * .42f) / w, maxHeight / h);
-        setCaption("TileBasedShadowMap  " + w + " x " + h + "  |  " + faces
-                + " faces  |  " + (batch ? "MDI" : "per face"), h * scale);
-        float[] positions = new float[faces * 18];
-        float[] uv = new float[faces * 12];
-        float[] edges = new float[faces * 18];
+        StringBuilder sizes = new StringBuilder();
+        int count = 0;
+        for (int i = 0; i < atlas.lights.size(); i++) {
+            ShadowManager.Slot slot = atlas.lights.get(i);
+            count += slot.tiles();
+            if (i + 1 == atlas.lights.size() || slot.tileSize != atlas.lights.get(i + 1).tileSize) {
+                sizes.append("  ").append(slot.tileSize).append("px x").append(count);
+                count = 0;
+            }
+        }
+        long area = (long) w * h;
+        setCaption(String.format(java.util.Locale.ROOT,
+                "TileBasedShadowMap  %dx%d  %s  %.2f MiB  %d%%  %s%n%d point / %d spot   %d faces   %s%s",
+                w, h, atlas.format, area * atlas.bytesPerTexel() / 1048576.0, 100 * used / area,
+                batch ? "MDI" : "per face", points, atlas.lights.size() - points, faces,
+                atlas.tetrahedral ? "tetra" : "", sizes), h * scale);
+        float[] positions = new float[tiles * 18];
+        float[] uv = new float[tiles * 12];
+        float[] edges = new float[tiles * 18];
         int v = 0;
         for (ShadowManager.Slot slot : atlas.lights) {
-            for (int i = 0; i < slot.maps; i++) {
+            for (int i = 0; i < slot.tiles(); i++) {
                 for (int corner : CORNERS) {
                     float dx = (corner & 1) * slot.tileSize;
                     float dy = (corner >> 1) * slot.tileSize;
@@ -183,7 +209,7 @@ public final class TiledShadowDebug implements SceneProcessor {
                     positions[v * 3 + 1] = BOTTOM + y * scale;
                     uv[v * 2] = x / w;
                     uv[v * 2 + 1] = y / h;
-                    edges[v * 3] = dx * scale;
+                    edges[v * 3] = slot.tetrahedral ? -1f - dx * scale : dx * scale;
                     edges[v * 3 + 1] = dy * scale;
                     edges[v * 3 + 2] = (slot.maps == 6 ? -1 : 1) * slot.tileSize * scale;
                     v++;

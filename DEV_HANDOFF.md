@@ -1,3 +1,45 @@
+## 2026-12-30 Tiled point shadows and T4 validation
+
+Engine `dev_feature_lightmap_baker`, T4 changes on `cd7897968a8e`, with
+SDK `master` at `19b3cd130b8a` as the unchanged integration reference.
+No SDK build or launch. The December 29 optimization discussion below
+predates this implementation. See the [validation record](docs/validation/2026-12-30-tiled-shadows-t4.md)
+and the [local comparison viewer](build/tbs-cd78-tetra/report/index.html).
+Preserve the local build/tbs-cd78-tetra directory before cleaning.
+
+- Keep the existing viewport switch off by default. With tiled local lights,
+  validate the entire packet before allocation. Eligible point lights use
+  four projections in a single guarded tile with vertex and fragment shaders.
+  The six-camera fallback covers incompatible batches. Spots keep one face.
+  The new quality preferences select tetrahedral points and Depth16. See
+  TestTiledShadows for the render-thread API, debug overlay and restoration.
+- Only TiledShadowBatch requests GpuSceneGeometry.tiledShadow. Visible pairs
+  use 8 bytes. The original 16-component and previous transform layouts, the
+  20-byte indirect command, backend caches, lighting texture units, main
+  GPUScene pipeline and RayFlux are unchanged. Disabling releases tiled
+  resources on the next appendPasses. Legacy shadows may still draw indirectly.
+- Created TestGame assets/Scenes/TestShadow.j3o and PointShadow240.j3o locally.
+  The latter animates 240 lights and saves 60 shadow casters to fit the legacy
+  limit. Full tests enable all 240 after turning on tiled shadows.
+- T4, RTX 5080, 960 × 540. J-VD-14-Bon to J-VD-14-Non, stationary camera,
+  37.3 to 246.1 offscreen FPS and 26.158 to 3.523 ms shadow GPU time.
+  Windows wi-VD-14-Bon to wi-VD-14-Non measured 37.2 to 244.0 FPS.
+  The 28 matched samples differed at 115,629 of 14,515,200 pixels above
+  two RGB8 levels. The new projection changes edge filtering and resolution.
+  This gain is specific to the dense light workload.
+- 208 main runs and 144 native window runs. The local viewer checked 371
+  comparisons and 2,068 links. All 10,058 frame pairs matched the recorded
+  poses. Gradle passed 61 tests. The final OpenGL and Vulkan toggle smoke
+  tests both restored the initial image on four render paths.
+  Across 48 off-to-off pairs, 31,545 of 696,729,600 sampled
+  pixels exceeded tolerance. Investigate the repeatable TestSDFGI Vulkan
+  Forward rotation #16 peak and the variable Jungle and ship results.
+  Light workloads show substantial process variation. No universal image
+  or timing parity claim. The dedicated TestRGIRetainedLighting GL vs Vulkan
+  strict byte check failed on frames 9 and 24 by one byte each in both
+  revisions and in ordinary mode. Same-backend versions matched exactly.
+  Keep these failures separate from the successful unit and toggle checks.
+
 ## SDK radiosity handoff
 
 Engine dev_feature_lightmap_baker feb371230 is compatible with SDK master 19b3cd130b8a.

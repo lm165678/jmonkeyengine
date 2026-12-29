@@ -1,0 +1,10 @@
+#ifndef JME_TETRAHEDRAL_SHADOW
+#define JME_TETRAHEDRAL_SHADOW
+// Match TetrahedralShadowProjection. A common length factor cancels.
+float tetrahedralShadowFace(vec3 d) {
+    vec4 axes = vec4(d.x + d.y + d.z, d.x - d.y - d.z,
+                    -d.x + d.y - d.z, -d.x - d.y + d.z);
+    float best = max(max(axes.x, axes.y), max(axes.z, axes.w));
+    return axes.x == best ? 0.0 : (axes.y == best ? 1.0 : (axes.z == best ? 2.0 : 3.0));
+}
+#endif

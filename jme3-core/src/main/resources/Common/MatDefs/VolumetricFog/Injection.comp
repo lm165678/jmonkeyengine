@@ -21,6 +21,7 @@ uniform vec3 m_Jitter;
 #ifdef FOG_MANAGED_SHADOWS
     uniform sampler2D m_ShadowAtlas;
     #ifdef TILE_BASED_SHADOWS
+        #import "Common/ShaderLib/TetrahedralShadow.glsllib"
         uniform sampler2D m_TiledShadowAtlas;
         uniform vec2 m_TiledShadowAtlasSize;
     #endif
@@ -61,13 +62,20 @@ uniform vec3 m_Jitter;
             }
         } else if (header.x < 1.5) {
             vec3 delta = worldPosition - fogShadowRecord(light, 1).xyz;
-            vec3 magnitude = abs(delta);
-            if (magnitude.y >= max(magnitude.x, magnitude.z)) {
-                face = delta.y < 0.0 ? 0 : 1;
-            } else if (magnitude.z >= magnitude.x) {
-                face = delta.z < 0.0 ? 2 : 3;
-            } else {
-                face = delta.x < 0.0 ? 4 : 5;
+            #ifdef TILE_BASED_SHADOWS
+            if (header.y == 4.0) {
+                face = int(tetrahedralShadowFace(delta));
+            } else
+            #endif
+            {
+                vec3 magnitude = abs(delta);
+                if (magnitude.y >= max(magnitude.x, magnitude.z)) {
+                    face = delta.y < 0.0 ? 0 : 1;
+                } else if (magnitude.z >= magnitude.x) {
+                    face = delta.z < 0.0 ? 2 : 3;
+                } else {
+                    face = delta.x < 0.0 ? 4 : 5;
+                }
             }
         }
         int offset = 3 + face * 4;

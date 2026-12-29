@@ -2,11 +2,16 @@ MaterialDef Tiled shadow depth {
     MaterialParameters {
         Boolean UseInstancing
         ShaderStorageBufferObject Faces
+        ShaderStorageBufferObject Casters
+        Boolean Tetrahedral
         Vector2 AtlasSize
     }
     Technique PreShadow {
         VertexShader GLSL430: Common/MatDefs/Shadow/Tiled/Depth.vert
         FragmentShader GLSL430: Common/MatDefs/Shadow/Tiled/Depth.frag
+        Defines {
+            TETRAHEDRAL_SHADOWS : Tetrahedral
+        }
         ForcedRenderState {
             FaceCull Off
             DepthTest On

@@ -27,9 +27,11 @@ import java.util.Arrays;
  * Run jme3test.light.TestTiledShadows on desktop GL 4.3 or use --vulkan.
  * Press T to toggle ShadowManager.setTileBasedShadowsEnabled on the main
  * view, R to follow Render/project.properties again and M to inspect the
- * lower-left atlas independently. Requires a sampleable
- * floating depth target. GPU Scene uses compute
- * and indirect drawing when supported. Legacy shadows remain the default.
+ * lower-left atlas independently. P switches between tetrahedral points
+ * with Depth16 and cube faces with Depth32F via setTiledShadowQuality.
+ * Requires sampleable depth. The tiled mode defaults off. Its single-tile
+ * points require compute, SSBO vertex reads and indexed multi-draw indirect.
+ * Unsupported batches retain the six point cameras.
  * Run gradlew :jme3-examples:tiledShadowSmoke for an offscreen comparison
  * on four paths, or pass --verify --vulkan to this entry point.
  */
@@ -41,6 +43,7 @@ public final class TestTiledShadows extends SimpleApplication {
     private ShadowManager shadows;
     private TiledShadowDebug debug;
     private boolean verify;
+    private boolean compact = true;
     private int frame;
     private byte[] reference;
 
@@ -96,15 +99,22 @@ public final class TestTiledShadows extends SimpleApplication {
             // 第三步：T 临时切换，R 恢复项目值，不改灯光配置。
             inputManager.addMapping("Toggle atlas", new KeyTrigger(KeyInput.KEY_T));
             inputManager.addMapping("Project shadows", new KeyTrigger(KeyInput.KEY_R));
+            // 第四步：在渲染线程切换投影及深度格式。M 查看图集，R 恢复项目开关与默认质量。
+            inputManager.addMapping("Projection", new KeyTrigger(KeyInput.KEY_P));
             inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
                 if (pressed) {
                     if ("Project shadows".equals(name)) {
+                        compact = true;
+                        shadows.setTiledShadowQuality(true, true);
                         shadows.clearTileBasedShadowsOverride();
+                    } else if ("Projection".equals(name)) {
+                        compact = !compact;
+                        shadows.setTiledShadowQuality(compact, compact);
                     } else {
                         shadows.setTileBasedShadowsEnabled(!shadows.isTileBasedShadowsEnabled());
                     }
                 }
-            }, "Toggle atlas", "Project shadows");
+            }, "Toggle atlas", "Project shadows", "Projection");
             inputManager.addMapping("Preview atlas", new KeyTrigger(KeyInput.KEY_M));
             inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
                 if (pressed) {
@@ -135,6 +145,9 @@ public final class TestTiledShadows extends SimpleApplication {
             renderManager.setRenderPath(PATHS[frame / 12]);
         }
         shadows.setTileBasedShadowsEnabled(phase >= 2 && phase < 8);
+        // Compare the same cube projections first, then change both the
+        // projection and the resolution and finally restore the original.
+        shadows.setTiledShadowQuality(phase >= 4, phase >= 4);
         setPreview(phase == 6 || phase == 7);
         point.getShadowSettings().setMapSize(phase == 4 || phase == 5 ? 256 : 512);
         shadows.setEnabled(phase < 10);
@@ -168,8 +181,11 @@ public final class TestTiledShadows extends SimpleApplication {
                     }
                 }
                 System.out.println(PATHS[frame / 12] + " phase=" + phase + " changed=" + changed
-                        + " crossLight=" + shadows.usedCrossLightDraw());
+                        + " crossLight=" + shadows.usedCrossLightDraw()
+                        + " tetrahedral=" + shadows.usesTetrahedralShadows());
                 boolean failed = (phase == 3 && changed > 36)
+                        || (phase == 5 && (!shadows.usesTetrahedralShadows() || changed == 0))
+                        || (phase != 5 && phase != 7 && shadows.usesTetrahedralShadows())
                         || (phase == 7 && changed < 5000)
                         || (phase == 9 && changed != 0)
                         || (phase == 11 && changed < 100);

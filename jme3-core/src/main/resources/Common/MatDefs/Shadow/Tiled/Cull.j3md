@@ -5,7 +5,8 @@ MaterialDef Tiled shadow face culling {
         ShaderStorageBufferObject Visible
         ShaderStorageBufferObject Commands
         Int FaceCount
-        Int CasterCount
+        ShaderStorageBufferObject Lights
+        Int LightCount
     }
     Technique {
         ComputeShader GLSL430: Common/MatDefs/Shadow/Tiled/Cull.comp

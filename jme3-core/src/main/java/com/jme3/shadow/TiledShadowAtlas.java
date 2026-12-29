@@ -21,30 +21,62 @@ final class TiledShadowAtlas {
     final Vector2f size = new Vector2f();
     FrameBuffer target;
     Texture2D depth;
+    Image.Format format = Image.Format.Depth32F;
+    boolean tetrahedral;
+    boolean batched;
+    float[] ranges = new float[0];
+    private int underusedFrames;
     private float[] views = new float[0];
 
     float[] prepareViews() {
         int count = 0;
         for (ShadowManager.Slot slot : lights) {
-            count += slot.maps;
+            count += slot.projections();
         }
         if (views.length != count * 20) {
             views = new float[count * 20];
         }
         int offset = 0;
+        if (ranges.length != lights.size() * 8) {
+            ranges = new float[lights.size() * 8];
+        }
+        int lightIndex = 0;
         for (ShadowManager.Slot slot : lights) {
-            for (int i = 0; i < slot.maps; i++) {
+            PointLight point = slot.light instanceof PointLight ? (PointLight) slot.light : null;
+            Vector3f center = point != null ? point.getPosition() : ((SpotLight) slot.light).getPosition();
+            ranges[lightIndex] = center.x;
+            ranges[lightIndex + 1] = center.y;
+            ranges[lightIndex + 2] = center.z;
+            // Spot projection has a planar far cap. A sphere of radius range
+            // would clip the corners, so bound the whole far square.
+            float radius;
+            if (point != null) {
+                radius = point.getRadius();
+            } else {
+                SpotLight spot = (SpotLight) slot.light;
+                double tangent = Math.tan(spot.getSpotOuterAngle());
+                radius = (float) (spot.getSpotRange() * Math.sqrt(1 + 2 * tangent * tangent));
+            }
+            ranges[lightIndex + 3] = radius;
+            ranges[lightIndex + 4] = offset / 20;
+            ranges[lightIndex + 5] = slot.projections();
+            lightIndex += 8;
+            for (int i = 0; i < slot.projections(); i++) {
                 var matrix = slot.renderer.lightViewProjectionsMatrices[i];
-                matrix.set(slot.renderer.getShadowCam(i).getViewProjectionMatrix());
+                if (slot.tetrahedral) {
+                    TetrahedralShadowProjection.project(matrix, point, i, slot.tileSize, slot.settings.getFilterRadius());
+                } else {
+                    matrix.set(slot.renderer.getShadowCam(i).getViewProjectionMatrix());
+                }
                 for (int column = 0; column < 4; column++) {
                     for (int row = 0; row < 4; row++) {
                         views[offset++] = matrix.get(row, column);
                     }
                 }
-                views[offset++] = slot.x[i];
-                views[offset++] = slot.y[i];
+                views[offset++] = slot.x[slot.tetrahedral ? 0 : i];
+                views[offset++] = slot.y[slot.tetrahedral ? 0 : i];
                 views[offset++] = slot.tileSize;
-                views[offset++] = slot.tileSize;
+                views[offset++] = slot.tetrahedral ? -(i + 1) : slot.tileSize;
             }
         }
         return views;
@@ -54,9 +86,9 @@ final class TiledShadowAtlas {
     // non-power-of-two settings. Hysteresis keeps small camera movements stable.
     static int resolution(int maximum, int last, float pixels) {
         int side = maximum;
-        while (side >= 128) {
+        while (side >= 64) {
             int next = side / 2;
-            if (pixels > next * (last == next ? 1.125f : .875f)) {
+            if (pixels > next * (last > 0 && last <= next ? 1.125f : .875f)) {
                 break;
             }
             side = next;
@@ -64,7 +96,7 @@ final class TiledShadowAtlas {
         return side;
     }
 
-    static int requestedSize(Camera camera, Light light, int maximum, int last) {
+    static int requestedSize(Camera camera, Light light, int maximum, int last, boolean tetrahedral) {
         Vector3f center;
         float radius;
         if (light instanceof PointLight) {
@@ -85,7 +117,14 @@ final class TiledShadowAtlas {
             if (distance <= radius) {
                 return maximum;
             }
-            diameter /= distance - radius;
+            diameter /= (float) Math.sqrt((distance - radius) * (distance + radius));
+        }
+        if (light instanceof PointLight && !tetrahedral) {
+            // Six independent squares divide the projected footprint. A
+            // tetrahedron already shares one square across its four faces.
+            diameter *= 0.5f;
+        } else if (light instanceof SpotLight) {
+            diameter *= Math.min(1f, (float) Math.tan(((SpotLight) light).getSpotOuterAngle()));
         }
         return resolution(maximum, last, diameter);
     }
@@ -95,12 +134,12 @@ final class TiledShadowAtlas {
     boolean fit(int limit, long bytes) {
         while (!pack(limit, bytes)) {
             int largest = lights.get(0).tileSize;
-            if (largest <= 64) {
+            if (largest <= 32) {
                 return false;
             }
             for (ShadowManager.Slot slot : lights) {
                 if (slot.tileSize == largest) {
-                    slot.tileSize = Math.max(64, largest / 2);
+                    slot.tileSize = Math.max(32, largest / 2);
                 }
             }
         }
@@ -113,10 +152,10 @@ final class TiledShadowAtlas {
                 .thenComparingInt(s -> System.identityHashCode(s.light)));
         long area = 0;
         for (ShadowManager.Slot light : lights) {
-            area += (long) light.tileSize * light.tileSize * light.maps;
+            area += (long) light.tileSize * light.tileSize * light.tiles();
         }
         int largest = lights.get(0).tileSize;
-        if (largest > limit || area > bytes / 4) {
+        if (largest > limit || area > bytes / bytesPerTexel()) {
             return false;
         }
         int columns = (int) Math.ceil(Math.sqrt(area) / largest);
@@ -126,7 +165,7 @@ final class TiledShadowAtlas {
         int row = 0;
         int used = 0;
         for (ShadowManager.Slot light : lights) {
-            for (int i = 0; i < light.maps; i++) {
+            for (int i = 0; i < light.tiles(); i++) {
                 if (x + light.tileSize > width) {
                     y += row;
                     row = 0;
@@ -140,21 +179,36 @@ final class TiledShadowAtlas {
             }
         }
         int height = y + row;
-        if (height > limit || (long) used * height > bytes / 4) {
+        if (height > limit || (long) used * height > bytes / bytesPerTexel()) {
             return false;
         }
         size.set(used, height);
         return true;
     }
 
-    void allocate(Renderer renderer) {
+    int bytesPerTexel() {
+        return format == Image.Format.Depth16 ? 2 : 4;
+    }
+
+    void allocate(Renderer renderer, long budget) {
         int width = (int) size.x;
         int height = (int) size.y;
-        if (target != null && target.getWidth() == width && target.getHeight() == height) {
-            return;
+        if (target != null && depth.getImage().getFormat() == format
+                && target.getWidth() >= width && target.getHeight() >= height) {
+            long capacity = (long) target.getWidth() * target.getHeight();
+            if ((long) width * height * 2 >= capacity) {
+                underusedFrames = 0;
+            } else {
+                underusedFrames++;
+            }
+            if (capacity * bytesPerTexel() <= budget && underusedFrames < 120) {
+                size.set(target.getWidth(), target.getHeight());
+                return;
+            }
         }
         release(renderer);
-        depth = new Texture2D(width, height, Image.Format.Depth32F);
+        underusedFrames = 0;
+        depth = new Texture2D(width, height, format);
         depth.setMinFilter(Texture.MinFilter.NearestNoMipMaps);
         depth.setMagFilter(Texture.MagFilter.Nearest);
         target = new FrameBuffer(width, height, 1);

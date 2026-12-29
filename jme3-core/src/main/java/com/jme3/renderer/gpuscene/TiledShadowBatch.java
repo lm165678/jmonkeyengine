@@ -18,12 +18,14 @@ final class TiledShadowBatch {
     private final BufferObject faces = PackedBufferData.create(1);
     private final BufferObject visible = PackedBufferData.create(2);
     private final BufferObject commands = PackedBufferData.create(3);
+    private final BufferObject lights = PackedBufferData.create(4);
     private final Vector3f extent = new Vector3f();
     private final Material cull;
     private final GpuSceneGeometry packet;
     private float[] records = new float[0];
     private int[] vertices = new int[0];
     private int capacity;
+    private boolean tetrahedral;
 
     TiledShadowBatch(AssetManager assets, Mesh packed) {
         cull = new Material(assets, "Common/MatDefs/Shadow/Tiled/Cull.j3md");
@@ -31,13 +33,19 @@ final class TiledShadowBatch {
         cull.setShaderStorageBufferObject("Faces", faces);
         cull.setShaderStorageBufferObject("Visible", visible);
         cull.setShaderStorageBufferObject("Commands", commands);
+        cull.setShaderStorageBufferObject("Lights", lights);
         Geometry source = new Geometry("Tiled local casters", packed);
         source.setMaterial(new Material(assets, "Common/MatDefs/Shadow/Tiled/Depth.j3md"));
-        packet = new GpuSceneGeometry(source, commands, visible, 0, 0);
+        packet = GpuSceneGeometry.tiledShadow(source, commands, visible);
         packet.getMaterial().setShaderStorageBufferObject("Faces", faces);
+        packet.getMaterial().setShaderStorageBufferObject("Casters", inputs);
     }
 
-    void reserve(int count, int faceCount) {
+    void reserve(int count, int faceCount, boolean tetra) {
+        if (tetrahedral != tetra) {
+            tetrahedral = tetra;
+            packet.getMaterial().setBoolean("Tetrahedral", tetra);
+        }
         if (vertices.length != count) {
             records = new float[count * 24];
             vertices = new int[count];
@@ -45,7 +53,7 @@ final class TiledShadowBatch {
         }
         if (count * faceCount > capacity) {
             capacity = count * faceCount;
-            PackedBufferData.set(visible, new int[capacity * 16]);
+            PackedBufferData.set(visible, new int[capacity * 2]);
         }
     }
 
@@ -58,13 +66,14 @@ final class TiledShadowBatch {
         vertices[index] = geometry.getVertexCount();
     }
 
-    void draw(RenderManager manager, float[] views, Vector2f size) {
+    void draw(RenderManager manager, float[] views, float[] ranges, Vector2f size) {
         Renderer renderer = manager.getRenderer();
         PackedBufferData.set(inputs, records);
         PackedBufferData.set(faces, views);
+        PackedBufferData.set(lights, ranges);
+        cull.setInt("LightCount", ranges.length / 8);
         cull.setInt("FaceCount", views.length / 20);
-        cull.setInt("CasterCount", vertices.length);
-        cull.dispatchCompute(manager, (vertices.length + 63) / 64, 1, 1);
+        cull.dispatchCompute(manager, vertices.length, 1, 1);
         renderer.resourceBarrier(RGIBarrier.STORAGE_BUFFER | RGIBarrier.INDIRECT_COMMAND | RGIBarrier.VERTEX_BUFFER);
         packet.getMaterial().setVector2("AtlasSize", size);
         if (packet.getMaterial().getActiveTechnique() == null) {
@@ -79,5 +88,6 @@ final class TiledShadowBatch {
         MeshDrawPlan.releaseBuffer(renderer, faces);
         MeshDrawPlan.releaseBuffer(renderer, visible);
         MeshDrawPlan.releaseBuffer(renderer, commands);
+        MeshDrawPlan.releaseBuffer(renderer, lights);
     }
 }
