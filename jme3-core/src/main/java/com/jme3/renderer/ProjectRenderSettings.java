@@ -16,7 +16,7 @@ import java.util.logging.Logger;
 /**
  * Project defaults for the main game camera and the SDK scene viewer.
  * LegacyApplication reads the asset once before simpleInitApp. Missing or
- * invalid settings use Auto. An active VT processor then recommends
+ * invalid depth settings use Auto. An active VT processor then recommends
  * OpaqueAndMasked, otherwise the existing depth policy is unchanged.
  * <pre>{@code
  * // 第一步：项目属性 Build → Render 选择 OpaqueAndMasked，或在资源目录
@@ -31,12 +31,23 @@ import java.util.logging.Logger;
  * // gpuScene.lodThresholdScale=1.25
  * // 第五步：自动 GPU Scene 使用项目倍率，场景可单独覆盖。关闭项目倍率恢复 1。
  * rootNode.attachChild(assetManager.loadModel("Scenes/Forest.j3o"));
+ * // 第一步：在 SDK 项目属性的 Render → Shadows 勾选 TileBasedShadows，或写入
+ * // assets/Render/project.properties 中的 tileBasedShadows=true。旧项目默认关闭。
+ * // 第二步：重启游戏，主视口在 simpleInitApp 前自动读取。点光与聚光共用策略，
+ * // 各灯仍可单独关闭投影，平行光保持原有路径。其他视口可在渲染线程显式应用。
+ * ProjectRenderSettings.apply(otherView, ProjectRenderSettings.load(assetManager));
+ * // 第三步：需要临时对比时，在渲染线程帧间覆盖，再恢复项目值。
+ * var shadows = renderManager.getShadowManager(viewPort);
+ * shadows.setTileBasedShadowsEnabled(false);
+ * shadows.clearTileBasedShadowsOverride();
  * }</pre>
  */
 public final class ProjectRenderSettings {
     public static final String DIRECTORY = "Render";
     public static final String ASSET = DIRECTORY + "/project.properties";
     public static final String DEPTH_PRE_PASS = "depthPrePass";
+    /** Opt-in local shadow atlas. Missing and invalid values request conventional shadows. */
+    public static final String TILE_BASED_SHADOWS = "tileBasedShadows";
     public static final String VULKAN_ASYNC_COMPUTE = "vulkan.asyncCompute";
     public static final String GPU_LOD_SCALE_ENABLED = "gpuScene.lodThresholdScaleEnabled";
     public static final String GPU_LOD_SCALE = "gpuScene.lodThresholdScale";
@@ -90,7 +101,7 @@ public final class ProjectRenderSettings {
         }
     }
 
-    /** Load both main viewport defaults once per project, before rendering. */
+    /** Load the main viewport defaults once per project, before rendering. */
     public static Properties load(AssetManager assets) {
         Properties values = new Properties();
         if (assets == null) {
@@ -112,11 +123,13 @@ public final class ProjectRenderSettings {
         return values;
     }
 
-    /** Apply a snapshot on the render thread. Disabled or absent scaling uses 1. */
+    /** Apply a snapshot on the render thread, retaining explicit viewport overrides. */
     public static void apply(ViewPort viewport, Properties values) {
         boolean enabled = Boolean.parseBoolean(values.getProperty(GPU_LOD_SCALE_ENABLED, "").trim());
         viewport.setProjectGpuLodThresholdScale(enabled ? gpuLodThresholdScale(values) : 1f);
         viewport.setProjectDepthPrePassMode(safeDepthMode(values));
+        viewport.setProjectTileBasedShadowsEnabled(
+                Boolean.parseBoolean(values.getProperty(TILE_BASED_SHADOWS, "").trim()));
     }
 
     /** Read a project without caching the result across editor projects. */

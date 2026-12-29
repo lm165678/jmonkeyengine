@@ -4,14 +4,14 @@
 
 ## 在 SDK 检查
 
-1. 用配套引擎和 SDK 打开含可见点光或聚光的场景。灯光需要开启投影，几何体需要允许投影。
-2. 在 3DViewer 的 **Visualize** 菜单勾选 **TileBasedShadows**。这个开关按预览视口生效，默认关闭，不写入场景。
-3. 勾选 **TileBasedShadowMap** 查看实时深度图。青框标示点光的六个面，橙框标示聚光。较亮的深度离灯更近，空白深度显示为暗色。标题包含图集尺寸、面数和绘制方式。无可用图集时查看文字提示。
-4. 取消图集勾选移除 GUI 调试步骤。再取消阴影勾选恢复原有局部阴影，灯光配置保留。单独开关调试图不会切换阴影算法。
+1. 打开含可见投影点光或聚光的场景。灯光和几何体都要允许投影。项目属性的 **Render → Shadows** 同时控制点光和聚光。应用后保存到 `assets/Render/project.properties` 的 `tileBasedShadows`。Java 应用启动时主视口自动读取。缺省或无效值使用普通阴影，平行光级联保持原有路径。
+2. 打开 **3DViewer → Visualize → TileBasedShadows** 子菜单。默认 **Follow project** 跟随项目，**Traditional shadows** 和 **Tiled shadows** 只临时覆盖当前预览。选回 **Follow project** 恢复最新项目设置。切换场景会重置预览，不写入 J3O 或项目配置。
+3. 项目开启且跟随项目，或临时选择分块阴影时，都可勾选同一子菜单中的 **TileBasedShadowMap**。实时深度图显示在左下角，给左上角工具栏留出空间。青框标示点光的六个面，橙框标示聚光。较亮的深度离灯更近，空白深度显示为暗色。标题包含图集尺寸、面数和绘制方式。没有可见的局部投影灯或资源不足时，检查回退提示。
+4. 普通阴影模式会暂时隐藏图集并禁用图集项。当前场景切回分块时恢复先前的勾选。取消图集勾选只移除调试绘制，保留阴影算法。
 
 ## 在引擎使用
 
-示例入口为 `jme3test.light.TestTiledShadows`，T 切换分块阴影，M 切换图集。使用 `gradlew :jme3-examples:tiledShadowSmoke` 运行 OpenGL 自动检查，也可以向示例传入 `--verify --vulkan`。在渲染线程、两帧之间切换。
+示例入口为 `jme3test.light.TestTiledShadows`，T 切换分块阴影，R 恢复项目设置，M 切换图集。使用 `gradlew :jme3-examples:tiledShadowSmoke` 运行 OpenGL 自动检查，也可以向示例传入 `--verify --vulkan`。在渲染线程、两帧之间切换。
 
 ```java
 // 第一步：取得主视口阴影管理器并开启投影。
@@ -28,7 +28,7 @@ guiViewPort.addProcessor(debug);
 boolean active = shadows.isTileBasedShadowsActive();
 boolean mdi = shadows.usedCrossLightDraw();
 guiViewPort.removeProcessor(debug);
-shadows.setTileBasedShadowsEnabled(false);
+shadows.clearTileBasedShadowsOverride();
 ```
 
 ## 实现和限制

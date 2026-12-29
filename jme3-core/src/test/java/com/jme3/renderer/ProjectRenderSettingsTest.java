@@ -14,6 +14,40 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ProjectRenderSettingsTest {
     @Test
+    void localShadowsFollowProjectUntilOverridden(@TempDir Path root) throws IOException {
+        DesktopAssetManager assets = new DesktopAssetManager(false);
+        assets.registerLocator(root.toString(), FileLocator.class);
+        RenderManager renderer = new RenderManager(new com.jme3.system.NullRenderer());
+        ViewPort view = renderer.createMainView("main", new Camera(640, 480));
+        var shadows = renderer.getShadowManager(view);
+        ProjectRenderSettings.apply(view, ProjectRenderSettings.load(assets));
+        assertFalse(shadows.isTileBasedShadowsEnabled());
+        Path file = root.resolve(ProjectRenderSettings.ASSET);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "tileBasedShadows= TRUE \n");
+        ProjectRenderSettings.apply(view, ProjectRenderSettings.load(assets));
+        assertTrue(shadows.isTileBasedShadowsEnabled());
+        assertFalse(renderer.getShadowManager(renderer.createPreView("other", new Camera(80, 60)))
+                .isTileBasedShadowsEnabled());
+        shadows.setTileBasedShadowsEnabled(false);
+        ProjectRenderSettings.apply(view, ProjectRenderSettings.load(assets));
+        assertFalse(shadows.isTileBasedShadowsEnabled());
+        shadows.clearTileBasedShadowsOverride();
+        assertTrue(shadows.isTileBasedShadowsEnabled());
+        shadows.setTileBasedShadowsEnabled(true);
+        Files.writeString(file, "tileBasedShadows=bad\n");
+        ProjectRenderSettings.apply(view, ProjectRenderSettings.load(assets));
+        assertTrue(shadows.isTileBasedShadowsEnabled());
+        shadows.clearTileBasedShadowsOverride();
+        assertFalse(shadows.isTileBasedShadowsEnabled());
+        Files.writeString(file, "tileBasedShadows=true\n");
+        ProjectRenderSettings.apply(view, ProjectRenderSettings.load(assets));
+        Files.delete(file);
+        ProjectRenderSettings.apply(view, ProjectRenderSettings.load(assets));
+        assertFalse(shadows.isTileBasedShadowsEnabled());
+    }
+
+    @Test
     void vulkanQueueStartupAndOverrides(@TempDir Path root) throws IOException {
         Thread thread = Thread.currentThread();
         ClassLoader original = thread.getContextClassLoader();

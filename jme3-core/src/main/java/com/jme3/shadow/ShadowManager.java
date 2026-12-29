@@ -138,7 +138,7 @@ public final class ShadowManager implements AutoCloseable {
     private final MatParamOverride pixelLighting = new MatParamOverride(VarType.Boolean, "VertexLighting", false);
     private boolean pixelOverride;
 
-    private boolean tileBasedShadows;
+    private Boolean tileBasedShadowsOverride;
     private TiledShadowAtlas tiled;
     private boolean tiledActive;
     private boolean crossLightDraw;
@@ -443,8 +443,9 @@ public final class ShadowManager implements AutoCloseable {
     }
 
     /**
-     * Requests direct rendering of point and spot faces into a shared depth
-     * atlas. Off by default. Directional cascades keep their existing path.
+     * Overrides the project policy for all point and spot faces in this view.
+     * The default follows Render/project.properties (off if absent).
+     * Directional cascades keep their existing path.
      * Set on the render thread between frames. A view without local casters,
      * or without depth texture or sampler capacity, uses legacy shadows.
      * Disabling releases the local atlas on the next render or viewport close.
@@ -457,18 +458,28 @@ public final class ShadowManager implements AutoCloseable {
      * // 第三步：渲染一帧后查看实际启用状态和回退原因。
      * boolean active = shadows.isTileBasedShadowsActive();
      * String reason = shadows.getFallbackReason();
-     * // 第四步：在下一帧前关闭，恢复原有图集和采样路径。
+     * // 第四步：强制普通阴影。对比后清除覆盖，恢复最新的项目设置。
      * shadows.setTileBasedShadowsEnabled(false);
+     * shadows.clearTileBasedShadowsOverride();
      * }</pre>
      * @param enabled whether to request tiled local shadows
      */
     public void setTileBasedShadowsEnabled(boolean enabled) {
-        tileBasedShadows = enabled;
+        tileBasedShadowsOverride = enabled;
+    }
+
+    /**
+     * Follows the current viewport project setting again. Call on the render
+     * thread between frames. See {@link #setTileBasedShadowsEnabled(boolean)}.
+     */
+    public void clearTileBasedShadowsOverride() {
+        tileBasedShadowsOverride = null;
     }
 
     /** @return the requested setting, including when no local lights are visible */
     public boolean isTileBasedShadowsEnabled() {
-        return tileBasedShadows;
+        return tileBasedShadowsOverride != null
+                ? tileBasedShadowsOverride : viewport.isProjectTileBasedShadowsEnabled();
     }
 
     /** @return whether this renderer supports the local depth target and sampler layout */
@@ -533,6 +544,7 @@ public final class ShadowManager implements AutoCloseable {
         active.clear();
         indirectCasterCount = 0;
         fallbackReason = null;
+        boolean tileBasedShadows = isTileBasedShadowsEnabled();
         if (tiled != null) {
             tiledActive = false;
             crossLightDraw = false;

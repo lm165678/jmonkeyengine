@@ -26,7 +26,8 @@ import java.util.Arrays;
 /**
  * Run jme3test.light.TestTiledShadows on desktop GL 4.3 or use --vulkan.
  * Press T to toggle ShadowManager.setTileBasedShadowsEnabled on the main
- * view and M to inspect the live atlas independently. Requires a sampleable
+ * view, R to follow Render/project.properties again and M to inspect the
+ * lower-left atlas independently. Requires a sampleable
  * floating depth target. GPU Scene uses compute
  * and indirect drawing when supported. Legacy shadows remain the default.
  * Run gradlew :jme3-examples:tiledShadowSmoke for an offscreen comparison
@@ -89,17 +90,21 @@ public final class TestTiledShadows extends SimpleApplication {
             }
             rootNode.attachChild(box);
         }
-        // 第二步：按视口启用，渲染线程在下一帧选择图集和 Shader 变体。
+        // 第二步：取得主视口管理器。默认跟随 assets/Render/project.properties 的 tileBasedShadows。
         shadows = renderManager.getShadowManager(viewPort);
         if (!verify) {
-            shadows.setTileBasedShadowsEnabled(true);
+            // 第三步：T 临时切换，R 恢复项目值，不改灯光配置。
             inputManager.addMapping("Toggle atlas", new KeyTrigger(KeyInput.KEY_T));
+            inputManager.addMapping("Project shadows", new KeyTrigger(KeyInput.KEY_R));
             inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
                 if (pressed) {
-                    // 第三步：关闭后释放图集并恢复原有逐灯绘制，灯光配置不变。
-                    shadows.setTileBasedShadowsEnabled(!shadows.isTileBasedShadowsEnabled());
+                    if ("Project shadows".equals(name)) {
+                        shadows.clearTileBasedShadowsOverride();
+                    } else {
+                        shadows.setTileBasedShadowsEnabled(!shadows.isTileBasedShadowsEnabled());
+                    }
                 }
-            }, "Toggle atlas");
+            }, "Toggle atlas", "Project shadows");
             inputManager.addMapping("Preview atlas", new KeyTrigger(KeyInput.KEY_M));
             inputManager.addListener((ActionListener) (name, pressed, tpf) -> {
                 if (pressed) {
