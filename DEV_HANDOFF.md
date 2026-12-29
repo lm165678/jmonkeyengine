@@ -1,6 +1,6 @@
 ## SDK radiosity handoff
 
-Engine dev_feature_lightmap_baker feb371230 is compatible with SDK master 08e777747dd8.
+Engine dev_feature_lightmap_baker feb371230 is compatible with SDK master 19b3cd130b8a.
 The SDK owns the offline radiosity worker and its six private native packages.
 See SDK DEV_HANDOFF.md for validation. The indirect intensity and tint controls
 in lightmap优化.md remain proposals. This engine update is documentation only.
