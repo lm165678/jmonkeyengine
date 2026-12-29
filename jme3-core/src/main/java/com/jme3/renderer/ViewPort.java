@@ -71,6 +71,7 @@ import com.jme3.util.SafeArrayList;
 public class ViewPort {
     private DepthPrePassMode depthMode;
     private DepthPrePassMode projectDepthMode;
+    private boolean projectTileBasedShadows;
     private float projectGpuLodThresholdScale = 1f;
     private DepthPrePass depthPass;
 
@@ -114,6 +115,19 @@ public class ViewPort {
      */
     public void setProjectDepthPrePassMode(DepthPrePassMode mode) {
         projectDepthMode = mode;
+    }
+
+    void setProjectTileBasedShadowsEnabled(boolean enabled) {
+        projectTileBasedShadows = enabled;
+    }
+
+    /**
+     * Returns the project request before per-view overrides and capability checks.
+     * See {@link ProjectRenderSettings} for startup, switching and restoration.
+     * @return true for the shared point and spot atlas, false by default
+     */
+    public boolean isProjectTileBasedShadowsEnabled() {
+        return projectTileBasedShadows;
     }
 
     /**

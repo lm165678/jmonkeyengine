@@ -15,7 +15,7 @@ import com.jme3.scene.VertexBuffer;
 import com.jme3.texture.FrameBuffer;
 
 /**
- * Optional GUI preview of the current local shadow depth atlas. Cyan borders
+ * Optional lower-left GUI preview of the current local shadow depth atlas. Cyan borders
  * denote point faces and orange borders denote spots. Brighter depth is nearer.
  * Attach on the render thread to a GUI viewport drawn after the source view.
  * Removing the processor does not change the shadow policy. No readback, staging
@@ -30,11 +30,15 @@ import com.jme3.texture.FrameBuffer;
  * guiViewPort.addProcessor(debug);
  * // 第三步：检查完毕后移除调试图，阴影开关不受影响。
  * guiViewPort.removeProcessor(debug);
- * shadows.setTileBasedShadowsEnabled(false);
+ * shadows.clearTileBasedShadowsOverride();
  * }</pre>
  */
 public final class TiledShadowDebug implements SceneProcessor {
     private static final int[] CORNERS = {0, 1, 3, 0, 3, 2};
+    private static final int LEFT = 12;
+    private static final int BOTTOM = 32;
+    private static final int TITLE = 22;
+    private static final int TOOLBAR = 64;
     private final ViewPort source;
     private final Geometry preview = new Geometry("TileBasedShadowMap");
     private final BitmapText label;
@@ -69,7 +73,7 @@ public final class TiledShadowDebug implements SceneProcessor {
         width = w;
         height = h;
         layout = -1;
-        label.setLocalTranslation(12, h - 10, 0);
+        status = null;
     }
 
     @Override
@@ -84,7 +88,7 @@ public final class TiledShadowDebug implements SceneProcessor {
         if (width != gui.getRenderTargetWidth() || height != gui.getRenderTargetHeight()) {
             reshape(gui, gui.getRenderTargetWidth(), gui.getRenderTargetHeight());
         }
-        if (width < 48 || height < 64) {
+        if (width < 48 || height <= TOOLBAR + BOTTOM + TITLE) {
             return;
         }
         ShadowManager shadows = manager.getShadowManager(source);
@@ -111,7 +115,7 @@ public final class TiledShadowDebug implements SceneProcessor {
             }
             if (!reason.equals(status)) {
                 status = reason;
-                label.setText("TileBasedShadowMap  |  " + reason);
+                setCaption("TileBasedShadowMap  |  " + reason, 0);
             }
         }
         var renderer = manager.getRenderer();
@@ -131,6 +135,13 @@ public final class TiledShadowDebug implements SceneProcessor {
             manager.setCamera(gui.getCamera(), false, width, height);
             renderer.setFrameBuffer(previous);
         }
+    }
+
+    private void setCaption(String text, float atlasHeight) {
+        label.setText(text);
+        float available = width - 2f * LEFT;
+        label.setLocalScale(Math.min(1f, available / Math.max(1f, label.getLineWidth())));
+        label.setLocalTranslation(LEFT, BOTTOM + atlasHeight + TITLE, 0);
     }
 
     // The atlas stays on the GPU. Only tile metadata changes the overlay mesh.
@@ -153,9 +164,10 @@ public final class TiledShadowDebug implements SceneProcessor {
         status = null;
         int w = (int) atlas.size.x;
         int h = (int) atlas.size.y;
-        label.setText("TileBasedShadowMap  " + w + " x " + h + "  |  " + faces
-                + " faces  |  " + (batch ? "MDI" : "per face"));
-        float scale = Math.min(Math.min(384f, width * .42f) / w, (height - 48f) * .55f / h);
+        float maxHeight = Math.min((height - 48f) * .55f, height - TOOLBAR - BOTTOM - TITLE);
+        float scale = Math.min(Math.min(384f, width * .42f) / w, maxHeight / h);
+        setCaption("TileBasedShadowMap  " + w + " x " + h + "  |  " + faces
+                + " faces  |  " + (batch ? "MDI" : "per face"), h * scale);
         float[] positions = new float[faces * 18];
         float[] uv = new float[faces * 12];
         float[] edges = new float[faces * 18];
@@ -167,8 +179,8 @@ public final class TiledShadowDebug implements SceneProcessor {
                     float dy = (corner >> 1) * slot.tileSize;
                     float x = slot.x[i] + dx;
                     float y = slot.y[i] + dy;
-                    positions[v * 3] = 12 + x * scale;
-                    positions[v * 3 + 1] = height - 32 + (y - h) * scale;
+                    positions[v * 3] = LEFT + x * scale;
+                    positions[v * 3 + 1] = BOTTOM + y * scale;
                     uv[v * 2] = x / w;
                     uv[v * 2 + 1] = y / h;
                     edges[v * 3] = dx * scale;
