@@ -1,3 +1,32 @@
+## 2026-12-29 TileBasedShadows evidence review
+
+Open docs/TileBasedShadows-review-20261229/index.html on the capture
+machine. For offline use extract build/tbs-review-r1-r3/TileBasedShadows-R1-R3.zip
+and open index.html. The portable copy contains lossless PNGs and tables.
+The repository HTML refers to the original build directories. This review
+recomputed existing comparisons and did not change rendering or rerun the
+engine. The paired revisions remain 10f9dea31d54, dc5b7b0a9941 and
+SDK 2719b8e5adc2.
+
+R1 through R3 used Vulkan TiledDeferredGPU for all 207 JVMs. Checked 4,404
+source PNGs against raw RGB and 4,696 frame pairs in 187 comparisons. The
+separate TB-10F9 Forward V4-V6 appendix adds 252 source PNGs and 168 pairs.
+V loaded the earlier new overlay without the later debug increment. The
+Forward update-only samples overlap other work and do not establish
+full-frame parity. No matched four-scene Forward retest is available.
+Chrome file checks passed for both copies at 390, 768, 1080 and 1440 px,
+including comparison controls, zoom, 193 groups and 41 timing selections.
+All 13,681 local and 6,793 portable evidence links resolved.
+
+Disabling restores traditional drawing and sampling, with CPU gates and
+transition cleanup. Eight same-build restore checks were RGB exact. Mixed
+light baseline versus off had 167 changed samples in each R1 trial and
+75 in V6, all within two levels. Both on comparisons exceeded tolerance
+at three positions. R1 static mixed-light FPS medians were 2,331 original,
+2,489 off and 2,321 on. Preserve the R2 terrain and R3 box outliers below.
+Neither queue submission in isolation nor P0 Windows presentation was
+measured. No conclusion of identical performance or freedom from flicker.
+
 ## 2026-12-29 TileBasedShadows matched FPS repeats TB-2329-R3
 
 No engine or SDK code changes. Same 10f9dea31d54 baseline, dc5b7b0a9941

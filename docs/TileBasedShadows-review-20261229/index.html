@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>TileBasedShadows · 画面与帧率复测</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <div class="wrap mast">
+            <div class="mark">
+                <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+                    <path fill="#95e7d0" d="M2 2h14v14H2zM20 2h14L20 16zM2 20h14L2 34z"/>
+                    <path fill="#619e98" d="M34 2v14H20zM16 20v14H2z"/>
+                    <path fill="#365653" d="M20 20h14v14H20z"/>
+                </svg>
+                <strong>jMonkeyEngine</strong><span class="pipe"></span><span>渲染验证</span>
+            </div>
+            <div class="stamp">2026.12.29<span class="pipe"></span>R1 — R3</div>
+        </div>
+    </header>
+    <main class="wrap">
+        <div class="headline">
+            <div><h1>TileBasedShadows</h1><p>画面一致性与帧率复测</p></div>
+            <div class="spec">RTX 5080　·　Vulkan 离屏　·　960 × 540<br><span>TiledDeferredGPU　 ·　 驱动 621.01</span></div>
+        </div>
+        <nav id="nav" aria-label="报告页签"></nav>
+        <div class="legend">
+            <span class="base"><i></i>原版 <code>10f9dea</code></span>
+            <span class="off"><i></i>新版关闭 <code>dc5b7b0</code></span>
+            <span class="on"><i></i>新版开启 <code>dc5b7b0</code></span>
+            <span id="where"></span>
+        </div>
+        <div id="app"></div>
+        <footer><span>JME　/　TileBasedShadows　·　R1 — R3</span><button data-go="method">测试口径与原始数据 ↗</button></footer>
+    </main>
+    <script src="data.js"></script>
+    <script src="media.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
