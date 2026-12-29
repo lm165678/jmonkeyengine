@@ -32,6 +32,12 @@
   measurements for each case. Before delivery, open the actual local report
   from its plain file path, test the controls and verify the linked assets.
   State any missing coverage or failed checks in the report and reply.
+- Reuse the established layout for subsequent reports. For rendering
+  comparisons follow `docs/TileBasedShadows-review-20261229/index.html` and
+  its stylesheet. Keep 场景, 批次, 同一位置, 对照关系 and 采集进程 in that
+  order above the viewer. Keep the three comparison choices in 对照关系,
+  with frame navigation, peak and zoom controls on the next row. Use the
+  existing menus for new data. Confirm layout changes with the user first.
 
 ## Cross-machine handoff
 

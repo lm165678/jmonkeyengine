@@ -1,0 +1,16 @@
+/* Keep the shared comparison toolbar and allow space for percentages. */
+#vframe { min-width: min(270px, 100%); }
+@media (max-width: 660px) {
+    .frameline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+    #vframe { width: 100%; min-width: 0; font-size: 13px; padding-inline: 5px; }
+    .frameline [data-frame] { grid-column: 1 / 3; }
+    .frameline #zoom { grid-column: 3; }
+}
+@media (max-width: 450px) {
+    .toolbar .relation { width: 100%; }
+    .frameline { grid-template-columns: 30px minmax(0,1fr) minmax(0,1fr) 30px; gap: 4px; }
+    .frameline #vframe { grid-column: 2 / 4; font-size: 12px; }
+    .frameline #zoom { grid-column: 3 / 5; }
+    .frameline button { padding-inline: 4px; }
+    .sidepanel .between { flex-wrap:wrap; }
+}

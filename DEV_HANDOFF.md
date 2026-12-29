@@ -1,3 +1,43 @@
+## 2026-12-29 JungleFoliage fresh capture TB-6C91-R6
+
+Open docs/TileBasedShadows-Jungle-R6-20261229/index.html. The local
+viewer uses the established review stylesheet and the original toolbar
+order. The report and build/tbs-jungle-6c91-r6/JungleFoliage-TB-6C91-R6.zip
+contain only this capture set. Use the extracted ZIP to retain the images
+and tables independently of the build directory. Start at rotation 8 or
+use #visual/R6/F3base_F3off/2-20/diff/same for the largest difference.
+No engine or SDK changes. Keep the comparison choices under 对照关系.
+
+Checked 173 artifact hashes and the per-process class and shader origins.
+The original was 10f9dea31d54, the new off/on implementation dc5b7b0a9941,
+with existing SDK dependencies paired to 2719b8e5adc2. Ran 23 serial fresh
+Vulkan TiledDeferredGPU offscreen processes at 960x540 with 750 warm frames.
+Five continuous groups, independent rotation and motion controls yielded
+524 verified RGB captures and 638 frame pairs across 26 comparisons.
+
+Continuous peak counts above two levels in any RGB channel, ordered as
+original self, original to off, original to on, were 5, 3, 3 still,
+21, 17, 13 moving and 6, 4099, 7 rotating. Isolated peaks were 8, 8, 5
+moving and 4, 2, 3 rotating. F3base versus F3off at rotation 20 had
+4099 outliers (0.79070%). Of these, 4094 were in rows 260 through 360.
+The H group repeated F's off, on, original order with the same arguments
+except the output directories. Its off comparison was zero at that frame,
+as were all ten continuous original pairs and all five on comparisons.
+Keep the F evidence. The cause and potential flicker remain unresolved.
+
+D/E/F median full-interval FPS for original, off, on were 220.980,
+220.406, 224.155 still, 225.793, 217.950, 214.030 moving and 75.717,
+79.641, 81.006 rotating. G and H repeats are shown separately. Static
+main viewport CPU medians were 4.460, 4.476, 4.877 ms and GPU 1.552,
+1.568, 1.559 ms. No isolated queue submission, Windows presentation,
+Forward or other scenes measured. Directional shadows only, local atlas
+inactive. All runs logged direct-buffer destruction warnings.
+
+Verified the local report and extracted ZIP in Chrome at eight viewport
+widths. Each passed 2552 locked comparison changes, slider, difference,
+zoom, frame controls and navigation checks. All 1743 local and 1173
+portable evidence links resolved.
+
 ## 2026-12-29 JungleFoliage standalone retest TB-BF75-R5
 
 Open docs/TileBasedShadows-Jungle-20261229/index.html on the capture
