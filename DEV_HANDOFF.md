@@ -1,3 +1,10 @@
+## SDK radiosity handoff
+
+Engine dev_feature_lightmap_baker feb371230 is compatible with SDK master 08e777747dd8.
+The SDK owns the offline radiosity worker and its six private native packages.
+See SDK DEV_HANDOFF.md for validation. The indirect intensity and tint controls
+in lightmap优化.md remain proposals. This engine update is documentation only.
+
 ## 2026-12-29 Paired project shadow settings
 
 Use engine `8c6af3619731` on `dev_feature_tb_shadow_map` with SDK
