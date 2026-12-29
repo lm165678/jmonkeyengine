@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JungleFoliage · TileBasedShadows 复测 R5</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="shell flex">
+    <a class="name" href="#viewerTop"><i></i>JungleFoliage <small> / TB-BF75-R5</small></a>
+    <nav><a href="#viewerTop">同帧对照</a><a href="#results">画面统计</a><a href="#fps">帧率</a><a href="#method">采集记录</a></nav>
+  </div>
+</header>
+<main class="shell">
+<section id="viewerTop">
+  <div class="flex hero"><div><h1>丛林光影复测</h1><div class="hint">2026.12.29　·　Vulkan　/　TiledDeferredGPU　·　960 × 540　·　20 个独立进程</div></div>
+  <div class="legend"><span class="base">原版 10f9dea31d54</span><span class="off">关闭 dc5b7b0a9941</span><span class="on">开启 dc5b7b0a9941</span></div></div>
+  <div class="panel">
+    <div class="controls">
+      <label>采集组<select id="group"></select></label>
+      <label>自比的另一份原版<select id="other"></select></label>
+      <label class="check"><input type="checkbox" checked id="lock">同一位置</label>
+      <div class="frames"><button id="back" aria-label="上一帧">←</button><select id="frame" aria-label="采样帧"></select><button id="next" aria-label="下一帧">→</button></div>
+      <button id="peak">本组超差最多</button>
+    </div>
+    <div class="grid">
+      <div class="left">
+        <div id="viewer" class="viewer">
+          <img id="left" alt="左图原版" draggable="false">
+          <img id="right" alt="右图" draggable="false">
+          <img id="diff" alt="逐像素差值图" draggable="false">
+          <div id="line"><b>↔</b></div><span id="lt"></span><span id="rt"></span>
+        </div>
+        <input type="range" id="split" aria-label="对比分界线" min="0" max="100" step="0.1" value="50">
+        <div class="flex tools">
+          <div class="segments" id="modes">
+            <button data-mode="both">拖动对照</button><button data-mode="left">左图</button><button data-mode="right">右图</button><button data-mode="diff">差值图</button>
+          </div>
+          <button id="zoom" aria-controls="crop" aria-expanded="false">放大峰值</button><div class="links" id="sources"></div>
+        </div>
+        <div id="strip" aria-label="超差像素分布"></div>
+        <div class="flex hint" id="striplab"></div>
+      </div>
+      <aside>
+        <div id="where"></div>
+        <div id="cards"></div>
+        <div id="spatial"></div>
+      </aside>
+    </div>
+    <div id="status"></div>
+    <div id="crop" hidden><div id="cropLabel" class="hint"></div><div class="squares"></div></div>
+  </div>
+  <div class="notice"><strong>这里测到的是方向光阴影。</strong>Jungle 只有太阳和天光。新版开启表示已打开开关，状态记录中没有局部灯激活分块图集。此数据可用于检查兼容性，无法代表点光、聚光实际使用图集时的帧率。</div>
+</section>
+<section id="results">
+  <div class="flex"><h2>画面统计</h2><a data-file="sequences.csv">分阶段汇总 CSV ↗</a></div>
+  <div id="visualText" class="summary"></div>
+  <h3>各阶段的单帧峰值</h3>
+  <p>每格显示该类对照中超差最多的一帧。点击数量即可定位该帧。连续测试有 6 对原版自比、4 对原版对关闭和 4 对原版对开启。两种独立测试每类各有 1 对。</p>
+  <div id="phasePeaks" class="scroll"></div>
+  <h3>连续测试与独立进程</h3>
+  <p>每行是一组对照。点击任一对照查看同一帧，点击峰值帧定位该组最高超差。各阶段列为累计超差，括号内为该行累计占比。独立进程在预热后直接进入对应阶段。</p>
+  <div id="overview" class="scroll"></div>
+  <details id="list"><summary>逐帧检查当前对照</summary>
+    <div class="flex"><p id="pairName"></p><a data-file="frames.csv">全部 470 对帧 CSV ↗</a></div>
+    <div class="scroll" id="table"></div>
+  </details>
+  <div class="splitgrid">
+    <div><h3>亮度反转检查</h3><div id="flicker"></div>
+    <p>在同一阶段连续三个采样点，同像素亮度先增后减或先减后增，两次幅度都超过 8 级，计为一次反转。表中分别统计仅在左图序列、仅在右图序列发生的反转。相机运动、光照变化也会触发。静止仅采首尾两张，移动和转光每 4 帧取样，无法排除中间帧闪烁。</p></div>
+    <div><h3>历史参照 · 单独列出</h3><div class="scroll" id="prior"></div><p>R1 与 R2 的转光 #8 有 4,088 个超差位置重合。位置重合只描述画面分布，不能定位原因。这三行历史样本均未计入 R5。</p></div>
+  </div>
+</section>
+<section id="fps">
+  <div class="flex"><h2>离屏帧率与耗时</h2><a data-file="intervals.csv">108 段计时 CSV ↗</a></div>
+  <div class="summary" id="fpsText"></div>
+  <div id="timing" class="scroll"></div>
+  <p>主测取 D、E、F 三组。每进程各阶段先取三轮 FPS 中位数，再取三个进程的中位数，括号为三个进程中位数的范围。G 按 D 的次序再做一次，单独列出。每一格都是离屏帧率，未测 Windows 窗口呈现。</p>
+  <h3>静止阶段的主视口与阴影耗时</h3>
+  <div id="prof" class="scroll"></div>
+  <p>计时结束后再开 DetailedProfiler，静止采样 180 帧。主视口 CPU 含录制及可能的等待，未单独测队列提交。GPU 为对应渲染范围。阴影是主视口的子集，CPU 和 GPU 也可能重叠。路线图 P0 的 Windows 呈现基线尚未覆盖，无法据此推算桌面显示帧率。</p>
+  <details><summary>12 个计时进程和各阶段范围</summary><div id="allTime" class="scroll"></div></details>
+</section>
+<section id="method">
+  <h2>采集记录与复核方法</h2>
+  <div class="splitgrid">
+    <div>
+      <h3>同一位置与阶段历史</h3>
+      <p>每个进程预热 750 帧，模拟步长为 1/160 秒，垂直同步关闭，帧率不设上限。连续测试依次静止、移动、转光，各运行 48 帧。静止采 #0、#47，其余采 #0、#4 至 #44 及 #47。直接转光和直接移动分别从新进程开始。</p>
+      <p>同一位置锁定阶段及采样帧。切换对照时，左右共用既定的相机轨迹和太阳角度，保留分界线。跨采集组时优先保留同一帧，目标组缺少该阶段时会提示。相同输入无法保证相同的历史缓冲内容。</p>
+      <p>视角 45°，近远裁剪 0.01 和 500。起点 (491.86, 111.83, 393.84)，视线方向约 (−0.3989, 0.0200, −0.9168)。令 a = 2π × 帧号 / 48，移动偏移为 (1.5 sin a, 0.35 sin 2a, 0.45 (1 − cos a))。转光时相机回起点，太阳方向 (0.82165, −0.42202, 0.38314) 绕 Y 轴旋转 a。</p>
+      <h3>图像判据</h3>
+      <p>PNG 保留回读 RGB8，翻转至左上原点。每像素取三个通道绝对差的最大值 Δ，Δ &gt; 0 为变化，Δ &gt; 2 为超差，Δ &gt; 8 单独计数。差值图的 R、G、B 分别为 Δ × 32、Δ × 5、Δ，截断到 255。暗红色包含未超差的细小变化。</p>
+      <p>每帧共 518,400 像素，连续组每对 28 帧共 14,515,200 个像素样本，独立组每对 13 帧共 6,739,200 个。累计每帧分别计数。远景参考带取全宽 y = 260 至 360，含两端，共 96,960 像素。与 R1 重合按相同帧、相同屏幕坐标计算。</p>
+    </div>
+    <div>
+      <h3>进程顺序与实际加载来源</h3>
+      <div class="scroll" id="steps"></div>
+      <p>版本代号 base 代表 10f9dea31d54，off 和 on 代表 dc5b7b0a9941 的开关状态。D 至 G 为连续测试。L 与 K 直接转光，M 与 N 直接移动。D 到 G 四份原版两两配对，只统计一次。首次查看默认选中 D 组转光 #8。</p>
+      <p>RTX 5080 · JDK 25 · RayFlux、TemporalAA、HorizonAO、自动曝光开启，SSGI、图集调试关闭。原版类来自 tbs-10f9/base，阴影库和 PBR 定义取 shared。新版 ShadowManager 取 debug，Technique、SdfGiLighting、阴影库及 PBR 定义取 new。两边均取 shared 的 SdfGi.glsllib 和原有 SDK 库中的 jme3-vulkan。下方清单记录逐进程加载路径及 173 项文件校验。采集前后均核对。</p>
+      <h3>计时与限制</h3>
+      <p>连续组截图完成后独立计时。三轮各依次静止、移动、转光，每段 180 帧，跳过前 30 帧。FPS = 150 / 150 次相邻 update 入口的间隔总秒数。CSV 的 interval 为该口径，update 仅含更新函数内部耗时。独立对照只采画面。</p>
+      <p id="warn"></p>
+    </div>
+  </div>
+  <div class="files">
+    <a data-file="frames.csv">逐帧指标</a><a data-file="regions.csv">超差位置与重合</a><a data-file="sequences.csv">整段统计</a><a data-file="intervals.csv">帧率与分位</a><a data-file="measurements.txt">原始间隔与性能记录</a><a data-file="runs.json">进程数据</a><a data-file="origins.json">文件与加载清单</a><a data-file="order.txt">运行时间线</a><a data-file="continuous.txt">连续采集程序</a><a data-file="isolated.txt">独立采集程序</a>
+  </div>
+</section>
+<footer>jMonkeyEngine　/　TileBasedShadows　·　TB-BF75-R5　·　JungleFoliage</footer>
+</main>
+<script src="media.js"></script><script src="data.js"></script><script src="evidence.js"></script><script src="review.js"></script><script src="main.js"></script>
+</body>
+</html>

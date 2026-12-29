@@ -1,3 +1,39 @@
+## 2026-12-29 JungleFoliage standalone retest TB-BF75-R5
+
+Open docs/TileBasedShadows-Jungle-20261229/index.html on the capture
+machine. Its images and measurements live in build/tbs-jungle-bf75-r5/report.
+For offline use extract build/tbs-jungle-bf75-r5/JungleFoliage-TB-BF75-R5.zip
+and open index.html. The default view locks the frame at rotation 8.
+This is a diagnostic report only. Reused 10f9dea31d54 and dc5b7b0a9941
+off/on with the existing SDK dependencies (2719b8e5adc2). Checked 173
+artifact hashes before and after, plus class and shader origins per JVM.
+No R4 captures were used.
+
+Ran 20 fresh serial Vulkan TiledDeferredGPU offscreen JVMs at 960x540
+with 750 warm frames. D/E/F/G each ran still, camera motion and rotating
+sun in sequence. L/K and M/N isolated rotation and motion respectively.
+Verified 440 RGB captures against raw readbacks and all 470 frame pairs.
+Maximum count above two RGB levels per frame in original repeats, original
+versus off and original versus on order was 4, 4, 4 still, 21, 13, 17
+moving and 7, 6, 6 rotating for the continuous runs. Isolated peaks were
+9, 12, 12 moving and 3, 3, 4 rotating. Rotation 8 had 0-2 pixels over
+tolerance. None were in rows 260-360 where R1 off and R2 original repeats
+shared 4,088 outliers. Their cause remains open. Sparse sampling cannot
+exclude transient flicker. All JVMs logged direct-buffer destruction warnings.
+
+D/E/F median full update-interval FPS in original, off, on order was
+202.9, 229.3, 200.8 still, 202.0, 216.0, 215.2 moving and 78.0, 82.8,
+75.1 rotating. G is a separate order repeat. Static main viewport CPU
+medians were 4.578, 4.466, 4.631 ms and GPU 1.546, 1.600, 1.555 ms.
+No isolated submission or Windows P0 presentation timings. Jungle has
+directional shadows only. The on state did not activate a local tiled
+atlas. No Forward or other scenes were retested in this Jungle review.
+
+Chrome file checks passed for the repository page and the extracted ZIP.
+Each copy passed 1,880 comparison changes and 929 evidence link checks
+plus navigation, peak magnification, slider, difference mode, deep links
+and layout checks at six widths from 320 to 1440 px.
+
 ## 2026-12-29 TileBasedShadows report frame lock
 
 In the existing visual comparison toolbar, check 同一位置 to keep the
