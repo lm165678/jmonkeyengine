@@ -1,3 +1,24 @@
+## 2026-12-30 TestSDFGI2 repeat and Draw counter clarification
+
+[Repeat S2-2207](docs/validation/2026-12-30-lightmap-s2.md) compares
+engine 11bc37331 with e6595f5a6 at white 1.0, paired SDK cd03c40f5.
+The local build/lm-11bc/report/LM1-S2-2207.html separates this scene
+from historical LM1. The earlier LM1-S1-2139.html is unchanged.
+
+- Still FPS went from 449.7 to 437.3 in C1-C4 and 636.4 to 543.2 in L1-L4.
+  C4 dropped 31.38% and L1 dropped 29.70%. Same-order controls C5 and L5
+  gained 5.93% and 8.20%. Keep the long-warm decline open and investigate
+  CPU submission and waits. Windows P0 moving results changed sign across
+  two pairs. Timing does not establish a cause.
+- Across 58,060,800 matched pixel samples per group, C and L had 212 and
+  234 samples above RGB delta 2. Both peaked at 18 pixels in light rotation
+  frame 32. The original C self-comparison peaked at 19. Sampling can miss
+  short flicker. The scene has 104 geometries and no baked receivers.
+- In the separate historical TestLightmap audit, changing gain for 130 frames
+  rotated 390 bindings on both paths. TiledDeferredGPU counted 390 misses
+  and Forward recorded 390 sequence hits. Both retained PreparedDraw and
+  PreparedSubmission identities with zero submission builds during the drag.
+
 ## 2026-12-30 TestSDFGI1 repeat and LM1 report
 
 [Repeat S1-2139](docs/validation/2026-12-30-lightmap-s1.md) compares
