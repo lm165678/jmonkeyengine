@@ -1,3 +1,20 @@
+## 2026-12-30 TestSDFGI1 repeat and LM1 report
+
+[Repeat S1-2139](docs/validation/2026-12-30-lightmap-s1.md) compares
+engine 11bc37331 with e6595f5a6 at default settings, SDK cd03c40f5.
+The local build/lm-11bc/report/index.html keeps the LM1 runs separate.
+The FPS and Draw tabs pair both builds and explain the counters in Chinese
+and English. Edge checked 56 image comparisons and 133 historical timing rows.
+
+- C1-C4 still median went from 766.9 to 903.6 FPS, with 0 pixels above
+  RGB delta 2. C4 alone fell 36.5%, then same-order C5 gained 9.9%.
+  The independent Windows P0 still pair was 847.1 to 844.5 FPS. Timing
+  varied with run and round. No consistent cause or speedup established.
+- The C4 light rotation frame 4 peak of 638 pixels also occurred between
+  old runs C3 and C4. Retain the outlier and check for temporal drift.
+  This J3O had no baked receiver bindings. Use TestLightmap for actual
+  gain changes. Per-instance baked atlas support is still a proposal.
+
 ## 2026-12-30 Lightmap indirect controls and lossless storage
 
 Engine LM1 on `dev_feature_lightmap_baker` base `11bc37331` pairs with
