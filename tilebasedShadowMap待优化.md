@@ -1,3 +1,30 @@
+## 2026-12-30 · PointShadow240 后续优化（待开发）
+
+引擎 `dev_feature_lightmap_baker` 的 `a2b9aaf74` 已支持四面体投影、Depth16 和跨灯 MDI。下面四项仍待实现，按优先级排列。SDK `master` 的 `6d46ae22` 解决了编辑器运动路径标记的开销，场景里的 240 个可见 PBR 灯球仍需独立处理。
+
+### 开发顺序
+
+1. [ ] **减少 Tiled Deferred 下逐 Geometry 的光源排序。** 从 [Geometry.updateWorldTransforms / updateWorldLightList](jme3-core/src/main/java/com/jme3/scene/Geometry.java#L591) 和 [LightList.sort](jme3-core/src/main/java/com/jme3/light/LightList.java#L205) 查起。评估延迟到真正依赖顺序的调用方再排序，保留 Forward、透明物体和依赖距离顺序的探针选择。覆盖同一物体被多个视口、不同渲染路径使用及运行时切换的情况。
+2. [ ] **减少 GBufferPass 中的重复光源过滤。** 追踪 `DefaultLightFilter.filterLights()`，区分写入 GBuffer 时需要的探针及材质输入与延迟光照阶段处理的局部灯。验证材质回退、光源作用范围、探针混合和阴影索引。
+3. [ ] **分离灯光运动与灯球可视化。** 用轻量节点驱动 `MotionEvent` 和 `LightControl`，按共享网格和兼容材质批量实例化绘制可见灯球。保留位置、颜色、发光、可见性及投影行为。验收时要恢复可见灯球，并比对开启 GI 和后处理时的亮度。
+4. [ ] **保留现有 TileBasedShadowMap，分阶段测量 GPU。** 分别记录图集准备、投影物剔除、间接命令生成、深度绘制和光照采样。记录入图灯数、投影面数、图集尺寸、跨灯 MDI 和回退原因。按 [Windows P0 基线](RENDERING_QUALITY_ROADMAP.md) 分开测 CPU 提交、GPU 执行和窗口呈现。
+
+### 已验证的诊断基线
+
+本机 SDK `build/point240-analyze-261230-1125/report/index.html` 及同目录 CSV 仅供本机查阅。使用 TestAndroidProject 的 `Scenes/PointShadow240.j3o`（SHA-256 前缀 `E3F99068D81C`），固定全景相机，Vulkan 离屏 1172×645，GPUScene、TiledDeferredGPU、TileBasedShadowMap 开启。文件保存 60 盏投影灯，测试进程将 240 盏全部开启，保留运动路径。每组独立进程，预热 1,000 帧，计时 #1000–1299，GPU 查询 #1303–1310，运动截图 #1317–1322，暂停截图 #1323–1325。全部计时帧均为 960 面、跨灯 MDI。
+
+| 同一引擎的场景副本 | 运行 ID | FPS | 渲染线程耗时中位数（ms） | GPU 区间中位数（ms） |
+| --- | --- | ---: | ---: | ---: |
+| 原场景 | fullVk01 / fullVk2 | 85.51 / 81.26 | 11.41 / 11.98 | 6.78 / 6.69 |
+| 移除 WorldSettings，隐藏灯球但保留网格更新 | bareculledVk1 | 77.82 | 12.52 | 5.12 |
+| 移除 WorldSettings，空节点驱动灯光 | barenodesVk1 | 134.61 | 7.11 | 5.20 |
+
+后两组的九帧对照中，RGB8 最大通道差超过 2 级的像素为 16 / 6,803,460。保留 WorldSettings 时，隐藏灯球与空节点的两轮对照分别有 2,078,408 和 2,033,355 个位置超差，亮度差异尚未解释。空节点结果只用于定位更新成本，不能作为可见灯球的最终帧率。
+
+独立 `profileVk` 的 JFR 中，首次采到截图调用之前 4 秒内，Vulkan 主线程 364 个样本有 145 个同时落在 `LightControl.spatialToLight` 与 `LightList.sort`，122 个落在 `GBufferPass.execute`，其中 43 个包含 `DefaultLightFilter.filterLights`。样本占比无法直接换算成每帧耗时。渲染线程计时包含场景更新和等待，GPU 查询覆盖整段渲染。尚未测纯提交和窗口呈现，上一轮 `point240-cast-261230/wide240-vkB` 的 60.82 FPS 波动原因未完全确定。
+
+## 早期讨论存档（六面投影版本）
+
 你怀疑的方向是对的，目前 JME 的阴影分辨率分配策略确实存在优化空间，而且性能影响非常大。
 
 我刚刚实际跑了一轮对照测试。

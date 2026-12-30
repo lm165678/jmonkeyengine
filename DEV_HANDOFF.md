@@ -1,3 +1,14 @@
+## 2026-12-30 PointShadow240 follow-up
+
+Engine `dev_feature_lightmap_baker` implementation `a2b9aaf74` pairs with SDK
+`master` implementation `6d46ae22`. This engine change only records the
+[next four optimizations and measurements](tilebasedShadowMap待优化.md).
+The SDK isolates MotionPath previews. Per-geometry sorting, GBuffer light
+filtering, instanced lamp markers and separate shadow GPU timings are pending.
+The 240-caster tests used scene copies. Keep the no-WorldSettings control
+separate from the unresolved brightness differences with GI and post effects.
+The local SDK report is in `build/point240-analyze-261230-1125/report/index.html`.
+
 ## 2026-12-30 Tiled point shadows and T4 validation
 
 Engine `dev_feature_lightmap_baker`, T4 changes on `cd7897968a8e`, with
