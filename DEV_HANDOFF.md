@@ -1,3 +1,21 @@
+## 2026-12-30 Lightmap binding reuse after release
+
+[H2243 verification](docs/validation/2026-12-30-lightmap-h2243.md) uses
+fresh TestLightmap measurements for engine 11bc37331 and e6595f5a6,
+paired SDK cd03c40f5. Local interactive results are in
+build/lm-11bc/report/H2243/index.html. No implementation changes.
+
+- Vulkan TiledDeferredGPU and Forward held the same three receiver
+  bindings and RGB values from the last adjustment through all 1,000
+  stationary frames in seven new-build traces. No prepared submission
+  builds occurred. Moving the camera switched bindings at constant gain.
+- Both paths had 0 changed pixels per 6,220,800 sampled at fixed gain.
+  Late hold FPS went from 2783.0 to 2719.3 and 3671.6 to 3658.1 respectively.
+  The baseline has fixed gain 1.0. The adjusted build held 1.5.
+- See the report for the initial version allocations, primed controls,
+  profiler rerun and timing ranges. This was an offscreen API test.
+  SDK pointer events and Windows P0 presentation remain untested.
+
 ## 2026-12-30 TestSDFGI2 repeat and Draw counter clarification
 
 [Repeat S2-2207](docs/validation/2026-12-30-lightmap-s2.md) compares
