@@ -226,6 +226,7 @@ MaterialDef Phong Lighting {
         FragmentShader GLSL330 GLSL310 GLSL300 GLSL150 GLSL100: Common/MatDefs/Light/SPLighting.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             NormalMatrix
             WorldViewMatrix
@@ -243,6 +244,7 @@ MaterialDef Phong Lighting {
             TEMPORAL_VELOCITY : TemporalVelocity
             TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             FORWARD_SCREEN : ForwardScreen
@@ -305,6 +307,7 @@ MaterialDef Phong Lighting {
         FragmentShader GLSL330 GLSL310 GLSL300 GLSL150 GLSL100: Common/MatDefs/Light/Lighting.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             NormalMatrix
             WorldViewMatrix
@@ -322,6 +325,7 @@ MaterialDef Phong Lighting {
             TEMPORAL_VELOCITY : TemporalVelocity
             TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             FORWARD_SCREEN : ForwardScreen
@@ -542,6 +546,7 @@ MaterialDef Phong Lighting {
         FragmentShader GLSL330: Common/MatDefs/Light/SPLighting.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             NormalMatrix
             WorldViewMatrix
@@ -557,6 +562,7 @@ MaterialDef Phong Lighting {
             TEMPORAL_VELOCITY : TemporalVelocity
             TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             ENVIRONMENT_LIGHTING : EnvironmentLighting
             DEFERRED_GBUFFER

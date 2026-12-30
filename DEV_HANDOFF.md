@@ -1,3 +1,35 @@
+## 2026-12-30 Lightmap indirect controls and lossless storage
+
+Engine LM1 on `dev_feature_lightmap_baker` base `11bc37331` pairs with
+SDK `master` implementation `cd03c40f5`. See [usage](lightmap优化.md) and
+the [validation record](docs/validation/2026-12-30-lightmap-lm1.md).
+The local report is `build/lm-11bc/report/index.html`. The tested core/VT
+source manifest SHA-256 starts `da5bd5819384`. Its generated version stamp
+predates the build, so consult the ORIGIN entries for classes and shaders.
+
+- WorldSettings supplies linear RGB times intensity through each view's
+  automatic bindings. GI_LIGHTMAP_ADJUST is static in supporting techniques.
+  Only sampled indirect RGB changes. Keep static receivers at gain zero.
+  Vulkan, draw caching and RayFlux code are unchanged.
+- LightmapImage and VT v4 retain RGBA16F and all mip bytes. Seven isolated
+  originals and 1,119 pages passed. J3O bytes 146,759,368 to 32,308,555,
+  VT bytes 165,581,116 to 35,217,990. Keep originals for old runtimes.
+  CompressLightmaps verifies a new output tree. No TestGame writes.
+- Core and VT passed 84 tests. M-VD-4-base/new default and restored frames
+  had zero changed pixels. Long-VD-4-base/new default was 4657.8 to 4370.6
+  FPS. Mdiag2 had zero submission builds during adjustments despite VD
+  binding misses. Forward sequence hits stayed at 390 per 130 frames.
+- Vulkan TiledDeferredGPU A-VD-0..3-base/new-default, 960x540, had 22,742,
+  70, 2,269 and 3,214 pixels above RGB delta 2 across 28 frames each.
+  Still FPS changed from 814.4 to 661.3, 317.0 to 343.5, 241.1 to 208.0
+  and 218.9 to 195.3. TestSDFGI rotation frame 16 also diverged in the
+  old repeat. Check both continuous runs, isolated phases and separate
+  Windows P0 timings before attributing differences. Timing parity and
+  absence of intermittent flicker remain unproven.
+- The report was checked from its local file URL in Edge. The SDK was
+  neither built nor launched. Recheck live editing, undo, reload and baking
+  after the user's SDK build. No forced three-version exhaustion test.
+
 ## 2026-12-30 PointShadow240 follow-up
 
 Engine `dev_feature_lightmap_baker` implementation `a2b9aaf74` pairs with SDK

@@ -361,6 +361,30 @@ public class ViewPort {
         return terrainDetailRoughnessFloor;
     }
 
+    final com.jme3.math.Vector3f lightmapMultiplier = new com.jme3.math.Vector3f(1f, 1f, 1f);
+
+    /**
+     * Sets the combined linear RGB gain for a manually managed view on the
+     * rendering thread. Scene services own the main view when active.
+     * <pre>{@code
+     * // 第一步：为独立视口设置已经合并强度的 RGB 乘数。
+     * view.setLightmapMultiplier(1.5f, 1.2f, .9f);
+     * // 第二步：恢复白色默认值。
+     * view.setLightmapMultiplier(1f, 1f, 1f);
+     * }</pre>
+     * @param red finite nonnegative red gain
+     * @param green finite nonnegative green gain
+     * @param blue finite nonnegative blue gain
+     * @see com.jme3.post.WorldSettings#setLightmapIndirect
+     */
+    public void setLightmapMultiplier(float red, float green, float blue) {
+        if (red < 0f || green < 0f || blue < 0f || !Float.isFinite(red)
+                || !Float.isFinite(green) || !Float.isFinite(blue)) {
+            throw new IllegalArgumentException("Expected a finite nonnegative lightmap multiplier");
+        }
+        lightmapMultiplier.set(red, green, blue);
+    }
+
     private boolean giSpecularOcclusionEnabled;
     private float giSpecularOcclusionRoughnessStart = com.jme3.post.WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START;
     private float giSpecularOcclusionRoughnessEnd = com.jme3.post.WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_END;

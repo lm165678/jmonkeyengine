@@ -101,6 +101,17 @@ public class UniformBindingManager {
      * @param params automatic uniforms selected for this draw, not null
      */
     public void updateUniformBindings(List<Uniform> params) {
+        updateUniformBindings(params, null);
+    }
+
+    /**
+     * Internal render-thread update for ordinary and retained draws. The
+     * current view is supplied on each call so nested views cannot leak state.
+     * See {@link com.jme3.renderer.ViewPort#setLightmapMultiplier}.
+     * @param params selected automatic uniforms
+     * @param lightmapMultiplier borrowed view gain, null for identity
+     */
+    public void updateUniformBindings(List<Uniform> params, Vector3f lightmapMultiplier) {
         for (int i = 0; i < params.size(); i++) {
             Uniform u = params.get(i);
             switch (u.getBinding()) {
@@ -206,6 +217,9 @@ public class UniformBindingManager {
                 case FrustumNearFar:
                     nearFar.set(near, far);
                     u.setValue(VarType.Vector2, nearFar);
+                    break;
+                case GiLightmapMultiplier:
+                    u.setValue(VarType.Vector3, lightmapMultiplier == null ? Vector3f.UNIT_XYZ : lightmapMultiplier);
                     break;
                 case CameraPosition:
                     u.setValue(VarType.Vector3, camLoc);

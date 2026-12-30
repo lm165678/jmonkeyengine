@@ -10,6 +10,7 @@ import java.io.IOException;
 
 /**
  * Marks the root of a standalone probe lightmap J3O and records its texture layout.
+ * Embedded HDR textures use lossless {@link LightmapImage} storage on save.
  * The same asset can be loaded by the runtime streamer or inspected without a scene.
  * <pre>{@code
  * // 第一步：使用 bakeField 生成线性 HDR 双区域贴图。
@@ -182,8 +183,8 @@ public final class ProbeLightmapAsset implements Savable {
         }
         var capsule = exporter.getCapsule(this);
         capsule.write(layout, "layout", 0);
-        capsule.write(texture, "texture", null);
-        capsule.write(direct, "direct", null);
+        capsule.write(LightmapImage.forStorage(texture), "texture", null);
+        capsule.write(LightmapImage.forStorage(direct), "direct", null);
         capsule.write(directShadowIds, "directShadowIds", null);
         capsule.write(direct == null ? 0 : directBandsVersion, "directBandsVersion", 0);
     }

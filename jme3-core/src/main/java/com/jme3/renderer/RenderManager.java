@@ -1487,7 +1487,7 @@ public class RenderManager {
     public void updateUniformBindings(Shader shader) {
         // A compiled backend may omit unused automatic values; unknown programs
         // and backends without reflection retain the complete binding list.
-        uniformBindingManager.updateUniformBindings(renderer.getShaderUniformBindings(shader));
+        updatePreparedUniformBindings(renderer.getShaderUniformBindings(shader));
     }
 
     /**
@@ -1505,7 +1505,8 @@ public class RenderManager {
      * @param bindings validated automatic uniforms, consumed without modifying the list
      */
     public void updatePreparedUniformBindings(java.util.List<com.jme3.shader.Uniform> bindings) {
-        uniformBindingManager.updateUniformBindings(bindings);
+        uniformBindingManager.updateUniformBindings(bindings, currentViewPort == null
+                || currentViewPort.isEnvironmentCapture() ? null : currentViewPort.lightmapMultiplier);
     }
 
     /**

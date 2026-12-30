@@ -362,14 +362,48 @@ class VirtualTextureAppStateTest {
         assertFalse(ProjectPagePacks.build(root, baked));
         long length = Files.size(baked);
         long stamp = Files.getLastModifiedTime(baked).toMillis();
-        image.getData(0).putShort(0, (short) 0x3c00);
-        BinaryExporter.getInstance().save(lightmap, baked.toFile());
         Files.setLastModifiedTime(baked, java.nio.file.attribute.FileTime.fromMillis(stamp + 2000L));
         assertEquals(length, Files.size(baked));
         assertThrows(java.io.IOException.class, () -> PagePack.open(baked));
         assertTrue(ProjectPagePacks.build(root, baked));
+        image.getData(0).putShort(0, (short) 0x3c00);
+        BinaryExporter.getInstance().save(lightmap, baked.toFile());
+        assertThrows(java.io.IOException.class, () -> PagePack.open(baked));
+        assertTrue(ProjectPagePacks.build(root, baked));
         assertFalse(ProjectPagePacks.build(root, baked));
         assertFalse(ProjectPagePacks.build(root, dds));
+    }
+
+    @Test
+    void compressedLightmapPagesValidateTheirIndexAndEachIndividualPayload() throws Exception {
+        Path source = root.resolve("packed.j3o");
+        Image image = new Image(Image.Format.RGBA16F, 256, 512,
+                java.nio.ByteBuffer.allocateDirect(256 * 512 * 8), ColorSpace.Linear);
+        BinaryExporter.getInstance().save(new com.jme3.environment.gi.ProbeLightmapAsset(
+                new Texture2D(image), true), source.toFile());
+        for (int side : new int[]{64, 128, 256}) {
+            assertTrue(PagePack.build(source, side));
+            assertFalse(PagePack.build(source, side));
+            Path path = PagePack.path(source);
+            byte[] file = Files.readAllBytes(path);
+            file[64] ^= 1;
+            Files.write(path, file);
+            try (PagePack pages = PagePack.open(source)) {
+                int bytes = pages.layout().bytes;
+                assertTrue(file.length < bytes);
+                var destination = java.nio.ByteBuffer.allocateDirect(bytes);
+                pages.read(1, destination);
+                assertEquals(bytes, destination.position());
+                destination.clear();
+                assertThrows(java.io.IOException.class, () -> pages.read(0, destination));
+                assertEquals(0, destination.position());
+            }
+            assertTrue(PagePack.build(source, side));
+            file = Files.readAllBytes(path);
+            java.nio.ByteBuffer.wrap(file).putInt(file.length - 4, 0);
+            Files.write(path, file);
+            assertThrows(java.io.IOException.class, () -> PagePack.open(source));
+        }
     }
 
     @Test

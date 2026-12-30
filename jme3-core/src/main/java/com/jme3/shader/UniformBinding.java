@@ -202,7 +202,10 @@ public enum UniformBinding {
      * Converts normals from model space to world space.
      * Type: mat3
      */
-    WorldNormalMatrix("mat3");
+    WorldNormalMatrix("mat3"),
+
+    /** Linear RGB gain on static indirect irradiance. See ViewPort.setLightmapMultiplier. */
+    GiLightmapMultiplier("vec3");
     
     String glslType;
 

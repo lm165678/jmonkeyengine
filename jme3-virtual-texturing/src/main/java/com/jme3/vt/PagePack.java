@@ -1,6 +1,7 @@
 package com.jme3.vt;
 
 import com.jme3.texture.Image;
+import com.jme3.environment.gi.LightmapImage;
 import com.jme3.environment.gi.ProbeLightmapAsset;
 import com.jme3.export.binary.BinaryImporter;
 import com.jme3.texture.plugins.DDSLoader;
@@ -20,13 +21,17 @@ import java.nio.file.StandardCopyOption;
 import java.util.zip.CRC32;
 
 /**
- * Fixed-stride, seekable, GPU-native pages. Build on a worker thread.
+ * Seekable GPU-native pages. HDR lightmaps use independent lossless frames
+ * with a length table at EOF. Only the requested tile is decoded on the
+ * streaming worker. DDS pages keep their existing fixed stride.
  * Rebuilding a version 1 pack upgrades it atomically to include any supplied
  * BC mip tail. Old packs remain readable until rebuilt.
  * <pre>{@code
- * // 第一步：在资源目录生成同名 .dds.vt，保留原始文件和材质引用。
+ * // 第一步：在后台为已有 Lightmap 创建或升级 .j3o.vt，原文件不变。
+ * PagePack.build(assets.resolve("GI/Lightmaps/floor.j3o"));
+ * // 第二步：普通 DDS 继续按原格式打包。
  * PagePack.build(assets.resolve("Textures/road.dds"));
- * // 第二步：验证粗 mip，运行时由 VirtualTextures 管理读取和释放。
+ * // 第三步：验证粗 mip，运行时由 VirtualTextures 管理读取和释放。
  * try (PagePack pack = PagePack.open(assets.resolve("Textures/road.dds"))) {
  *     PageLayout layout = pack.layout();
  *     pack.read(layout.count - 1, ByteBuffer.allocateDirect(layout.bytes));
@@ -37,6 +42,8 @@ public final class PagePack implements PageSource {
     private static final long ORIGINAL = 0x4a4d455654000001L;
     private static final long FIXED = 0x4a4d455654000002L;
     private static final long MAGIC = 0x4a4d455654000003L;
+    private static final long LIGHTMAP = 0x4a4d455654000004L;
+    private final long[] pageOffsets;
     private static final int HEADER = 64;
     private final FileChannel channel;
     private final PageLayout layout;
@@ -44,7 +51,9 @@ public final class PagePack implements PageSource {
     private final boolean normalVariance;
     final int storedLevels;
 
-    private PagePack(FileChannel channel, PageLayout layout, int storedLevels, boolean original, boolean normalVariance) {
+    private PagePack(FileChannel channel, PageLayout layout, int storedLevels, boolean original,
+            boolean normalVariance, long[] pageOffsets) {
+        this.pageOffsets = pageOffsets;
         this.channel = channel;
         this.layout = layout;
         this.storedLevels = storedLevels;
@@ -68,14 +77,16 @@ public final class PagePack implements PageSource {
             load(channel, 0, header);
             header.flip();
             long magic = header.getLong();
-            if ((magic != MAGIC && magic != FIXED && magic != ORIGINAL) || header.getLong() != Files.size(source)
+            boolean packed = magic == LIGHTMAP;
+            boolean variablePageSize = packed || magic == MAGIC;
+            if ((!packed && magic != MAGIC && magic != FIXED && magic != ORIGINAL) || header.getLong() != Files.size(source)
                     || !matchesTimestamp(source, header.getLong())) {
                 throw new IOException("Obsolete VT pack for " + source);
             }
             int width = header.getInt();
             int height = header.getInt();
             int length = header.getInt();
-            if (length <= 0 || length > (magic == MAGIC ? 52 : 56) - header.position()) {
+            if (length <= 0 || length > (variablePageSize ? 52 : 56) - header.position()) {
                 throw new IOException("Invalid VT format length");
             }
             byte[] name = new byte[length];
@@ -83,7 +94,7 @@ public final class PagePack implements PageSource {
             int tailMips = magic == ORIGINAL ? 0 : header.getInt(56);
             PageLayout layout = new PageLayout(width, height, Image.Format.valueOf(
                     new String(name, java.nio.charset.StandardCharsets.US_ASCII)), tailMips,
-                    magic == MAGIC ? header.getInt(52) : PageLayout.TILE);
+                    variablePageSize ? header.getInt(52) : PageLayout.TILE);
             int levels = header.getInt(60);
             if (levels == 0) {
                 levels = layout.levels;
@@ -92,11 +103,36 @@ public final class PagePack implements PageSource {
                 throw new IOException("Invalid VT mip count");
             }
             int stored = levels == layout.levels ? layout.count : layout.index(levels, 0, 0);
-            if (channel.size() != HEADER + (long) stored * (layout.bytes + 4)) {
+            long[] offsets = null;
+            if (packed) {
+                if (!isLightmap(source) || layout.format != Image.Format.RGBA16F || tailMips != 0
+                        || width > 16384 || height > 16384) {
+                    throw new IOException("Invalid packed lightmap header");
+                }
+                long end = channel.size() - (long) stored * Integer.BYTES;
+                if (end < HEADER + 5L * stored) {
+                    throw new IOException("Truncated lightmap page table");
+                }
+                ByteBuffer lengths = ByteBuffer.allocate(stored * Integer.BYTES);
+                load(channel, end, lengths);
+                lengths.flip();
+                offsets = new long[stored + 1];
+                offsets[0] = HEADER;
+                for (int i = 0; i < stored; i++) {
+                    int lengthBytes = lengths.getInt();
+                    if (lengthBytes <= 0 || lengthBytes > layout.bytes) {
+                        throw new IOException("Invalid lightmap page size");
+                    }
+                    offsets[i + 1] = offsets[i] + lengthBytes + Integer.BYTES;
+                }
+                if (offsets[stored] != end) {
+                    throw new IOException("Inconsistent lightmap offsets");
+                }
+            } else if (channel.size() != HEADER + (long) stored * (layout.bytes + 4)) {
                 throw new IOException("Wrong VT pack length for " + source);
             }
             return new PagePack(channel, layout, levels, magic == ORIGINAL,
-                    magic == MAGIC && layout.format == Image.Format.DXT5 && header.getInt(48) == 0x31564e4a);
+                    magic == MAGIC && layout.format == Image.Format.DXT5 && header.getInt(48) == 0x31564e4a, offsets);
         } catch (IOException | RuntimeException e) {
             channel.close();
             throw new IOException("Cannot open VT pack for " + source, e);
@@ -172,6 +208,21 @@ public final class PagePack implements PageSource {
         if (data.remaining() < layout.bytes) {
             throw new java.nio.BufferOverflowException();
         }
+        if (pageOffsets != null) {
+            int length = (int) (pageOffsets[index + 1] - pageOffsets[index]) - Integer.BYTES;
+            byte[] payload = new byte[length];
+            load(channel, pageOffsets[index], ByteBuffer.wrap(payload));
+            ByteBuffer checksum = ByteBuffer.allocate(Integer.BYTES);
+            load(channel, pageOffsets[index] + length, checksum);
+            byte[] raw = LightmapImage.unpack(payload, layout.bytes);
+            CRC32 crc = new CRC32();
+            crc.update(raw);
+            if (checksum.getInt(0) != (int) crc.getValue()) {
+                throw new IOException("Checksum failed for lightmap page " + index);
+            }
+            destination.put(raw);
+            return;
+        }
         // The worker buffer reserves a trailing word to fetch the CRC in the same IO.
         boolean combined = scratch && data.remaining() >= layout.bytes + 4;
         data.limit(layout.bytes + (combined ? 4 : 0));
@@ -220,7 +271,8 @@ public final class PagePack implements PageSource {
         PageLayout.checkSize(pageSize);
         if (Files.isRegularFile(path(dds))) {
             try (PagePack existing = open(dds)) {
-                if (existing.original || existing.layout.pageSize != pageSize) {
+                if (existing.original || existing.layout.pageSize != pageSize
+                        || (isLightmap(dds) && existing.pageOffsets == null)) {
                     throw new IOException("Repack using the current mip layout");
                 }
                 PageLayout layout = existing.layout;
@@ -328,7 +380,11 @@ public final class PagePack implements PageSource {
         try {
             try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(tmp)))) {
                 byte[] name = layout.format.name().getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-                ByteBuffer header = ByteBuffer.allocate(HEADER).putLong(MAGIC).putLong(size).putLong(stamp)
+                boolean packed = isLightmap(file) && layout.format == Image.Format.RGBA16F;
+                int[] lengths = packed ? new int[layout.count] : null;
+                int written = 0;
+                ByteBuffer header = ByteBuffer.allocate(HEADER).putLong(packed ? LIGHTMAP : MAGIC)
+                        .putLong(size).putLong(stamp)
                         .putInt(layout.width).putInt(layout.height).putInt(name.length).put(name)
                         .putInt(52, pageSize).putInt(56, tailMips).putInt(60, levels + (tailMips > 0 ? 1 : 0));
                 // DXT5 leaves padding after its format name. Keep legacy readers compatible.
@@ -352,11 +408,20 @@ public final class PagePack implements PageSource {
                             extract(input, layout, start, w, h, x, y, tile);
                             crc.reset();
                             crc.update(tile);
-                            out.write(tile);
+                            byte[] payload = packed ? LightmapImage.pack(tile) : tile;
+                            if (packed) {
+                                lengths[written++] = payload.length;
+                            }
+                            out.write(payload);
                             out.writeInt((int) crc.getValue());
                         }
                     }
                     start += length;
+                }
+                if (packed) {
+                    for (int i = 0; i < written; i++) {
+                        out.writeInt(lengths[i]);
+                    }
                 }
                 if (tailMips > 0) {
                     writeTail(out, image, layout, input, start, tailMips);

@@ -632,6 +632,7 @@ MaterialDef AdvancedPBRTerrain {
         FragmentShader GLSL300 GLSL150 : Common/MatDefs/Terrain/AdvancedPBRTerrain.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             CameraPosition
             WorldMatrix
@@ -721,6 +722,7 @@ MaterialDef AdvancedPBRTerrain {
             GI_SPECULAR_OCCLUSION_STRENGTH : GiSpecularOcclusionStrength
             GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
             GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             GI_CAPTURE_SKY : GiCaptureSkyDepth
@@ -926,6 +928,7 @@ MaterialDef AdvancedPBRTerrain {
         FragmentShader GLSL330: Common/MatDefs/Terrain/AdvancedPBRTerrain.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             CameraPosition
             WorldMatrix
@@ -1017,6 +1020,7 @@ MaterialDef AdvancedPBRTerrain {
             GI_SPECULAR_OCCLUSION_STRENGTH : GiSpecularOcclusionStrength
             GI_SPECULAR_OCCLUSION_LUMINANCE : GiSpecularOcclusionLuminance
             GI_SPECULAR_OCCLUSION_ROUGHNESS : GiSpecularOcclusionRoughness
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             SPECULAR_AA_SCREEN_SPACE_VARIANCE : SpecularAASigma

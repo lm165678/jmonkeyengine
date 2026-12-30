@@ -273,6 +273,7 @@ MaterialDef PBR Lighting {
         FragmentShader GLSL330 GLSL300 GLSL150 GLSL110: Common/MatDefs/Light/PBRLighting.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             CameraPosition
             WorldMatrix
@@ -286,6 +287,7 @@ MaterialDef PBR Lighting {
             TEMPORAL_VELOCITY : TemporalVelocity
             TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
@@ -542,6 +544,7 @@ MaterialDef PBR Lighting {
         FragmentShader GLSL330: Common/MatDefs/Light/PBRLighting.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             CameraPosition
             WorldMatrix
@@ -555,6 +558,7 @@ MaterialDef PBR Lighting {
             TEMPORAL_VELOCITY : TemporalVelocity
             TEMPORAL_SKINNING : TemporalSkinning
             GI_PROBES : GiIrradiance
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect

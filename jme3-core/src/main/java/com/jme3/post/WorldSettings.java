@@ -115,6 +115,8 @@ public final class WorldSettings extends AbstractControl {
     public static final boolean DEFAULT_LIGHTMAP_MIP_ENABLED = true;
     /** Use resident directional companions, with ordinary RGB fallback. */
     public static final boolean DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED = true;
+    private float lightmapIndirectIntensity = 1f;
+    private ColorRGBA lightmapIndirectColor = new ColorRGBA(1f, 1f, 1f, 1f);
     private boolean lightmapMipEnabled = DEFAULT_LIGHTMAP_MIP_ENABLED;
     private boolean directionalLightmapEnabled = DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED;
     private boolean giSpecularOcclusionEnabled;
@@ -413,6 +415,65 @@ public final class WorldSettings extends AbstractControl {
     /** @return whether directional indirect Lightmap playback is enabled */
     public boolean isDirectionalLightmapEnabled() {
         return directionalLightmapEnabled;
+    }
+
+    /**
+     * Adjusts only baked indirect irradiance on static receivers. Components
+     * and intensity must be finite and nonnegative. Alpha is ignored. Zero
+     * leaves the receiver static. No texture, direct band or bake is changed.
+     * Scene services apply the selected world to the main view on update.
+     * Use on the rendering thread, including after loading an older scene.
+     * <pre>{@code
+     * // 第一步：取得场景根节点上已有的 WorldSettings。
+     * WorldSettings world = scene.getControl(WorldSettings.class);
+     * // 第二步：实时调整强度和线性颜色，保存场景即可保留设置。
+     * world.setLightmapIndirect(1.5f, new ColorRGBA(1f, .8f, .6f, 1f));
+     * // 第三步：恢复旧场景默认值，不需重新烘焙。
+     * world.setLightmapIndirect(1f, ColorRGBA.White);
+     * }</pre>
+     * @param intensity linear gain (default 1)
+     * @param color linear RGB tint (default white), copied
+     */
+    public void setLightmapIndirect(float intensity, ColorRGBA color) {
+        if (color == null || intensity < 0f || !Float.isFinite(intensity)
+                || color.r < 0f || color.g < 0f || color.b < 0f
+                || !Float.isFinite(intensity * color.r) || !Float.isFinite(intensity * color.g)
+                || !Float.isFinite(intensity * color.b)) {
+            throw new IllegalArgumentException("Expected a finite nonnegative lightmap multiplier");
+        }
+        lightmapIndirectIntensity = intensity;
+        lightmapIndirectColor.set(color.r, color.g, color.b, 1f);
+    }
+
+    /** @return the saved gain before tinting */
+    public float getLightmapIndirectIntensity() {
+        return lightmapIndirectIntensity;
+    }
+
+    /** @return a copy of the saved linear RGB tint with unit alpha */
+    public ColorRGBA getLightmapIndirectColor() {
+        return lightmapIndirectColor.clone();
+    }
+
+    /**
+     * Synchronizes an independently rendered view on its owner thread.
+     * <pre>{@code
+     * // 第一步：在预览渲染前应用当前场景。
+     * WorldSettings.applyLightmapIndirect(view, world);
+     * // 第二步：关闭场景时恢复中性值。
+     * WorldSettings.applyLightmapIndirect(view, null);
+     * }</pre>
+     * @param view target viewport
+     * @param world active settings or null for identity
+     */
+    public static void applyLightmapIndirect(ViewPort view, WorldSettings world) {
+        if (world == null || !world.isEnabled()) {
+            view.setLightmapMultiplier(1f, 1f, 1f);
+            return;
+        }
+        float gain = world.lightmapIndirectIntensity;
+        ColorRGBA tint = world.lightmapIndirectColor;
+        view.setLightmapMultiplier(gain * tint.r, gain * tint.g, gain * tint.b);
     }
 
     /**
@@ -892,6 +953,7 @@ public final class WorldSettings extends AbstractControl {
         postProcessing = postProcessing.clone();
         options = new LinkedHashMap<>(options);
         sdfGiOverrides = getSdfGiOverrides();
+        lightmapIndirectColor = cloner.clone(lightmapIndirectColor);
         volumetricFogColor = cloner.clone(volumetricFogColor);
     }
 
@@ -973,6 +1035,8 @@ public final class WorldSettings extends AbstractControl {
         capsule.write(probeGiFullFallback, "probeGiFullFallback", true);
         capsule.write(singleProbeVisibility, "singleProbeVisibility", false);
         capsule.write(octahedralProbeIrradiance, "octahedralProbeIrradiance", false);
+        capsule.write(lightmapIndirectIntensity, "lightmapIndirectIntensity", 1f);
+        capsule.write(lightmapIndirectColor, "lightmapIndirectColor", ColorRGBA.White);
         capsule.write(lightmapMipEnabled, "lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         capsule.write(directionalLightmapEnabled, "directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
         capsule.write(giSpecularOcclusionEnabled, "giSpecularOcclusionEnabled", false);
@@ -1007,6 +1071,12 @@ public final class WorldSettings extends AbstractControl {
         InputCapsule capsule = importer.getCapsule(this);
         singleProbeVisibility = capsule.readBoolean("singleProbeVisibility", false);
         octahedralProbeIrradiance = capsule.readBoolean("octahedralProbeIrradiance", false);
+        try {
+            setLightmapIndirect(capsule.readFloat("lightmapIndirectIntensity", 1f),
+                    (ColorRGBA) capsule.readSavable("lightmapIndirectColor", ColorRGBA.White));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid indirect lightmap multiplier", invalid);
+        }
         lightmapMipEnabled = capsule.readBoolean("lightmapMipEnabled", DEFAULT_LIGHTMAP_MIP_ENABLED);
         directionalLightmapEnabled = capsule.readBoolean("directionalLightmapEnabled", DEFAULT_DIRECTIONAL_LIGHTMAP_ENABLED);
         giSpecularOcclusionEnabled = capsule.readBoolean("giSpecularOcclusionEnabled", false);

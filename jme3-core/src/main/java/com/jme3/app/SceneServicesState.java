@@ -154,6 +154,7 @@ public final class SceneServicesState extends AbstractAppState {
                 }
             }
         }
+        WorldSettings.applyLightmapIndirect(app.getViewPort(), selected);
         app.getViewPort().setGiSpecularOcclusionRoughnessRange(
                 selected == null ? WorldSettings.DEFAULT_GI_SPECULAR_OCCLUSION_ROUGHNESS_START
                         : selected.getGiSpecularOcclusionRoughnessStart(),
@@ -389,8 +390,9 @@ public final class SceneServicesState extends AbstractAppState {
             syncSdfGi(null);
             activeWorld = null;
             if (app != null) {
+                WorldSettings.applyLightmapIndirect(app.getViewPort(), null);
                 app.getViewPort().setGiSpecularOcclusionEnabled(false);
-            app.getViewPort().setTerrainDetailSettings(null, 1f, 0f);
+                app.getViewPort().setTerrainDetailSettings(null, 1f, 0f);
                 app.getViewPort().setHalfResolutionProbeGi(false);
                 app.getViewPort().setProbeGiFullFallback(true);
             }
@@ -411,6 +413,7 @@ public final class SceneServicesState extends AbstractAppState {
         syncSdfGi(null);
         activeWorld = null;
         if (app != null) {
+            WorldSettings.applyLightmapIndirect(app.getViewPort(), null);
             app.getViewPort().setGiSpecularOcclusionEnabled(false);
             app.getViewPort().setTerrainDetailSettings(null, 1f, 0f);
             app.getViewPort().setHalfResolutionProbeGi(false);

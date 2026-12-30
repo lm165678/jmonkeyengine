@@ -43,6 +43,9 @@ vec3 giSkyDirection(vec3 normal) {
 #if defined(GI_PROBES) || defined(STATIC_PROBE_LIGHTMAP)
 #ifdef STATIC_PROBE_LIGHTMAP
 uniform sampler2D m_GiStaticLightmap;
+#ifdef GI_LIGHTMAP_ADJUST
+uniform vec3 g_GiLightmapMultiplier;
+#endif
 #ifdef DIRECTIONAL_PROBE_LIGHTMAP
 uniform sampler2D m_GiDirectionalLightmap;
 #endif
@@ -907,6 +910,10 @@ vec3 giSampleIrradiance(vec3 worldPosition, vec3 normal, vec3 geometryNormal) {
             // A resident static lightmap owns its diffuse result, including
             // partial coverage. Its RGB already includes the coverage weight.
             giEnvironmentDiffuseWeight = mix(1.0, clamp(m_GiEnvironmentMix, 0.0, 1.0), cached.a);
+            #ifdef GI_LIGHTMAP_ADJUST
+                // Only baked indirect RGB. Keep coverage, sky and direct bands intact.
+                cached.rgb *= g_GiLightmapMultiplier;
+            #endif
             #ifdef DIRECTIONAL_PROBE_LIGHTMAP
                 // The signed gradient adjusts the cached diffuse around its
                 // baked material-normal response, which is stored in alpha.

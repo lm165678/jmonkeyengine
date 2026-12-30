@@ -206,6 +206,7 @@ MaterialDef Terrain Lighting {
         FragmentShader  GLSL300 GLSL150 GLSL100:   Common/MatDefs/Terrain/TerrainLighting.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             WorldMatrix
             WorldNormalMatrix
@@ -254,6 +255,7 @@ MaterialDef Terrain Lighting {
             FORWARD_SDF_GI : ForwardSdfGi
             SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             GI_CAPTURE_SKY : GiCaptureSkyDepth
@@ -317,6 +319,7 @@ MaterialDef Terrain Lighting {
         FragmentShader  GLSL300 GLSL150 GLSL100: Common/MatDefs/Terrain/SPTerrainLighting.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             WorldMatrix
             WorldNormalMatrix
@@ -365,6 +368,7 @@ MaterialDef Terrain Lighting {
             FORWARD_SDF_GI : ForwardSdfGi
             SDFGI_FEATURES : SdfGiFeatures
             GI_PROBES : GiIrradiance
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             GI_CAPTURE_SKY : GiCaptureSkyDepth
@@ -503,6 +507,7 @@ MaterialDef Terrain Lighting {
         FragmentShader GLSL330: Common/MatDefs/Terrain/SPTerrainLighting.frag
 
         WorldParameters {
+            GiLightmapMultiplier
             WorldViewProjectionMatrix
             WorldMatrix
             WorldNormalMatrix
@@ -550,6 +555,7 @@ MaterialDef Terrain Lighting {
             TERRAIN_DISABLE_SKY_OCCLUSION : DisableSkyOcclusion
             DEFERRED_SDF_GI : DeferredSdfGi
             GI_PROBES : GiIrradiance
+            GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             DEFERRED_GBUFFER
