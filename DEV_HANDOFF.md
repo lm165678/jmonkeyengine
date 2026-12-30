@@ -1,3 +1,32 @@
+## 2026-12-31 Matched original, continuous lightmap adjustment and release
+
+[Fresh comparison](docs/validation/2026-12-31-lightmap-comparison.md)
+uses engine 11bc37331 and e6595f5a6 with SDK cd03c40f5. No engine,
+SDK, cache or driver changes. Local reports are in
+build/lm-11bc/report/S2355/index.html and build/lm-11bc/report/H0006/index.html.
+
+- S2355 ran 36 serial Vulkan processes, then H0006 ran 48 and
+  16 further timing controls. All 100 intervals were disjoint. Both
+  TestSDFGI2 builds had zero baked receivers. Still FPS across six pairs
+  went from 435.9 to 450.8 after 700 warm-up frames and 591.0 to 647.8
+  after 4,000. Windows P0 went from 477.6 to 446.2 across two pairs.
+  Differences changed sign across repeats. Sampled image counts above
+  RGB delta 2 were 227 and 256 per 87,091,200 for the two offscreen sets.
+- H0006 tested original 1.0, new fixed 1.0, drag to 1.5 and drag back to
+  1.0, in that order in the tables. Stationary hold FPS medians were
+  2,734.0, 2,750.7, 2,665.9, 2,878.1 on TiledDeferredGPU and
+  3,658.0, 3,524.8, 3,308.6, 3,201.2 on Forward. The equal-gain return
+  had zero changed pixels per 6,220,800 sampled per path during hold.
+  All 48,000 stationary receiver observations retained their last
+  binding and parameter contents. No prepared submissions were built
+  during the drag or hold. Camera motion still switched bindings.
+- The initial timed rounds varied substantially. See the additional
+  matched-order runs at 400 and 8,000 warm-up frames in the FPS tab.
+  They are reported separately from the main measurements.
+- Instrumented render-thread API calls only. SDK mouse events, OpenGL
+  and presentation during TestLightmap were outside this check. See
+  the report for per-run variance and separate CPU/GPU timings.
+
 ## 2026-12-30 Lightmap binding reuse after release
 
 [H2243 verification](docs/validation/2026-12-30-lightmap-h2243.md) uses
