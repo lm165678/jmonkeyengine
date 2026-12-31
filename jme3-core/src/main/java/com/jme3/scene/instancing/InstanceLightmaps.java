@@ -46,10 +46,10 @@ public final class InstanceLightmaps implements Savable, JmeCloneable {
 
     /** Returns the layout for an instance owner, or null for an unbaked spatial. */
     public static InstanceLightmaps get(Spatial owner) {
-        if (owner instanceof FastInstancedNode fast) {
-            return fast.lightmaps;
+        if (owner instanceof FastInstancedNode) {
+            return ((FastInstancedNode) owner).lightmaps;
         }
-        return owner instanceof InstancedNode node ? node.lightmaps : null;
+        return owner instanceof InstancedNode ? ((InstancedNode) owner).lightmaps : null;
     }
 
     /** Number of atlas groups, independent of pass count and GPU LOD. */
@@ -83,9 +83,10 @@ public final class InstanceLightmaps implements Savable, JmeCloneable {
                 next.enabled = old.enabled;
             }
             next.bind(owner, old);
-        } else if (owner instanceof FastInstancedNode fast) {
-            fast.bindPages(null, false);
-        } else if (owner instanceof InstancedNode node) {
+        } else if (owner instanceof FastInstancedNode) {
+            ((FastInstancedNode) owner).bindPages(null, false);
+        } else if (owner instanceof InstancedNode) {
+            InstancedNode node = (InstancedNode) owner;
             node.lightmaps = null;
             old.restoreSources(node, null);
         }
@@ -109,7 +110,8 @@ public final class InstanceLightmaps implements Savable, JmeCloneable {
 
     private void validate(Node owner) {
         for (Page page : pages) {
-            if (owner instanceof FastInstancedNode fast) {
+            if (owner instanceof FastInstancedNode) {
+                FastInstancedNode fast = (FastInstancedNode) owner;
                 if (page.ids == null || page.source != fast.sourceBatch().getMesh()
                         || fast.getMobility() != Mobility.Static) {
                     throw new IllegalArgumentException("Wrong fast instance layer");
@@ -119,7 +121,8 @@ public final class InstanceLightmaps implements Savable, JmeCloneable {
                         throw new IllegalArgumentException("Removed instance " + id);
                     }
                 }
-            } else if (owner instanceof InstancedNode node && page.sources != null) {
+            } else if (owner instanceof InstancedNode && page.sources != null) {
+                InstancedNode node = (InstancedNode) owner;
                 for (Geometry g : page.sources) {
                     if (node.getInstanceBatch(g) == null || g.getMobility() != Mobility.Static) {
                         throw new IllegalArgumentException("Expected a grouped static receiver");
@@ -175,8 +178,8 @@ public final class InstanceLightmaps implements Savable, JmeCloneable {
         for (Page page : pages) {
             page.bind(enabled);
         }
-        if (owner instanceof FastInstancedNode fast) {
-            fast.bindPages(this, stable);
+        if (owner instanceof FastInstancedNode) {
+            ((FastInstancedNode) owner).bindPages(this, stable);
             return;
         }
         InstancedNode node = (InstancedNode) owner;

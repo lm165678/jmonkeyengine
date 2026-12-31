@@ -81,6 +81,58 @@ public class InstanceLightmapsTest {
         return (Node) reader.load(new ByteArrayInputStream(bytes.toByteArray()));
     }
 
+    private static Texture2D patternedTile(int height, int seed) {
+        var pixels = BufferUtils.createByteBuffer(2 * height * 8);
+        for (int i = 0; i < pixels.capacity(); i++) {
+            pixels.put(i, (byte) (seed + i));
+        }
+        pixels.position(5);
+        return new Texture2D(new Image(Image.Format.RGBA16F, 2, height, pixels, ColorSpace.Linear));
+    }
+
+    private static void assertPackedTile(Texture2D source, Texture2D atlas, int column) {
+        var input = source.getImage().getData(0);
+        var output = atlas.getImage().getData(0);
+        assertEquals(5, input.position());
+        assertEquals(input.capacity(), input.limit());
+        assertEquals(0, output.position());
+        assertEquals(input.limit() * 2, output.limit());
+        int rowBytes = source.getImage().getWidth() * 8;
+        for (int i = 0; i < input.limit(); i++) {
+            int offset = (i / rowBytes * 2 + column) * rowBytes + i % rowBytes;
+            assertEquals(input.get(i), output.get(offset));
+        }
+    }
+
+    @Test
+    public void interleavedSkyAndDirectionTilesKeepSeparatePagesAndSourcePositions() {
+        InstanceLightmapBuilder builder = new InstanceLightmapBuilder(create(true), 8);
+        Texture2D[] energy = new Texture2D[6];
+        Texture2D[] direction = new Texture2D[6];
+        for (int id = 0; id < 6; id++) {
+            boolean sky = id % 3 != 0;
+            energy[id] = patternedTile(sky ? 4 : 2, id * 23);
+            direction[id] = id % 3 == 1 ? null : patternedTile(2, 128 + id * 13);
+            builder.add(id, mesh, new ProbeLightmapAsset(energy[id], sky), direction[id]);
+        }
+        InstanceLightmaps layout = builder.build();
+        assertEquals(3, layout.size());
+        for (int i = 0; i < layout.size(); i++) {
+            InstanceLightmaps.Page page = layout.pages[i];
+            assertArrayEquals(new int[]{i, i + 3}, page.ids);
+            assertEquals(i != 0, page.sky);
+            for (int column = 0; column < page.ids.length; column++) {
+                int id = page.ids[column];
+                assertPackedTile(energy[id], page.atlas, column);
+                if (direction[id] != null) {
+                    assertPackedTile(direction[id], page.directional, column);
+                } else {
+                    assertNull(page.directional);
+                }
+            }
+        }
+    }
+
     @Test
     public void bothKindsRestoreLayoutAndIdentity() throws Exception {
         for (boolean fast : new boolean[]{false, true}) {

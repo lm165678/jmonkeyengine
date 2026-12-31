@@ -34,10 +34,57 @@ public final class InstanceLightmapBuilder {
     private final List<Page> pages = new ArrayList<>();
     private final Map<Key, List<Tile>> pending = new LinkedHashMap<>();
 
-    private record Key(Mesh source, Mesh uv, Material material, int size, boolean sky, boolean direction) {
+    private static final class Key {
+        final Mesh source;
+        final Mesh uv;
+        final Material material;
+        final int size;
+        final boolean sky;
+        final boolean direction;
+
+        Key(Mesh source, Mesh uv, Material material, int size, boolean sky, boolean direction) {
+            this.source = source;
+            this.uv = uv;
+            this.material = material;
+            this.size = size;
+            this.sky = sky;
+            this.direction = direction;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof Key)) {
+                return false;
+            }
+            Key key = (Key) other;
+            return size == key.size && sky == key.sky && direction == key.direction
+                    && Objects.equals(source, key.source) && Objects.equals(uv, key.uv)
+                    && Objects.equals(material, key.material);
+        }
+
+        @Override
+        public int hashCode() {
+            int hash = Objects.hashCode(source);
+            hash = 31 * hash + Objects.hashCode(uv);
+            hash = 31 * hash + Objects.hashCode(material);
+            hash = 31 * hash + size;
+            hash = 31 * hash + Boolean.hashCode(sky);
+            return 31 * hash + Boolean.hashCode(direction);
+        }
     }
 
-    private record Tile(Geometry geometry, int id, Texture2D energy, Texture2D direction) {
+    private static final class Tile {
+        final Geometry geometry;
+        final int id;
+        final Texture2D energy;
+        final Texture2D direction;
+
+        Tile(Geometry geometry, int id, Texture2D energy, Texture2D direction) {
+            this.geometry = geometry;
+            this.id = id;
+            this.energy = energy;
+            this.direction = direction;
+        }
     }
 
     /** Use a maximum side supported by the device. See class example. */
@@ -52,7 +99,8 @@ public final class InstanceLightmapBuilder {
 
     /** Stages one static source of a regular instanced node, with optional direction. */
     public void add(Geometry source, Mesh uv, ProbeLightmapAsset energy, Texture2D direction) {
-        if (!(owner instanceof InstancedNode node) || node.getInstanceBatch(source) == null
+        InstancedNode node = owner instanceof InstancedNode ? (InstancedNode) owner : null;
+        if (node == null || node.getInstanceBatch(source) == null
                 || source.getMobility() != Mobility.Static || !seen.add(source)) {
             throw new IllegalArgumentException("Expected a unique grouped static receiver");
         }
@@ -63,7 +111,8 @@ public final class InstanceLightmapBuilder {
 
     /** Stages one live, stable ID from the fast layer. The tile order is independent of GPU culling. */
     public void add(int id, Mesh uv, ProbeLightmapAsset energy, Texture2D direction) {
-        if (!(owner instanceof FastInstancedNode node) || !node.hasInstance(id)
+        FastInstancedNode node = owner instanceof FastInstancedNode ? (FastInstancedNode) owner : null;
+        if (node == null || !node.hasInstance(id)
                 || node.getMobility() != Mobility.Static || !seen.add(id)) {
             throw new IllegalArgumentException("Expected a unique static fast instance");
         }
@@ -109,9 +158,9 @@ public final class InstanceLightmapBuilder {
         page.columns = Math.min(limit / key.size, tiles.size());
         page.rows = (tiles.size() + page.columns - 1) / page.columns;
         if (owner instanceof FastInstancedNode) {
-            page.ids = tiles.stream().mapToInt(Tile::id).toArray();
+            page.ids = tiles.stream().mapToInt(tile -> tile.id).toArray();
         } else {
-            page.sources = tiles.stream().map(Tile::geometry).toArray(Geometry[]::new);
+            page.sources = tiles.stream().map(tile -> tile.geometry).toArray(Geometry[]::new);
         }
         page.atlas = pack(page, tiles, false);
         if (key.direction) {
@@ -126,18 +175,27 @@ public final class InstanceLightmapBuilder {
         int size = page.tile;
         int width = size * page.columns;
         int height = size * page.rows * bands;
+        int rowBytes = size * 8;
         ByteBuffer dst = BufferUtils.createByteBuffer(Math.multiplyExact(width * height, 8));
         for (int i = 0; i < tiles.size(); i++) {
             Tile tile = tiles.get(i);
-            ByteBuffer src = (direction ? tile.direction : tile.energy).getImage().getData(0);
+            // Use a private cursor for Java 11 bulk copies without modifying the source image.
+            ByteBuffer src = (direction ? tile.direction : tile.energy).getImage().getData(0).duplicate();
+            if (src.limit() < bands * size * rowBytes) {
+                throw new IndexOutOfBoundsException("Incomplete lightmap tile");
+            }
+            src.rewind();
             for (int b = 0; b < bands; b++) {
                 int x = i % page.columns * size;
                 int y = (i / page.columns + b * page.rows) * size;
                 for (int row = 0; row < size; row++) {
-                    dst.put(((y + row) * width + x) * 8, src, (b * size + row) * size * 8, size * 8);
+                    src.limit(src.position() + rowBytes);
+                    dst.position(((y + row) * width + x) * 8);
+                    dst.put(src);
                 }
             }
         }
+        dst.rewind();
         Texture2D result = new Texture2D(new Image(Image.Format.RGBA16F, width, height, dst, ColorSpace.Linear));
         result.setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
         result.setMagFilter(Texture.MagFilter.Bilinear);

@@ -1,3 +1,28 @@
+## 2026-12-31 Instance Lightmap Java 11 compatibility
+
+Engine working tree based on 7ac6efeee, SDK master ff47098c unchanged.
+The original engine-only Gradle `:jme3-core:compileJava` failed with three
+Java 11 syntax errors. Replaced records and pattern bindings in the main
+sources and example, and replaced the newer absolute buffer copy with a
+Java 11 bulk copy using a private source cursor. The atlas key still compares
+all six fields. The public API, asset format and Gradle targets are unchanged.
+
+- JDK 25, Gradle 9.8.0, offline. Forced `:jme3-core:compileJava --rerun` and
+  `:jme3-examples:compileJava --rerun` passed. Both affected core classes,
+  their nested classes and TestInstanceLightmaps have class file version 55.
+  The core test filters `com.jme3.scene.instancing.*` and
+  `com.jme3.renderer.gpuscene.GpuSceneInstancedNodeTest` passed 47/47.
+- Isolated control `build/ilm-java11-20261231-145427` ran the same four
+  InstanceLightmapsTest cases on each side. The two original core files were
+  compiled separately with --release 17 for this control only. The fixed
+  classes came from Gradle's main output. Class origins were logged. Both
+  passed 4/4, including zero mismatches against the source for all 448
+  RGBA16F bytes across three page groups and unchanged source cursors.
+- No rendered-frame or FPS comparison. The original Java 11 build failed
+  before rendering. These CPU-side compatibility checks do not measure
+  display output, GPU work or frame timing. SDK build remains with the user.
+  Run the actual Gradle compile tasks before relying on isolated test builds.
+
 ## 2026-12-31 Instance Lightmap long warm-up retest W1235
 
 Engine 94b05c80e and SDK dd2ed0ccd remain compatible. No implementation

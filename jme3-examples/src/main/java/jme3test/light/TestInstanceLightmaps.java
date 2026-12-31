@@ -76,8 +76,8 @@ public final class TestInstanceLightmaps extends SimpleApplication {
         Node row = fast ? new FastInstancedNode("Fast", mesh, mat) : new InstancedNode("Regular");
         for (int id = 0; id < 6; id++) {
             Transform transform = new Transform(new Vector3f((id - 2.5f) * 1.15f - .5f, 0, 0));
-            if (row instanceof FastInstancedNode layer) {
-                layer.addInstance(transform);
+            if (row instanceof FastInstancedNode) {
+                ((FastInstancedNode) row).addInstance(transform);
             } else {
                 Geometry receiver = new Geometry("Tile" + id, mesh);
                 receiver.setLocalTransform(transform);
@@ -86,8 +86,8 @@ public final class TestInstanceLightmaps extends SimpleApplication {
                 row.attachChild(receiver);
             }
         }
-        if (row instanceof InstancedNode group) {
-            group.instance();
+        if (row instanceof InstancedNode) {
+            ((InstancedNode) row).instance();
         }
         return row;
     }
