@@ -1,3 +1,23 @@
+## 2026-12-31 Instance Lightmap long warm-up retest W1235
+
+Engine 94b05c80e and SDK dd2ed0ccd remain compatible. No implementation
+change. See the [measurements](docs/validation/2026-12-31-instance-lightmap-warm.md)
+and [local comparison viewer](build/ilm-warm-1235/report/index.html).
+
+- Used the verified edf2baecd baseline and 94b05c80e off/on artifacts.
+  The four unbaked regression scenes have no instance atlas owners.
+  Route rehearsal after 3,000 stationary frames found an additional graphics
+  pipeline in the ship and Jungle. All 1,890 timing boundary checks across
+  63 processes matched the resource counts at the end of route rehearsal.
+- Across the 12 scene/phase medians, Windows P0 FPS changed by +0.67% off
+  and +1.01% on versus baseline. Offscreen changes were +1.13% and +5.28%.
+  Keep extra checks separate. The large TestSDFGI offscreen off-state drop
+  and TestSDFGI2 P2 on-state drop did not repeat consistently.
+- Keep the TestSDFGI C1 outlier and the ship comparison open. The ship
+  baseline alone varied by 461,487 over-tolerance pixels between F1 and F2
+  out of 14,515,200. Compare history and indirect lighting at matched poses
+  before attributing the differences to instance lightmaps or the system.
+
 ## 2026-12-31 Instance lightmap atlases and validation
 
 Use engine 94b05c80e with SDK dd2ed0ccd. The baseline was edf2baecd.
