@@ -1,3 +1,41 @@
+## 2026-12-31 Instance lightmap atlases and validation
+
+Use engine 94b05c80e with SDK dd2ed0ccd. The baseline was edf2baecd.
+See [ILM1 validation](docs/validation/2026-12-31-instance-lightmaps.md)
+and the local [comparison viewer](build/ilm1/report/index.html).
+No driver, Draw cache, or RayFlux implementation changes.
+
+- Static opaque PBR sources under InstancedNode and FastInstancedNode
+  can share indirect RGBA16F pages. Keep sources and stable Fast IDs.
+  InstanceLightmaps.install publishes a layout on the scene thread.
+  setEnabled(false) returns to the original batch and keeps the layout.
+  Installing null clears it. See jme3test.light.TestInstanceLightmaps.
+- CPU instancing writes an inset UV rectangle in the affine bottom row.
+  GPUScene appends 16 bytes per baked instance to cull metadata and writes
+  the row after culling. INSTANCE_LIGHTMAP handles UVs and restores the
+  affine row before projecting previous positions. No extra vertex attribute.
+- 39 unit tests passed. Native BVH, save/reload, rollback, repeated bake,
+  layout reuse and resize, identity, Bullet controls and undo were exercised
+  separately. Non-TAA steady off states matched all eight draw counters in
+  36/36 comparisons. TAA matched in 14/24. Deviations were one or two hits
+  and inverse misses, with zero steady GPUScene submission builds. Check
+  first-frame rebuilds separately. Legacy Fast without GPUScene still built
+  130 submissions in 130 frames in both versions.
+- RG velocity matched across 336 comparisons. Ordinary instance batch
+  switches temporarily invalidated history. Dual-page validity matched by
+  frame 1 and residual RGB after disabling was below tolerance by sample 32.
+  All 108 steady unbaked, disabled and cleared RGB pairs were identical.
+- F still FPS (original / off / on) were 691.8 / 893.8 / 593.3,
+  469.2 / 384.2 / 464.6, 239.6 / 237.6 / 192.7 and 181.8 / 229.9 / 198.2
+  for TestSDFGI, TestSDFGI2, ship and Jungle. Full three-phase F counts
+  above 2/255 were 638 / 942, 49 / 62, 3547 / 3494 and 28 / 42
+  (off / on versus original, each out of 14,515,200). No mapped instances
+  in those four scenes. Consult the report for Windows P0, profiler timings,
+  repeated runs and outliers. Performance parity and flicker remain unproven.
+- Pending: full SDK UI and Probe flow, OpenGL, Temporal on legacy instances,
+  per-instance direct shadows, streaming/VT and large resident set budgets.
+  Atlas textures are resident with no mipmaps. Re-bake after moving sources.
+
 ## 2026-12-31 Matched original, continuous lightmap adjustment and release
 
 [Fresh comparison](docs/validation/2026-12-31-lightmap-comparison.md)
