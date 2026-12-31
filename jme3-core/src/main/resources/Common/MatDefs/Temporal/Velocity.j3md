@@ -3,6 +3,8 @@ MaterialDef TemporalVelocity {
         Matrix4 TemporalCurrentVP
         Matrix4 TemporalPreviousVP
         Matrix4 TemporalPreviousWorld
+        // The separate velocity pass reads the same packed row as the GBuffer pass.
+        Boolean UseInstanceLightmap
         Boolean TemporalGpuInstances
         Boolean TemporalRigid
         // Independent count avoids skinning CPU position snapshots a second time.
@@ -29,6 +31,7 @@ MaterialDef TemporalVelocity {
             TEMPORAL_GPU_INSTANCES : TemporalGpuInstances
             TEMPORAL_RIGID : TemporalRigid
             NUM_BONES : TemporalBoneCount
+            INSTANCE_LIGHTMAP : UseInstanceLightmap
             HAS_COLORMAP : ColorMap
             VERTEX_COLOR : VertexColor
         }

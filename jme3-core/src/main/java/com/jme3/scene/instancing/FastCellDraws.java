@@ -35,7 +35,7 @@ final class FastCellDraws {
             revision = -1;
         }
         if (revision != source.revision) {
-            refresh(source);
+            refresh(source, batch.lightmapPage);
             revision = source.revision;
         }
         VertexBuffer buffer = batch.getTransformUserInstanceData();
@@ -100,7 +100,7 @@ final class FastCellDraws {
 
     // Only called on activation or changes. Rebuild affected cells independently
     // of visibility, so entering a new cell during flight has no per-slot cost.
-    private void refresh(InstancePages source) {
+    private void refresh(InstancePages source, InstanceLightmaps.Page atlas) {
         Transform world = new Transform();
         Matrix4f matrix = new Matrix4f();
         for (InstancePages.Cell cell : source.cells.values()) {
@@ -123,6 +123,13 @@ final class FastCellDraws {
                 data.put(matrix.m01).put(matrix.m11).put(matrix.m21).put(-q.getY());
                 data.put(matrix.m02).put(matrix.m12).put(matrix.m22).put(-q.getZ());
                 data.put(matrix.m03).put(matrix.m13).put(matrix.m23).put(q.getW());
+                if (atlas != null) {
+                    int address = page.index * InstancePages.WIDTH + Long.numberOfTrailingZeros(bits);
+                    int tile = atlas.tileAt(source.idAt(address));
+                    int pos = data.position() - 16;
+                    float[] matrixData = data.array();
+                    atlas.pack(tile, matrixData, pos);
+                }
                 Vector3f p = world.getTranslation();
                 float r = radius * InstancePages.largest(world.getScale());
                 chunk.low.set(Math.min(chunk.low.x, p.x - r), Math.min(chunk.low.y, p.y - r),

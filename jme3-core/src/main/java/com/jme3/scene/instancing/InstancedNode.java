@@ -199,6 +199,8 @@ public class InstancedNode extends GeometryGroupNode {
         }
     }
 
+    InstanceLightmaps lightmaps;
+    private transient Geometry detachingReceiver;
     private InstancedNodeControl control;
 
     protected HashMap<Geometry, InstancedGeometry> igByGeom
@@ -349,6 +351,17 @@ public class InstancedNode extends GeometryGroupNode {
     }
 
     private void addToInstancedGeometry(Geometry geom) {
+        // A duplicate must not inherit the source tile, even with shared materials.
+        if (lightmaps != null && lightmaps.find(geom) == null) {
+            for (InstanceLightmaps.Page page : lightmaps.pages) {
+                if (geom.getMaterial() == page.material
+                        || geom.getMaterial().getParamValue("GiStaticLightmap") == page.atlas) {
+                    geom.setMaterial(page.original);
+                    geom.setMesh(page.source);
+                    break;
+                }
+            }
+        }
         Material material = geom.getMaterial();
         MatParam param = material.getParam("UseInstancing");
         if (param == null || !((Boolean)param.getValue()).booleanValue()) {
@@ -374,6 +387,9 @@ public class InstancedNode extends GeometryGroupNode {
     }
 
     private void relocateInInstancedGeometry(Geometry geom) {
+        if (geom == detachingReceiver) {
+            return;
+        }
         InstancedGeometry oldIG = igByGeom.get(geom);
         InstancedGeometry newIG = lookUpByGeometry(geom);
         if (oldIG != newIG) {
@@ -386,6 +402,12 @@ public class InstancedNode extends GeometryGroupNode {
             }
             newIG.addInstance(geom);
             igByGeom.put(geom, newIG);
+            if (lightmaps != null && lightmaps.isEnabled()) {
+                InstanceLightmaps.Page page = lightmaps.find(geom);
+                if (page != null && newIG.getMaterial() == page.material) {
+                    newIG.setLightmapPage(page);
+                }
+            }
         }
     }
 
@@ -496,6 +518,10 @@ public class InstancedNode extends GeometryGroupNode {
             newInstancesMap.put(cloner.clone(e.getKey()), cloner.clone(e.getValue()));
         }
         this.instancesMap = newInstancesMap;
+        if (lightmaps != null) {
+            lightmaps = cloner.clone(lightmaps);
+            lightmaps.reconnect(this);
+        }
     }
 
     @Override
@@ -528,12 +554,31 @@ public class InstancedNode extends GeometryGroupNode {
     @Override
     public void onGeometryUnassociated(Geometry geom) {
         removeFromInstancedGeometry(geom);
+        InstanceLightmaps.Page page = lightmaps == null ? null : lightmaps.find(geom);
+        if (page != null) {
+            // The group link is cleared by Geometry after this callback. Do not
+            // re-register the leaving object when restoring its authored inputs.
+            detachingReceiver = geom;
+            try {
+                lightmaps = lightmaps.detach(geom);
+                geom.setMaterial(page.original);
+                if (geom.getMesh() != page.source) {
+                    geom.setMesh(page.source);
+                }
+                if (lightmaps != null) {
+                    lightmaps.reconnect(this);
+                }
+            } finally {
+                detachingReceiver = null;
+            }
+        }
     }
 
     @Override
     public void write(JmeExporter ex) throws IOException {
         super.write(ex);
         ex.getCapsule(this).write(control, "control", null);
+        ex.getCapsule(this).write(lightmaps, "instanceLightmaps", null);
     }
 
     @Override
@@ -554,5 +599,9 @@ public class InstancedNode extends GeometryGroupNode {
             }
         }
         instance();
+        lightmaps = (InstanceLightmaps) im.getCapsule(this).readSavable("instanceLightmaps", null);
+        if (lightmaps != null) {
+            lightmaps.reconnect(this);
+        }
     }
 }

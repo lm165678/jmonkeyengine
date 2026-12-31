@@ -338,6 +338,20 @@ void main() {
     instanceMatrix[2].w = 0.0;
     instanceMatrix[3].w = 1.0;
 #endif
+    #ifdef INSTANCE_LIGHTMAP
+        // Publish the tile only after culling. Compaction and LOD can reorder slots.
+        #ifdef FAST_PAGES
+            uint tileIndex = (base / 644u) * 64u + gl_LocalInvocationID.x;
+        #else
+            uint tileIndex = id;
+        #endif
+        vec4 tile = uintBitsToFloat(drawMetadata[uint(m_DrawCount) + tileIndex]);
+        instanceMatrix[0].w = tile.x;
+        instanceMatrix[1].w = tile.y;
+        instanceMatrix[2].w = tile.z;
+        // A positive width also marks valid static history on shared fast pages.
+        instanceMatrix[3].w = tile.w;
+    #endif
     visible[slot] = instanceMatrix;
     #ifdef TEMPORAL
         mat4 previous = history[id].previousWorld;

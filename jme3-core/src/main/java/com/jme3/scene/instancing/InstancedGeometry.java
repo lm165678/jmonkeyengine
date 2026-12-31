@@ -78,6 +78,32 @@ public class InstancedGeometry extends Geometry {
     private int numVisibleInstances = 0;
     private Camera cam;
     private boolean customTransformData;
+    transient InstanceLightmaps.Page lightmapPage;
+
+    void setLightmapPage(InstanceLightmaps.Page page) {
+        if (lightmapPage != page) {
+            resident = false;
+            lightmapPage = page;
+        }
+    }
+
+    /** Internal GPU Scene query. Unbaked batches retain the original matrix layout. */
+    public boolean hasInstanceLightmap() {
+        return lightmapPage != null;
+    }
+
+    /** Writes the immutable atlas rectangle into the tail of the draw metadata at bake activation. */
+    public void writeLightmapRect(Geometry source, int[] metadata, int offset) {
+        int index = ((InstancedNode) getParent()).lightmaps.slot(source);
+        lightmapPage.writeRect(index, metadata, offset);
+    }
+
+    private void packTile(Geometry source, float[] matrix) {
+        if (lightmapPage != null) {
+            lightmapPage.pack(((InstancedNode) getParent()).lightmaps.slot(source), matrix);
+        }
+    }
+
     private transient java.util.BitSet dirtyTransforms = new java.util.BitSet();
     private transient boolean resident;
 
@@ -342,6 +368,7 @@ public class InstancedGeometry extends Geometry {
                     continue;
                 }
                 updateInstance(geom.getWorldMatrix(), vars.matrixWrite, 0, vars.tempMat3, vars.quat1);
+                packTile(geom, vars.matrixWrite);
                 fb.put(vars.matrixWrite);
             }
         } finally {
@@ -370,6 +397,7 @@ public class InstancedGeometry extends Geometry {
         try {
             for (int slot = dirtyTransforms.nextSetBit(0); slot >= 0; slot = dirtyTransforms.nextSetBit(slot + 1)) {
                 updateInstance(geometries[slot].getWorldMatrix(), vars.matrixWrite, 0, vars.tempMat3, vars.quat1);
+                packTile(geometries[slot], vars.matrixWrite);
                 buffer.position(slot * INSTANCE_SIZE);
                 buffer.put(vars.matrixWrite);
             }

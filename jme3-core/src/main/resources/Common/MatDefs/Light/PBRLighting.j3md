@@ -23,6 +23,8 @@ MaterialDef PBR Lighting {
         // Bind these parameters to enable baked diffuse GI.
         // Use GiProbeData.bind() and close the binding to restore the previous values.
         Texture2D GiIrradiance -LINEAR
+        // Baked instance batches only. Other draws retain their original UV2 path.
+        Boolean UseInstanceLightmap
         Texture2D GiStaticLightmap -LINEAR
         Texture2D GiCaptureSkyDepth -LINEAR
         Matrix4Array GiCaptureSkyMatrices
@@ -289,6 +291,7 @@ MaterialDef PBR Lighting {
             GI_PROBES : GiIrradiance
             GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            INSTANCE_LIGHTMAP : UseInstanceLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             BAKED_DIRECTIONAL_SHADOWS : BakedDirectionalShadows
@@ -560,6 +563,7 @@ MaterialDef PBR Lighting {
             GI_PROBES : GiIrradiance
             GI_LIGHTMAP_ADJUST
             STATIC_PROBE_LIGHTMAP : GiStaticLightmap
+            INSTANCE_LIGHTMAP : UseInstanceLightmap
             DIRECTIONAL_PROBE_LIGHTMAP : GiDirectionalLightmap
             BAKED_DIRECT_LIGHTMAP : GiBakedDirect
             ENVIRONMENT_LIGHTING : EnvironmentLighting

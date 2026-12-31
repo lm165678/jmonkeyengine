@@ -2174,7 +2174,15 @@ public final class GpuScenePipeline implements OpaquePipeline {
         BufferObject previousVisible;
         Material temporalCommit;
 
+        final boolean lightmapped;
+
+        private boolean baked(Batch batch) {
+            InstancedGeometry group = instanceSources.get(batch.instances.get(0));
+            return group != null && group.hasInstanceLightmap();
+        }
+
         VisibilityDispatch(Batch first) {
+            lightmapped = baked(first);
             occluder = first.occluder;
             queryOcclusion = first.queryOcclusion;
             compactCommands = multiDrawIndirect && commandCompaction
@@ -2185,7 +2193,8 @@ public final class GpuScenePipeline implements OpaquePipeline {
             return !compactCommands
                     && batch.occluder == occluder && batch.queryOcclusion == queryOcclusion
                     && members.size() < MAX_BATCHES && count + batch.instances.size() <= MAX_INSTANCES
-                    && totalDraws + batch.proxies.size() <= MAX_DRAWS;
+                    && totalDraws + batch.proxies.size() <= MAX_DRAWS
+                    && lightmapped == baked(batch);
         }
 
         void add(Batch batch) {
@@ -2274,7 +2283,12 @@ public final class GpuScenePipeline implements OpaquePipeline {
         }
 
         private void initialize() {
-            int[] metadata = new int[totalDraws * 4];
+            // Only a baked dispatch appends one rectangle per source. The indirect
+            // command prefix and the world-space culling records are unchanged.
+            int[] metadata = new int[(totalDraws + (lightmapped ? count : 0)) * 4];
+            if (lightmapped) {
+                cull.setBoolean("UseInstanceLightmap", true);
+            }
             int[] ranges = new int[count * 2];
             int uniformSlot = 0;
             float[] records = new float[count * 20];
@@ -2293,6 +2307,9 @@ public final class GpuScenePipeline implements OpaquePipeline {
                         uniformSlot = -1;
                     }
                     packRecord(source, records, instance * 20, extent);
+                    if (lightmapped) {
+                        instanceSources.get(source).writeLightmapRect(source, metadata, (totalDraws + instance) * 4);
+                    }
                 }
                 batch.proxy.refresh(batch.instances);
                 for (int level = 1; level < batch.proxies.size(); level++) {

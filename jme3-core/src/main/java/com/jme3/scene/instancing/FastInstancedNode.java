@@ -21,7 +21,9 @@ import java.util.function.IntConsumer;
 
 /**
  * One shared static mesh and material with editable local transforms. Each XZ
- * cell owns pages of 64 independent instances. Only one draw child exists.
+ * cell owns pages of 64 independent instances. One draw child exists by default.
+ * {@link InstanceLightmaps} can partition the draw by atlas without renumbering
+ * handles. A moved or reused ID leaves its stale tile and renders unbaked.
  * Leave that child attached. Edit instances on the scene thread before
  * geometric update, and save the node normally with BinaryExporter.
  * <p>
@@ -49,6 +51,103 @@ import java.util.function.IntConsumer;
  */
 public final class FastInstancedNode extends Node {
     private Batch batch;
+    InstanceLightmaps lightmaps;
+    private transient Batch[] partitions;
+
+    Batch sourceBatch() {
+        return batch;
+    }
+
+    // Public IDs always address the authored storage. Local partition slots
+    // are private and are populated in atlas order, never in camera order.
+    void bindPages(InstanceLightmaps next, boolean stable) {
+        if (stable && partitions != null) {
+            for (int index = 0; index < next.pages.length; index++) {
+                configure(partitions[index], next.pages[index], next.isEnabled());
+            }
+            lightmaps = next;
+            showPartitions(next.isEnabled());
+            return;
+        }
+        if (partitions != null) {
+            for (Batch part : partitions) {
+                detachChild(part);
+            }
+            partitions = null;
+        }
+        lightmaps = next;
+        if (next == null) {
+            attachChild(batch);
+            return;
+        }
+        detachChild(batch);
+        var used = new java.util.BitSet();
+        var result = new java.util.ArrayList<Batch>();
+        Transform transform = new Transform();
+        for (InstanceLightmaps.Page page : next.pages) {
+            Batch part = newPartition(page.mesh);
+            for (int id : page.ids) {
+                used.set(id);
+                part.storage.add(getInstanceTransform(id, transform));
+            }
+            configure(part, page, next.isEnabled());
+            result.add(part);
+        }
+        if (used.cardinality() != getInstanceCount()) {
+            Batch rest = newPartition(batch.getMesh());
+            rest.setMaterial(batch.getMaterial());
+            for (int id = 0; id < getSlotCount(); id++) {
+                if (!used.get(id) && hasInstance(id)) {
+                    rest.storage.add(getInstanceTransform(id, transform));
+                }
+            }
+            result.add(rest);
+        }
+        partitions = result.toArray(Batch[]::new);
+        showPartitions(next.isEnabled());
+    }
+
+    // Keep the derived partitions for reactivation but render the original
+    // authored storage whenever the lightmap preview is disabled.
+    private void showPartitions(boolean enabled) {
+        if (enabled) {
+            detachChild(batch);
+            for (Batch part : partitions) {
+                if (part.getParent() == null) {
+                    attachChild(part);
+                }
+            }
+        } else {
+            for (Batch part : partitions) {
+                detachChild(part);
+            }
+            if (batch.getParent() == null) {
+                attachChild(batch);
+            }
+        }
+    }
+
+    private Batch newPartition(Mesh mesh) {
+        Batch part = new Batch();
+        part.setName(batch.getName());
+        part.setMesh(mesh);
+        part.storage = new InstancePages(getCellSize());
+        part.setShadowMode(batch.getLocalShadowMode());
+        return part;
+    }
+
+    private void configure(Batch part, InstanceLightmaps.Page page, boolean enabled) {
+        part.setLightmapPage(enabled ? page : null);
+        part.setMaterial(page.material);
+        part.fallback = null;
+    }
+
+    private void invalidateBakedSlot(int id) {
+        if (lightmaps != null) {
+            lightmaps = lightmaps.without(id);
+            bindPages(lightmaps, false);
+        }
+    }
 
     /** For serialization. */
     protected FastInstancedNode() {
@@ -82,19 +181,28 @@ public final class FastInstancedNode extends Node {
     public int addInstance(Transform local) {
         int id = batch.storage.add(local);
         batch.changed();
+        if (lightmaps != null) {
+            bindPages(lightmaps, false);
+        }
         return id;
     }
 
-    /** Removes this live ID in constant time. A reused ID refers to a new instance. */
+    /**
+     * Removes a live ID. Removal in authored storage is constant time.
+     * Baked layers also rebuild their affected partition layout. A reused
+     * ID refers to a new instance with no inherited baked lighting.
+     */
     public void removeInstance(int id) {
         batch.storage.remove(id);
         batch.changed();
+        invalidateBakedSlot(id);
     }
 
     /** Replaces a live transform without changing its ID, including across cells. */
     public void setInstanceTransform(int id, Transform local) {
         batch.storage.change(id, local);
         batch.changed();
+        invalidateBakedSlot(id);
     }
 
     /** Returns a copy in store (or a new transform when null). Invalid IDs throw. */
@@ -150,6 +258,9 @@ public final class FastInstancedNode extends Node {
             batch.storage = batch.storage.repartition(cellSize);
             batch.fallback = null;
             batch.changed();
+            if (lightmaps != null) {
+                bindPages(lightmaps, false);
+            }
         }
     }
 
@@ -178,7 +289,7 @@ public final class FastInstancedNode extends Node {
             throw new IllegalArgumentException("Invalid instance query");
         }
         InstancePages data = batch.storage;
-        Transform world = batch.getWorldTransform();
+        Transform world = lightmaps == null ? batch.getWorldTransform() : getWorldTransform();
         float scale = InstancePages.largest(world.getScale());
         float extra = pivot.length() * data.maxScale;
         Vector3f point = new Vector3f();
@@ -229,9 +340,9 @@ public final class FastInstancedNode extends Node {
      */
     public void forEachInstanceAlongRay(Ray ray, Vector3f eye, IntConsumer visitor) {
         InstancePages data = batch.storage;
-        Transform world = batch.getWorldTransform();
+        Transform world = lightmaps == null ? batch.getWorldTransform() : getWorldTransform();
         float scale = InstancePages.largest(world.getScale());
-        float cutoff = batch.getDistanceCull();
+        float cutoff = lightmaps == null ? batch.getDistanceCull() : getDistanceCull();
         float radius = batch.radiusOfMesh();
         Vector3f point = new Vector3f();
         for (InstancePages.Page page : data.pages) {
@@ -284,6 +395,32 @@ public final class FastInstancedNode extends Node {
     public void cloneFields(Cloner cloner, Object original) {
         super.cloneFields(cloner, original);
         batch = cloner.clone(batch);
+        if (lightmaps != null) {
+            partitions = cloner.clone(partitions);
+            lightmaps = cloner.clone(lightmaps);
+            for (int j = 0; j < lightmaps.pages.length; j++) {
+                partitions[j].setLightmapPage(lightmaps.isEnabled() ? lightmaps.pages[j] : null);
+            }
+        }
+    }
+
+    @Override
+    public void write(JmeExporter exporter) throws IOException {
+        // Derived pages are reconstructed from the source snapshot and layout.
+        var saved = children;
+        try {
+            if (lightmaps != null && lightmaps.isEnabled()) {
+                children = new com.jme3.util.SafeArrayList<>(com.jme3.scene.Spatial.class, saved);
+                for (Batch part : partitions) {
+                    children.remove(part);
+                }
+                children.add(batch);
+            }
+            super.write(exporter);
+            exporter.getCapsule(this).write(lightmaps, "instanceLightmaps", null);
+        } finally {
+            children = saved;
+        }
     }
 
     @Override
@@ -292,6 +429,14 @@ public final class FastInstancedNode extends Node {
         for (var child : getChildren()) {
             if (child instanceof Batch) {
                 batch = (Batch) child;
+                InstanceLightmaps loaded = (InstanceLightmaps) importer.getCapsule(this)
+                        .readSavable("instanceLightmaps", null);
+                if (loaded != null) {
+                    for (InstanceLightmaps.Page page : loaded.pages) {
+                        page.bind(loaded.isEnabled());
+                    }
+                    bindPages(loaded, false);
+                }
                 return;
             }
         }
@@ -347,6 +492,17 @@ public final class FastInstancedNode extends Node {
         /** Writes a local bounding sphere followed by 64 TRS records for GPU Scene. */
         public void writePage(int index, FloatBuffer dest) {
             dest.put(storage.pages.get(index).data);
+        }
+
+        /** Writes baked UV rectangles in physical page order for GPU compaction. */
+        public void writeLightmapRects(int[] metadata, int offset) {
+            for (InstancePages.Page page : storage.pages) {
+                for (long bits = page.mask; bits != 0; bits &= bits - 1) {
+                    int address = page.index * InstancePages.WIDTH + Long.numberOfTrailingZeros(bits);
+                    int index = storage.idAt(address);
+                    lightmapPage.writeRect(lightmapPage.tileAt(index), metadata, offset + address * 4);
+                }
+            }
         }
 
         /** Mesh sphere about the local origin, before instance and parent scales. */

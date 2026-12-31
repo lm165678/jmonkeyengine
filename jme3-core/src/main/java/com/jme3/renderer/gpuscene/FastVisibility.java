@@ -42,7 +42,8 @@ final class FastVisibility {
         this.source = source;
         Mesh mesh = source.getMesh();
         levels = Math.min(levels, Math.max(1, mesh.getNumLodLevels()));
-        metadata = new int[levels * 4];
+        int slots = source.hasInstanceLightmap() ? source.pageCount() * 64 : 0;
+        metadata = new int[(levels + slots) * 4];
         for (int i = 0; i < levels; i++) {
             VertexBuffer indices = mesh.getNumLodLevels() == 0
                     ? mesh.getBuffer(VertexBuffer.Type.Index) : mesh.getLodLevel(i);
@@ -53,6 +54,10 @@ final class FastVisibility {
         PackedBufferData.set(commands, new int[levels * 5]);
         cull = new Material(assets, "Common/MatDefs/GpuScene/Cull.j3md");
         cull.setBoolean("FastPages", true);
+        if (source.hasInstanceLightmap()) {
+            source.writeLightmapRects(metadata, levels * 4);
+            cull.setBoolean("UseInstanceLightmap", true);
+        }
         cull.setInt("DrawCount", levels);
         cull.setParam("LodThresholds", VarType.FloatArray, thresholds);
         cull.setShaderStorageBufferObject("Instances", pages);

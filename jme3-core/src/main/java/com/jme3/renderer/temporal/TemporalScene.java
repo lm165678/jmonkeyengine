@@ -655,6 +655,11 @@ public final class TemporalScene implements AutoCloseable {
         boolean gpu = geometry instanceof com.jme3.renderer.gpuscene.GpuSceneGeometry;
         velocityMaterial.setBoolean("UseInstancing", gpu);
         velocityMaterial.setBoolean("TemporalGpuInstances", gpu);
+        if (gpu && Boolean.TRUE.equals(parameter(geometry, "UseInstanceLightmap"))) {
+            velocityMaterial.setBoolean("UseInstanceLightmap", true);
+        } else if (velocityMaterial.getParam("UseInstanceLightmap") != null) {
+            velocityMaterial.clearParam("UseInstanceLightmap");
+        }
         velocityMaterial.setBoolean("TemporalRigid", pose.rigid);
         if (pose.palette != null) {
             velocityMaterial.setInt("TemporalBoneCount", pose.boneCount);

@@ -50,7 +50,13 @@ varying vec4 wTangent;
 #endif
 void main(){
     #ifdef STATIC_PROBE_LIGHTMAP
-        probeLightmapUv = inTexCoord2;
+        #if defined(INSTANCING) && defined(INSTANCE_LIGHTMAP)
+            // Row four holds offset.xy, height and signed width. Keep the base UVs shared.
+            vec2 scale = vec2(abs(inInstanceData[3].w), inInstanceData[2].w);
+            probeLightmapUv = inTexCoord2 * scale + vec2(inInstanceData[0].w, inInstanceData[1].w);
+        #else
+            probeLightmapUv = inTexCoord2;
+        #endif
     #endif
     
     vec4 modelSpacePos = vec4(inPosition, 1.0);
